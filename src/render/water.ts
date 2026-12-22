@@ -18,6 +18,7 @@ import {
   dot,
   float,
   fract,
+  fwidth,
   length,
   max,
   mix,
@@ -37,7 +38,7 @@ import {
 } from './tsl';
 /** Large and small swirls that wind in and out of each other */
 const froth: Bit = func('froth', 'float', { p: 'vec2' }, (p) => {
-  const q = askew(p, 2.6).toVar();
+  const q = askew(p, 4.6).toVar();
   q.addAssign(sin(q.yx.mul(1.3).add(vec2(0, 2))).mul(0.45));
   const fine = askew(q, 2.3).toVar();
   return vn(q)
@@ -54,9 +55,9 @@ const wv = Fn(([p, f]: Bit[]) => {
     w = float(0).toVar();
   If(l.lessThan(0.05), () => {
     w.assign(
-      vn(askew(p, 1.1).add(U.t.mul(0.22)))
+      vn(askew(p, 2.3).add(U.t.mul(0.3)))
         .mul(0.6)
-        .add(vn(askew(askew(p, 2.3)).sub(U.t.mul(0.3))).mul(0.4)),
+        .add(vn(askew(askew(p, 5.1)).sub(U.t.mul(0.45))).mul(0.4)),
     );
   }).Else(() => {
     const a = fract(U.t.mul(0.45)).toVar(),
@@ -81,7 +82,7 @@ function water(creek: boolean) {
     const cr = step(0.05, length(f)).toVar(),
       far = ss(700, 750, max(abs(p.x), abs(p.y))),
       d = select(fine, at.y.sub(hAt(p)), mix(at.y.sub(wAt(p)), 1.8, far)).toVar(),
-      e = 0.12,
+      e = 0.06,
       w = wv(p, f).toVar();
     g.assign(select(dot(g, g).greaterThan(1e-12), normalize(g), vec3(0, 1, 0)));
     const n = normalize(
@@ -105,20 +106,38 @@ function water(creek: boolean) {
         .add(vn(vec2(across.mul(13), down.mul(1.3).add(9))).mul(0.4))
         .toVar();
     c.assign(mix(c, mix(vec3(0.5, 0.68, 0.7), vec3(0.06, 0.12, 0.22), ng.mul(ng)), steep.mul(0.75)));
-    const edge = ss(0.16, 0.02, d.add(w.sub(0.5).mul(0.16))),
+    // the crests of small waves are drawn with a fine brush, some here and some there, and lost in the distance
+    const away = length(cameraPosition.sub(at)).toVar(),
+      // long across the wind and narrow along it, and only the side that the wind is on
+      lying = askew(p)
+        .mul(vec2(0.85, 3.1))
+        .add(vec2(sin(p.x.mul(1.7).add(p.y.mul(0.9))).mul(0.3), U.t.mul(-0.32)))
+        .toVar(),
+      swell = vn(lying).toVar(),
+      brush = max(fwidth(swell), 0.02).toVar(),
+      crest = ss(brush.mul(1.7), brush.mul(0.5), abs(swell.sub(0.64)))
+        .mul(ss(0.06, 0.16, vn(lying.add(vec2(0, 0.22))).sub(swell)))
+        .mul(ss(0.42, 0.62, vn(askew(p, 0.42).add(U.t.mul(0.05)))))
+        .mul(ss(80, 30, away))
+        .mul(cr.oneMinus())
+        .toVar(),
+      trough = ss(0.44, 0.38, w).mul(ss(80, 25, away));
+    c.mulAssign(trough.mul(-0.13).add(1));
+    const edge = ss(0.13, 0.05, d.add(w.sub(0.5).mul(0.16))),
       fall = max(
         steep.mul(ss(0.3, 0.62, threads)),
         rush.mul(ss(rush.mul(-0.62).add(0.8), rush.mul(-0.5).add(0.92), w)).mul(steep.oneMinus()),
       ),
-      ring = ss(0.06, 0, abs(d.sub(0.32).sub(sin(U.t.mul(0.8).add(vn(p.mul(0.4)).mul(6))).mul(0.1))).sub(0.015))
-        .mul(ss(0.5, 0.7, vn(p.mul(1.6).add(U.t.mul(0.1)))))
+      ring = ss(0.035, 0.012, abs(d.sub(0.32).sub(sin(U.t.mul(0.8).add(vn(p.mul(0.9)).mul(6))).mul(0.1))).sub(0.015))
+        .mul(ss(0.5, 0.7, vn(p.mul(2.8).add(U.t.mul(0.12)))))
         .mul(cr.oneMinus()),
       foam = clamp(
         edge
           .mul(0.75)
           .add(fall)
           .add(ring.mul(0.5))
-          .add(cr.mul(ss(0.7, 0.86, w)).mul(0.45)),
+          .add(cr.mul(ss(0.7, 0.78, w)).mul(0.5))
+          .add(crest.mul(0.55)),
         0,
         1,
       ).toVar();

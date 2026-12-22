@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { C, H, N, SIDE, TILE, band, gx, mask, opened } from '../core/grid';
 import { clamp, noise, rng, ss } from '../core/math';
 import { touch } from '../state';
-import { drop, hAt, inTile, mAt, open, painted } from './glsl';
+import { drop, hAt, inTile, mAt, open, painted, vn } from './glsl';
 import { Order, assign, player, stir } from './herd';
 import { gloss, patch } from './patch';
 import { U, gpu, scene } from './stage';
@@ -67,19 +67,25 @@ function sow(shape: T.BufferGeometry) {
           at = vec3(w.x, h.sub(0.02), w.y).toVar();
         If(h.greaterThan(0.46).and(player.sees(at, 0.8)), () => {
           const m = mAt(w).toVar();
-          If(m.r.lessThan(0.3).and(m.g.lessThan(0.45)).and(m.b.lessThan(0.6)), () => {
-            const [t, u] = inTile(w),
-              s = drop(t, floor(u.add(0.5))).toVar(),
-              ny = float(2 * C)
-                .div(sqrt(s.dot(s).add(4 * C * C)))
-                .toVar();
-            size.mulAssign(fade(0.45, 0.75, h).mul(fade(0.76, 0.86, ny)));
-            If(size.greaterThan(0.08), () => {
-              const k = order.take();
-              toA.element(k).assign(vec4(at, size));
-              toN.element(k).assign(vec4(s.mul(ny).div(2 * C), o.z, 0));
-            });
-          });
+          If(
+            m.r
+              .lessThan(vn(w.mul(2.6)).mul(0.36).add(0.12))
+              .and(m.g.lessThan(0.45))
+              .and(m.b.lessThan(0.6)),
+            () => {
+              const [t, u] = inTile(w),
+                s = drop(t, floor(u.add(0.5))).toVar(),
+                ny = float(2 * C)
+                  .div(sqrt(s.dot(s).add(4 * C * C)))
+                  .toVar();
+              size.mulAssign(fade(0.45, 0.75, h).mul(fade(0.76, 0.86, ny)));
+              If(size.greaterThan(0.08), () => {
+                const k = order.take();
+                toA.element(k).assign(vec4(at, size));
+                toN.element(k).assign(vec4(s.mul(ny).div(2 * C), o.z, 0));
+              });
+            },
+          );
         });
       });
     })().compute(GN, [64]);

@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { C, CELLS, H, N, S, SIDE, TILE, TILES, mask, middle, opened } from '../core/grid';
 import { touch } from '../state';
 import { sendTile } from './fields';
-import { askew, drop, fb, grassC, h21, mAt, node, painted, vn } from './glsl';
+import { askew, drop, fb, grassC, h21, mAt, node, painted, run, vn } from './glsl';
 import { gloss, own, patch, shine, tilt } from './patch';
 import { U, cam, scene } from './stage';
 import {
@@ -136,37 +136,50 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
         mix(col, mix(vec3(0.17, 0.14, 0.09), vec3(0.33, 0.29, 0.2), fine), ss(0.55, 0.9, m.b.add(wob.mul(0.4)))),
       );
     // a path is earth and pebbles out in the grass, and the closer to a house the more of it is paved
-    const pa = ss(0.35, 0.6, m.r.add(wob.mul(0.45))).toVar(),
+    const pa = ss(0.4, 0.55, m.r.add(wob.mul(0.65)).add(fine.sub(0.5).mul(0.24))).toVar(),
       cb = vec4(0).toVar(),
       stone = float(0).toVar();
     if (start)
-      If(pa.greaterThan(0.01), () => {
+      If(m.r.greaterThan(0.1), () => {
         const laid = clamp(m.a.oneMinus().mul(2.7), 0, 1).toVar(),
-          dirt = mix(vec3(0.36, 0.27, 0.17), vec3(0.52, 0.42, 0.27), q.mul(0.7).add(fine.mul(0.3))).toVar(),
+          dirt = mix(
+            vec3(0.34, 0.255, 0.155),
+            vec3(0.55, 0.45, 0.295),
+            q
+              .mul(0.5)
+              .add(fine.mul(0.2))
+              .add(ss(0.55, 1, m.r).mul(0.35)),
+          ).toVar(),
           pb = cob(p.mul(6.5)).toVar(),
           small = ss(0.06, 0.16, pb.x)
             .mul(step(0.66, pb.y))
             .mul(ss(0.42, 0.3, length(pb.zw)))
             .toVar();
         dirt.assign(mix(dirt, mix(vec3(0.5, 0.45, 0.37), vec3(0.66, 0.61, 0.52), many(pb.y, 7)), small.mul(0.85)));
-        cb.assign(cob(p.mul(2.5)));
-        stone.assign(ss(0.05, 0.13, cb.x).mul(step(cb.y, laid.mul(1.25).sub(0.12))));
+        // stones are not quite in rows, and one at the side is there or is not: none is cut off by the edge of the path
+        cb.assign(cob(p.mul(2.5).add(run(p.mul(1.4)).mul(1.3))));
+        const under = mAt(p.sub(cb.zw.div(2.5))).r.add(many(cb.y, 13).sub(0.5).mul(0.42));
+        stone.assign(
+          ss(0.05, 0.13, cb.x)
+            .mul(step(cb.y, laid.mul(1.25).sub(0.12)))
+            .mul(step(0.45, under)),
+        );
         const slab = mix(vec3(0.47, 0.45, 0.42), vec3(0.66, 0.59, 0.48), many(cb.y, 9)).mul(
             many(cb.y, 23).mul(0.28).add(0.86),
           ),
           joint = mix(dirt.mul(0.8), vec3(0.2, 0.27, 0.1), ss(0.45, 0.65, q).mul(0.6));
-        col.assign(mix(col, mix(mix(dirt, joint, laid), slab.mul(fine.mul(0.14).add(0.93)), stone), pa));
-        const d = mix(pb.zw.mul(small).mul(1.1), cb.zw.mul(ss(0.2, 0.5, length(cb.zw))).mul(0.75), stone).mul(pa);
+        col.assign(mix(col, mix(dirt, joint, laid), pa));
+        col.assign(mix(col, slab.mul(fine.mul(0.14).add(0.93)), stone));
+        const d = mix(pb.zw.mul(small).mul(1.1).mul(pa), cb.zw.mul(ss(0.2, 0.5, length(cb.zw))).mul(0.75), stone);
         dome.assign(vec3(d.x, 0, d.y));
       });
     col.mulAssign(m.g.mul(-0.45).add(1));
     col.mulAssign(mix(1, 0.45, ss(0, -1.6, up)));
     // grass has a faint sheen. Wet sand, banks and rock glisten, each paving stone lies at its own angle, and snow glitters.
-    stone.mulAssign(pa);
     const wet = max(ss(0.42, 0.12, up.add(wob.mul(0.3))), ss(0.6, 0.95, m.b).mul(0.8))
         .mul(step(-0.05, up))
         .toVar(),
-      bare = max(max(rk, pa), max(beach, max(mud, hi)));
+      bare = max(max(rk, max(pa, stone)), max(beach, max(mud, hi)));
     gloss.assign(q.mul(0.06).add(0.06));
     shine.assign(10);
     own.assign(bare.oneMinus());

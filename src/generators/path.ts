@@ -1,7 +1,9 @@
 import { curve } from '../core/curves';
-import { H, W, samp } from '../core/grid';
+import { H, W, pathAt, samp } from '../core/grid';
 import { clamp, pick, rng } from '../core/math';
-import type { Stroke } from '../core/types';
+import { outside } from '../core/terrain';
+import type { Pt, Stroke } from '../core/types';
+import { st } from '../core/village';
 import { frame, put, setBorn } from './parts';
 import { STONE } from './style';
 
@@ -15,7 +17,33 @@ const STEP = 0.1,
 export function path(f: Stroke) {
   setBorn(f.born);
   if (f.k === 3) boards(f);
-  else stairs(f);
+  else {
+    stairs(f);
+    strew(f);
+  }
+}
+
+/** Stones kicked to the side lie half buried where the grass begins, some alone and some together */
+function strew(f: Stroke) {
+  const p = curve(f.p, 0.2),
+    r = rng(f.s + 9);
+  for (let i = 4; i < p.length - 4; i += 2 + Math.floor(r() * r() * 22)) {
+    const [x, z] = p[i]!,
+      [u, v] = p[i + 1]!,
+      turn = Math.atan2(u - x, v - z),
+      e = r() < 0.5 ? -1 : 1,
+      size = 0.09 + r() * r() * 0.2;
+    // out from the middle until the wear ends
+    let d = 0.3;
+    const at = (): Pt => [x + Math.cos(turn) * e * d, z - Math.sin(turn) * e * d];
+    while (d < 1.6 && pathAt(...at()) > 105) d += 0.1;
+    const [a, b] = at(),
+      y = samp(H, a, b);
+    if (d >= 1.6 || y < Math.max(0.25, samp(W, a, b) + 0.1) || Math.abs(y - samp(H, x, z)) > 0.35) continue;
+    if (st.houses.some((h) => outside(h, a, b) < 0.3)) continue;
+    frame(a, y, b, r() * 6);
+    put('stone', 0, size * 0.12, 0, size * 1.3, size * 0.8, size, pick(STONE, r), i * 0.01, 0.1, 0, 0.12);
+  }
 }
 
 /** Stone steps wherever the path climbs too steeply to walk */

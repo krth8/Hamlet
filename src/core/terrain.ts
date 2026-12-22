@@ -477,10 +477,24 @@ function tread(s: Stroke) {
     H[c] = Math.max(W[c]! + 0.04, mix(H[c]!, y[k]!, cut[k]! * (1 - ss(0.75, VERGE, d)) * (1 - mask[c * 4 + 2]! / 255)));
     if (d > 1.2) return;
     way[c] = Math.max(way[c]!, 255 * (1 - ss(0.35, 0.95, d)));
-    mask[c * 4] = Math.max(mask[c * 4]!, way[c]!);
     // how much of it is paved shares a channel with the streams, which use the lower half
     const paved = s.k === 1 || s.k === 3 ? 0 : s.k === 2 ? 1 : 1 - ss(2.2, TOWN, away[k]!);
     if (mask[c * 4 + 3]! > 150) mask[c * 4 + 3] = Math.min(mask[c * 4 + 3]!, 255 - 94 * paved);
+  });
+  // feet never keep to a line: what is worn sways from side to side, and is now wide, now narrow
+  const sway = p.map(([x, z], i): Pt => {
+      const a = p[Math.max(0, i - 2)]!,
+        b = p[Math.min(n - 1, i + 2)]!,
+        l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+        off = (noise(i * 0.075, s.s % 977) - 0.5) * 0.9 * (1 - cut[i]!) * ss(0, 9, Math.min(i, n - 1 - i));
+      return [x - ((b[1] - a[1]) / l) * off, z + ((b[0] - a[0]) / l) * off];
+    }),
+    wide = p.map((_, i) => 0.78 + 0.5 * noise(i * 0.11 + 40, s.s % 977) - (s.k === 2 ? 0 : 0.1));
+  near(sway, 1.5, (c, d, k) => {
+    if (H[c]! <= W[c]! + 0.03) return;
+    const worn = 1 - ss(0.3, 1.08, d / wide[k]!);
+    // where paths meet, the corners are worn round
+    mask[c * 4] = 255 - (255 - mask[c * 4]!) * (1 - worn);
   });
 }
 

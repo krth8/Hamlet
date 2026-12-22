@@ -324,7 +324,9 @@ function next(b: Being): Task {
     leave(b);
     p.idling = false;
   }
-  const at = out(b) ? spot(b.x, b.z) : p.home;
+  // they may be out on the grass without being quite there yet, so where they stand is what counts
+  const near = [[p.home.x, p.home.z], p.home.into ?? []].some(([x = 1e9, z = 1e9]) => Math.hypot(x - b.x, z - b.z) < 1),
+    at = near ? p.home : spot(b.x, b.z);
   // most are in bed at night, but a few are out with a lantern
   const free = anywhere();
   if (night() && r() < (free ? 0.88 : 0.95))

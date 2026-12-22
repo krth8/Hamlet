@@ -1,3 +1,4 @@
+import { clear } from '../world/roads';
 import { mix } from '../core/math';
 import type { Pt } from '../core/types';
 
@@ -172,8 +173,8 @@ export function live(all: Being[], dt: number): Being[] {
         last = b.route.length === 1;
       if (far < b.jam[0] - 0.02) b.jam = [far, 0];
       else b.jam[1] += dt;
-      // close enough, when somebody else is in the way
-      if (far < (last ? 0.12 : 0.45) || (b.jam[1] > 1.5 && far < 1.2)) {
+      // close enough, when somebody else is in the way and no corner is cut
+      if (far < (last ? 0.12 : 0.45) || (b.jam[1] > 1.5 && far < 1.2 && (last || clear([b.x, b.z], b.route[1]!)))) {
         b.route.shift();
         b.jam = [Infinity, 0];
       } else {
