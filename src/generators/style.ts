@@ -10,5 +10,7 @@ export const STONE = ['#b9ab92', '#a99a83', '#c6b99f', '#9c9484', '#b3a08a'],
   WOOD = '#5b3d29';
 /** Index of the thatched roof in ROOF */
 export const STRAW = 2;
+/** Trees are drawn this much larger than their stored size, to stand taller than a cottage */
+export const TREE = 1.35;
 /** Floor height */
 export const FH = 1.95;

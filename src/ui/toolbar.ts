@@ -11,7 +11,7 @@ export const TOOLS: ToolInfo[] = [
     name: 'look',
     label: 'Se',
     hint: touch
-      ? 'Dra sidelengs for å snu, opp og ned for å tilte. To fingre reiser og zoomer.'
+      ? 'Dra sidelengs for å snu, opp og ned for å tilte. To fingre reiser og zoomer, tre tilter.'
       : 'Dra for å snu og tilte, også med høyre museknapp. Reis med WASD, zoom med hjulet.',
     icon: '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   },

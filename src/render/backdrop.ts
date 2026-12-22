@@ -2,6 +2,7 @@ import * as T from 'three';
 import { S } from '../core/grid';
 import { hash, rng } from '../core/math';
 import { NEAR, wild, wooded } from '../core/wild';
+import { touch } from '../state';
 import { groundMaterial } from './ground';
 import { patch } from './patch';
 import { U, cam, scene } from './stage';
@@ -119,7 +120,7 @@ const PINE = ['#56753a', '#637f3e', '#4c6b3c'],
 
 /** Woods that swap to detailed trees when the camera comes close */
 const woods: { near: T.InstancedMesh; far: T.InstancedMesh }[] = [];
-const DETAIL = 90;
+const DETAIL = touch ? 45 : 90;
 export function detail() {
   for (const { near, far } of woods) {
     const b = far.boundingSphere!;
@@ -130,8 +131,8 @@ export function detail() {
 
 function forest(cx: number, cz: number, size: number, ring: number) {
   const r = rng((cx * 73 + cz * 179 + 5) | 0),
-    gap = [2.5, 5.6, 14][ring]!,
-    scale = [1.05, 1.5, 3.3][ring]!;
+    gap = [2.8, 4.6, 11][ring]!,
+    scale = [1.3, 1.45, 2.2][ring]!;
   const found: Record<string, [number, number, number, number, string][]> = { pine: [], leaf: [] },
     n = Math.floor(size / gap);
   for (let j = 0; j < n; j++)
@@ -167,6 +168,7 @@ function forest(cx: number, cz: number, size: number, ring: number) {
       mesh.setColorAt(i, c.set(color).multiplyScalar(0.88 + 0.24 * hash(i, ring)));
     });
     mesh.computeBoundingSphere();
+    mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
     if (ring !== 1) continue;
     const near = new T.InstancedMesh(shapes[kind + 'Near']!, leaves, 0);
@@ -175,6 +177,7 @@ function forest(cx: number, cz: number, size: number, ring: number) {
     near.instanceColor = mesh.instanceColor;
     near.computeBoundingSphere();
     near.visible = false;
+    near.castShadow = near.receiveShadow = true;
     scene.add(near);
     woods.push({ near, far: mesh });
   }
@@ -187,7 +190,9 @@ export function buildBackdrop() {
     for (let j = -1; j <= 1; j++)
       for (let i = -1; i <= 1; i++) {
         if (!i && !j) continue;
-        scene.add(new T.Mesh(tile(i * size, j * size, size), material));
+        const land = new T.Mesh(tile(i * size, j * size, size), material);
+        land.castShadow = land.receiveShadow = true;
+        scene.add(land);
         const parts = ring === 1 ? 3 : 1,
           part = size / parts;
         for (let b = 0; b < parts; b++)

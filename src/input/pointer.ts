@@ -7,6 +7,8 @@ import { begin, finish, tool, type Action, type Feedback } from './tools';
 
 type Drag = { kind: 'tool'; act: Action; x: number; y: number } | { kind: 'orbit' } | { kind: 'pan' };
 interface Pinch {
+  /** fingers down; when it changes, start measuring anew */
+  n: number;
   x: number;
   y: number;
   d: number;
@@ -58,7 +60,7 @@ const radius = (q: Hit) => {
 };
 const hover = (q: Hit) => showRing(q.x, q.z, radius(q));
 
-/** One finger or the left button uses the tool. Two fingers move, turn and zoom; so do the other buttons and the wheel. */
+/** One finger or the left button uses the tool. Two fingers move, turn and zoom, three tilt; so do the other buttons and the wheel. */
 export function listen(ui: Feedback, changed: () => void) {
   const down = new Map<number, [number, number]>();
   let pinch: Pinch | null = null;
@@ -101,14 +103,19 @@ export function listen(ui: Feedback, changed: () => void) {
     p[0] = e.clientX;
     p[1] = e.clientY;
     if (down.size >= 2) {
-      const [a, b] = [...down.values()] as [[number, number], [number, number]];
+      const all = [...down.values()],
+        [a, b] = all as [[number, number], [number, number]];
       const g: Pinch = {
+        n: all.length,
         x: (a[0] + b[0]) / 2,
-        y: (a[1] + b[1]) / 2,
+        y: all.length > 2 ? all.reduce((sum, q) => sum + q[1], 0) / all.length : (a[1] + b[1]) / 2,
         d: Math.hypot(a[0] - b[0], a[1] - b[1]),
         r: Math.atan2(b[1] - a[1], b[0] - a[0]),
       };
-      if (pinch) {
+      if (pinch?.n === g.n && g.n > 2) {
+        ct.pit += (g.y - pinch.y) * 0.005;
+        lim();
+      } else if (pinch?.n === g.n) {
         pan(g.x - pinch.x, g.y - pinch.y);
         ct.d *= pinch.d / Math.max(20, g.d);
         ct.yaw += Math.atan2(Math.sin(g.r - pinch.r), Math.cos(g.r - pinch.r));

@@ -10,7 +10,7 @@ R3.shadowMap.autoUpdate = false;
 R3.toneMapping = T.ACESFilmicToneMapping;
 export const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(32, 1, 0.5, 1500);
-const fog = new T.Fog(0xffffff, 150, 900);
+const fog = new T.Fog(0xffffff, 350, 950);
 scene.fog = fog;
 // Sunlight falls in soft steps instead of a smooth ramp, like two washes of paint
 T.ShaderChunk.lights_lambert_pars_fragment = T.ShaderChunk.lights_lambert_pars_fragment
@@ -23,8 +23,6 @@ const hemi = new T.HemisphereLight(0xffffff, 0x6d7a4a, 1.4),
   sun = new T.DirectionalLight(0xffffff, 3);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 10, far: 130 });
-sun.shadow.normalBias = 0.06;
 sun.shadow.bias = -0.0004;
 sun.shadow.radius = 3;
 scene.add(hemi, sun, sun.target);
@@ -40,7 +38,7 @@ export const U = {
   top: { value: new T.Color() },
   night: { value: 0 },
   /** where the haze starts and where it hides everything */
-  fog: { value: new T.Vector2(150, 900) },
+  fog: { value: new T.Vector2(350, 950) },
   H: { value: null as T.Texture | null },
   M: { value: null as T.Texture | null },
   W: { value: null as T.Texture | null },
@@ -84,24 +82,46 @@ export const LIGHTS = [
     e: 1,
   },
 ];
+const reach = { x: NaN, z: NaN, size: 0 };
+/** Keep the shadows where the camera looks, over a wider area the further out it is. */
+export function shade(x: number, z: number, dist: number) {
+  const size = [30, 45, 70, 110, 170].find((s) => s >= dist * 0.65) ?? 170,
+    grid = size / 6;
+  x = Math.round(x / grid) * grid;
+  z = Math.round(z / grid) * grid;
+  if (x === reach.x && z === reach.z && size === reach.size) return;
+  Object.assign(reach, { x, z, size });
+  aimSun();
+  run.shadow = Math.max(run.shadow, 0.1);
+}
+function aimSun() {
+  const { x, z, size } = reach,
+    away = size * 1.8 + 60;
+  if (!size) return;
+  sun.target.position.set(x, 0, z);
+  sun.position.copy(U.sun.value).multiplyScalar(away).add(sun.target.position);
+  Object.assign(sun.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 1, far: away * 2 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.002 * size;
+}
 /** The haze backs away as the camera zooms out, so the village stays clear from far above. */
 export function haze(dist: number) {
   const out = Math.max(0, dist - 95);
-  U.fog.value.set(150 + out * 1.1, 900 + out * 0.5);
+  U.fog.value.set(350 + out * 1.1, 950 + out * 0.5);
   fog.near = U.fog.value.x;
   fog.far = U.fog.value.y;
 }
-/** The drawn style wants a flat, warm fill and a gentler sun. */
+/** The drawn style wants a little more of both. */
 export function balance() {
   const L = LIGHTS[run.light]!,
     k = U.ink.value;
-  sun.intensity = L.i * (1 - 0.38 * k);
-  hemi.intensity = L.hi * (1 + 0.75 * k);
+  sun.intensity = L.i * (1 + 0.05 * k);
+  hemi.intensity = L.hi * (1 + 0.1 * k);
 }
 export function setLight() {
   const L = LIGHTS[run.light]!;
   U.sun.value.set(L.sun[0]!, L.sun[1]!, L.sun[2]!).normalize();
-  sun.position.copy(U.sun.value).multiplyScalar(65);
+  aimSun();
   sun.color.set(L.c);
   hemi.color.set(L.h);
   balance();

@@ -4,16 +4,18 @@ import { outside } from '../core/terrain';
 import { st } from '../core/village';
 import type { Tree } from '../core/types';
 import { F, put, setBorn } from './parts';
+import { TREE } from './style';
 
 export function trees(list: Tree[]) {
   F.identity();
   for (const t of list) {
-    const [x, z, s, k, b] = t,
+    const [x, z, size, k, b] = t,
+      s = size * TREE,
       y = samp(H, x, z);
     if (
       y < 0.35 ||
       y < samp(W, x, z) + 0.05 ||
-      st.houses.some((h) => outside(h, x, z) < 0.7 * s) ||
+      st.houses.some((h) => outside(h, x, z) < 0.7 * size) ||
       mask[(Math.round(gx(z)) * N + Math.round(gx(x))) * 4] > 90
     )
       continue;

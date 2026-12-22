@@ -65,7 +65,7 @@ const pBl = pass(
 );
 const pRes = pass(
   NOISE +
-    `uniform mat4 cm;uniform vec3 s,sc,hor;uniform float uT,ng,ink,line;
+    `uniform mat4 cm;uniform vec2 fog;uniform vec3 s,sc,hor,top;uniform float uT,ng,ink,line;
  // 1/depth is linear across a flat surface, so its second difference is zero there and jumps at folds and outlines
  // samples sit on exact pixels, otherwise the difference picks up rounding noise
  float iv(vec2 q,vec2 o){return 1./lin(q+o*px);}
@@ -81,9 +81,23 @@ const pRes = pass(
   if(ink*line>.01){float R=max(1.,floor(.0014*line/px.y+.5)),pa=2.*vw.y*px.y*R;vec2 wob=(vec2(vn(u*vec2(vw.x/vw.y,1.)*70.),vn(u*vec2(vw.x/vw.y,1.)*70.+9.))-.5)*px*R;
    float l=edge(u+wob,R),t0=pa*1.3+.0011;l=smoothstep(t0,t0*2.6,l)*(1.-smoothstep(25.,140.,d)*.75);
    c=mix(c,c*vec3(.20,.13,.09)+vec3(.012,.007,.004),l*ink*min(.92,.45+.6*line));}
+  // aerial perspective: far things lose their red light least and gain blue sky light, warmer towards the sun
+  float air=max(0.,d-45.-(fog.x-350.)*.85);vec3 left=exp(-air*vec3(.0011,.0017,.0027));
+  vec3 veil=mix(mix(hor,top,.6)*.95+sc*.22*pow(sn,4.),hor,smoothstep(350.,900.,air));c=c*left+veil*(1.-left);
   c=mix(c,hor*1.05+sc*(.06+.5*pow(sn,5.)),min(.8,1.-exp(-m)));}
  float k=(d-focus)/d;k=sign(k)*max(abs(k)-.08,0.);gl_FragColor=vec4(min(c,vec3(12.)),clamp(k*.055*mix(.3,1.,smoothstep(5.,28.,focus))*fA.y,-.016*fA.y-.0001,.016*fA.y+.0001)/(px.y));}`,
-  { cm: X.cm, s: U.sun, sc: U.sunC, hor: U.hor, uT: U.t, ng: U.night, ink: U.ink, line: X.line },
+  {
+    cm: X.cm,
+    s: U.sun,
+    sc: U.sunC,
+    hor: U.hor,
+    top: U.top,
+    fog: U.fog,
+    uT: U.t,
+    ng: U.night,
+    ink: U.ink,
+    line: X.line,
+  },
 );
 // coc in alpha is signed, in full-resolution pixels: negative is nearer than the focus
 const pDof = pass(`void main(){vec4 c=texture2D(tA,u);float cs=abs(c.a),t=1.,mx=cs,R=.016*fA.y/px.y;
@@ -108,7 +122,7 @@ const pFin = pass(
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  vec3 e=gl_FragColor.rgb;e=mix(e,e*e*(3.-2.*e),.22);
- if(ink>.01){vec2 f=gl_FragCoord.xy*px.y*900.;float y=dot(e,vec3(.3,.59,.11));vec3 k=mix(vec3(y),e,.9);k=mix(k,pow(k,vec3(.82)),.8);k=k*vec3(1.0,.965,.86)+vec3(.055,.045,.028);
+ if(ink>.01){vec2 f=gl_FragCoord.xy*px.y*900.;float y=dot(e,vec3(.3,.59,.11));vec3 k=mix(vec3(y),e,.9);k=mix(k,pow(k,vec3(.9)),.8);k=k*vec3(1.0,.965,.86)+vec3(.03,.024,.018);
   k*=.965+.05*vn(f*.55)+.03*vn(f*.13);e=mix(e,mix(k,e*vec3(1.05,1.,.95),ng*ng*.6),ink);}
  gl_FragColor.rgb=e+(ign(gl_FragCoord.xy+mod(uT*60.,64.)*5.6)-.5)*.018;}`,
   { uT: U.t, ng: U.night, ink: U.ink },
@@ -148,7 +162,7 @@ export function draw(focus: number) {
   // a drawing has little lens to it: less blur, haze and glow the more ink there is
   const k = (U.ink.value = FX.ink);
   balance();
-  X.fA.value.set(FX.ao * (1 - 0.35 * k), FX.dof * (1 - 0.8 * k), FX.glow * (1 - 0.55 * k), FX.mist * (1 - 0.6 * k));
+  X.fA.value.set(FX.ao * (1 - 0.1 * k), FX.dof * (1 - 0.8 * k), FX.glow * (1 - 0.55 * k), FX.mist * (1 - 0.6 * k));
   X.lens.value = FX.lens * (1 - k);
   X.line.value = FX.line;
   X.cm.value.copy(cam.matrixWorld);
