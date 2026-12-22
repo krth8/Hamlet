@@ -4,7 +4,7 @@ import { hash, rng } from '../core/math';
 import { NEAR, wild, wooded } from '../core/wild';
 import { groundMaterial } from './ground';
 import { patch } from './patch';
-import { U, scene } from './stage';
+import { U, cam, scene } from './stage';
 
 /**
  * Pregenerated land around the start area, in three nested rings of eight tiles. Each ring has tiles three times
@@ -117,6 +117,17 @@ const leaves = patch(new T.MeshLambertMaterial({ vertexColors: true }), () => {}
 const PINE = ['#56753a', '#637f3e', '#4c6b3c'],
   LEAF = ['#7c9a3f', '#8aa648', '#6b8c42', '#94a94c'];
 
+/** Woods that swap to detailed trees when the camera comes close */
+const woods: { near: T.InstancedMesh; far: T.InstancedMesh }[] = [];
+const DETAIL = 90;
+export function detail() {
+  for (const { near, far } of woods) {
+    const b = far.boundingSphere!;
+    near.visible = b.center.distanceTo(cam.position) - b.radius < DETAIL;
+    far.visible = !near.visible;
+  }
+}
+
 function forest(cx: number, cz: number, size: number, ring: number) {
   const r = rng((cx * 73 + cz * 179 + 5) | 0),
     gap = [2.5, 5.6, 14][ring]!,
@@ -157,6 +168,15 @@ function forest(cx: number, cz: number, size: number, ring: number) {
     });
     mesh.computeBoundingSphere();
     scene.add(mesh);
+    if (ring !== 1) continue;
+    const near = new T.InstancedMesh(shapes[kind + 'Near']!, leaves, 0);
+    near.count = list.length;
+    near.instanceMatrix = mesh.instanceMatrix;
+    near.instanceColor = mesh.instanceColor;
+    near.computeBoundingSphere();
+    near.visible = false;
+    scene.add(near);
+    woods.push({ near, far: mesh });
   }
 }
 
@@ -168,7 +188,11 @@ export function buildBackdrop() {
       for (let i = -1; i <= 1; i++) {
         if (!i && !j) continue;
         scene.add(new T.Mesh(tile(i * size, j * size, size), material));
-        forest(i * size, j * size, size, ring);
+        const parts = ring === 1 ? 3 : 1,
+          part = size / parts;
+        for (let b = 0; b < parts; b++)
+          for (let a = 0; a < parts; a++)
+            forest(i * size + (a - (parts - 1) / 2) * part, j * size + (b - (parts - 1) / 2) * part, part, ring);
       }
   }
   // heights near the start area, so water outside it knows how deep it is

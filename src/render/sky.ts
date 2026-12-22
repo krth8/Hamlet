@@ -30,5 +30,8 @@ void main(){vec3 n=normalize(d);vec3 k=mix(h,t,smoothstep(0.,.55,n.y));k+=c*.35*
 );
 sky.frustumCulled = false;
 sky.renderOrder = -1;
-sky.onBeforeRender = (_r, _s, camera) => sky.position.copy(camera.position).setY(0);
+sky.onBeforeRender = (_r, _s, camera) => {
+  sky.position.copy(camera.position).setY(0);
+  sky.updateMatrixWorld();
+};
 scene.add(sky);

@@ -21,8 +21,20 @@ export function aim(e: PointerEvent): Hit {
     d = ray.ray.direction;
   let hs: House | null = null,
     ht = 1e9;
+  // only the stretch of the ray above the start area matters, however far away the camera is
+  let from = 1,
+    to = 1e4;
+  for (const [a, b] of [
+    [o.x, d.x],
+    [o.z, d.z],
+  ] as const) {
+    const u = (-S / 2 - 4 - a) / b,
+      v = (S / 2 + 4 - a) / b;
+    from = Math.max(from, Math.min(u, v));
+    to = Math.min(to, Math.max(u, v));
+  }
   for (const h of st.houses)
-    for (let t = 1; t < 160; t += 0.25) {
+    for (let t = from; t < to; t += 0.25) {
       const y = o.y + d.y * t - h.y;
       if (y < 0) break;
       if (y < h.n * FH + 2 && outside(h, o.x + d.x * t, o.z + d.z * t) < 0.1) {
@@ -33,7 +45,7 @@ export function aim(e: PointerEvent): Hit {
         break;
       }
     }
-  for (let t = 1, l = 1; t < 220; l = t, t += 0.35) {
+  for (let t = from, l = from; t < to; l = t, t += 0.35) {
     const f = (q: number) => o.y + d.y * q - Math.max(0, samp(H, o.x + d.x * q, o.z + d.z * q));
     if (f(t) < 0) {
       let a = l,

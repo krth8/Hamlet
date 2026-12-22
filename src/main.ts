@@ -1,6 +1,6 @@
 import './render/sky';
 import './render/water';
-import { buildBackdrop } from './render/backdrop';
+import { buildBackdrop, detail } from './render/backdrop';
 import { demo } from './core/scenes';
 import { st, unpack } from './core/village';
 import { batches } from './generators/parts';
@@ -8,7 +8,7 @@ import { camera, cs, ct, fit } from './input/camera';
 import { busy, listen, tick } from './input/pointer';
 import { quality, thin } from './render/grass';
 import { FX, PH, PW, draw } from './render/post';
-import { R3, U, scene, setLight } from './render/stage';
+import { R3, U, haze, scene, setLight } from './render/stage';
 import { rebuild } from './rebuild';
 import { readSave } from './save';
 import { run, touch } from './state';
@@ -54,6 +54,8 @@ export function step(now: number) {
   }
   camera(dt);
   thin(cs.d);
+  haze(cs.d);
+  detail();
   if (run.shadow > 0) {
     run.shadow -= dt;
     if (frame % (touch ? 3 : 2) === 0 || run.shadow <= 0) R3.shadowMap.needsUpdate = true;

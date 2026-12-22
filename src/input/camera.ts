@@ -1,5 +1,6 @@
-import { H, groundAt, samp } from '../core/grid';
+import { groundAt } from '../core/grid';
 import { clamp, mix, ss } from '../core/math';
+import { NEAR } from '../core/wild';
 import { sizePost } from '../render/post';
 import { R3, cam } from '../render/stage';
 /** `ct` is where the camera is going, `cs` where it is now. Close up it settles at eye height. */
@@ -20,7 +21,7 @@ export function camera(dt: number) {
   const k = 1 - Math.exp(-dt * 11);
   for (const q of Object.keys(cs) as (keyof typeof cs)[]) cs[q] += (ct[q] - cs[q]) * k;
   const near = 1 - ss(10, 26, cs.d),
-    y = Math.max(0, samp(H, cs.x, cs.z)) * mix(0.6, 1, near) + 1.3 * near,
+    y = Math.max(0, groundAt(cs.x, cs.z)) * mix(0.6, 1, near) + 1.3 * near,
     c = Math.cos(cs.pit);
   cam.position.set(cs.x + Math.sin(cs.yaw) * c * cs.d, y + Math.sin(cs.pit) * cs.d, cs.z + Math.cos(cs.yaw) * c * cs.d);
   cam.position.y = Math.max(cam.position.y, Math.max(0, groundAt(cam.position.x, cam.position.z)) + 0.7);
@@ -28,11 +29,15 @@ export function camera(dt: number) {
   cam.updateMatrixWorld();
 }
 
+/** How far the camera may travel: as far as the middle ring of the landscape, where the ground still has detail */
+const REACH = NEAR * 2.8,
+  FAR = 420;
 export const lim = () => {
-  ct.pit = clamp(ct.pit, 0.02, 1.45);
-  ct.d = clamp(ct.d, 3.5, 95);
-  ct.x = clamp(ct.x, -24, 24);
-  ct.z = clamp(ct.z, -24, 24);
+  ct.d = clamp(ct.d, 3.5, FAR);
+  // from far away, look down enough to see over the mountains
+  ct.pit = clamp(ct.pit, mix(0.02, 0.35, ss(80, 260, ct.d)), 1.45);
+  ct.x = clamp(ct.x, -REACH, REACH);
+  ct.z = clamp(ct.z, -REACH, REACH);
 };
 
 export function pan(dx: number, dy: number) {

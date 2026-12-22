@@ -16,7 +16,39 @@ interface Pinch {
 let drag: Drag | null = null;
 /** True while the player is holding a tool */
 export const busy = () => drag !== null;
-export const tick = (dt: number) => drag?.kind === 'tool' && drag.act.tick?.(dt);
+export const tick = (dt: number) => {
+  if (drag?.kind === 'tool') drag.act.tick?.(dt);
+  glide(dt);
+};
+
+/** Arrow keys and WASD travel over the landscape, faster the further out you are */
+const KEYS: Record<string, [number, number]> = {
+  ArrowLeft: [1, 0],
+  KeyA: [1, 0],
+  ArrowRight: [-1, 0],
+  KeyD: [-1, 0],
+  ArrowUp: [0, 1],
+  KeyW: [0, 1],
+  ArrowDown: [0, -1],
+  KeyS: [0, -1],
+};
+const held = new Set<string>();
+addEventListener('keydown', (e) => {
+  if (!KEYS[e.code] || e.ctrlKey || e.metaKey || e.altKey || e.target instanceof HTMLInputElement) return;
+  e.preventDefault();
+  held.add(e.code);
+});
+addEventListener('keyup', (e) => held.delete(e.code));
+addEventListener('blur', () => held.clear());
+function glide(dt: number) {
+  let x = 0,
+    y = 0;
+  for (const k of held) {
+    x += KEYS[k]![0];
+    y += KEYS[k]![1];
+  }
+  if (x || y) pan(x * dt * innerHeight * 0.8, y * dt * innerHeight * 0.8);
+}
 
 const radius = (q: Hit) => {
   if (!q.ok || tool.name === 'look') return 0;

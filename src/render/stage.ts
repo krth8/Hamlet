@@ -39,6 +39,8 @@ export const U = {
   hor: { value: new T.Color() },
   top: { value: new T.Color() },
   night: { value: 0 },
+  /** where the haze starts and where it hides everything */
+  fog: { value: new T.Vector2(150, 900) },
   H: { value: null as T.Texture | null },
   M: { value: null as T.Texture | null },
   W: { value: null as T.Texture | null },
@@ -82,6 +84,13 @@ export const LIGHTS = [
     e: 1,
   },
 ];
+/** The haze backs away as the camera zooms out, so the village stays clear from far above. */
+export function haze(dist: number) {
+  const out = Math.max(0, dist - 95);
+  U.fog.value.set(150 + out * 1.1, 900 + out * 0.5);
+  fog.near = U.fog.value.x;
+  fog.far = U.fog.value.y;
+}
 /** The drawn style wants a flat, warm fill and a gentler sun. */
 export function balance() {
   const L = LIGHTS[run.light]!,

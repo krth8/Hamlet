@@ -1,4 +1,5 @@
 import type { ToolName } from '../input/tools';
+import { touch } from '../state';
 export interface ToolInfo {
   name: ToolName;
   label: string;
@@ -9,7 +10,9 @@ export const TOOLS: ToolInfo[] = [
   {
     name: 'look',
     label: 'Se',
-    hint: 'Dra for å snu kamera. Knip for å zoome.',
+    hint: touch
+      ? 'Dra for å snu. Bruk to fingre for å reise og zoome.'
+      : 'Dra for å snu. Reis med WASD eller piltastene, zoom med hjulet.',
     icon: '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   },
   {
