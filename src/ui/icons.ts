@@ -107,4 +107,4 @@ export const UNDO = p('M11 7 5 13l6 6M5 13h14a7 7 0 0 1 0 14h-5'),
     'M11 18V6.2a2.2 2.2 0 0 1 4.4 0V14l7 1.6c2 .5 3 2 2.7 4L24 26c-.5 2-1.5 3-3.5 3H15c-1.5 0-2.5-.6-3.4-1.7L6 21c-1.5-2 .8-4 2.6-2.6Z',
     PALE,
   ),
-  SHIELD = `<svg class="shield" aria-hidden="true" viewBox="0 0 50 58" width="50" height="58">${p('M3 4h44v26c0 13-10 20-22 26C13 50 3 43 3 30Z', RED)}${p('M7 8h36v22c0 10-8 16-18 21C15 46 7 40 7 30Z', 'none', `style="stroke:${GOLD};stroke-width:1.2"`)}</svg>`;
+  SHIELD = `<svg class="shield" aria-hidden="true" viewBox="0 0 50 58" width="38" height="44">${p('M3 4h44v26c0 13-10 20-22 26C13 50 3 43 3 30Z', RED)}${p('M7 8h36v22c0 10-8 16-18 21C15 46 7 40 7 30Z', 'none', `style="stroke:${GOLD};stroke-width:1.2"`)}</svg>`;

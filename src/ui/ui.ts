@@ -92,7 +92,7 @@ function refresh() {
   $('light').style.setProperty('--at', String(run.light));
   const shaping = tool.name === 'land',
     old = document.querySelector('[data-t=land] svg + svg');
-  if (old) old.outerHTML = svg(shaping ? MODES[tool.mode][1] : TOOLS.land[1], 40, shaping ? 'class="mode"' : '');
+  if (old) old.outerHTML = svg(shaping ? MODES[tool.mode][1] : TOOLS.land[1], 30, shaping ? 'class="mode"' : '');
   showPopup();
 }
 function stepBack() {
@@ -111,7 +111,7 @@ export function startUi() {
   $('fx').innerHTML = svg(SETTINGS, 26);
   $('light').innerHTML = SKIES.map(([n, i], k) => `<button data-l="${k}" ${named(n)}>${svg(i, 24)}</button>`).join('');
   $('tools').innerHTML = Object.entries(TOOLS)
-    .map(([k, [n, i]]) => `<button data-t="${k}" ${named(n)}>${SHIELD}${svg(i, 40)}</button>`)
+    .map(([k, [n, i]]) => `<button data-t="${k}" ${named(n)}>${SHIELD}${svg(i, 30)}</button>`)
     .join('');
   const dot = (d: number) => `<i class="dot" style="width:${d}px;height:${d}px"></i>`;
   $('sub').innerHTML =
