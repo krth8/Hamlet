@@ -40,7 +40,7 @@ let cache = new Map<string, Chunk>(),
   next = cache;
 /** First changed instance per part. The renderer uploads from there. */
 export const changedFrom = {} as Record<PartName, number>;
-/** Detail level per building, by seed. Missing means full detail. */
+/** Detail level by seed, for buildings and all that is drawn as a line. Missing means full detail. */
 export const lods = new Map<number, number>();
 /** What was decided for each building the last time, by seed */
 export const plans = new Map<number, Plan>();
@@ -175,15 +175,20 @@ export function buildParts() {
       }
     });
   }
+  const away = (s: number) => (lods.get(s) ?? 0) > 0;
   for (const b of st.bridges)
-    chunk('b' + b.s, [b.p, b.born, wooden(b), b.w, b.h].join() + '|' + along(b.p, 0.34), () =>
-      bridge(b.p, b.s, b.born, wooden(b), b.w, b.h),
+    chunk('b' + b.s, [away(b.s), b.p, b.born, wooden(b), b.w, b.h].join() + '|' + along(b.p, 0.34), () =>
+      bridge(b.p, b.s, b.born, wooden(b), b.w, b.h, away(b.s)),
     );
   for (const p of st.paths)
-    chunk('p' + p.s, [p.p, p.born, p.k, wooden(p, p.b ?? 0), p.w, p.h].join() + '|' + along(p.p, 0.3), () => {
-      if (p.k !== 3) autoBridges(p, wooden(p, p.b ?? 0));
-      path(p);
-    });
+    chunk(
+      'p' + p.s,
+      [away(p.s), p.p, p.born, p.k, wooden(p, p.b ?? 0), p.w, p.h].join() + '|' + along(p.p, 0.3),
+      () => {
+        if (p.k !== 3) autoBridges(p, wooden(p, p.b ?? 0), away(p.s));
+        path(p, away(p.s));
+      },
+    );
   for (const l of st.lamps)
     chunk('l' + l.s, [l.x, l.z, l.k, l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
   for (const f of st.fun) chunk('u' + f.s, [f.x, f.z, f.a, f.k, f.born, groundUnder(f)].join(), () => fun(f));
@@ -204,7 +209,7 @@ export function buildParts() {
   }
   for (const y of st.yards) {
     const style = y.k ? 0 : styleBy(y, 14);
-    chunk('y' + y.s, [y.p, y.k, y.born, style, under(y)].join(), () => yard(y, style));
+    chunk('y' + y.s, [away(y.s), y.p, y.k, y.born, style, under(y)].join(), () => yard(y, style, away(y.s)));
   }
   const forts = st.walls.filter((w) => w.p.length > 1).map(fort);
   for (const f of forts) {

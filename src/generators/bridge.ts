@@ -3,7 +3,7 @@ import { H, W, samp } from '../core/grid';
 import { clamp, mix, pick, rng } from '../core/math';
 import type { Pt, Rand, Stroke } from '../core/types';
 import { frame, put, setBorn } from './parts';
-import { MORTAR, STONE } from './style';
+import { MORTAR, ROCK, STONE } from './style';
 
 /** Where a bridge goes and how high it is: along it, `t` runs from 0 to 1 */
 /** `high` tells how much it arches */
@@ -28,14 +28,14 @@ export function deck(pts: Pt[], high = 1) {
     Math.max(mix(y0, y1, t) + rise * lift(t), Math.min(wl + 0.75, mix(y0, y1, t) + 3 * lift(t) + 0.0)) + 0.06;
   return { pts, L, wl, dk };
 }
-export function bridge(line: Pt[], seed: number, b?: number, wood = false, wide = 1, high = 1) {
+export function bridge(line: Pt[], seed: number, b?: number, wood = false, wide = 1, high = 1, far = false) {
   const { pts, L, wl, dk } = deck(line, high),
     n = pts.length,
     wid = 0.72 * wide;
   if (n < 4) return;
   const r = rng(seed);
   setBorn(b);
-  if (wood) return timber(pts, r, dk, wide);
+  if (wood) return timber(pts, r, dk, wide, far);
   const na = Math.max(1, Math.round(L / 4.2)),
     sp = L / na;
   for (let i = 0; i < n; i++) {
@@ -56,6 +56,13 @@ export function bridge(line: Pt[], seed: number, b?: number, wood = false, wide 
     if (Math.abs(q) < 1) u = Math.max(u, wl - 0.15 + (dm - 0.42 - wl + 0.15) * Math.sqrt(1 - q * q));
     u = Math.min(u, y - 0.3);
     frame(p[0], 0, p[1], ry);
+    if (far) {
+      // whole blocks of stone, two steps long on top
+      if (y - 0.05 > u) put('wall', 0, (y + u) / 2, 0, wid * 2 + 0.1, y - u, 0.37, ROCK);
+      if (i % 2 === 0)
+        for (const e of [-1, 1]) put('box', e * wid, y + 0.17, 0, 0.22, 0.34, 0.76, STONE[2]!, 0, -slope);
+      continue;
+    }
     if (y - 0.12 > u) put('box', 0, (y - 0.1 + u) / 2, 0, wid * 2 - 0.12, y - 0.1 - u, 0.37, MORTAR, dl);
     for (const e of [-1, 1]) {
       for (let v = y - 0.16, row = 0; v > u - 0.05; v -= 0.23, row++)
@@ -109,6 +116,7 @@ export function bridge(line: Pt[], seed: number, b?: number, wood = false, wide 
         1.02 + r() * 0.16,
       );
   }
+  if (far) return;
   for (let k = 0; k < na; k++) {
     const mid = (k + 0.5) * sp,
       hw = sp / 2 - 0.32,
@@ -148,7 +156,7 @@ export function bridge(line: Pt[], seed: number, b?: number, wood = false, wide 
 }
 
 /** A bridge of planks on trestles, with a rail of round poles */
-function timber(pts: Pt[], r: Rand, dk: (t: number) => number, wide: number) {
+function timber(pts: Pt[], r: Rand, dk: (t: number) => number, wide: number, far: boolean) {
   const n = pts.length,
     wid = 0.74 * wide,
     WOOD = ['#a98a68', '#9c7e5e', '#b89a77', '#8f7458'];
@@ -161,7 +169,11 @@ function timber(pts: Pt[], r: Rand, dk: (t: number) => number, wide: number) {
       tilt = -Math.atan2(dk(Math.min(1, t + 1 / n)) - dk(Math.max(0, t - 1 / n)), 0.68),
       dl = t * 1.1;
     frame(pts[i]![0], y, pts[i]![1], ry);
-    for (const e of [-0.085, 0.085])
+    if (far && i % 2 === 0) {
+      put('box', 0, 0, 0, wid * 2 + 0.05, 0.14, 0.76, pick(WOOD, r), 0, tilt, 0, 0, 0.88);
+      for (const e of [-1, 1]) put('box', e * wid, 0.62, 0, 0.09, 0.14, 0.76, WOOD[3]!, 0, tilt);
+    }
+    for (const e of far ? [] : [-0.085, 0.085])
       put(
         'stone',
         (r() - 0.5) * 0.08,
@@ -177,7 +189,7 @@ function timber(pts: Pt[], r: Rand, dk: (t: number) => number, wide: number) {
         0,
         0.92 + r() * 0.16,
       );
-    for (const e of [-1, 1]) {
+    for (const e of far ? [] : [-1, 1]) {
       put('box', e * (wid - 0.16), -0.13, 0, 0.14, 0.18, 0.37, '#6d5440', dl, tilt);
       for (const h of [0.36, 0.68])
         put('box', e * wid, h, 0, 0.075, 0.075, 0.37, h > 0.5 ? '#a98a68' : '#8f7458', dl + 0.3, tilt);
@@ -214,5 +226,5 @@ export function spans(f: Stroke) {
   }
   return out;
 }
-export const autoBridges = (f: Stroke, wood = false) =>
-  spans(f).forEach(({ p, s }) => bridge(p, s, f.born, wood, f.w, f.h));
+export const autoBridges = (f: Stroke, wood = false, far = false) =>
+  spans(f).forEach(({ p, s }) => bridge(p, s, f.born, wood, f.w, f.h, far));

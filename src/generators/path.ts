@@ -4,7 +4,7 @@ import { clamp, pick, rng } from '../core/math';
 import { outside } from '../core/terrain';
 import type { Pt, Stroke } from '../core/types';
 import { st } from '../core/village';
-import { frame, put, setBorn } from './parts';
+import { frame, put, setBorn, setLeast } from './parts';
 import { STONE } from './style';
 
 /** A path that climbs more than this becomes stairs */
@@ -14,13 +14,13 @@ const STEP = 0.1,
   PLANKS = ['#a98a68', '#9c7e5e', '#b89a77', '#8f7458'];
 
 /** What a path needs besides paint on the ground: stairs where it is steep, or planks all the way. */
-export function path(f: Stroke) {
+export function path(f: Stroke, far = false) {
   setBorn(f.born);
-  if (f.k === 3) boards(f);
-  else {
-    stairs(f);
-    strew(f);
-  }
+  if (f.k === 3) return far ? strips(f) : boards(f);
+  setLeast(far ? 0.3 : 0);
+  stairs(f);
+  strew(f);
+  setLeast(0);
 }
 
 /** Stones kicked to the side lie half buried where the grass begins, some alone and some together */
@@ -133,6 +133,30 @@ export function boardwalk(f: Stroke) {
   for (let n = 0; n < 6; n++)
     y = y.map((v, i) => Math.max(v, (y[Math.max(0, i - 1)]! + v * 2 + y[Math.min(y.length - 1, i + 1)]!) / 4));
   return { p, y };
+}
+/** The same from afar: single planks would only flicker, so there is one long strip in changing shades */
+function strips(f: Stroke) {
+  const { p, y } = boardwalk(f),
+    r = rng(f.s + 5),
+    STEP = 3;
+  for (let i = 0; i < p.length - 1; i += STEP) {
+    const j = Math.min(p.length - 1, i + STEP),
+      [x0, z0] = p[i]!,
+      [x1, z1] = p[j]!,
+      x = (x0 + x1) / 2,
+      z = (z0 + z1) / 2,
+      long = Math.hypot(x1 - x0, z1 - z0),
+      h = (y[i]! + y[j]!) / 2,
+      low = samp(H, x, z) - h;
+    frame(x, h, z, Math.atan2(x1 - x0, z1 - z0));
+    // the gaps between planks make it a little darker
+    const tilt = -Math.atan2(y[j]! - y[i]!, long);
+    put('box', 0, 0, 0, 1.38, 0.13, long + 0.16, pick(PLANKS, r), 0, tilt, 0, 0, 0.86 + r() * 0.08);
+    // its edges are still there when snow lies on it
+    for (const e of [-0.68, 0.68]) put('box', e, 0.02, 0, 0.1, 0.2, long + 0.1, '#7d624a', 0, tilt);
+    if (low < -0.3 && i % (STEP * 2) === 0)
+      for (const e of [-0.62, 0.62]) put('trunk', e, low / 2, 0, 0.14, 0.2 - low, 0.14, '#7d624a');
+  }
 }
 /** Planks on beams */
 function boards(f: Stroke) {

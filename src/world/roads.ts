@@ -58,6 +58,14 @@ let nodes: Node[] = [],
   raised = new Squares<{ x: number; z: number; y: number }>(1),
   fences = new Squares<{ x: number; z: number }>(1);
 export let doors: Spot[] = [];
+/** Houses by the square they reach into. A town has many, and all but a few are too far away to matter. */
+const YARDSTICK = 3,
+  none: House[] = [];
+let blocks = new Map<number, House[]>();
+const block = (i: number, j: number) => i * 8192 + j;
+/** Those less than a metre from a point, and maybe some more */
+export const housesBy = (x: number, z: number): readonly House[] =>
+  blocks.get(block(Math.floor(x / YARDSTICK), Math.floor(z / YARDSTICK))) ?? none;
 
 /** Height of what one walks on: a bridge, planks or the ground */
 export function floorAt(x: number, z: number) {
@@ -79,7 +87,7 @@ export function clear([a, b]: Pt, [c, d]: Pt) {
   for (let i = 0; i <= n; i++) {
     const x = a + ((c - a) * i) / n,
       z = b + ((d - b) * i) / n;
-    if (wet(x, z) || fenced(x, z) || st.houses.some((h) => outside(h, x, z) < 0.12)) return false;
+    if (wet(x, z) || fenced(x, z) || housesBy(x, z).some((h) => outside(h, x, z) < 0.12)) return false;
   }
   return true;
 }
@@ -104,6 +112,18 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
   close = new Squares(2);
   raised = new Squares(1);
   fences = new Squares(1);
+  blocks = new Map();
+  for (const h of st.houses) {
+    const R = (h.r ?? Math.hypot(h.w, h.d) / 2) + 1,
+      to = (v: number) => Math.floor(v / YARDSTICK);
+    for (let i = to(h.x - R); i <= to(h.x + R); i++)
+      for (let j = to(h.z - R); j <= to(h.z + R); j++) {
+        const k = block(i, j),
+          l = blocks.get(k);
+        if (l) l.push(h);
+        else blocks.set(k, [h]);
+      }
+  }
   const raise = (line: Pt[], high?: number) => {
     const { pts, dk } = deck(line, high);
     if (pts.length > 3) pts.forEach(([x, z], i) => raised.add({ x, z, y: dk(i / (pts.length - 1)) + 0.04 }));
@@ -172,7 +192,7 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
         p = curve(f.p, 0.5);
       let last = -1;
       p.forEach(([x, z], k) => {
-        const shut = wet(x, z) || st.houses.some((h) => outside(h, x, z) < -0.15 && !plans.get(h.s)?.pass);
+        const shut = wet(x, z) || housesBy(x, z).some((h) => outside(h, x, z) < -0.15 && !plans.get(h.s)?.pass);
         if (shut) return void (last = -1);
         const i = nodes.length,
           end = k === 0 || k === p.length - 1;
@@ -211,12 +231,19 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
 }
 /** A place with its way to the net, if there is one near */
 export function spot(x: number, z: number, reach = 14): Spot {
-  const l = close
-    .near(x, z, reach)
-    .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))
+  const nearest = (r: number) =>
+      close
+        .near(x, z, r)
+        .map((n) => ({ n, d: Math.hypot(n.x - x, n.z - z) }))
+        .sort((a, b) => a.d - b.d),
+    open = ({ n }: { n: Node }) => clear([x, z], [n.x, n.z]);
+  // most stand close to a path, and need not look through all there is
+  const by = nearest(Math.min(4, reach)).slice(0, 6).find(open);
+  if (by) return { x, z, node: by.n.i };
+  const l = nearest(reach)
     .filter((_, i) => i < 6 || i % 12 === 0)
     .slice(0, 14);
-  return { x, z, node: l.find((n) => clear([x, z], [n.x, n.z]))?.i ?? -1 };
+  return { x, z, node: l.find(open)?.n.i ?? -1 };
 }
 export const net = (s: Spot) => (s.node < 0 ? -1 : nodes[s.node]!.net);
 

@@ -1,5 +1,7 @@
 /** Colours shared by bridges, lamps and banks */
 export const MORTAR = '#c2b69e';
+/** A wall of such stones as one piece, seen from afar */
+export const ROCK = '#b1a996';
 export const STONE = ['#b9ab92', '#a99a83', '#c6b99f', '#9c9484', '#b3a08a'],
   WOOD = '#5b3d29';
 /** Trees are drawn this much larger than their stored size, to stand taller than a cottage */

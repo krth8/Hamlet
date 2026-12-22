@@ -579,15 +579,32 @@ const SMALL = new Set<Look>(['sheep', 'horse', 'hen', 'stag', 'doe', 'rabbit']),
     bird: [0.3, 0.3],
     moth: [0.12, 0.12],
   };
-const FAR = touch ? 70 : 110;
+const FAR = touch ? 80 : 120;
+/** What the camera sees, to leave out everyone else */
+const view = new T.Frustum(),
+  ball = new T.Sphere(new T.Vector3(), 2.2);
+/** Colours as the shader wants them. There are only a few, worn by many. */
+const dyes = new Map<string, number>();
+const dye = (t: string) => {
+  let n = dyes.get(t);
+  if (n === undefined) dyes.set(t, (n = pack(col.set(t))));
+  return n;
+};
 
 /** Show everyone who is near enough to be seen */
 export function drawCreatures() {
   const n: Partial<Record<Look, number>> = {};
   let shadows = 0,
     bubbles = 0;
+  cam.updateMatrixWorld();
+  view.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem);
   for (const b of indoors.length ? [...beings, ...indoors] : beings) {
     if (b.here < 0.02) continue;
+    // first a rough look, before their exact place is worked out
+    const away = Math.hypot(b.x - cam.position.x, groundAt(b.x, b.z) - cam.position.y, b.z - cam.position.z);
+    if (away > FAR) continue;
+    ball.center.set(b.x, groundAt(b.x, b.z) + 0.8 + (b.up ?? 0), b.z);
+    if (!view.intersectsSphere(ball)) continue;
     const pose = b.pose?.(b, U.t.value),
       swims = b.look === 'duck',
       y = pose
@@ -595,7 +612,7 @@ export function drawCreatures() {
         : swims
           ? Math.max(groundAt(b.x, b.z), samp(W, b.x, b.z), 0)
           : (b.level?.(b.x, b.z) ?? floorAt(b.x, b.z));
-    if (V.set(pose?.x ?? b.x, y, pose?.z ?? b.z).distanceToSquared(cam.position) > FAR * FAR) continue;
+    V.set(pose?.x ?? b.x, y, pose?.z ?? b.z);
     const c = (crowds[b.look] ??= crowd(b.look)),
       i = n[b.look] ?? 0;
     if (i >= CAP) continue;
@@ -603,7 +620,8 @@ export function drawCreatures() {
     const e = 0.25,
       // pops up a little too big before it settles, like the buildings do
       q = b.here - 1,
-      size = b.size * Math.max(0.001, 1 + 2.7 * q * q * q + 1.7 * q * q);
+      // and shrinks away in the distance
+      size = b.size * Math.max(0.001, 1 + 2.7 * q * q * q + 1.7 * q * q) * Math.min(1, (FAR - away) / 8 + 0.01);
     if (pose || swims || y > groundAt(b.x, b.z) + 0.05) N.copy(UP);
     else
       N.set(
@@ -625,8 +643,7 @@ export function drawCreatures() {
     V.y -= up;
     c.mesh.setMatrixAt(i, M);
     c.move.setXYZW(i, b.step, b.v / b.size, b.settled, ACTS.indexOf(busyWith(b)) + (b.s % 97) / 100);
-    const [t1 = 0, t2 = 0, t3 = 0] = b.tints.map((t) => pack(col.set(t)));
-    c.tints.setXYZ(i, t1, t2, t3);
+    c.tints.setXYZ(i, dye(b.tints[0]), dye(b.tints[1]), dye(b.tints[2]));
     if (b.say && bubbles < TALK) {
       say.at.setXYZ(bubbles, V.x, y + (b.look === 'rider' ? 2.05 : 1.5) * size, V.z);
       say.rest.aSay!.setXY(bubbles++, SAYS.indexOf(b.say.what), b.say.time);

@@ -81,6 +81,9 @@ export const setBorn = (t?: number, from?: number) => {
   climb = from === undefined ? 0 : 0.16;
   foot = from ?? 0;
 };
+/** Parts smaller than this are left out, for what is seen from afar. Call it with 0 afterwards. */
+let least = 0;
+export const setLeast = (size: number) => void (least = size);
 export const frame = (x: number, y: number, z: number, ry: number) =>
   F.compose(V.set(x, y, z), Q.setFromEuler(E.set(0, ry, 0)), Sc.set(1, 1, 1));
 
@@ -107,6 +110,7 @@ export function put(
   rz = 0,
   shade = 1,
 ) {
+  if (a < least && b < least && c < least) return;
   M.compose(V.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), Sc.set(a, b, c)).premultiply(F);
   if (!knife) return lay(t, M, color, delay, shade);
   for (const [t2, m] of knife(t, M)) lay(t2, m, color, delay, shade);

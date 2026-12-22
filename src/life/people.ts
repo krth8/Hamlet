@@ -8,7 +8,7 @@ import { dug, grown } from '../core/yards';
 import { posts, type Posts } from '../generators/trade';
 import { plans } from '../generators/build';
 import { spots, type Place } from '../world/place';
-import { clear, doors, lengthOf, net, route, spot, wet, type Spot } from '../world/roads';
+import { clear, doors, housesBy, lengthOf, net, route, spot, wet, type Spot } from '../world/roads';
 import type { Thing } from '../world/rules';
 import { run, touch } from '../state';
 import { anywhere, leave, outing, stillThere } from './leisure';
@@ -107,7 +107,7 @@ function hitch(to: Spot): Spot | null {
       x = to.x + Math.cos(a) * d,
       z = to.z + Math.sin(a) * d,
       busy = pathAt(x, z) > 60;
-    if ((busy && second) || st.houses.some((h) => outside(h, x, z) < 0.9) || depth(x, z) > -0.1) continue;
+    if ((busy && second) || housesBy(x, z).some((h) => outside(h, x, z) < 0.9) || depth(x, z) > -0.1) continue;
     if (!clear([to.x, to.z], [x, z])) continue;
     const s = spot(x, z);
     if (net(s) !== net(to)) continue;
@@ -310,6 +310,9 @@ function* friends(g: Game) {
   for (const b of children) if (people.get(b.id)?.game === g && out(b) && Math.hypot(b.x - g.x, b.z - g.z) < 6) yield b;
 }
 let children: Being[] = [];
+/** How many have made plans in this frame, and how many may */
+let planning = 0;
+const PLANS = 2;
 
 function next(b: Being): Task {
   const p = people.get(b.id)!;
@@ -319,6 +322,9 @@ function next(b: Being): Task {
   }
   const t = p.todo.shift();
   if (t) return t;
+  // finding a way takes a while, so only a few make plans at once and the rest wait their turn
+  if (planning >= PLANS) return { act: b.act, pose: b.pose, face: b.face, inside: b.inside, time: 0.05 + r() * 0.15 };
+  planning++;
   b.look = p.self;
   if (p.idling) {
     leave(b);
@@ -384,7 +390,7 @@ function stable(id: string, home: Spot, old: Map<string, Being>): Person['horse'
         next: () => ({ act: r() < 0.55 ? 'eat' : 'stand', time: 4 + r() * 9 }),
       });
   // something was built where it stood
-  if (st.houses.some((h) => outside(h, b.x, b.z) < 0.6)) Object.assign(b, { x: place.x, z: place.z, here: 0 });
+  if (housesBy(b.x, b.z).some((h) => outside(h, b.x, b.z) < 0.6)) Object.assign(b, { x: place.x, z: place.z, here: 0 });
   return { b, home: place };
 }
 /** Into the saddle and out of it */
@@ -495,7 +501,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>): Be
         Object.assign(p, mine);
         if (was.look !== 'rider' && !p.idling) was.look = self;
         const stuck = [[was.x, was.z] as Pt, ...was.route.slice(0, 12)].some(
-          ([x, z]) => wet(x, z) || st.houses.some((o) => !plans.get(o.s)?.pass && outside(o, x, z) < -0.35),
+          ([x, z]) => wet(x, z) || housesBy(x, z).some((o) => !plans.get(o.s)?.pass && outside(o, x, z) < -0.35),
         );
         if (p.idling && !stillThere(was)) {
           // the place they were at was moved or taken away
@@ -511,7 +517,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>): Be
           }
         } else if (stuck && !(p.idling && was.pose)) {
           p.todo = [];
-          if (wet(was.x, was.z) || st.houses.some((o) => outside(o, was.x, was.z) < 0))
+          if (wet(was.x, was.z) || housesBy(was.x, was.z).some((o) => outside(o, was.x, was.z) < 0))
             Object.assign(was, { x: home.x, z: home.z, here: 0 });
           give(was, {});
         }
@@ -554,7 +560,7 @@ function shoreBy(h: House): Pt | null {
       const a = k * 0.5236 + hash(h.s, 6),
         x = h.x + Math.cos(a) * d,
         z = h.z + Math.sin(a) * d;
-      if (depth(x, z) > -0.05 || depth(x, z) < -0.5 || st.houses.some((o) => outside(o, x, z) < 0.3)) continue;
+      if (depth(x, z) > -0.05 || depth(x, z) < -0.5 || housesBy(x, z).some((o) => outside(o, x, z) < 0.3)) continue;
       if (waterFrom(x, z)) return [x, z];
     }
   return null;
@@ -578,9 +584,10 @@ const speak = (b: Being, what: Say, time = 1.8) => void (b.say = { what, time })
 /** People who come across one another stop for a chat, and riders shout at whoever is in their way */
 export function meet(all: Being[], dt: number) {
   clock += dt;
+  planning = 0;
   if ((due -= dt) > 0) return;
   due = 0.25;
-  if (met.size > 400) met.clear();
+  if (met.size > 400) for (const [k, until] of met) if (until < clock) met.delete(k);
   const about = all.filter((b) => people.has(b.id) && out(b));
   about.forEach((b, i) => {
     if (!b.halt && !b.say && !b.route.length && (b.act === 'sit' || b.act === 'talk') && r() < 0.1)
@@ -612,10 +619,12 @@ export function meet(all: Being[], dt: number) {
         } else other.halt = { time: 2, act: 'stand', face: [rider.x, rider.z] };
         continue;
       }
-      if (d > 1.25) continue;
+      if (d > 1.25 || clock < Math.max(met.get(b.id) ?? 0, met.get(o.id) ?? 0)) continue;
       met.set(pair, clock + 45);
       if (r() > 0.55 || b.act === 'work' || o.act === 'work') continue;
       const time = 3 + r() * 5;
+      // enough talk for now, there are things to do
+      for (const w of [b, o]) met.set(w.id, clock + time + 20 + r() * 25);
       b.halt = { time, act: 'talk', face: [o.x, o.z] };
       o.halt = { time, act: 'talk', face: [b.x, b.z] };
       speak(b, 'chat');

@@ -17,17 +17,30 @@ export function pickDetail(most = 3) {
   const used = Math.max(...(['stone', 'box', 'tile'] as const).map((k) => batches[k].count / batches[k].cap));
   if (used > 0.8) squeeze = Math.max(0.3, squeeze * 0.97);
   else if (used < 0.45) squeeze = Math.min(1, squeeze * 1.01);
+  const { x: cx, y: cy, z: cz } = cam.position,
+    away = (x: number, z: number) => Math.hypot(x - cx, groundAt(x, z) - cy, z - cz),
+    // all that is drawn as a line is as near as its nearest part
+    lines = [...st.paths, ...st.bridges, ...st.yards].map((f) => {
+      const by = Math.ceil(f.p.length / 10);
+      let d = Infinity;
+      f.p.forEach(([x, z], i) => {
+        if (i % by === 0 || i === f.p.length - 1) d = Math.min(d, away(x, z));
+      });
+      return { s: f.s, d, born: f.born, most: 1 };
+    }),
+    houses = st.houses.map((h) => ({ s: h.s, d: Math.hypot(h.x - cx, h.y - cy, h.z - cz), born: h.born, most: 2 }));
   const walls = st.walls.map((w) => {
     const [x, z] = w.p[w.p.length >> 1]!;
-    return { s: w.s, x, y: groundAt(x, z), z, born: w.born };
+    return { s: w.s, d: away(x, z), born: w.born, most: 2 };
   });
-  for (const h of [...st.houses, ...walls]) {
-    const old = lods.get(h.s) ?? 0,
-      d = Math.hypot(h.x - cam.position.x, h.y - cam.position.y, h.z - cam.position.z);
+  for (const h of [...houses, ...walls, ...lines]) {
+    const old = lods.get(h.s) ?? 0;
     let lod = 0;
     // fresh buildings keep every stone while they pop up
     if (h.born === undefined || U.t.value - h.born > 5)
-      for (const [i, step] of STEPS.entries()) if (d > step * squeeze * (old > i ? 1 - SLACK : 1 + SLACK)) lod = i + 1;
+      for (const [i, step] of STEPS.entries())
+        if (h.d > step * squeeze * (old > i ? 1 - SLACK : 1 + SLACK)) lod = i + 1;
+    lod = Math.min(lod, h.most);
     if (lod === old) continue;
     lods.set(h.s, lod);
     run.dirty = true;

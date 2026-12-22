@@ -5,8 +5,8 @@ import { outside } from '../core/terrain';
 import type { Pt, Rand, Yard } from '../core/types';
 import { st } from '../core/village';
 import { FENCE, FIELD, GARDEN, ORCHARD, PICKET, POLES, STONES, edge, grown, outline, within } from '../core/yards';
-import { frame, put, setBorn } from './parts';
-import { STONE } from './style';
+import { frame, put, setBorn, setLeast } from './parts';
+import { ROCK, STONE } from './style';
 
 const PALE = ['#efe6d3', '#e6dcc6', '#f4eddd'],
   GREY = ['#a3978a', '#94887b', '#b0a598'],
@@ -14,14 +14,16 @@ const PALE = ['#efe6d3', '#e6dcc6', '#f4eddd'],
   LEAVES = ['#86a85a', '#94b468', '#78984f'];
 
 /** `style` is the building style around it, for a fence left to suit itself */
-export function yard(y: Yard, style: number) {
+export function yard(y: Yard, style: number, far = false) {
   setBorn(y.born);
   const k = y.k ?? FENCE,
     area = grown(y) ? outline(y) : null;
+  setLeast(far ? 0.3 : 0);
   if (k === FIELD || k === GARDEN) rows(y, area!, k === GARDEN);
   if (k === ORCHARD) orchard(y, area!);
-  if (k === GARDEN) fence([...area!, area![0]!], PICKET, y.s);
-  if (!grown(y)) fence(closed(y), k === FENCE ? [PICKET, STONES, POLES][style]! : k, y.s);
+  if (k === GARDEN) fence([...area!, area![0]!], PICKET, y.s, far);
+  if (!grown(y)) fence(closed(y), k === FENCE ? [PICKET, STONES, POLES][style]! : k, y.s, far);
+  setLeast(0);
 }
 /** The line of a fence. Ends that nearly meet are joined. */
 function closed(y: Yard): Pt[] {
@@ -32,9 +34,9 @@ function closed(y: Yard): Pt[] {
 }
 
 /** A fence follows the ground, opens in a gate where a path goes through, and stops at houses and deep water. */
-function fence(line: Pt[], kind: number, seed: number) {
+function fence(line: Pt[], kind: number, seed: number, far: boolean) {
   const r = rng(seed),
-    bay = kind === STONES ? 0.42 : kind === POLES ? 1.25 : 1.15;
+    bay = kind === STONES && !far ? 0.42 : kind === POLES ? 1.25 : 1.15;
   // even posts along the line
   const posts: Pt[] = [line[0]!];
   for (let i = 1, left = bay; i < line.length; i++) {
@@ -103,6 +105,18 @@ function fence(line: Pt[], kind: number, seed: number) {
         0,
         0.94 + r() * 0.12,
       );
+    if (far) {
+      // what lies between the posts is one piece, or it would only flicker
+      if (kind === STONES) put('wall', 0, 0.36, 0, 0.36, 0.76, long + 0.06, ROCK, 0, tilt, 0, 0, 0.96 + r() * 0.05);
+      else if (kind === POLES) {
+        post(0.95, 0.12, GREY[1]!);
+        for (const h of [0.3, 0.62]) put('box', 0, h, 0, 0.08, 0.13, long, pick(GREY, r), 0, tilt);
+      } else {
+        post(0.74, 0.13, PALE[0]!);
+        put('box', 0, 0.42, 0, 0.05, 0.5, long, pick(PALE, r), 0, tilt, 0, 0, 0.9);
+      }
+      continue;
+    }
     if (kind === STONES) {
       for (let row = 0; row < 3; row++)
         put(
