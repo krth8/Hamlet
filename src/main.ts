@@ -6,6 +6,7 @@ import { st, unpack } from './core/village';
 import { batches } from './generators/parts';
 import { camera, cs, ct, fit } from './input/camera';
 import { busy, listen, tick } from './input/pointer';
+import { growFlora, showFlora } from './render/flora';
 import { growGrass, moveGrass, quality, thin } from './render/grass';
 import { lightLamps } from './render/lamps';
 import { detailRocks } from './render/rocks';
@@ -66,8 +67,10 @@ export function step(now: number) {
   if (cs.d < 130 && moveGrass(cs.x, cs.z)) {
     paintGrass();
     growGrass();
+    growFlora();
   }
   thin(cs.d);
+  showFlora(cs.d);
   haze(cs.d);
   turnLight(dt);
   lightLamps(dt);

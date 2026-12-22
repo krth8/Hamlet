@@ -1,9 +1,11 @@
 import { rebuildGround } from './core/terrain';
 import { buildParts } from './generators/build';
+import { st } from './core/village';
 import { unsettle } from './life/life';
 import { air } from './render/air';
 import { tendWoods } from './render/backdrop';
 import { tendRocks } from './render/rocks';
+import { growFlora } from './render/flora';
 import { growGrass } from './render/grass';
 import { syncGround } from './render/ground';
 import { placeLamps } from './render/lamps';
@@ -11,6 +13,7 @@ import { uploadParts } from './render/parts';
 import { shapeCreek } from './render/water';
 import { run } from './state';
 
+let wild = '';
 /** Village data to picture. Only tiles whose ground changed are redone. */
 export function rebuild() {
   const t0 = performance.now(),
@@ -19,6 +22,10 @@ export function rebuild() {
   tendWoods(changed);
   tendRocks(changed);
   if (changed.size) growGrass();
+  // what grows wild minds the trees and houses too
+  const now = JSON.stringify([st.trees.length, st.cut.length, st.houses, st.yards.map((y) => [y.s, y.k, y.p.length])]);
+  if (changed.size || now !== wild) growFlora();
+  wild = now;
   buildParts();
   uploadParts();
   unsettle();

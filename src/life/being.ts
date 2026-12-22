@@ -4,7 +4,8 @@ import type { Pt } from '../core/types';
 /** What someone can be busy with while standing still. The order is known to the shader in render/creatures. */
 export const ACTS = ['stand', 'eat', 'rest', 'talk', 'work', 'wave', 'sit', 'craft', 'fish'] as const;
 export type Act = (typeof ACTS)[number];
-export type Look = 'sheep' | 'hen' | 'duck' | 'cap' | 'dress' | 'hat' | 'rider';
+export type Look =
+  'sheep' | 'hen' | 'duck' | 'stag' | 'doe' | 'rabbit' | 'bird' | 'moth' | 'cap' | 'dress' | 'hat' | 'rider';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
 export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
 export type Say = (typeof SAYS)[number];
@@ -22,6 +23,8 @@ export interface Task {
   inside?: boolean;
   /** on horseback, say */
   look?: Look;
+  /** for those with wings: how high over the ground, there and on the way */
+  up?: number;
 }
 /**
  * Anyone who moves about, person or animal. They all walk, turn and keep apart in the same way; only `next`, which
@@ -39,6 +42,9 @@ export interface Being {
   /** colours of the parts that differ from one to another */
   tints: [string, string, string];
   next(b: Being): Task;
+  /** height over the ground now, and where it is going */
+  up?: number;
+  rise?: number;
   route: Pt[];
   pace: number;
   act: Act;
@@ -84,6 +90,7 @@ export function give(b: Being, t: Task) {
   b.face = t.face;
   b.inside = t.inside ?? false;
   if (t.look) b.look = t.look;
+  if (t.up !== undefined) b.rise = t.up;
 }
 export const busyWith = (b: Being) => b.halt?.act ?? b.act;
 /** Can be met and spoken to */
@@ -114,6 +121,13 @@ export function live(all: Being[], dt: number): Being[] {
       b.time -= dt;
       if (b.time <= 0) give(b, b.next(b));
     }
+    if (b.rise !== undefined) {
+      // up at once, and down to land at the very end
+      const left = to ? Math.hypot(to[0] - b.x, to[1] - b.z) : 0,
+        high = b.route.length ? Math.max(b.rise, Math.min(left * 0.8, b.look === 'moth' ? 0 : 3.5)) : b.rise;
+      b.up = mix(b.up ?? 0, high, Math.min(1, dt * (b.look === 'moth' ? 1.2 : 2.2)));
+      if (b.up < 0.02) b.up = 0;
+    }
     b.v = mix(b.v, want, Math.min(1, dt * 7));
     b.settled = mix(b.settled, b.route.length && !b.halt ? 0 : 1, Math.min(1, dt * 5));
     b.x += Math.sin(b.a) * b.v * dt;
@@ -127,7 +141,7 @@ export function live(all: Being[], dt: number): Being[] {
 function apart(all: Being[], dt: number) {
   const cells = new Map<number, Being[]>();
   for (const b of all) {
-    if (b.here < 0.5) continue;
+    if (b.here < 0.5 || b.up) continue;
     const i = Math.floor(b.x),
       j = Math.floor(b.z);
     for (let p = -1; p < 2; p++)
@@ -150,4 +164,5 @@ function apart(all: Being[], dt: number) {
     else cells.set(k, [b]);
   }
 }
-const girth = (b: Being) => (b.look === 'sheep' ? 1.2 : b.look === 'rider' ? 1.5 : 0.8) * b.size;
+const girth = (b: Being) =>
+  (b.look === 'sheep' ? 1.2 : b.look === 'rider' || b.look === 'stag' || b.look === 'doe' ? 1.5 : 0.8) * b.size;

@@ -16,7 +16,10 @@ const BODY = 0,
   OTHER_ARM = 5,
   /** held in the hand: a hoe while working, and a lantern after dark */
   TOOL = 6,
-  LANTERN = 7;
+  LANTERN = 7,
+  /** 8 is the top of the lantern */
+  WING = 9,
+  OTHER_WING = 10;
 interface Bit {
   g: T.BufferGeometry;
   color: string;
@@ -160,6 +163,58 @@ function horseman() {
     ]),
   ]);
 }
+/** A thin wing out to one side, rounded at the tip */
+const wing = (e: number, span: number, deep: number, y: number, z: number) =>
+  new T.SphereGeometry(0.5, 8, 5).scale(span, 0.02, deep).translate(e * (span / 2 + 0.02), y, z);
+function deer(horns: boolean) {
+  const neck = { limb: HEAD, y: 0.72, z: 0.28 };
+  return assemble([
+    { g: ball(0, 0.62, 0, 0.3, 0.33, 0.78), color: '#fff', tint: 1 },
+    { g: ball(0, 0.65, 0.22, 0.27, 0.32, 0.32), color: '#fff', tint: 1 },
+    { g: ball(0, 0.54, 0.02, 0.24, 0.2, 0.6), color: '#fff', tint: 2 },
+    { g: ball(0, 0.68, -0.38, 0.1, 0.15, 0.08, 1), color: '#fff', tint: 2 },
+    {
+      g: new T.CylinderGeometry(0.07, 0.115, 0.42, 9).rotateX(0.55).translate(0, 0.86, 0.37),
+      color: '#fff',
+      tint: 1,
+      ...neck,
+    },
+    { g: ball(0, 1.05, 0.52, 0.15, 0.16, 0.28), color: '#fff', tint: 1, ...neck },
+    { g: ball(0, 1.02, 0.64, 0.09, 0.09, 0.1, 1), color: '#fff', tint: 2, ...neck },
+    { g: ball(0, 1.035, 0.69, 0.04, 0.035, 0.03, 1), color: '#2b2118', ...neck },
+    ...[1, -1].flatMap((e): Bit[] => [
+      {
+        g: ball(0, 0, 0, 0.16, 0.05, 0.08, 1)
+          .rotateZ(e * 0.35)
+          .translate(e * 0.12, 1.12, 0.43),
+        color: '#fff',
+        tint: 1,
+        ...neck,
+      },
+      { g: ball(e * 0.07, 1.08, 0.56, 0.025, 0.04, 0.04, 1), color: '#2b2118', ...neck },
+      ...(horns
+        ? [
+            [0.08, 1.24, 0.42, 0.28, 0.4],
+            [0.17, 1.42, 0.4, 0.22, 0.1],
+            [0.2, 1.32, 0.46, 0.16, 1.1],
+            [0.13, 1.36, 0.36, 0.16, -0.5],
+          ].map(([x, y, z, h, lean]): Bit => ({
+            g: new T.CylinderGeometry(0.012, 0.02, h!, 5).rotateZ(-e * lean!).translate(e * x!, y!, z!),
+            color: '#fff',
+            tint: 3,
+            ...neck,
+          }))
+        : []),
+      ...[0.26, -0.27].flatMap((z): Bit[] => {
+        const limb = { limb: e * z > 0 ? LEG : OTHER, y: 0.52, z };
+        return [
+          { g: tube(e * 0.09, 0.3, z, 0.055, 0.028, 0.5, 7), color: '#fff', tint: 1, ...limb },
+          { g: tube(e * 0.09, 0.03, z, 0.03, 0.035, 0.07, 6), color: '#4f3d30', ...limb },
+        ];
+      }),
+    ]),
+  ]);
+}
 const SHAPES: Record<Look, () => T.BufferGeometry> = {
   sheep() {
     const wool: Bit[] = [
@@ -231,13 +286,82 @@ const SHAPES: Record<Look, () => T.BufferGeometry> = {
       ]),
     ]);
   },
+  stag: () => deer(true),
+  doe: () => deer(false),
+  rabbit() {
+    const head = { limb: HEAD, y: 0.16, z: 0.1 };
+    return assemble([
+      { g: ball(0, 0.13, -0.03, 0.18, 0.2, 0.28), color: '#fff', tint: 1 },
+      { g: ball(0, 0.15, -0.18, 0.09, 0.09, 0.08, 1), color: '#fff', tint: 2 },
+      { g: ball(0, 0.22, 0.13, 0.14, 0.14, 0.17), color: '#fff', tint: 1, ...head },
+      { g: ball(0, 0.2, 0.2, 0.07, 0.06, 0.06, 1), color: '#fff', tint: 2, ...head },
+      ...[1, -1].flatMap((e): Bit[] => [
+        {
+          g: ball(0, 0.09, 0, 0.045, 0.2, 0.03, 1)
+            .rotateX(-0.35)
+            .rotateZ(e * -0.18)
+            .translate(e * 0.04, 0.28, 0.09),
+          color: '#fff',
+          tint: 1,
+          ...head,
+        },
+        { g: ball(e * 0.06, 0.235, 0.17, 0.02, 0.03, 0.03, 1), color: '#2b2118', ...head },
+        { g: ball(e * 0.07, 0.04, 0.08, 0.05, 0.08, 0.1, 1), color: '#fff', tint: 1, limb: LEG, y: 0.1, z: 0.08 },
+        { g: ball(e * 0.085, 0.06, -0.09, 0.07, 0.11, 0.17, 1), color: '#fff', tint: 1, limb: OTHER, y: 0.1, z: -0.09 },
+      ]),
+    ]);
+  },
+  bird() {
+    const head = { limb: HEAD, y: 0.14, z: 0.06 };
+    return assemble([
+      { g: ball(0, 0.11, 0, 0.13, 0.12, 0.24), color: '#fff', tint: 1 },
+      {
+        g: new T.ConeGeometry(0.06, 0.16, 4).scale(1, 1, 0.3).rotateX(-1.45).translate(0, 0.12, -0.17),
+        color: '#fff',
+        tint: 2,
+      },
+      { g: ball(0, 0.18, 0.11, 0.1, 0.1, 0.11), color: '#fff', tint: 1, ...head },
+      {
+        g: new T.ConeGeometry(0.018, 0.06, 5).rotateX(Math.PI / 2).translate(0, 0.175, 0.185),
+        color: '#fff',
+        tint: 3,
+        ...head,
+      },
+      ...[1, -1].flatMap((e): Bit[] => [
+        { g: ball(e * 0.045, 0.2, 0.14, 0.015, 0.02, 0.02, 1), color: '#2b2118', ...head },
+        {
+          g: tube(e * 0.03, 0.03, 0, 0.007, 0.007, 0.07, 4),
+          color: '#fff',
+          tint: 3,
+          limb: e > 0 ? LEG : OTHER,
+          y: 0.06,
+        },
+        {
+          g: wing(e, 0.36, 0.17, 0.15, -0.01),
+          color: '#fff',
+          tint: 2,
+          limb: e > 0 ? WING : OTHER_WING,
+          y: 0.15,
+          z: e * 0.05,
+        },
+      ]),
+    ]);
+  },
+  moth: () =>
+    assemble([
+      { g: ball(0, 0.02, 0, 0.02, 0.02, 0.12, 1), color: '#fff', tint: 2 },
+      ...[1, -1].flatMap((e): Bit[] => [
+        { g: wing(e, 0.13, 0.12, 0.02, 0.025), color: '#fff', tint: 1, limb: e > 0 ? WING : OTHER_WING, y: 0.02, z: 0 },
+        { g: wing(e, 0.1, 0.09, 0.02, -0.045), color: '#fff', tint: 1, limb: e > 0 ? WING : OTHER_WING, y: 0.02, z: 0 },
+      ]),
+    ]),
   cap: person('cap'),
   dress: person('dress'),
   hat: person('hat'),
   rider: horseman,
 };
 /** How far each sinks when it lies down */
-const LOW: Partial<Record<Look, number>> = { sheep: 0.22, hen: 0.08 };
+const LOW: Partial<Record<Look, number>> = { sheep: 0.22, hen: 0.08, stag: 0.4, doe: 0.4, rabbit: 0.03 };
 
 const MOVE = `
 attribute vec3 aColor,aLimb,iTa,iTb,iTc;attribute float aTint;attribute vec4 iM;varying vec3 vTone;varying float vLit;uniform float uNight;
@@ -245,7 +369,7 @@ attribute vec3 aColor,aLimb,iTa,iTb,iTc;attribute float aTint;attribute vec4 iM;
 float bend(){float swing=sin(iM.x)*min(iM.y*.55,.75),busy=iM.z,t=uT+fract(iM.w)*9.;int act=int(iM.w),limb=int(aLimb.z+.5);
  if(limb==1||limb==2)return act==6?-1.35*busy:limb==1?swing:-swing;
  if(limb==3)return act==1?busy*(EAT+.12*sin(uT*7.+iM.x)):act==2?busy*.45:act==3?busy*.09*sin(t*4.):.06*sin(iM.x*2.)*min(iM.y,1.);
- if(limb>3){bool right=limb==4||limb==6;float a=right?-swing:swing;
+ if(limb>3&&limb<9){bool right=limb==4||limb==6;float a=right?-swing:swing;
   if(limb>6)a*=.3;
   if(act==3)a-=busy*(right?.8+.45*sin(t*5.):.35+.3*sin(t*3.1));
   if(act==4)a-=busy*(right?1.+.6*sin(t*4.):1.1+.6*sin(t*4.));
@@ -258,11 +382,19 @@ float bend(){float swing=sin(iM.x)*min(iM.y*.55,.75),busy=iM.z,t=uT+fract(iM.w)*
  return 0.;}
 // leaning over the work, from the hips up
 float lean(){return int(iM.w)==4&&(aLimb.z<.5||aLimb.z>2.5)&&position.y>.42?iM.z*(.4+.12*sin((uT+fract(iM.w)*9.)*4.)):0.;}
+// wings beat in the air and lie along the back on the ground
+float beat(){int l=int(aLimb.z+.5);if(l<9)return 0.;float e=l==9?1.:-1.;
+#ifdef MOTH
+ return e*(.35+1.05*sin(uT*17.+iM.w*60.));
+#else
+ return e*mix(-1.35,.15+.85*sin(uT*13.+iM.w*60.)*smoothstep(-.6,.2,sin(uT*.9+iM.w*90.)),smoothstep(.3,1.2,iM.y));
+#endif
+}
 vec2 turned(vec2 p,float a){float c=cos(a),s=sin(a);return vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
 `;
 const LAY = `if(int(iM.w)==2){float k=iM.z;bool l=aLimb.z>.5&&aLimb.z<2.5;if(l)transformed.y*=1.-.8*k;else transformed.y-=LOW*k;}
 if(int(iM.w)==6)transformed.y-=.1*iM.z;
-int lb=int(aLimb.z+.5),ac=int(iM.w);if(lb==6&&((ac!=4&&ac<7)||iM.z<.3))transformed=vec3(0.,.6,0.);if(lb>6&&(uNight<.55||ac==4||ac>5))transformed=vec3(0.,.6,0.);vLit=lb==7?1.:0.;`;
+int lb=int(aLimb.z+.5),ac=int(iM.w);if(lb>8){}else if(lb==6&&((ac!=4&&ac<7)||iM.z<.3))transformed=vec3(0.,.6,0.);if(lb>6&&lb<9&&(uNight<.55||ac==4||ac>5))transformed=vec3(0.,.6,0.);vLit=lb==7?1.:0.;`;
 
 const CAP = touch ? 90 : 240;
 interface Crowd {
@@ -283,7 +415,9 @@ function crowd(look: Look): Crowd {
   const material = new T.MeshLambertMaterial();
   material.defines = {
     LOW: (LOW[look] ?? 0).toFixed(2),
-    EAT: look === 'hen' ? '1.5' : look === 'duck' ? '1.2' : '1.05',
+    HOP: look === 'rabbit' ? '.11' : look === 'bird' || look === 'moth' ? '.0' : '.035',
+    ...(look === 'moth' ? { MOTH: 1 } : {}),
+    EAT: look === 'hen' ? '1.5' : look === 'duck' ? '1.2' : look === 'stag' || look === 'doe' ? '1.55' : '1.05',
   };
   const m = patch(
     material,
@@ -292,7 +426,7 @@ function crowd(look: Look): Crowd {
         .replace('#include <common>', '#include <common>\nuniform float uT;' + MOVE)
         .replace(
           '#include <beginnormal_vertex>',
-          '#include <beginnormal_vertex>\nfloat be=bend(),le=lean();objectNormal.zy=turned(objectNormal.zy,-be-le);',
+          '#include <beginnormal_vertex>\nfloat be=bend(),le=lean(),fl=beat();objectNormal.xy=turned(objectNormal.xy,fl);objectNormal.zy=turned(objectNormal.zy,-be-le);',
         )
         .replace(
           '#include <begin_vertex>',
@@ -301,10 +435,11 @@ vTone=aTint>2.5?iTc:aTint>1.5?iTb:aTint>.5?iTa:aColor;vTone*=.8+.3*smoothstep(0.
 vec3 own=position;
 // the hoe is also a hammer when short, and a rod when long
 if(int(aLimb.z+.5)==6){int ac=int(iM.w);if(ac==7)own.z*=.55;if(ac==8){own.z*=2.2;own.xy=mix(own.xy,vec2(.185,.45),.75);}}
+if(aLimb.z>8.5)own.xy=turned(own.xy-aLimb.yx,fl)+aLimb.yx;
 transformed.zy=turned(own.zy-aLimb.yx,-be)+aLimb.yx;
 transformed.x=own.x;
 transformed.zy=turned(transformed.zy-vec2(0.,.42),-le)+vec2(0.,.42);
-transformed.y+=abs(sin(iM.x))*.035*min(iM.y,1.5);${LAY}`,
+transformed.y+=abs(sin(iM.x))*HOP*min(iM.y,1.5);${LAY}`,
         );
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vTone;varying float vLit;')
@@ -413,12 +548,17 @@ const M = new T.Matrix4(),
   Z = new T.Vector3(),
   UP = new T.Vector3(0, 1, 0),
   col = new T.Color();
-const SMALL = new Set<Look>(['sheep', 'hen']),
+const SMALL = new Set<Look>(['sheep', 'hen', 'stag', 'doe', 'rabbit']),
   WIDE: Partial<Record<Look, [number, number]>> = {
     sheep: [0.72, 1.05],
     rider: [0.8, 1.6],
     hen: [0.34, 0.42],
     duck: [0.36, 0.55],
+    stag: [0.55, 1.15],
+    doe: [0.55, 1.1],
+    rabbit: [0.26, 0.4],
+    bird: [0.3, 0.3],
+    moth: [0.12, 0.12],
   };
 const FAR = touch ? 70 : 110;
 
@@ -449,7 +589,10 @@ export function drawCreatures() {
       ).normalize();
     // people stand upright, animals along the slope
     L.setFromUnitVectors(UP, SMALL.has(b.look) ? U : UP);
+    const up = b.up ?? 0;
+    V.y += up;
     M.compose(V, Q.setFromEuler(E.set(0, b.a, 0)).premultiply(L), Z.setScalar(size));
+    V.y -= up;
     c.mesh.setMatrixAt(i, M);
     c.move.setXYZW(i, b.step, b.v / b.size, b.settled, ACTS.indexOf(busyWith(b)) + (b.s % 97) / 100);
     b.tints.forEach((t, k) => col.set(t).toArray(c.tints[k]!.array, i * 3));

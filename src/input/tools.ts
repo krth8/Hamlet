@@ -1,7 +1,7 @@
 import { curve } from '../core/curves';
 import { treeId, woodsOf } from '../core/forest';
-import { B, EDGE, H, W, samp, tilesNear } from '../core/grid';
-import { clamp } from '../core/math';
+import { B, EDGE, H, W, pathAt, samp, tilesNear } from '../core/grid';
+import { clamp, noise } from '../core/math';
 import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
 import type { House, Lamp, Stroke } from '../core/types';
@@ -180,23 +180,39 @@ const TREES = [
   () => 1 + Math.random() * 0.5,
   () => 0.89 + Math.random() * 0.1,
 ];
+/** The forest among the trees in KINDS: a wide brush */
+const FOREST = 6;
+/** A tree for a forest: the tallest in the middle, bushes along the edge, and pines in clumps and up high */
+function forester(x: number, z: number, edge: number): [size: number, kind: number] {
+  if (edge > 0.8 && Math.random() < 0.55) return [0.6 + Math.random() * 0.4, 0.93];
+  const pines = noise(x * 0.09 + 12, z * 0.09 + 3) + samp(H, x, z) * 0.02 > 0.52;
+  return [
+    (1.35 - edge * 0.55) * (0.75 + Math.random() * 0.45),
+    Math.random() < (pines ? 0.85 : 0.12) ? Math.random() * 0.39 : 0.4 + Math.random() * 0.42,
+  ];
+}
 function plant(q: Hit): Action {
   let last = q;
+  const forest = kind() === FOREST,
+    reach = forest ? 4 : 1.2;
   const add = () => {
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < (forest ? 14 : 2); i++) {
       const a = Math.random() * Math.PI * 2,
-        r = Math.sqrt(Math.random()) * 1.2;
-      const x = last.x + Math.cos(a) * r,
-        z = last.z + Math.sin(a) * r;
-      if (st.trees.length < 3000 && !st.trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 0.8))
-        st.trees.push([x, z, 0.7 + Math.random() * 0.6, TREES[kind()]!(), now()]);
+        far = Math.sqrt(Math.random()),
+        x = last.x + Math.cos(a) * far * reach,
+        z = last.z + Math.sin(a) * far * reach;
+      if (st.trees.length >= 3000 || st.trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < (forest ? 1.45 : 0.8)))
+        continue;
+      if (forest && (pathAt(x, z) > 20 || samp(H, x, z) < Math.max(0.35, samp(W, x, z) + 0.05))) continue;
+      const [size, k] = forest ? forester(x, z, far) : [0.7 + Math.random() * 0.6, TREES[kind()]!()];
+      st.trees.push([x, z, size, k, now() + (forest ? far * 0.35 : 0)]);
     }
     change();
   };
   add();
   return {
     move(p) {
-      if (Math.hypot(p.x - last.x, p.z - last.z) < 1.1) return;
+      if (Math.hypot(p.x - last.x, p.z - last.z) < reach * (forest ? 0.6 : 0.9)) return;
       last = p;
       add();
     },

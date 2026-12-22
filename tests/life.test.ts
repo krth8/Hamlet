@@ -9,7 +9,8 @@ import { FIELD, within } from '../src/core/yards';
 import { buildParts, forgetChunks, plans, world } from '../src/generators/build';
 import { batches } from '../src/generators/parts';
 import { out } from '../src/life/being';
-import { beings, settle, stepLife } from '../src/life/life';
+import { beings, poke, settle, stepLife } from '../src/life/life';
+import { chartWoods, sprouts } from '../src/world/nature';
 import { fenced } from '../src/world/roads';
 import { run } from '../src/state';
 
@@ -286,5 +287,63 @@ describe('places of trade', () => {
     });
     expect([...seen]).toEqual(expect.arrayContaining(['sit', 'craft', 'talk']));
     expect(crowded).toBe(0);
+  });
+});
+
+describe('nature', () => {
+  const forest = () => {
+    for (let i = 0; i < 100; i++) st.trees.push([-9 + (i % 10) * 1.7, -12 + Math.floor(i / 10) * 1.7, 1, (i % 8) / 10]);
+    st.houses.push(house(12, 6), house(18, 6));
+    st.paths.push({
+      p: [
+        [-20, 9],
+        [0, 9.5],
+        [24, 9],
+      ],
+      s: 5,
+    });
+    build();
+    chartWoods();
+  };
+  it('grows ferns and mushrooms under trees, and nothing in houses or on paths', () => {
+    startLand(false);
+    build();
+    chartWoods();
+    const before = sprouts(0, 0, 56).filter((s) => s.kind === 'fern' && Math.abs(s.x + 1) < 7 && Math.abs(s.z + 4) < 7);
+    expect(before).toHaveLength(0);
+    forest();
+    const all = sprouts(0, 0, 56);
+    expect(all.filter((s) => s.kind === 'fern').length).toBeGreaterThan(15);
+    expect(all.some((s) => s.kind === 'shroom')).toBe(true);
+    for (const s of all) {
+      expect(Number.isFinite(s.y)).toBe(true);
+      expect(st.houses.some((h) => outside(h, s.x, s.z) < 0.05)).toBe(false);
+      if (s.kind !== 'reed' && s.kind !== 'lily') expect(samp(H, s.x, s.z)).toBeGreaterThan(samp(W, s.x, s.z));
+    }
+  });
+  it('is the same from wherever it is looked at', () => {
+    forest();
+    const key = (s: { kind: string; x: number; z: number }) => s.kind + s.x.toFixed(3) + ',' + s.z.toFixed(3),
+      near = (l: ReturnType<typeof sprouts>) =>
+        l
+          .filter((s) => Math.abs(s.x) < 12 && Math.abs(s.z) < 12)
+          .map(key)
+          .sort();
+    expect(near(sprouts(4, -8, 56))).toEqual(near(sprouts(0, 0, 56)));
+  });
+  it('has wild animals that stay out of houses and run from people', () => {
+    forest();
+    const wild = () => beings.filter((b) => ['stag', 'doe', 'rabbit'].includes(b.look) && !b.leaving);
+    expect(wild().length).toBeGreaterThan(4);
+    expect(kind('bird').length).toBeGreaterThan(2);
+    pass(120, () => {
+      for (const b of wild()) expect(st.houses.some((h) => outside(h, b.x, b.z) < 0)).toBe(false);
+      for (const b of kind('bird')) expect(b.up ?? 0).toBeLessThan(25);
+    });
+    const one = wild()[0]!;
+    poke(one.x + 0.5, one.z);
+    const from = [one.x, one.z];
+    pass(2);
+    expect(Math.hypot(one.x - from[0]!, one.z - from[1]!)).toBeGreaterThan(1.5);
   });
 });

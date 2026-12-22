@@ -263,6 +263,13 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
     ['Autumn trees', crown('#e0a05c')],
     ['Trees in blossom', crown('#f0b9c4')],
     ['Bushes', p('M3 27c-1-7 4-9 7-8 1-5 9-6 11 0 5-2 9 3 8 8Z', GREEN)],
+    [
+      'Forest',
+      pine(7, 13, 0.75) +
+        pine(25, 13, 0.75) +
+        pine(16, 11, 1) +
+        p('M2 29c0-4 4-5 6-3 2-3 6-3 8 0 2-3 6-3 8 0 2-2 6-1 6 3Z', GREEN),
+    ],
   ],
   lamp: [
     ['Lantern', TOOLS.lamp[1]],

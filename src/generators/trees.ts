@@ -40,6 +40,32 @@ export function trees(list: Tree[]) {
           (r() - 0.5) * 0.08,
           0.85 + i * 0.1,
         );
+    } else if (k < 0.8 && r() < 0.24) {
+      // a birch: slim, pale and airy
+      const g = pick(['#a3b65a', '#b2c066', '#96ac52'], r),
+        lean = (r() - 0.5) * 0.12;
+      put('trunk', x, y + 1.1 * s, z, 0.17 * s, 2.5 * s, 0.17 * s, '#efe8d8', 0, lean);
+      for (let i = 0; i < 4; i++)
+        put('trunk', x, y + (0.35 + i * 0.42) * s, z, 0.185 * s, 0.07 * s, 0.185 * s, '#5b5048', 0.02, lean, r() * 6);
+      for (let i = 0; i < 5; i++) {
+        const a = i * 2.4 + r(),
+          out = (i % 2 ? 0.42 : 0.2) * s;
+        put(
+          'leaf',
+          x + Math.cos(a) * out,
+          y + (1.5 + i * 0.37) * s,
+          z + Math.sin(a) * out,
+          (1.05 - i * 0.09) * s,
+          0.8 * s,
+          (1.05 - i * 0.09) * s,
+          g,
+          0.1 + i * 0.06,
+          0,
+          r() * 6,
+          0,
+          0.9 + r() * 0.2,
+        );
+      }
     } else if (k < 0.88 || k >= 1) {
       const g =
         k >= 1

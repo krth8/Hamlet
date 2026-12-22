@@ -1,6 +1,7 @@
 import { version } from '../core/grid';
 import { st } from '../core/village';
 import { plans, world } from '../generators/build';
+import { scatter, wary, wildlife } from './wildlife';
 import { chart } from '../world/roads';
 import { live, type Being } from './being';
 import { fowl, shoo } from './fowl';
@@ -15,7 +16,7 @@ let wait = Infinity,
 /** The village may have changed. While something is being drawn it does so all the time, so wait until it is quiet. */
 export const unsettle = () => void (wait = 0.3);
 /** All that matters to those who live there */
-const sign = () => JSON.stringify({ ...st, trees: 0, cut: 0 }) + version.join();
+const sign = () => JSON.stringify({ ...st, trees: st.trees.length, cut: st.cut.length }) + version.join();
 /** Some may move in and others leave */
 export function settle() {
   wait = Infinity;
@@ -26,7 +27,7 @@ export function settle() {
     old = new Map(beings.filter((b) => !b.leaving).map((b) => [b.id, b]));
   forgetFlocks();
   chart(plans);
-  const now = [...folk(place, things, old), ...sheep(herds, things, old), ...fowl(old)],
+  const now = [...folk(place, things, old), ...sheep(herds, things, old), ...fowl(old), ...wildlife(old)],
     ids = new Set(now.map((b) => b.id)),
     gone = beings.filter((b) => b.leaving || !ids.has(b.id));
   for (const b of gone) b.leaving = true;
@@ -36,10 +37,12 @@ export function stepLife(dt: number) {
   if ((wait -= dt) <= 0) settle();
   beings = live(beings, dt);
   meet(beings, dt);
+  wary(beings, dt);
 }
 /** A tap on the ground */
 export function poke(x: number, z: number) {
   if (greet(beings, x, z)) return;
   startle(beings, x, z);
   shoo(beings, x, z);
+  scatter(beings, x, z, 1.4);
 }

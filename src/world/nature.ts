@@ -1,0 +1,123 @@
+import { treeId, woodsOf } from '../core/forest';
+import { EDGE, H, SIDE, TILE, TILES, W, opened, pathAt, samp, tilesNear } from '../core/grid';
+import { clamp, hash, noise } from '../core/math';
+import { outside } from '../core/terrain';
+import { st } from '../core/village';
+import { grown, outline, within } from '../core/yards';
+
+/** Small wild things that come by themselves. The order is known to render/flora. */
+export const SPROUTS = ['reed', 'lily', 'fern', 'flower', 'shroom', 'bush'] as const;
+export type SproutKind = (typeof SPROUTS)[number];
+export interface Sprout {
+  kind: SproutKind;
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  /** 0 to 1, for colour and turn */
+  tint: number;
+}
+
+/** How much shade the trees give, over the whole land in squares of a few units */
+const CELL = 3.5,
+  M = Math.ceil((SIDE * TILE) / CELL),
+  gloom = new Float32Array(M * M),
+  cell = (v: number) => clamp(Math.floor((v + (SIDE * TILE) / 2) / CELL), 0, M - 1);
+export function chartWoods() {
+  gloom.fill(0);
+  const cut = new Set(st.cut),
+    add = (x: number, z: number, size: number) => {
+      const i = cell(x),
+        j = cell(z);
+      for (let q = -1; q < 2; q++)
+        for (let p = -1; p < 2; p++) {
+          const k = (j + q) * M + i + p;
+          if (i + p >= 0 && i + p < M && k >= 0 && k < gloom.length) gloom[k]! += size * (p || q ? 0.09 : 0.2);
+        }
+    };
+  for (const t of st.trees) if (t[3] < 0.88 || t[3] >= 1) add(t[0], t[1], t[2]);
+  for (let t = 0; t < TILES; t++)
+    if (opened[t])
+      woodsOf(t).forEach((w, k) => {
+        if (!cut.has(treeId(t, k))) add(w.x, w.z, w.size);
+      });
+}
+/** 0 out in the open, 1 deep in the forest */
+export const shade = (x: number, z: number) => Math.min(1, gloom[cell(z) * M + cell(x)]!);
+/** Meadows are patches where flowers of a few colours come up together */
+export const meadow = (x: number, z: number) => noise(x * 0.075 + 31, z * 0.075 + 17);
+
+const GAP = 1.15;
+/** What grows by itself in a square of land. Every spot has a fixed fate, so nothing jumps when the square moves. */
+export function sprouts(cx: number, cz: number, size: number): Sprout[] {
+  const out: Sprout[] = [],
+    fields = st.yards.filter(grown).flatMap((y) => [outline(y) ?? []]),
+    i0 = Math.ceil((cx - size / 2) / GAP),
+    i1 = Math.floor((cx + size / 2) / GAP),
+    j0 = Math.ceil((cz - size / 2) / GAP),
+    j1 = Math.floor((cz + size / 2) / GAP);
+  const tended = (x: number, z: number) =>
+    pathAt(x, z) > 40 ||
+    st.houses.some((h) => Math.abs(h.x - x) < 9 && Math.abs(h.z - z) < 9 && outside(h, x, z) < 0.55) ||
+    fields.some((p) => p.length > 0 && within(p, x, z));
+  for (let j = j0; j <= j1; j++)
+    for (let i = i0; i <= i1; i++) {
+      const a = hash(i, j),
+        b = hash(j + 311, i),
+        c = hash(i + 97, j + 41),
+        x = (i + (a - 0.5) * 0.9) * GAP,
+        z = (j + (b - 0.5) * 0.9) * GAP;
+      if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) continue;
+      const h = samp(H, x, z),
+        w = Math.max(0, samp(W, x, z)),
+        depth = w - h;
+      const put = (kind: SproutKind, n: number, spread: number, scale: number) => {
+        for (let k = 0; k < n; k++) {
+          const t = hash(i * 7 + k, j * 5 + k * 3),
+            r = Math.sqrt(hash(j + k * 13, i + k)) * spread,
+            px = x + Math.cos(t * 40) * r,
+            pz = z + Math.sin(t * 40) * r,
+            ground = samp(H, px, pz),
+            level = Math.max(0, samp(W, px, pz));
+          if (k && (kind === 'lily' ? level - ground < 0.25 : tended(px, pz))) continue;
+          if (kind === 'reed' && (level - ground > 0.6 || level - ground < -0.2)) continue;
+          if (kind !== 'reed' && kind !== 'lily' && ground < level + 0.12) continue;
+          const y = kind === 'lily' ? level + 0.015 : ground;
+          out.push({ kind, x: px, y, z: pz, size: scale * (0.75 + t * 0.5), tint: (t * 7.3 + c) % 1 });
+        }
+      };
+      if (depth > 0.02) {
+        // only where the water lies still
+        if (w > 0.04) continue;
+        const belt = noise(x * 0.11 + 7, z * 0.11 + 60);
+        if (depth < 0.45 && belt > 0.5 && c < 0.75) put('reed', 3, 0.5, 1);
+        else if (depth > 0.3 && depth < 1.05 && belt < 0.42 && c < 0.45) put('lily', 1 + Math.floor(b * 3), 0.7, 1);
+        continue;
+      }
+      if (h < 0.3) {
+        if (depth > -0.15 && noise(x * 0.11 + 7, z * 0.11 + 60) > 0.52 && c < 0.6) put('reed', 2, 0.4, 0.85);
+        continue;
+      }
+      if (h > 26) continue;
+      const dark = shade(x, z),
+        open = meadow(x, z);
+      let kind: SproutKind | null = null,
+        n = 1;
+      if (dark > 0.45) {
+        if (c < 0.36) kind = 'fern';
+        else if (c < 0.43) [kind, n] = ['shroom', 3];
+        else if (c < 0.47) kind = 'bush';
+      } else if (dark > 0.12) {
+        // the edge of the forest is the thickest
+        if (c < 0.07) kind = 'bush';
+        else if (c < 0.19) kind = 'fern';
+        else if (c < 0.32) [kind, n] = ['flower', 2];
+      } else if (open > 0.6 ? c < 0.42 : c < 0.02) [kind, n] = ['flower', open > 0.6 ? 3 : 1];
+      else if (c > 0.996) kind = 'bush';
+      if (!kind || tended(x, z)) continue;
+      if (Math.abs(samp(H, x + 0.5, z) - samp(H, x - 0.5, z)) + Math.abs(samp(H, x, z + 0.5) - samp(H, x, z - 0.5)) > 1)
+        continue;
+      put(kind, n, 0.55, 1);
+    }
+  return out;
+}
