@@ -57,6 +57,7 @@ const MODES: [SculptMode, string][] = [
   ['soft', 'Glatt'],
 ];
 const EFFECTS: [keyof typeof FX, string][] = [
+  ['ink', 'Tegnet'],
   ['ao', 'Skygge (AO)'],
   ['dof', 'Miniatyr'],
   ['glow', 'Glød'],

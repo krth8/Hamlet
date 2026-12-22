@@ -2,9 +2,9 @@ import * as T from 'three';
 import { S } from '../core/grid';
 import { touch } from '../state';
 import { NOISE } from './glsl';
-import { R3, U, cam, scene } from './stage';
+import { R3, U, balance, cam, scene } from './stage';
 
-export const FX = { ao: 0.7, dof: 0.55, glow: 0.5, mist: 0.5, lens: 0.25 };
+export const FX = { ao: 0.7, dof: 0.55, glow: 0.5, mist: 0.5, lens: 0.25, ink: 1 };
 try {
   Object.assign(FX, JSON.parse(localStorage.getItem('lysningen-fx') ?? '{}'));
 } catch {}
@@ -64,14 +64,24 @@ const pBl = pass(
 );
 const pRes = pass(
   NOISE +
-    `uniform mat4 cm;uniform vec3 s,sc,hor;uniform float uT,ng;
+    `uniform mat4 cm;uniform vec3 s,sc,hor;uniform float uT,ng,ink;
+ // 1/depth is linear across a flat surface, so its second difference is zero there and jumps at folds and outlines
+ // samples sit on exact pixels, otherwise the difference picks up rounding noise
+ float iv(vec2 q,vec2 o){return 1./lin(q+o*px);}
+ float edge(vec2 q,float r){q=(floor(q/px)+.5)*px;float w=2.*iv(q,vec2(0.)),a=w-iv(q,vec2(r,0.))-iv(q,vec2(-r,0.)),b=w-iv(q,vec2(0.,r))-iv(q,vec2(0.,-r)),c=w-iv(q,vec2(r))-iv(q,vec2(-r)),f=w-iv(q,vec2(r,-r))-iv(q,vec2(-r,r));
+  return max(max(max(a,b),max(c,f)*.7),-.45*min(min(a,b),min(c,f)*.7))/w*2.;}
  void main(){vec3 c=texture2D(tA,u).rgb;vec3 v=vp(u);float d=-v.z;vec3 w=(cm*vec4(v,1.)).xyz,o=cm[3].xyz,ray=normalize(w-o);
  if(d<300.){float a=pow(texture2D(tB,u).r,1.+fA.x);c*=mix(vec3(1.),mix(vec3(.10,.09,.15),vec3(1.),a),min(1.,fA.x*1.4));
   float cl=smoothstep(.4,.66,vn(w.xz*.05+vec2(uT*.016,uT*.007))*.7+vn(w.xz*.13+vec2(uT*.03,4.))*.3);c*=1.-.3*cl*(1.-ng*ng);
   float b=.5,dy=o.y-w.y;float m=(abs(dy)<.05?exp(-b*max(o.y,0.)):(exp(-b*max(w.y,0.))-exp(-b*max(o.y,0.)))/(b*dy))*length(w-o);m*=(.45+1.1*vn(w.xz*.11+vec2(uT*.05,0.)))*fA.w*mix(.09,.17,min(1.,ng*1.6));
-  float sn=max(dot(ray,s),0.);c=mix(c,hor*1.05+sc*(.06+.5*pow(sn,5.)),min(.8,1.-exp(-m)));}
+  float sn=max(dot(ray,s),0.);
+  if(ink>.01){float bl=vn(w.xz*1.1+w.y*.9)*.6+vn(w.xz*3.7-w.y*2.)*.4;c*=mix(1.,.86+.28*bl,ink);
+   float R=max(1.,floor(.0014/px.y+.5)),pa=2.*vw.y*px.y*R;vec2 wob=(vec2(vn(u*vec2(vw.x/vw.y,1.)*70.),vn(u*vec2(vw.x/vw.y,1.)*70.+9.))-.5)*px*R*1.6;
+   float l=edge(u+wob,R),t0=pa*1.3+.0011;l=smoothstep(t0,t0*2.6,l)*(1.-smoothstep(70.,170.,d)*.8);
+   c=mix(c,c*vec3(.20,.13,.09)+vec3(.012,.007,.004),l*ink*.92);}
+  c=mix(c,hor*1.05+sc*(.06+.5*pow(sn,5.)),min(.8,1.-exp(-m)));}
  float k=(d-focus)/d;k=sign(k)*max(abs(k)-.08,0.);gl_FragColor=vec4(min(c,vec3(12.)),clamp(k*.055*mix(.3,1.,smoothstep(5.,28.,focus))*fA.y,-.016*fA.y-.0001,.016*fA.y+.0001)/(px.y));}`,
-  { cm: X.cm, s: U.sun, sc: U.sunC, hor: U.hor, uT: U.t, ng: U.night },
+  { cm: X.cm, s: U.sun, sc: U.sunC, hor: U.hor, uT: U.t, ng: U.night, ink: U.ink },
 );
 // coc in alpha is signed, in full-resolution pixels: negative is nearer than the focus
 const pDof = pass(`void main(){vec4 c=texture2D(tA,u);float cs=abs(c.a),t=1.,mx=cs,R=.016*fA.y/px.y;
@@ -87,15 +97,19 @@ const pUp = pass(
   `void main(){vec3 c=vec3(0);for(int y=-1;y<2;y++)for(int x=-1;x<2;x++)c+=texture2D(tA,u+vec2(x,y)*px).rgb*float((2-x*x)*(2-y*y));gl_FragColor=vec4(c/16.+texture2D(tB,u).rgb,1.);}`,
 );
 const pFin = pass(
-  `uniform float uT,ng;
+  NOISE +
+    `uniform float uT,ng,ink;
  vec3 g(vec2 q){vec4 a=texture2D(tA,q);if(fA.y<.01)return a.rgb;vec4 b=texture2D(tB,q);return mix(a.rgb,b.rgb,smoothstep(.6,2.2,max(abs(a.a),b.a)));}
  void main(){vec2 q=u-.5;float r=dot(q,q);vec3 c;if(lens>.01){vec2 o=q*r*.022*lens;c=vec3(g(u+o).r,g(u).g,g(u-o).b);}else c=g(u);
  c+=texture2D(tC,u).rgb*fA.z*.55;float l=dot(c,vec3(.21,.72,.07));c=mix(vec3(l),c,1.1);c*=mix(vec3(.96,.98,1.07),vec3(1.05,1.,.94),smoothstep(.05,.7,l));c*=1.1*(1.-r*.75);
  gl_FragColor=vec4(max(c,0.),1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
- vec3 e=gl_FragColor.rgb;e=mix(e,e*e*(3.-2.*e),.22);gl_FragColor.rgb=e+(ign(gl_FragCoord.xy+mod(uT*60.,64.)*5.6)-.5)*.018;}`,
-  { uT: U.t, ng: U.night },
+ vec3 e=gl_FragColor.rgb;e=mix(e,e*e*(3.-2.*e),.22);
+ if(ink>.01){vec2 f=gl_FragCoord.xy*px.y*900.;float y=dot(e,vec3(.3,.59,.11));vec3 k=mix(vec3(y),e,.9);k=mix(k,pow(k,vec3(.82)),.8);k=k*vec3(1.0,.965,.86)+vec3(.055,.045,.028);
+  k*=.965+.05*vn(f*.55)+.03*vn(f*.13);e=mix(e,mix(k,e*vec3(1.05,1.,.95),ng*ng*.6),ink);}
+ gl_FragColor.rgb=e+(ign(gl_FragCoord.xy+mod(uT*60.,64.)*5.6)-.5)*.018;}`,
+  { uT: U.t, ng: U.night, ink: U.ink },
 );
 type RT = T.WebGLRenderTarget | null;
 function blit(m: T.ShaderMaterial, out: RT, a: RT, b: RT, c: RT, w: number, h: number) {
@@ -129,8 +143,11 @@ export function sizePost() {
 export function draw(focus: number) {
   const t = Math.tan((cam.fov * Math.PI) / 360);
   X.vw.value.set(t * cam.aspect, t, 0, 0);
-  X.fA.value.set(FX.ao, FX.dof, FX.glow, FX.mist);
-  X.lens.value = FX.lens;
+  // a drawing has little lens to it: less blur, haze and glow the more ink there is
+  const k = (U.ink.value = FX.ink);
+  balance();
+  X.fA.value.set(FX.ao * (1 - 0.35 * k), FX.dof * (1 - 0.8 * k), FX.glow * (1 - 0.55 * k), FX.mist * (1 - 0.6 * k));
+  X.lens.value = FX.lens * (1 - k);
   X.cm.value.copy(cam.matrixWorld);
   X.focus.value = focus;
   R3.setRenderTarget(rS);

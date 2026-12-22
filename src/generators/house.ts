@@ -3,7 +3,7 @@ import { local } from '../core/terrain';
 import type { House } from '../core/types';
 import { doorAt, doorDir, windowAt } from './openings';
 import { A4, F, frame, put, setBorn } from './parts';
-import { FH, PLA, ROOF, STONE, WOOD } from './style';
+import { FH, PLA, ROOF, STONE, STRAW, WOOD } from './style';
 
 export function house(h: House) {
   const r = rng(h.s),
@@ -92,27 +92,28 @@ export function house(h: House) {
   const ov = 0.32,
     ang = Math.atan(rise / (d / 2)),
     sl = (d / 2 + ov) / Math.cos(ang),
-    L = w + 0.6;
+    L = w + 0.6,
+    straw = h.c % 4 === STRAW;
   for (const s of [0, 1]) {
     F.copy(base)
       .multiply(A4.makeTranslation(0, top + rise + 0.03, 0))
       .multiply(A4.makeRotationY(s * Math.PI))
       .multiply(A4.makeRotationX(ang));
-    put('box', 0, 0, sl / 2, L, 0.07, sl, '#6a4431', T0 + 0.1);
+    put('box', 0, straw ? 0.06 : 0, sl / 2, L, straw ? 0.2 : 0.07, sl, straw ? '#b58c3a' : '#6a4431', T0 + 0.1);
     for (const e of [-1, 1]) put('box', e * (L / 2), 0.02, sl / 2, 0.09, 0.17, sl + 0.06, WOOD, T0 + 0.15);
-    const rows = Math.max(3, Math.round(sl / 0.33)),
-      cn = Math.max(3, Math.round(L / 0.31)),
+    const rows = Math.max(3, Math.round(sl / (straw ? 0.7 : 0.33))),
+      cn = Math.max(3, Math.round(L / (straw ? 0.14 : 0.31))),
       q = L / cn;
     for (let i = 0; i < rows; i++)
       for (let k = 0; k < cn; k++)
         put(
-          'tile',
-          -L / 2 + (k + 0.5) * q + (i % 2 ? 0.04 : -0.04),
-          0.085 + r() * 0.02,
+          straw ? 'box' : 'tile',
+          -L / 2 + (k + 0.5) * q + (straw ? 0 : i % 2 ? 0.04 : -0.04),
+          (straw ? 0.17 : 0.085) + r() * 0.02,
           ((i + 0.5) * sl) / rows,
-          q - 0.02,
+          straw ? q + 0.03 : q - 0.02,
           0.065,
-          (sl / rows) * 1.3,
+          (sl / rows) * (straw ? 1.12 + r() * 0.22 : 1.3),
           pick(roof, r),
           T0 + 0.2 + (rows - i) * 0.05 + k * 0.008,
           0.13,
@@ -126,7 +127,7 @@ export function house(h: House) {
     put(
       'tile',
       -L / 2 + ((k + 0.5) * L) / n,
-      top + rise + 0.11,
+      top + rise + (straw ? 0.2 : 0.11),
       0,
       L / n + 0.02,
       0.13,

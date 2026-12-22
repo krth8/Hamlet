@@ -12,6 +12,13 @@ export const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(32, 1, 0.5, 600);
 const fog = new T.Fog(0xffffff, 60, 190);
 scene.fog = fog;
+// Sunlight falls in soft steps instead of a smooth ramp, like two washes of paint
+T.ShaderChunk.lights_lambert_pars_fragment = T.ShaderChunk.lights_lambert_pars_fragment
+  .replace('varying vec3 vViewPosition;', 'varying vec3 vViewPosition;\nuniform float uInk;')
+  .replace(
+    'vec3 irradiance = dotNL',
+    'dotNL = mix( dotNL, .62 * smoothstep( .10, .2, dotNL ) + .3 * smoothstep( .5, .62, dotNL ), uInk );\n\tvec3 irradiance = dotNL',
+  );
 const hemi = new T.HemisphereLight(0xffffff, 0x6d7a4a, 1.4),
   sun = new T.DirectionalLight(0xffffff, 3);
 sun.castShadow = true;
@@ -24,6 +31,8 @@ scene.add(hemi, sun, sun.target);
 /** Uniforms shared by all materials */
 export const U = {
   px: { value: 1000 },
+  /** 0: soft 3D, 1: drawn with ink and watercolour */
+  ink: { value: 1 },
   t: { value: 0 },
   sun: { value: new T.Vector3() },
   sunC: { value: new T.Color() },
@@ -72,14 +81,20 @@ export const LIGHTS = [
     e: 1,
   },
 ];
+/** The drawn style wants a flat, warm fill and a gentler sun. */
+export function balance() {
+  const L = LIGHTS[run.light]!,
+    k = U.ink.value;
+  sun.intensity = L.i * (1 - 0.38 * k);
+  hemi.intensity = L.hi * (1 + 0.75 * k);
+}
 export function setLight() {
   const L = LIGHTS[run.light]!;
   U.sun.value.set(L.sun[0]!, L.sun[1]!, L.sun[2]!).normalize();
   sun.position.copy(U.sun.value).multiplyScalar(65);
   sun.color.set(L.c);
-  sun.intensity = L.i;
   hemi.color.set(L.h);
-  hemi.intensity = L.hi;
+  balance();
   U.sunC.value.set(L.c).multiplyScalar(L.i / 3);
   U.hor.value.set(L.hor);
   U.top.value.set(L.top);

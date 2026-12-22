@@ -20,7 +20,7 @@ export function trees(list: Tree[]) {
     setBorn(b);
     const r = rng((x * 991 + z * 577) | 0);
     if (k < 0.4) {
-      const g = pick(['#3f6b3a', '#4a7a40', '#37603c'], r);
+      const g = pick(['#56753a', '#637f3e', '#4c6b3c'], r);
       put('trunk', x, y + 0.35 * s, z, 0.26 * s, 1 * s, 0.26 * s, '#6a4a33');
       for (let i = 0; i < 4; i++)
         put(
@@ -39,7 +39,7 @@ export function trees(list: Tree[]) {
           0.85 + i * 0.1,
         );
     } else if (k < 0.88) {
-      const g = k > 0.8 ? pick(['#d9913f', '#cf7a3c'], r) : pick(['#7fa03c', '#8fae45', '#6b9440'], r);
+      const g = k > 0.8 ? pick(['#d9913f', '#cf7a3c'], r) : pick(['#7c9a3f', '#8aa648', '#6b8c42'], r);
       put('trunk', x, y + 0.6 * s, z, 0.3 * s, 1.5 * s, 0.3 * s, '#6f5038', 0, (r() - 0.5) * 0.1);
       put('leaf', x, y + 1.9 * s, z, 1.9 * s, 1.6 * s, 1.9 * s, g, 0.12, 0, r() * 6);
       for (let i = 0; i < 3; i++) {

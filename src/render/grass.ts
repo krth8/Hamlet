@@ -4,7 +4,7 @@ import { clamp, noise, rng, ss } from '../core/math';
 import { touch } from '../state';
 import { gG } from './ground';
 import { ONE, patch } from './patch';
-import { scene } from './stage';
+import { U, scene } from './stage';
 let grass: T.Mesh<T.InstancedBufferGeometry>,
   blades = 0;
 export const quality = { grass: 1 };
@@ -84,6 +84,7 @@ const GN = touch ? 30000 : 60000,
   );
   m.frustumCulled = false;
   m.receiveShadow = true;
+  m.renderOrder = 0.5;
   scene.add(m);
   grass = m;
 }
@@ -134,7 +135,9 @@ export function growGrass() {
 }
 /** Fewer, wider blades when zoomed out */
 export function thin(dist: number) {
-  const f = clamp(44 / dist, touch ? 0.4 : 0.7, 1) * quality.grass;
+  const f = clamp(44 / dist, touch ? 0.4 : 0.7, 1) * quality.grass * (1 - 0.86 * U.ink.value);
   grass.geometry.instanceCount = (blades * f) | 0;
-  gWide.value = 1 / Math.sqrt(f);
+  // drawn tufts are brush marks, not outlined shapes, so they stay out of the depth the ink lines are found in
+  (grass.material as T.Material).depthWrite = U.ink.value < 0.5;
+  gWide.value = Math.min(1.7, 1 / Math.sqrt(f));
 }

@@ -23,7 +23,7 @@ export class Batch {
 }
 export const batches: Record<PartName, Batch> = {
   stone: new Batch(40000),
-  box: new Batch(9000),
+  box: new Batch(24000),
   tile: new Batch(26000),
   glass: new Batch(2500),
   gable: new Batch(200),
