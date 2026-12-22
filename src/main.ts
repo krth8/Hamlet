@@ -30,7 +30,7 @@ for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown'])
 /** Step resolution, then grass, down when the device cannot hold 50 frames a second. */
 function adapt(ms: number) {
   average = average ? average * 0.95 + ms * 0.05 : ms;
-  if (++counted % 30 === 0 && panelOpen()) showSpeed(`${Math.round(1000 / average)} bilder/s, ${PW} × ${PH}`);
+  if (++counted % 30 === 0 && panelOpen()) showSpeed(`${Math.round(1000 / average)} fps · ${PW} × ${PH}`);
   if (counted < 76 || average < 20 || cuts > 3) return;
   cuts++;
   counted = average = 0;
@@ -77,26 +77,38 @@ export function step(now: number) {
   draw(dt);
 }
 
-buildBackdrop();
-const saved = readSave();
-if (saved) {
-  unpack(saved);
-  run.light = saved.l ?? 0;
-} else demo();
-U.t.value = 5;
-setLight(true);
-fit();
-if (innerWidth < innerHeight) {
-  cs.d = ct.d = 80;
-  cs.pit = ct.pit = 0.72;
-}
-startUi();
-listen(ui, changed);
-camera(1);
-pickDetail(Infinity);
-step(0);
-document.getElementById('load')?.remove();
+function start() {
+  buildBackdrop();
+  const saved = readSave();
+  if (saved) {
+    unpack(saved);
+    run.light = saved.l ?? 0;
+  } else demo();
+  U.t.value = 5;
+  setLight(true);
+  fit();
+  if (innerWidth < innerHeight) {
+    cs.d = ct.d = 80;
+    cs.pit = ct.pit = 0.72;
+  }
+  startUi();
+  listen(ui, changed);
+  camera(1);
+  pickDetail(Infinity);
+  step(0);
+  document.getElementById('load')?.remove();
 
-const debug = import.meta.env.DEV && location.hash === '#test';
-if (debug) Object.assign(globalThis, { game: { st, ct, cs, U, step, batches, FX, R3, scene } });
-else R3.setAnimationLoop(step);
+  const debug = import.meta.env.DEV && location.hash === '#test';
+  if (debug) Object.assign(globalThis, { game: { st, ct, cs, U, step, batches, FX, R3, scene } });
+  else R3.setAnimationLoop(step);
+}
+// let the loading picture be drawn first, since making the landscape keeps the page busy
+let started = false;
+function go() {
+  if (started) return;
+  started = true;
+  start();
+}
+requestAnimationFrame(() => setTimeout(go, 30));
+// a hidden page draws no frames
+setTimeout(go, 400);

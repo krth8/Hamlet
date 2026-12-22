@@ -1,30 +1,46 @@
 import { mark, canUndo, st, undo, wipe } from '../core/village';
 import type { SculptMode } from '../core/sculpt';
 import type { House } from '../core/types';
+import { ROOF } from '../generators/style';
 import { ring } from '../input/ring';
 import { tool, type Feedback, type ToolName } from '../input/tools';
 import { FX } from '../render/post';
-import { LIGHTS, U, setLight } from '../render/stage';
+import { U, setLight } from '../render/stage';
 import { save } from '../save';
 import { run } from '../state';
-import { TOOLS } from './toolbar';
+import { EFFECTS, HOUSE, MODES, NEW, NO, SETTINGS, SHIELD, SKIES, TOOLS, UNDO, YES, svg } from './icons';
+import { endLesson, teach } from './lesson';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
 const button = (e: Event) => (e.target as Element).closest('button');
+const press = (b: Element, on: boolean) => b.setAttribute('aria-pressed', String(on));
+/** Icons have no visible words, only a name for screen readers and the mouse pointer. */
+const named = (name: string) => `aria-label="${name}" title="${name}"`;
 
 let selected: House | null = null;
-let hintTimer: ReturnType<typeof setTimeout> | undefined;
 
+function showHouse() {
+  const h = selected;
+  $('sel').hidden = !h;
+  if (h) $('sub').hidden = true;
+  else $('sub').hidden = tool.name !== 'land';
+  if (!h) return;
+  $('sel')
+    .querySelectorAll<HTMLElement>('[data-c]')
+    .forEach((b) => press(b, +b.dataset.c! === h.c % 4));
+  $('sel').querySelector<HTMLButtonElement>('[data-a=up]')!.disabled = h.n >= 5;
+  $('sel').querySelector<HTMLButtonElement>('[data-a=down]')!.disabled = h.n <= 1;
+}
 export const ui: Feedback = {
   select(h) {
     selected = h;
-    $('sel').hidden = !h;
+    showHouse();
   },
-  hint(text) {
-    $('hint').textContent = text;
-    $('hint').hidden = false;
-    clearTimeout(hintTimer);
-    hintTimer = setTimeout(() => ($('hint').hidden = true), 5000);
+  no(reason) {
+    $('say').textContent = reason;
+    const b = document.querySelector<HTMLElement>('#tools [aria-pressed=true]');
+    b?.classList.add('no');
+    setTimeout(() => b?.classList.remove('no'), 450);
   },
 };
 export const panelOpen = () => !$('look').hidden;
@@ -33,14 +49,17 @@ export const showSpeed = (text: string) => void ($('fps').textContent = text);
 /** After any change to the village */
 export function changed() {
   $<HTMLButtonElement>('undo').disabled = !canUndo();
+  endLesson();
   save();
 }
 
 function refresh() {
-  const press = (b: HTMLElement, on: boolean) => b.setAttribute('aria-pressed', String(on));
   document.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => press(b, b.dataset.t === tool.name));
   document.querySelectorAll<HTMLElement>('[data-m]').forEach((b) => press(b, b.dataset.m === tool.mode));
-  $('sub').hidden = tool.name !== 'land';
+  document.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => press(b, +b.dataset.l! === run.light));
+  $('light').dataset.at = String(run.light);
+  $('light').style.setProperty('--at', String(run.light));
+  showHouse();
 }
 function stepBack() {
   if (!undo()) return;
@@ -48,43 +67,50 @@ function stepBack() {
   ui.select(null);
   changed();
 }
-
-const MODES: [SculptMode, string][] = [
-  ['up', 'Hev'],
-  ['down', 'Senk'],
-  ['flat', 'Jevn ut'],
-  ['soft', 'Glatt'],
-];
-const EFFECTS: [keyof typeof FX, string][] = [
-  ['ink', 'Tegnet'],
-  ['line', 'Strek'],
-  ['ao', 'Skygge (AO)'],
-  ['dof', 'Miniatyr'],
-  ['glow', 'Glød'],
-  ['mist', 'Dis'],
-  ['lens', 'Linsefeil'],
-];
+function openPanel(open: boolean) {
+  $('look').hidden = !open;
+  $('fx').setAttribute('aria-expanded', String(open));
+}
 
 export function startUi() {
-  $('tools').innerHTML = TOOLS.map(
-    (t) => `<button data-t="${t.name}"><svg viewBox="0 0 24 24">${t.icon}</svg>${t.label}</button>`,
-  ).join('');
+  $('undo').innerHTML = svg(UNDO, 26);
+  $('fx').innerHTML = svg(SETTINGS, 26);
+  $('light').innerHTML = SKIES.map(([n, i], k) => `<button data-l="${k}" ${named(n)}>${svg(i, 24)}</button>`).join('');
+  $('tools').innerHTML = Object.entries(TOOLS)
+    .map(([k, [n, i]]) => `<button data-t="${k}" ${named(n)}>${SHIELD}${svg(i, 40)}</button>`)
+    .join('');
+  const dot = (d: number) => `<i class="dot" style="width:${d}px;height:${d}px"></i>`;
   $('sub').innerHTML =
-    MODES.map(([m, label]) => `<button data-m="${m}">${label}</button>`).join('') +
-    '<label>Pensel <input id="size" type="range" min="1.2" max="7" step=".1" value="3.2"></label>';
+    Object.entries(MODES)
+      .map(([k, [n, i]]) => `<button data-m="${k}" ${named(n)}>${svg(i)}</button>`)
+      .join('') +
+    `<label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label>`;
+  $('sel').innerHTML =
+    Object.entries(HOUSE)
+      .map(([k, [n, i]]) => `<button data-a="${k}" ${named(n)}>${svg(i)}</button>`)
+      .join('') +
+    `<div id="roofs">${ROOF.map((c, k) => `<button data-c="${k}" ${named('Roof ' + (k + 1))}><i style="background:${c[0]}"></i></button>`).join('')}</div>`;
+  $('ask').innerHTML =
+    svg(NEW, 40) +
+    `<button id="yes" ${named('Yes')}>${svg(YES, 28)}</button><button id="no" ${named('No')}>${svg(NO, 28)}</button>`;
+  const effects = Object.entries(EFFECTS) as [keyof typeof EFFECTS, [string, string]][];
   $('look').innerHTML =
-    EFFECTS.map(
-      ([k, label]) => `<label>${label}<input id="fx-${k}" type="range" min="0" max="1" step=".01"></label>`,
-    ).join('') + '<div id="fps"></div>';
+    effects
+      .map(
+        ([k, [n, i]]) =>
+          `<label title="${n}">${svg(i, 32)}<input id="fx-${k}" aria-label="${n}" type="range" min="0" max="1" step=".01"></label>`,
+      )
+      .join('') + `<button id="fresh" ${named('New land')}>${svg(NEW, 36)}</button><div id="fps" hidden></div>`;
 
   $('tools').onclick = (e) => {
     const name = button(e)?.dataset.t as ToolName | undefined;
     if (!name) return;
+    const again = name === tool.name;
     tool.name = name;
     ui.select(null);
     ring.visible = false;
     refresh();
-    ui.hint(TOOLS.find((t) => t.name === name)!.hint);
+    teach(name, again);
   };
   $('sub').onclick = (e) => {
     const m = button(e)?.dataset.m as SculptMode | undefined;
@@ -94,7 +120,7 @@ export function startUi() {
   const size = $<HTMLInputElement>('size');
   size.oninput = () => (tool.size = +size.value);
 
-  for (const [k] of EFFECTS) {
+  for (const [k] of effects) {
     const input = $<HTMLInputElement>('fx-' + k);
     input.value = String(FX[k]);
     input.oninput = () => {
@@ -106,19 +132,28 @@ export function startUi() {
       }
     };
   }
-  $('fx').onclick = () => {
-    $('look').hidden = !$('look').hidden;
-    $('fx').setAttribute('aria-expanded', String(panelOpen()));
-  };
-  $('light').onclick = () => {
-    run.light = (run.light + 1) % LIGHTS.length;
+  $('fx').onclick = () => openPanel(!panelOpen());
+  // held down, it also shows the speed in numbers
+  let hold: ReturnType<typeof setTimeout> | undefined;
+  $('fx').onpointerdown = () => (hold = setTimeout(() => ($('fps').hidden = !$('fps').hidden), 700));
+  $('fx').onpointerup = $('fx').onpointerleave = () => clearTimeout(hold);
+  $('fx').oncontextmenu = (e) => e.preventDefault();
+  $('light').onclick = (e) => {
+    const pressed = button(e)?.dataset.l;
+    if (!pressed) return;
+    // straight to the one pressed, or on to the next from the one already there
+    run.light = +pressed === run.light ? (run.light + 1) % SKIES.length : +pressed;
     setLight();
-    ui.hint(LIGHTS[run.light]!.n);
+    refresh();
     save();
   };
 
   $('undo').onclick = stepBack;
-  $('fresh').onclick = () => ($('ask').hidden = false);
+  $('fresh').onclick = () => {
+    openPanel(false);
+    endLesson();
+    $('ask').hidden = false;
+  };
   $('no').onclick = () => ($('ask').hidden = true);
   $('yes').onclick = () => {
     $('ask').hidden = true;
@@ -129,20 +164,20 @@ export function startUi() {
     changed();
   };
   $('sel').onclick = (e) => {
-    const a = button(e)?.dataset.a,
+    const { a, c } = button(e)?.dataset ?? {},
       h = selected;
-    if (!a || !h) return;
+    if ((!a && !c) || !h) return;
     mark();
     if (a === 'up') {
       h.n = Math.min(5, h.n + 1);
       h.born = U.t.value - 0.35;
     } else if (a === 'down') h.n = Math.max(1, h.n - 1);
-    else if (a === 'roof') h.c = (h.c + 1) % 4;
     else if (a === 'turn') h.a += Math.PI / 12;
     else if (a === 'del') {
       st.houses = st.houses.filter((x) => x !== h);
-      ui.select(null);
-    }
+      selected = null;
+    } else if (c) h.c = +c;
+    showHouse();
     run.dirty = true;
     run.shadow = 2;
     changed();
@@ -155,5 +190,5 @@ export function startUi() {
   });
   changed();
   refresh();
-  ui.hint(TOOLS.find((t) => t.name === tool.name)!.hint);
+  teach(tool.name);
 }

@@ -23,7 +23,8 @@ export interface Action {
 }
 export interface Feedback {
   select(h: House | null): void;
-  hint(text: string): void;
+  /** that cannot be done here. The reason is only spoken. */
+  no(reason: string): void;
 }
 
 const now = () => U.t.value;
@@ -104,10 +105,7 @@ function grab(h: House, q0: Hit, ui: Feedback): Action {
       change();
     },
     end() {
-      if (!moving) {
-        ui.select(h);
-        ui.hint('Endre huset under.');
-      }
+      if (!moving) ui.select(h);
       return moving;
     },
   };
@@ -140,7 +138,7 @@ function plant(q: Hit): Action {
 function hang(q0: Hit, ui: Feedback): Action | null {
   const dry = (q: Hit) => samp(H, q.x, q.z) > Math.max(0, samp(W, q.x, q.z)) && !q.h;
   if (!dry(q0) || st.lamps.length >= MAX) {
-    ui.hint(st.lamps.length >= MAX ? 'Det er ikke plass til flere lykter.' : 'Lykten må stå på tørt land.');
+    ui.no(st.lamps.length >= MAX ? 'There is no room for more lanterns.' : 'Lanterns need dry land.');
     return { end: () => false };
   }
   const l: Lamp = { x: q0.x, z: q0.z, s: seed(), born: now() };
@@ -212,7 +210,7 @@ function draw(q0: Hit, list: Stroke[], ui: Feedback, isBridge: boolean): Action 
         list.splice(list.indexOf(f), 1);
         placed = false;
         change();
-        ui.hint('Broen må være litt lengre.');
+        ui.no('Draw a longer bridge.');
       }
       f.born = now();
       return placed;

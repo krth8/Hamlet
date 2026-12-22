@@ -54,7 +54,6 @@ export const U = {
 };
 export const LIGHTS = [
   {
-    n: 'Formiddag',
     sun: [-0.75, 0.72, 0.5],
     c: '#ffe2b0',
     i: 3.3,
@@ -67,7 +66,6 @@ export const LIGHTS = [
     moon: false,
   },
   {
-    n: 'Kveldssol',
     sun: [-0.95, 0.32, 0.35],
     c: '#ffb070',
     i: 3.6,
@@ -80,7 +78,6 @@ export const LIGHTS = [
     moon: false,
   },
   {
-    n: 'Måneskinn',
     sun: [0.75, 0.6, -0.45],
     c: '#8fb0ff',
     i: 4.6,
@@ -164,14 +161,11 @@ export function balance() {
 }
 /** Go to the chosen time of day, at once or by moving the sun there. */
 export function setLight(instant = false) {
-  const L = LIGHTS[run.light]!;
   from = { ...now, sun: now.sun.clone() };
   for (const k of ['c', 'h', 'g', 'hor', 'top'] as const) from[k] = now[k].clone();
-  goal = read(L);
+  goal = read(LIGHTS[run.light]!);
   progress = 0;
   if (instant || calm) turnLight(Infinity);
-  document.getElementById('light')!.setAttribute('aria-label', 'Bytt lys, nå ' + L.n.toLowerCase());
-  document.querySelector('h1')!.style.color = L.moon ? '#f4f7ea' : '#1d3b37';
 }
 /** Move the light a step. Between day and night one body sets before the other rises. */
 export function turnLight(dt: number) {
