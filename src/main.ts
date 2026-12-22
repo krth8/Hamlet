@@ -9,6 +9,8 @@ import { busy, listen, tick } from './input/pointer';
 import { growGrass, moveGrass, quality, thin } from './render/grass';
 import { lightLamps } from './render/lamps';
 import { detailRocks } from './render/rocks';
+import { drawCreatures } from './render/creatures';
+import { stepLife } from './life/life';
 import { detailGround } from './render/ground';
 import { FX, PH, PW, draw, paintGrass } from './render/post';
 import { R3, U, haze, scene, setLight, shade, turnLight, turning } from './render/stage';
@@ -73,6 +75,8 @@ export function step(now: number) {
   detailWoods();
   detailRocks();
   detailGround();
+  stepLife(dt);
+  drawCreatures();
   if (run.shadow > 0) {
     run.shadow -= dt;
     if (frame % (touch ? 3 : 2) === 0 || run.shadow <= 0) R3.shadowMap.needsUpdate = true;

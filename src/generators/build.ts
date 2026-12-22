@@ -1,8 +1,11 @@
 import { curve } from '../core/curves';
-import { H, W, pathAt, samp } from '../core/grid';
+import { H, W, pathAt, samp, trodden } from '../core/grid';
 import { banks, outside } from '../core/terrain';
-import { st } from '../core/village';
-import type { Pt, Stroke, Tree } from '../core/types';
+import { localStyle, st } from '../core/village';
+import type { House, Pt, Stroke, Tree, Yard } from '../core/types';
+import { grown, outline } from '../core/yards';
+import { survey } from '../world/place';
+import { answer, type Answer, type Thing } from '../world/rules';
 import { autoBridges, bridge } from './bridge';
 import { house } from './house';
 import { lamp } from './lamp';
@@ -11,7 +14,9 @@ import { plan, type Plan } from './plan';
 import { F, batches, partNames, put, setBorn, type PartName } from './parts';
 import { STONE } from './style';
 import { tower } from './tower';
+import { thing } from './things';
 import { trees } from './trees';
+import { yard } from './yard';
 
 /** Each house, bridge and clump of trees is a cached chunk. Only chunks whose signature changed are generated again. */
 interface Piece {
@@ -67,6 +72,45 @@ const along = (p: Pt[], step: number) => {
     h = (Math.imul(h, 31) + Math.round(samp(H, ...q) * 50) * 7 + Math.round(samp(W, ...q) * 50)) | 0;
   return h;
 };
+/** All that a yard looks at: the ground, the paths and the houses along it, and all over it when it is grown on */
+function under(y: Yard) {
+  let h = 7;
+  const look = (x: number, z: number) => {
+    const by = st.houses.some((o) => outside(o, x, z) < 0.12)
+      ? 1
+      : st.houses.some((o) => outside(o, x, z) < 0.5)
+        ? 2
+        : 3;
+    h =
+      (Math.imul(h, 31) +
+        Math.round(samp(H, x, z) * 50) * 7 +
+        Math.round(samp(W, x, z) * 50) +
+        trodden(x, z) * 3 +
+        by) |
+      0;
+  };
+  for (const q of curve(y.p, 0.3)) look(...q);
+  const p = grown(y) && outline(y);
+  if (!p) return h;
+  const xs = p.map((q) => q[0]),
+    zs = p.map((q) => q[1]);
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.7)
+    for (let z = Math.min(...zs); z <= Math.max(...zs); z += 0.7) look(x, z);
+  return h;
+}
+/** Style of the building closest to a line */
+function styleBy(s: Stroke, reach: number) {
+  let best: House | null = null;
+  for (const [i, q] of curve(s.p, 0.5).entries())
+    if (i % 4 === 0)
+      for (const h of st.houses) {
+        const d = outside(h, ...q);
+        if (d < reach) [reach, best] = [d, h];
+      }
+  return best?.k ?? localStyle(...s.p[0]!);
+}
+/** What the rules made of the village the last time */
+export let world: Answer = { things: [], herds: [] };
 /** Bridges are made of what the houses around them are: wood among log houses, stone elsewhere */
 function wooden(s: Stroke) {
   if (s.k) return s.k === 2;
@@ -142,5 +186,20 @@ export function buildParts() {
       h.r ? tower(h, p, lod) : house(h, p, lod),
     );
   }
+  for (const y of st.yards) {
+    const style = y.k ? 0 : styleBy(y, 14);
+    chunk('y' + y.s, [y.p, y.k, y.born, style, under(y)].join(), () => yard(y, style));
+  }
+  world = answer(survey(st.houses.filter((h) => plans.get(h.s)?.kind === 'barn')));
+  const cells = new Map<string, Thing[]>();
+  for (const t of world.things) {
+    const k = 'x' + Math.floor(t.x / 6) + '_' + Math.floor(t.z / 6);
+    if (cells.has(k)) cells.get(k)!.push(t);
+    else cells.set(k, [t]);
+  }
+  for (const [k, l] of cells)
+    chunk(k, l.map((t) => [...Object.values(t), Math.round(samp(H, t.x, t.z) * 50)].join()).join(';'), () =>
+      l.forEach(thing),
+    );
   cache = next;
 }

@@ -1,13 +1,13 @@
 import { clamp } from '../core/math';
 import { cv } from '../render/stage';
 import { ct, lim, pan } from './camera';
+import { poke } from '../life/life';
 import type { House } from '../core/types';
 import { aim, type Hit } from './pick';
 import { ring, showRing } from './ring';
 import { begin, finish, tool, type Action, type Feedback } from './tools';
 
-type Drag =
-  { kind: 'tool'; act: Action; x: number; y: number } | { kind: 'orbit'; tap?: House | null } | { kind: 'pan' };
+type Drag = { kind: 'tool'; act: Action; x: number; y: number } | { kind: 'orbit'; tap?: Hit } | { kind: 'pan' };
 interface Pinch {
   /** fingers down; when it changes, start measuring anew */
   n: number;
@@ -93,7 +93,7 @@ export function listen(ui: Feedback, changed: () => void) {
       hover(q);
       drag = act
         ? { kind: 'tool', act, x: e.clientX, y: e.clientY }
-        : { kind: 'orbit', tap: tool.name === 'look' ? q.h : null };
+        : { kind: 'orbit', tap: tool.name === 'look' ? q : undefined };
       went = 0;
     }
   });
@@ -144,7 +144,10 @@ export function listen(ui: Feedback, changed: () => void) {
 
   const up = (e: PointerEvent) => {
     if (!down.delete(e.pointerId) || down.size) return;
-    if (!pinch && drag?.kind === 'orbit' && drag.tap && went < 8) ui.select(drag.tap);
+    if (!pinch && drag?.kind === 'orbit' && drag.tap && went < 8) {
+      if (drag.tap.h) ui.select(drag.tap.h);
+      else poke(drag.tap.x, drag.tap.z);
+    }
     if (!pinch) stop(e.type === 'pointercancel');
     pinch = null;
     if (e.pointerType !== 'mouse') ring.visible = false;

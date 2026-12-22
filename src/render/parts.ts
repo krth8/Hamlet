@@ -149,6 +149,54 @@ function leaf(s: Shader) {
     'transformed.xz+=.03*sin(uT*1.3+instanceMatrix[3].x+position.y*4.);vS=.62+.75*smoothstep(-.5,.5,position.y);',
   );
 }
+/** A tuft of thin blades, each ending in an ear */
+function tuft() {
+  const p: number[] = [],
+    n: number[] = [];
+  for (let k = 0; k < 7; k++) {
+    const a = k * 2.4,
+      foot = 0.12 + 0.03 * (k % 3),
+      lean = 0.14 + 0.05 * (k % 4),
+      high = 0.8 + 0.2 * ((k * 0.37) % 1),
+      [x, z] = [Math.cos(a), Math.sin(a)],
+      // across the blade
+      [u, v] = [Math.cos(a + 1.1), Math.sin(a + 1.1)],
+      at = (t: number, w: number): [number, number, number] => [
+        x * (foot + lean * t * t) + u * w,
+        high * t,
+        z * (foot + lean * t * t) + v * w,
+      ],
+      line = [at(0, 0.02), at(0.62, 0.024), at(0.8, 0.06), at(1, 0)],
+      back = [at(0, -0.02), at(0.62, -0.024), at(0.8, -0.06), at(1, 0)];
+    for (let i = 0; i < 3; i++)
+      for (const t of [
+        [line[i]!, back[i]!, line[i + 1]!],
+        [back[i]!, back[i + 1]!, line[i + 1]!],
+      ])
+        for (const [side, q] of [t, [...t].reverse()].entries())
+          for (const c of q) {
+            p.push(...c);
+            n.push(v * (side ? 0.4 : -0.4), 0.9, u * (side ? -0.4 : 0.4));
+          }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
+  return g;
+}
+/** Waves of wind go over the corn */
+function corn(s: Shader) {
+  pop(s);
+  s.vertexShader = s.vertexShader.replace(
+    '/*sway*/',
+    `vec3 ip=instanceMatrix[3].xyz;transformed.xz+=(.05+.09*sin(uT*1.2+ip.x*.5+ip.z*.3)+.03*sin(uT*2.9+ip.x*3.))*position.y*position.y;vS=mix(.62,1.2,smoothstep(0.,.8,position.y));`,
+  );
+  // brush marks, like the tufts of grass: no ink and no corner shadow
+  s.fragmentShader = s.fragmentShader.replace(
+    '#include <opaque_fragment>',
+    '#include <opaque_fragment>\ngl_FragColor.a=0.;',
+  );
+}
 /** Turns about its own axle */
 function turning(s: Shader) {
   pop(s);
@@ -252,6 +300,7 @@ const shapes: Record<PartName, [T.BufferGeometry, (s: Shader) => void, Gloss?]> 
   trunk: [new T.CylinderGeometry(0.32, 0.5, 1, 7), pop],
   leaf: [blob(), leaf, [0.13, 12, 1]],
   bud: [blob(0), leaf, [0.13, 12, 1]],
+  straw: [tuft(), corn, [0.12, 12, 1]],
   wall: [box(), clad, [0.12, 16]],
   slab: [box(), clad, [0.26, 24]],
   drum: [new T.CylinderGeometry(0.5, 0.5, 1, 16), clad, [0.12, 16]],
@@ -271,6 +320,11 @@ for (const k of partNames) {
   m.instanceColor = new T.InstancedBufferAttribute(b.color, 3);
   m.frustumCulled = false;
   m.castShadow = m.receiveShadow = lit;
+  if (k === 'straw') {
+    material.depthWrite = false;
+    m.renderOrder = 0.6;
+    m.castShadow = false;
+  }
   scene.add(m);
   meshes[k] = m;
 }

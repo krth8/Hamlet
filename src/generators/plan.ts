@@ -4,8 +4,11 @@ import { clamp, mix, noise, rng } from '../core/math';
 import { joined, local, outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
+import { grown } from '../core/yards';
 import { FH, STYLES } from './style';
 
+/** The kind of house that is a barn whatever its shape, an index in KINDS.house */
+export const BARN = 4;
 /** Sides are numbered 0 +z, 1 +x, 2 -z, 3 -x. On a side, u runs to the right as seen from outside. */
 export type Side = number;
 export const onSide = (s: Side, x: number, z: number): [u: number, out: number] =>
@@ -189,6 +192,9 @@ export function plan(h: House, all: House[] = st.houses): Plan {
       }));
   const at = (q: Side, u: number, out: number) => world(h, ...offSide(q, u, half(q) + out)),
     floor = (q: Side, u: number, out: number) => samp(H, ...at(q, u, out)) - h.y;
+  const fences = st.yards
+    .filter((y) => !grown(y))
+    .flatMap((y) => curve(y.p, 0.5).filter((p) => Math.abs(p[0] - h.x) < long + 4 && Math.abs(p[1] - h.z) < long + 4));
   /** nothing in the way for an extension on this side */
   const clear = (q: Side, u: number, wide: number, out: number, water = false) =>
     [-0.5, 0, 0.5].every((k) =>
@@ -197,6 +203,7 @@ export function plan(h: House, all: House[] = st.houses): Plan {
         return (
           !others.some((x) => outside(x, ...p) < 0.5) &&
           pathAt(...p) < 70 &&
+          !fences.some((f) => Math.hypot(f[0] - p[0], f[1] - p[1]) < 0.6) &&
           (water || !wet(...p)) &&
           floor(q, u + k * wide, o) > -0.7
         );
@@ -232,15 +239,17 @@ export function plan(h: House, all: House[] = st.houses): Plan {
 
   const kind: Plan['kind'] = r
     ? 'tower'
-    : area < 7.5 && h.n === 1
-      ? 'shed'
-      : !busy && h.n === 1 && long > 6.2 && long / span > 1.5 && v[1]! < 0.7
-        ? 'barn'
-        : area > 34
-          ? 'hall'
-          : h.n > 2 || busy
-            ? 'town'
-            : 'cottage';
+    : h.u === 1
+      ? 'barn'
+      : area < 7.5 && h.n === 1
+        ? 'shed'
+        : !busy && h.n === 1 && long > 6.2 && long / span > 1.5 && v[1]! < 0.7
+          ? 'barn'
+          : area > 34
+            ? 'hall'
+            : h.n > 2 || busy
+              ? 'town'
+              : 'cottage';
 
   // in a crowd, houses that are nearly square turn their gables to the street
   const square = long / span < 1.3,

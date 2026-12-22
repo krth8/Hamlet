@@ -13,6 +13,7 @@ export interface House {
   /** seed */ s: number;
   /** roof colour */ c: number;
   /** building style, an index in STYLES */ k?: number;
+  /** 1: a barn. Missing: whatever suits its shape and place */ u?: number;
   /** ground level, set when the terrain is rebuilt */ y: number;
   /** clock time it was built, drives the pop-in animation */ born?: number;
 }
@@ -22,6 +23,8 @@ export interface Stroke {
   /** kind, an index in KINDS. Missing or 0: whatever suits the place */ k?: number;
   born?: number;
 }
+/** A fence, or land that is grown on. Its kind is an index in KINDS.farm */
+export type Yard = Stroke;
 /** x, z, scale, kind (0-1, or above 1 for trees in blossom), born */
 export type Tree = [number, number, number, number, number?];
 export interface Lamp {
@@ -36,6 +39,7 @@ export interface Village {
   streams: Stroke[];
   paths: Stroke[];
   bridges: Stroke[];
+  yards: Yard[];
   trees: Tree[];
   lamps: Lamp[];
   /** wild trees that were felled */

@@ -19,7 +19,16 @@ import { mix, noise } from './math';
 import { pack as shrink, unpack as grow } from './pack';
 import type { Saved, Village } from './types';
 
-const empty = (): Village => ({ houses: [], streams: [], paths: [], bridges: [], trees: [], lamps: [], cut: [] });
+const empty = (): Village => ({
+  houses: [],
+  streams: [],
+  paths: [],
+  bridges: [],
+  yards: [],
+  trees: [],
+  lamps: [],
+  cut: [],
+});
 /** The whole village as plain data. Rules, saving, sharing and undo all work on this and nothing else. */
 export const st: Village = empty();
 export const clearVillage = () => Object.assign(st, empty());

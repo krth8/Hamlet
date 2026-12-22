@@ -9,7 +9,23 @@ import { FX } from '../render/post';
 import { U, setLight } from '../render/stage';
 import { save } from '../save';
 import { calm, run } from '../state';
-import { BUILDS, EFFECTS, HOUSE, MODES, NEW, NO, SETTINGS, SHIELD, SKIES, TOOLS, UNDO, YES, svg, KINDS } from './icons';
+import {
+  BUILDS,
+  EFFECTS,
+  HOUSE,
+  MODES,
+  NEW,
+  NO,
+  SETTINGS,
+  SHIELD,
+  SKIES,
+  BARN,
+  TOOLS,
+  UNDO,
+  YES,
+  svg,
+  KINDS,
+} from './icons';
 import { holdHouse, startKnobs } from './knobs';
 import { endLesson, teach, teaching, watch } from './lesson';
 
@@ -61,6 +77,10 @@ function showPopup() {
     $('sel')
       .querySelectorAll<HTMLElement>('[data-k]')
       .forEach((b) => press(b, STYLES[+b.dataset.k!] === style));
+    const barn = $('sel').querySelector<HTMLElement>('[data-u]')!;
+    press(barn, h.u === 1);
+    barn.hidden = !!h.r;
+    (barn.nextElementSibling as HTMLElement).hidden = !!h.r;
   }
   placePopup();
 }
@@ -156,6 +176,7 @@ export function startUi() {
       .join('') +
     `<label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label></div>`;
   $('sel').innerHTML =
+    `<button data-u ${named(BARN[0])}>${svg(BARN[1])}</button><hr>` +
     BUILDS.map(([n, i], k) => `<button data-k="${k}" ${named(n)}>${svg(i)}</button>`).join('') +
     '<hr>' +
     Object.entries(HOUSE)
@@ -249,9 +270,9 @@ export function startUi() {
     changed();
   };
   $('sel').onclick = (e) => {
-    const { a, c, k } = button(e)?.dataset ?? {},
+    const { a, c, k, u } = button(e)?.dataset ?? {},
       h = selected;
-    if ((!a && !c && !k) || !h) return;
+    if ((!a && !c && !k && u === undefined) || !h) return;
     mark();
     if (a === 'luck') {
       h.s = Math.floor(Math.random() * 1e6);
@@ -261,6 +282,10 @@ export function startUi() {
       pick(null);
     } else if (k) {
       h.k = +k;
+      h.born = U.t.value;
+    } else if (u !== undefined) {
+      if (h.u) delete h.u;
+      else h.u = 1;
       h.born = U.t.value;
     } else if (c) h.c = +c;
     showPopup();

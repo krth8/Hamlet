@@ -1,0 +1,128 @@
+import { mix } from '../core/math';
+import type { Pt } from '../core/types';
+
+/** What someone can be busy with while standing still. The order is known to the shader in render/creatures. */
+export const ACTS = ['stand', 'eat', 'rest', 'talk', 'work', 'sit', 'wave', 'ride'] as const;
+export type Act = (typeof ACTS)[number];
+export type Look = 'sheep';
+
+/** The next thing to do: go somewhere, and then be busy for a while */
+export interface Task {
+  route?: Pt[];
+  /** units a second */
+  pace?: number;
+  act?: Act;
+  time?: number;
+  /** a point to turn to on arrival */
+  face?: Pt;
+}
+/**
+ * Anyone who moves about, person or animal. They all walk, turn and keep apart in the same way; only `next`, which
+ * decides what to do, differs from one to another.
+ */
+export interface Being {
+  id: string;
+  look: Look;
+  s: number;
+  x: number;
+  z: number;
+  /** heading, 0 is +z */
+  a: number;
+  size: number;
+  /** colours of the parts that differ from one to another */
+  tints: [string, string];
+  next(b: Being): Task;
+  route: Pt[];
+  pace: number;
+  act: Act;
+  time: number;
+  face?: Pt;
+  /** speed right now, how far into its stride, and how much it has settled into `act` */
+  v: number;
+  step: number;
+  settled: number;
+  /** 0 to 1 while appearing, and back again once `leaving` */
+  here: number;
+  leaving?: boolean;
+}
+export const being = (b: Pick<Being, 'id' | 'look' | 's' | 'x' | 'z' | 'a' | 'size' | 'tints' | 'next'>): Being => ({
+  ...b,
+  route: [],
+  pace: 1,
+  act: 'stand',
+  time: 0,
+  v: 0,
+  step: 0,
+  settled: 0,
+  here: 0,
+});
+
+const turnTo = (b: Being, x: number, z: number, most: number) => {
+  const d = Math.atan2(x - b.x, z - b.z) - b.a,
+    off = Math.atan2(Math.sin(d), Math.cos(d));
+  b.a += Math.max(-most, Math.min(most, off));
+  return Math.abs(off);
+};
+/** Drop everything and do this instead */
+export function give(b: Being, t: Task) {
+  b.route = t.route?.slice() ?? [];
+  b.pace = t.pace ?? 1;
+  b.act = t.act ?? 'stand';
+  b.time = t.time ?? 0;
+  b.face = t.face;
+}
+/** Move everyone on. Returns those who are still there. */
+export function live(all: Being[], dt: number): Being[] {
+  for (const b of all) {
+    b.here = Math.max(0, Math.min(1, b.here + (b.leaving ? -dt : dt) * 2.5));
+    if (b.leaving) continue;
+    const to = b.route[0];
+    let want = 0;
+    if (to) {
+      const far = Math.hypot(to[0] - b.x, to[1] - b.z),
+        last = b.route.length === 1;
+      if (far < (last ? 0.12 : 0.4)) b.route.shift();
+      else {
+        const off = turnTo(b, ...to, dt * 4.5);
+        want = off > 1.2 ? 0 : b.pace * Math.cos(off) * (last ? Math.min(1, 0.25 + far) : 1);
+      }
+    } else {
+      if (b.face) turnTo(b, ...b.face, dt * 3);
+      b.time -= dt;
+      if (b.time <= 0) give(b, b.next(b));
+    }
+    b.v = mix(b.v, want, Math.min(1, dt * 7));
+    b.settled = mix(b.settled, b.route.length ? 0 : 1, Math.min(1, dt * 4));
+    b.x += Math.sin(b.a) * b.v * dt;
+    b.z += Math.cos(b.a) * b.v * dt;
+    b.step += (b.v * dt * 7) / b.size;
+  }
+  apart(all, dt);
+  return all.filter((b) => b.here > 0 || !b.leaving);
+}
+/** Nobody stands inside anybody else. Whoever is walking gives way. */
+function apart(all: Being[], dt: number) {
+  const cells = new Map<number, Being[]>();
+  for (const b of all) {
+    const i = Math.floor(b.x),
+      j = Math.floor(b.z);
+    for (let p = -1; p < 2; p++)
+      for (let q = -1; q < 2; q++)
+        for (const o of cells.get((i + p) * 4096 + j + q) ?? []) {
+          const x = b.x - o.x,
+            z = b.z - o.z,
+            d = Math.hypot(x, z) || 0.01,
+            room = 0.36 * (b.size + o.size);
+          if (d >= room) continue;
+          const push = ((room - d) / d) * Math.min(1, dt * 5) * 0.5,
+            [p1, p2] = [b.v > 0.1 || o.v < 0.1 ? 1 : 0, o.v > 0.1 || b.v < 0.1 ? 1 : 0];
+          b.x += x * push * p1;
+          b.z += z * push * p1;
+          o.x -= x * push * p2;
+          o.z -= z * push * p2;
+        }
+    const k = i * 4096 + j;
+    if (cells.has(k)) cells.get(k)!.push(b);
+    else cells.set(k, [b]);
+  }
+}

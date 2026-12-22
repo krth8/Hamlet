@@ -1,0 +1,144 @@
+import { H, samp } from '../core/grid';
+import { pick, rng } from '../core/math';
+import type { Rand } from '../core/types';
+import type { Thing } from '../world/rules';
+import { frame, put, setBorn } from './parts';
+import { STONE } from './style';
+
+const WOOD = '#94785c',
+  STRAW = ['#e3c57c', '#d9b96d', '#ecd395'];
+
+/** How each thing the rules ask for is built, in its own frame */
+const BUILD: Record<Thing['what'], (r: Rand) => void> = {
+  trough() {
+    for (const e of [-1, 1]) {
+      put('box', 0, 0.28, e * 0.22, 1.3, 0.32, 0.07, WOOD, 0, e * 0.2);
+      put('box', e * 0.62, 0.26, 0, 0.07, 0.34, 0.46, WOOD);
+      put('box', e * 0.45, 0.08, 0, 0.1, 0.18, 0.56, '#7d624a');
+    }
+    put('box', 0, 0.36, 0, 1.2, 0.03, 0.4, '#9cc4cc', 0.2);
+  },
+  hay(r) {
+    put('trunk', 0, 1.05, 0, 0.09, 2.3, 0.09, WOOD, 0.2);
+    for (let k = 0; k < 4; k++)
+      put('leaf', 0, 0.3 + k * 0.38, 0, 1.75 - k * 0.4, 0.95, 1.75 - k * 0.4, pick(STRAW, r), k * 0.08, 0, r() * 6);
+    for (let k = 0; k < 14; k++) {
+      const a = r() * 6.283;
+      put(
+        'straw',
+        Math.cos(a) * 0.8,
+        0.02,
+        Math.sin(a) * 0.8,
+        0.5,
+        0.3 + r() * 0.25,
+        0.5,
+        pick(STRAW, r),
+        0.3,
+        Math.sin(a) * 0.6,
+        a,
+        -Math.cos(a) * 0.6,
+      );
+    }
+  },
+  flowers(r) {
+    const c = pick(['#f3d58a', '#f5efe4', '#e8a9b6', '#b9a4d6', '#e79a86'], r),
+      n = 2 + Math.floor(r() * 3);
+    for (let k = 0; k < n; k++) {
+      const x = (r() - 0.5) * 0.7,
+        z = (r() - 0.5) * 0.7,
+        h = 0.22 + r() * 0.2;
+      put('trunk', x, h / 2, z, 0.03, h, 0.03, '#84a35c');
+      put('bud', x, h, z, 0.15, 0.1, 0.15, c, 0.15);
+      put('bud', x, h + 0.04, z, 0.06, 0.06, 0.06, '#f1cd62', 0.2);
+    }
+  },
+  scarecrow(r) {
+    const coat = pick(['#c67a6b', '#7698b5', '#8fae7a', '#b98ac0'], r);
+    put('trunk', 0, 0.7, 0, 0.1, 1.6, 0.1, WOOD);
+    put('box', 0, 1.18, 0, 1.3, 0.07, 0.07, WOOD, 0.1);
+    put('stone', 0, 1.02, 0, 0.42, 0.55, 0.22, coat, 0.15);
+    for (const e of [-1, 1]) {
+      put('stone', e * 0.36, 1.17, 0, 0.4, 0.19, 0.19, coat, 0.2, 0, 0, e * -0.12);
+      put('straw', e * 0.56, 1.12, 0, 0.32, 0.3, 0.32, STRAW[0]!, 0.25, 0, 0, e * -1.6);
+    }
+    put('bud', 0, 1.47, 0, 0.36, 0.36, 0.36, '#ecd9ae', 0.25);
+    put('cone', 0, 1.78, 0, 0.36, 0.36, 0.36, '#a8845f', 0.3, 0.12);
+    put('cyl', 0, 1.6, 0, 0.62, 0.04, 0.62, '#a8845f', 0.3, 0.08);
+  },
+  hive(r) {
+    for (const [x, z] of [
+      [-0.16, -0.12],
+      [0.16, -0.12],
+      [0, 0.16],
+    ] as const)
+      put('box', x, 0.2, z, 0.06, 0.45, 0.06, WOOD);
+    put('box', 0, 0.42, 0, 0.6, 0.06, 0.5, WOOD, 0.05);
+    for (let k = 0; k < 4; k++)
+      put(
+        'cyl',
+        0,
+        0.52 + k * 0.12,
+        0,
+        [0.46, 0.5, 0.42, 0.26][k]!,
+        0.13,
+        [0.46, 0.5, 0.42, 0.26][k]!,
+        pick(STRAW, r),
+        0.1 + k * 0.05,
+      );
+    put('box', 0, 0.54, 0.24, 0.1, 0.08, 0.04, '#5a4436', 0.3);
+  },
+  well(r) {
+    for (let row = 0; row < 3; row++)
+      for (let k = 0; k < 10; k++) {
+        const a = ((k + (row % 2) * 0.5) / 10) * 6.283;
+        put(
+          'stone',
+          Math.sin(a) * 0.56,
+          0.08 + row * 0.23,
+          Math.cos(a) * 0.56,
+          0.36,
+          0.23,
+          0.24,
+          pick(STONE, r),
+          row * 0.06,
+          0,
+          a,
+          0,
+          0.92 + r() * 0.16,
+        );
+      }
+    put('cyl', 0, 0.36, 0, 0.92, 0.04, 0.92, '#6f9aa8', 0.1);
+    for (const e of [-1, 1]) put('stone', e * 0.58, 1.05, 0, 0.12, 1.2, 0.12, WOOD, 0.2);
+    put('trunk', 0, 1.35, 0, 0.13, 1.15, 0.13, '#7d624a', 0.25, 0, 0, Math.PI / 2);
+    put('box', 0.1, 1.1, 0, 0.025, 0.5, 0.025, '#d8c8a4', 0.3);
+    put('cyl', 0.1, 0.84, 0, 0.24, 0.22, 0.24, '#a8845f', 0.3);
+    // a little roof of tiles
+    for (const e of [0, 1])
+      for (let i = 0; i < 2; i++)
+        for (let k = 0; k < 5; k++) {
+          const s = e ? -1 : 1,
+            x = (k - 2) * 0.31;
+          put(
+            'tile',
+            x,
+            1.92 - i * 0.24,
+            s * (0.16 + i * 0.27),
+            0.3,
+            0.07,
+            0.46,
+            pick(['#d98f75', '#cf8069', '#e5a289'], r),
+            0.35,
+            0.56,
+            e ? Math.PI : 0,
+            0,
+            0.94 + r() * 0.12,
+          );
+        }
+    put('stone', 0, 2, 0, 1.6, 0.12, 0.18, '#c4745f', 0.45);
+  },
+};
+export function thing(t: Thing) {
+  setBorn(t.born);
+  frame(t.x, samp(H, t.x, t.z), t.z, t.a);
+  BUILD[t.what](rng(t.s));
+}

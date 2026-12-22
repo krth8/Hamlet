@@ -12,6 +12,7 @@ export type PartName =
   | 'trunk'
   | 'leaf'
   | 'bud'
+  | 'straw'
   | 'wall'
   | 'slab'
   | 'drum'
@@ -44,9 +45,11 @@ export const batches: Record<PartName, Batch> = {
   gable: new Batch(200),
   cyl: new Batch(1500),
   cone: new Batch(9000),
-  trunk: new Batch(5000),
+  trunk: new Batch(9000),
   leaf: new Batch(12000),
-  bud: new Batch(16000),
+  bud: new Batch(26000),
+  // a tuft of ripe corn or dry grass, standing on its foot
+  straw: new Batch(9000),
   // whole surfaces with bricks or tiles painted on, for buildings seen from afar
   wall: new Batch(3000),
   slab: new Batch(4000),

@@ -38,6 +38,11 @@ export const TOOLS: Record<ToolName, Item> = {
   ],
   house: ['House', p('M7 15v12h18V15', PALE) + p('M3 16 16 5l13 11-3 2-10-8-10 8Z', RED) + p('M13 27v-7h6v7Z', GOLD)],
   tower: ['Tower', p('M10 14h12v14H10Z', STONE) + p('m7 14 9-11 9 11Z', BLUE) + p('M14.5 18.5h3v4h-3Z', GOLD)],
+  farm: [
+    'Farm',
+    p('M2 13h28v3H2ZM2 20h28v3H2Z', PALE) +
+      p('M5 28V10l2.5-3 2.5 3v18ZM13.5 28V10l2.5-3 2.5 3v18ZM22 28V10l2.5-3 2.5 3v18Z', PALE),
+  ],
   tree: [
     'Trees',
     p('M14 21h4v8h-4Z', WOOD) + p('M16 3c5 0 8 4 7 7 4 2 4 10-3 11h-8C5 20 5 12 9 10 8 7 11 3 16 3Z', GREEN),
@@ -104,6 +109,14 @@ export const BUILDS: Item[] = [
       p('m13 3 6 7M19 3l-6 7', 'none'),
   ],
 ];
+/** What people use a building for */
+export const BARN: Item = [
+  'Barn',
+  p('M5 14h22v14H5Z', '#b0573f') +
+    p('M2 15 7 8l9-5 9 5 5 7-3 1-4-6-7-4-7 4-4 6Z', '#8a7a68') +
+    p('M10 17h12v11H10Z', PALE) +
+    p('m10 17 12 11M22 17 10 28', 'none', 'stroke-width="1.5"'),
+];
 const AUTO = (body: string) =>
     body + p('m25 1 1.6 4.4L31 7l-4.4 1.6L25 13l-1.6-4.4L19 7l4.4-1.6Z', GOLD, 'stroke-width="1.4"'),
   pine = (x: number, y: number, k: number, fill = '#5f8a4a') =>
@@ -151,7 +164,45 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
     ],
     ['Boardwalk', p('M8 3h16v5H8ZM7 9.5h16v5H7ZM8 16h17v5H8ZM7 22.5h16v5H7Z', '#b08a62')],
   ],
-  house: [['Like the neighbours', AUTO(TOOLS.house[1])], ...BUILDS],
+  house: [['Like the neighbours', AUTO(TOOLS.house[1])], ...BUILDS, BARN],
+  // in the order of core/yards
+  farm: [
+    ['Fence that suits the place', AUTO(TOOLS.farm[1])],
+    ['Picket fence', TOOLS.farm[1]],
+    [
+      'Pole fence',
+      p('M2 24 24 9l3 2L5 27ZM8 27 29 13l1 3-18 12ZM1 17 15 7l3 1L3 20Z', '#b0a598') +
+        p('M9 29V7M12 29V7M21 29V7M24 29V7'),
+    ],
+    [
+      'Stone wall',
+      p(
+        'M3 14h7v6H3ZM10 14h9v6h-9ZM19 14h10v6H19ZM2 20h9v7H2ZM11 20h9v7h-9ZM20 20h10v7H20ZM6 9h9v5H6ZM15 9h9v5h-9Z',
+        STONE,
+      ),
+    ],
+    [
+      'Field',
+      p('M2 24c8-4 20-4 28 0v5H2Z', '#97755a') +
+        p('M8 25V9M16 24V6M24 25V9', 'none', 'stroke-width="1.6"') +
+        [8, 16, 24].map((x, i) => p(`M${x} ${i === 1 ? 3 : 6}c4 3 4 8 0 11-4-3-4-8 0-11Z`, GOLD)).join(''),
+    ],
+    [
+      'Orchard',
+      p('M14 21h4v8h-4Z', WOOD) +
+        p('M16 3c5 0 8 4 7 7 4 2 4 10-3 11h-8C5 20 5 12 9 10 8 7 11 3 16 3Z', GREEN) +
+        disc(12, 13, 2.2, RED) +
+        disc(19, 10, 2.2, RED) +
+        disc(20, 16.5, 2.2, RED),
+    ],
+    [
+      'Kitchen garden',
+      p('M3 24c7-3 19-3 26 0v5H3Z', '#97755a') +
+        p('M9 20c-5-1-6-6-4-8 3 0 5 2 5 5 0-3 2-5 5-5 2 2 1 7-4 8Z', GREEN) +
+        p('M22 24c-4-3-5-8-2-9 2-1 5-1 6 0 2 2 0 7-4 9Z', '#e8954a') +
+        p('M22 14c-2-2-2-4-3-5M22 14c0-3 2-4 3-6'),
+    ],
+  ],
   tower: [
     ['Like the neighbours', AUTO(TOOLS.tower[1])],
     ['Timbered tower', towers(RED, PALE, p('M10 21h12M13 14v7M19 14v7', 'none', 'stroke-width="1.5"'))],

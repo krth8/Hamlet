@@ -6,13 +6,16 @@ import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
 import type { House, Lamp, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
+import { BARN } from '../generators/plan';
+import { grown, outline, within } from '../core/yards';
 import { MAX } from '../render/lamps';
 import { U } from '../render/stage';
 import { run } from '../state';
 import { ct } from './camera';
 import type { Hit } from './pick';
 
-export type ToolName = 'look' | 'land' | 'stream' | 'bridge' | 'path' | 'house' | 'tower' | 'tree' | 'lamp' | 'erase';
+export type ToolName =
+  'look' | 'land' | 'stream' | 'bridge' | 'path' | 'house' | 'tower' | 'farm' | 'tree' | 'lamp' | 'erase';
 export const tool = { name: 'land' as ToolName, mode: 'up' as SculptMode, size: 3.2 };
 /** The kind each builder makes, an index in KINDS. For houses and towers 0 follows the neighbours and the styles come after. */
 export const kinds: Partial<Record<ToolName, number>> = {};
@@ -64,7 +67,7 @@ function neighbour(x: number, z: number, reach: number) {
 }
 /** New houses are built like the ones around them, so that styles gather in clumps */
 const styleAt = (x: number, z: number) =>
-  (kind() ? kind() - 1 : undefined) ?? neighbour(x, z, 12)?.k ?? localStyle(x, z);
+  (kind() && kind() !== BARN ? kind() - 1 : undefined) ?? neighbour(x, z, 12)?.k ?? localStyle(x, z);
 
 function drawHouse(q0: Hit): Action {
   // close to another house, line up with it so the two can grow together
@@ -86,8 +89,11 @@ function drawHouse(q0: Hit): Action {
     s: seed(),
     c: color(),
     k: styleAt(q0.x, q0.z),
+    ...(kind() === BARN ? { u: 1 } : {}),
     y: 0,
   };
+  // a barn is bigger than a cottage
+  if (h.u) [h.w, h.d] = [6.4, 4];
   let placed = false;
   return {
     move(q) {
@@ -225,7 +231,8 @@ function erase(q0: Hit): Action {
     st.houses.length +
     st.streams.length +
     st.paths.length +
-    st.bridges.length;
+    st.bridges.length +
+    st.yards.length;
   const wipe = (q: Hit) => {
     const before = total();
     const far = (r: number) => (f: Stroke) => !curve(f.p, 0.3).some((p) => Math.hypot(p[0] - q.x, p[1] - q.z) < r);
@@ -242,6 +249,8 @@ function erase(q0: Hit): Action {
       );
       st.lamps = st.lamps.filter((l) => Math.hypot(l.x - q.x, l.z - q.z) > 0.9);
       st.bridges = st.bridges.filter(far(0.8));
+      if (total() === before) st.yards = st.yards.filter(far(0.7));
+      if (total() === before) st.yards = st.yards.filter((y) => !(grown(y) && within(outline(y) ?? [], q.x, q.z)));
       if (total() === before) st.paths = st.paths.filter(far(0.6));
       if (total() === before) st.streams = st.streams.filter(far(0.8));
     }
@@ -255,13 +264,14 @@ function erase(q0: Hit): Action {
 }
 
 function draw(q0: Hit, list: Stroke[], ui: Feedback, isBridge: boolean): Action {
-  const f: Stroke = { p: [(list === st.paths && q0.wall) || [q0.x, q0.z]], s: seed(), ...chosen(), born: -99 };
+  const stops = list === st.paths || list === st.yards;
+  const f: Stroke = { p: [(stops && q0.wall) || [q0.x, q0.z]], s: seed(), ...chosen(), born: -99 };
   let placed = false;
   return {
     move(q) {
       const l = f.p[f.p.length - 1]!,
-        // a path drawn onto a house ends at its wall. Past the house it comes out on the other side.
-        [x, z] = (list === st.paths && q.wall) || [q.x, q.z];
+        // a path or fence drawn onto a house ends at its wall. Past the house it comes out on the other side.
+        [x, z] = (stops && q.wall) || [q.x, q.z];
       if (Math.hypot(x - l[0], z - l[1]) < 0.7) return;
       f.p.push([x, z]);
       if (!placed) list.push(f);
@@ -311,6 +321,8 @@ export function begin(q: Hit, ui: Feedback): Action | null {
       return draw(q, st.streams, ui, false);
     case 'path':
       return draw(q, st.paths, ui, false);
+    case 'farm':
+      return draw(q, st.yards, ui, false);
     case 'bridge':
       return draw(q, st.bridges, ui, true);
   }

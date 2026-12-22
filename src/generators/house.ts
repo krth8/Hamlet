@@ -21,7 +21,8 @@ interface Window extends D.WindowOptions {
 function materials(p: Plan): Wall[] {
   const { style } = now,
     r = spot(1);
-  if (p.kind === 'barn' || p.kind === 'shed') return [style.name === 'stone' && r() < 0.6 ? 'stone' : 'planks'];
+  if (p.kind === 'barn' || p.kind === 'shed')
+    return Array<Wall>(p.n).fill(style.name === 'stone' && r() < 0.6 ? 'stone' : 'planks');
   let low = any(style.low, r);
   const high = any(style.high, r),
     top = any(style.high, r);

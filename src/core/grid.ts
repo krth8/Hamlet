@@ -27,6 +27,9 @@ export const flow = new Float32Array(NN * 2);
 /** r: path, g: near house, b: wet, a: 0 where a stream replaces the sea surface */
 export const mask = new Uint8Array(NN * 4);
 
+/** Wear from paths alone. The mask also has land that is dug up. */
+export const way = new Uint8Array(NN);
+
 export const opened = new Uint8Array(TILES),
   /** the player has sculpted here, so it must be saved */
   edited = new Uint8Array(TILES),
@@ -62,7 +65,7 @@ export function openTile(t: number, ground?: Float32Array) {
       const c = (j0 + j) * N + i0 + i;
       if (opened[tileOf(c)]) continue;
       WILD[c] = B[c] = H[c] = ground[j * (CELLS + 1) + i]!;
-      W[c] = 0;
+      W[c] = way[c] = 0;
       mask.fill(0, c * 4, c * 4 + 3);
       mask[c * 4 + 3] = 255;
     }
@@ -85,13 +88,16 @@ export function samp(A: Float32Array, x: number, z: number) {
     k = j * N + i;
   return mix(mix(A[k]!, A[k + 1]!, f), mix(A[k + N]!, A[k + N + 1]!, f), g);
 }
-/** Path wear at a point, 0 to 255 */
-export function pathAt(x: number, z: number) {
+function cellAt(x: number, z: number) {
   const i = Math.round(gx(x)),
     j = Math.round(gx(z));
-  if (i < 0 || j < 0 || i >= N || j >= N || !opened[band[j]! * SIDE + band[i]!]) return 0;
-  return mask[(j * N + i) * 4]!;
+  if (i < 0 || j < 0 || i >= N || j >= N || !opened[band[j]! * SIDE + band[i]!]) return -1;
+  return j * N + i;
 }
+/** Bare ground at a point, from a path or a field, 0 to 255 */
+export const pathAt = (x: number, z: number) => mask[cellAt(x, z) * 4] ?? 0;
+/** Path wear at a point, 0 to 255 */
+export const trodden = (x: number, z: number) => way[cellAt(x, z)] ?? 0;
 /** Ground height anywhere, also beyond the land that can be built on */
 export const groundAt = (x: number, z: number) =>
   Math.max(Math.abs(x), Math.abs(z)) < S / 2 ? samp(H, x, z) : wild(x, z);
