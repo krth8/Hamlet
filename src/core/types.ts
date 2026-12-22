@@ -13,7 +13,8 @@ export interface House {
   /** seed */ s: number;
   /** roof colour */ c: number;
   /** building style, an index in STYLES */ k?: number;
-  /** what it is used for, see core/uses. Missing: whatever suits its shape and place */ u?: number;
+  /** what the player wants it used for, see core/uses. Missing: `t` */ u?: number;
+  /** what it came to be used for by itself. 0: a home, or a barn if it looks like one */ t?: number;
   /** ground level, set when the terrain is rebuilt */ y: number;
   /** clock time it was built, drives the pop-in animation */ born?: number;
 }

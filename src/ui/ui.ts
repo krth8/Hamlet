@@ -10,6 +10,7 @@ import { tool, type Feedback, type ToolName, kinds } from '../input/tools';
 import { FX } from '../render/post';
 import { U, setLight } from '../render/stage';
 import { save } from '../save';
+import { suit } from '../world/suit';
 import { calm, run } from '../state';
 import {
   BUILDS,
@@ -28,6 +29,8 @@ import {
   svg,
   KINDS,
 } from './icons';
+import { openHouse, opened } from '../render/section';
+import { ct, lim } from '../input/camera';
 import { holdHouse, startKnobs } from './knobs';
 import { endLesson, teach, teaching, watch } from './lesson';
 
@@ -87,9 +90,12 @@ function showPopup() {
   }
   placePopup();
 }
-function pick(h: House | null) {
+/** With `into` it is only looked into, and there are no handles in the way */
+function pick(h: House | null, into = false) {
   selected = h;
-  holdHouse(h);
+  openHouse(into ? h : null);
+  $('sel').classList.toggle('peek', into);
+  holdHouse(into ? null : h);
   showPopup();
 }
 /** Fade the ends of the toolbar where there is more to see */
@@ -106,6 +112,17 @@ export const ui: Feedback = {
   select(h) {
     expanded = false;
     pick(h);
+  },
+  peek(h) {
+    if (h && h === opened()) h = null;
+    pick(h, !!h);
+    if (!h) return;
+    // step up to the window
+    ct.x = h.x;
+    ct.z = h.z;
+    ct.d = Math.min(ct.d, 13 + h.n * 2.2 + Math.max(h.w, h.d, h.r ?? 0));
+    ct.pit = Math.min(ct.pit, 0.48);
+    lim();
   },
   no(reason) {
     $('say').textContent = reason;
@@ -179,7 +196,7 @@ export function startUi() {
       .join('') +
     `<label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label></div>`;
   $('sel').innerHTML =
-    `<div id="uses">${USES.map(([n, i], k) => `<button data-u="${k ? k : 9}" ${named(n)}>${svg(i, 32)}</button>`).join('')}</div>` +
+    `<div id="uses">${USES.map(([u, n, i]) => `<button data-u="${u}" ${named(n)}>${svg(i, 32)}</button>`).join('')}</div>` +
     BUILDS.map(([n, i], k) => `<button data-k="${k}" ${named(n)}>${svg(i)}</button>`).join('') +
     '<hr>' +
     Object.entries(HOUSE)
@@ -279,6 +296,7 @@ export function startUi() {
     mark();
     if (a === 'luck') {
       h.s = Math.floor(Math.random() * 1e6);
+      h.t = suit(h);
       h.born = U.t.value;
     } else if (a === 'del') {
       st.houses = st.houses.filter((x) => x !== h);

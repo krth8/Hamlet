@@ -5,7 +5,7 @@ import { P, RY, T, any, begin, clear, faces, ground, mul, now, spot, type Face }
 import { setBorn } from './parts';
 import type { Plan, Side } from './plan';
 import { leanRoof, roof } from './roof';
-import { BAKERY, CHAPEL, SMITHY } from '../core/uses';
+import { BAKERY, CHAPEL, FLORIST, POTTER, SMITHY } from '../core/uses';
 import { FH, type Wall } from './style';
 import { trade } from './trade';
 import { PASS_TOP, storey, type Gaps } from './walls';
@@ -25,6 +25,8 @@ function materials(p: Plan): Wall[] {
     r = spot(1);
   if (p.kind === 'barn' || p.kind === 'shed')
     return Array<Wall>(p.n).fill(style.name === 'stone' && r() < 0.6 ? 'stone' : 'planks');
+  // a chapel is built to last
+  if (p.use === CHAPEL && style.name !== 'norse') return Array<Wall>(p.n).fill('stone');
   let low = any(style.low, r);
   const high = any(style.high, r),
     top = any(style.high, r);
@@ -64,7 +66,8 @@ export function house(h: House, p: Plan, lod = 0) {
     barn = p.kind === 'barn',
     walls = materials(p),
     shutters = r() < odds.shutter,
-    flowers = r() < odds.flowers,
+    holy = p.use === CHAPEL,
+    flowers = r() < odds.flowers || p.use === FLORIST,
     /** floors reach out over the one below, but not far up */
     grow = (f: number) => (barn ? 0 : style.jetty * 2 * Math.min(f, 2)),
     passGap = (s: Side) =>
@@ -90,16 +93,18 @@ export function house(h: House, p: Plan, lod = 0) {
           s,
           f,
           u: q.u,
-          y: f * FH + 1.1,
-          w: q.w,
-          h: f ? 0.8 : 0.76,
-          shutters: shutters && q.w < 0.7 && len / Math.max(1, Math.floor(len / 1.35)) > 1.3,
-          flowers: flowers && r() < 0.6,
+          y: f * FH + (holy ? 1.02 : 1.1),
+          w: holy ? 0.44 : q.w,
+          h: holy ? 0.95 : f ? 0.8 : 0.76,
+          pointed: holy,
+          shutters: shutters && !holy && q.w < 0.7 && len / Math.max(1, Math.floor(len / 1.35)) > 1.3,
+          flowers: flowers && !holy && (r() < 0.6 || p.use === FLORIST),
         });
       }
     }
   // an oven or a hearth stands against the wall
-  const hot = p.stall && (p.use === SMITHY ? p.stall.u - 0.75 : p.use === BAKERY ? p.stall.u + 1.3 : null);
+  const hot =
+    p.stall && (p.use === SMITHY ? p.stall.u - 0.75 : p.use === BAKERY || p.use === POTTER ? p.stall.u + 1.3 : null);
   if (hot !== null)
     for (let i = windows.length; i--;) {
       const o = windows[i]!;
@@ -108,7 +113,14 @@ export function house(h: House, p: Plan, lod = 0) {
   const frame = style.name === 'stone' ? 0.24 : 0.14;
   for (let f = 0; f < n; f++) {
     const gaps: Gaps = {};
-    for (const o of windows) if (o.f === f) (gaps[o.s] ??= []).push({ u: o.u, y: o.y, w: o.w + frame, h: o.h + frame });
+    for (const o of windows)
+      if (o.f === f)
+        (gaps[o.s] ??= []).push({
+          u: o.u,
+          y: o.y + (holy ? 0.1 : 0),
+          w: o.w + frame,
+          h: o.h + frame + (holy ? 0.2 : 0),
+        });
     if (f === 0) {
       for (const [s, u] of p.doors) (gaps[s] ??= []).push({ u, y: 0.8, w: barn && s === p.front ? 1.9 : 1.12, h: 1.8 });
       for (let s = 0; s < 4; s++) {

@@ -6,8 +6,13 @@ import {
   type Bit,
   Fn,
   If,
+  abs,
+  cos,
   diffuseColor,
   dot,
+  fract,
+  length,
+  max,
   mix,
   normalView,
   normalWorld,
@@ -17,7 +22,9 @@ import {
   positionWorld,
   pow,
   property,
+  sin,
   ss,
+  vec2,
   vec3,
   vec4,
 } from './tsl';
@@ -84,6 +91,27 @@ class Paint extends (T as Bit).PhongLightingModel {
           .mul(diffuseColor.rgb)
           .mul(13 / Math.PI)
           .mul(ss(0.3, 0.9, U.night)),
+      );
+    });
+    // a lamp hangs on every floor of a house that is cut open
+    If(U.in1.w.greaterThan(0), () => {
+      const q = positionWorld.sub(U.in0.xyz).toVar(),
+        c = cos(U.in0.w),
+        s = sin(U.in0.w),
+        x = abs(vec2(q.x.mul(c).sub(q.z.mul(s)), q.x.mul(s).add(q.z.mul(c)))).toVar(),
+        within = ss(0.05, -0.1, max(x.x.sub(U.in1.x), x.y.sub(U.in1.z)))
+          .mul(ss(-0.1, 0.05, q.y))
+          .mul(ss(0.3, 0, q.y.sub(U.in1.y))),
+        up = fract(q.y.div(1.95).max(0.001)).mul(1.95).sub(1.45),
+        d = length(vec3(x.x, up, x.y)),
+        n = normalWorld;
+      r.directDiffuse.addAssign(
+        diffuseColor.rgb
+          .mul(vec3(1, 0.74, 0.46))
+          .mul(within)
+          .mul(U.in1.w)
+          .mul(d.mul(-0.17).add(1).max(0.35))
+          .mul(n.y.mul(0.2).add(abs(n.x).mul(0.1)).add(0.75)),
       );
     });
     // the moon is bright so that its light carries; its glints need less

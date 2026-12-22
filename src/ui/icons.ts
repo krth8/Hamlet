@@ -122,11 +122,12 @@ export const BARN: Item = [
     p('M10 17h12v11H10Z', PALE) +
     p('m10 17 12 11M22 17 10 28', 'none', 'stroke-width="1.5"'),
 ];
-/** In the order of core/uses, with an ordinary home first */
-export const USES: Item[] = [
-  ['Home', TOOLS.house[1]],
-  BARN,
+/** What a house can be used for, by its number in core/uses */
+export const USES: [use: number, ...Item][] = [
+  [9, 'Home', TOOLS.house[1]],
+  [1, ...BARN],
   [
+    2,
     'Pub',
     p('M7 10h14v17H7Z', GOLD) +
       p('M21 14h5v9h-5') +
@@ -134,6 +135,7 @@ export const USES: Item[] = [
       p('M11.5 15v8M16.5 15v8'),
   ],
   [
+    3,
     'Shop',
     p('M6 13h20v15H6Z', PALE) +
       p('M4 6h24l2 7c-1 3-5 3-6 0-1 3-5 3-5.5 0-1 3-4.5 3-5.5 0-1 3-4.5 3-5.5 0-1 3-5 3-6 0Z', RED) +
@@ -141,11 +143,13 @@ export const USES: Item[] = [
       p('M20 19h4v4h-4Z', BLUE),
   ],
   [
+    4,
     'Bakery',
     p('M3 19c-1-6 5-10 13-10s14 4 13 10c0 3-3 5-6 5H9c-3 0-6-2-6-5Z', '#d9a05a') + p('m10 12 2 5M16 11l1 5M22 12l1 5'),
   ],
-  ['Smithy', p('M3 11h7v-1h19v3c-6 1-8 3-8 6h2l2 5v3H9v-3l2-5h2c0-3-2-4-5-4-3-1-5-2-5-4Z', '#7f8990')],
+  [5, 'Smithy', p('M3 11h7v-1h19v3c-6 1-8 3-8 6h2l2 5v3H9v-3l2-5h2c0-3-2-4-5-4-3-1-5-2-5-4Z', '#7f8990')],
   [
+    6,
     'Mill',
     p('m11 28 2-14h6l2 14Z', PALE) +
       p('m12 14 4-6 4 6Z', RED) +
@@ -156,14 +160,47 @@ export const USES: Item[] = [
       ),
   ],
   [
+    7,
     "Fisherman's house",
     p('M3 16c5-8 14-9 19-1l7-5c-1 4-1 8 0 12l-7-5c-5 8-14 7-19-1Z', BLUE) +
       disc(8.5, 14.5, 1.3, '#2b2118') +
       p('M13 12c2 2 2 5 0 8'),
   ],
   [
+    8,
     'Chapel',
     p('M9 16h16v12H9Z', PALE) + p('M7 17l9-7 11 7Z', RED) + p('M12 28v-8c0-3 6-3 6 0v8Z', GOLD) + p('M16 10V1M13 4h6'),
+  ],
+  [
+    11,
+    'Flower shop',
+    p('M10 19h12l-2 10h-8Z', '#c98873') +
+      p('M16 19v-7M12 19l-3-6M20 19l3-6', 'none') +
+      disc(16, 8, 4.2, '#e8788a') +
+      disc(8, 11, 3.3, GOLD) +
+      disc(24, 11, 3.3, '#b983c9'),
+  ],
+  [
+    12,
+    'Weaver',
+    p('M6 5h14v22c-4 2-6-2-10 0-2 1-4 0-4-1Z', '#8fb0c9') +
+      p('M6 11h14M6 17h14M6 22h14', 'none', 'stroke-width="1.5"') +
+      p('M23 6h6v4h-6ZM23 24h6v4h-6Z', WOOD) +
+      p('M23.5 10h5v14h-5Z', RED),
+  ],
+  [
+    13,
+    'Potter',
+    p('M12 4h8l-1.500 5c6 3 7 9 4 14-1 3-3 5-6.500 5s-5.500-2-6.500-5c-3-5-2-11 4-14Z', '#c98873') +
+      p('M8.500 15c4 2 11 2 15 0', 'none', 'stroke-width="1.6"') +
+      p('M9 11c-5-1-6 5-1 8M23 11c5-1 6 5 1 8'),
+  ],
+  [
+    14,
+    'Carpenter',
+    p('M4 9 24 6l4 9-3 1-2-2-18 5Z', '#b9c2c4') +
+      p('m5 19 2-2 1 3 2-3 1 2 2-3 1 2 2-3 1 2 2-3 1 2 2-2', 'none', 'stroke-width="1.4"') +
+      p('M4 7c-3 1-3 13 1 13l3-1V8Z', '#b07f4d'),
   ],
 ];
 const AUTO = (body: string) =>

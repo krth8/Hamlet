@@ -5,6 +5,8 @@ import type { Stroke } from '../core/types';
 import { frame, put, setBorn } from './parts';
 import { STONE } from './style';
 
+/** A path that climbs more than this becomes stairs */
+export const STEEP = 0.36;
 const STEP = 0.1,
   TREADS = ['#cdbfa6', '#bfb19a', '#d6cab2', '#b3a894', '#c4b9a6'],
   PLANKS = ['#a98a68', '#9c7e5e', '#b89a77', '#8f7458'];
@@ -29,7 +31,7 @@ function stairs(f: Stroke) {
     };
   for (let i = 0, n = 0; i < p.length - 2;) {
     const g = grade(i);
-    if (g < 0.36 || !dry[i]) {
+    if (g < STEEP || !dry[i]) {
       i++;
       continue;
     }

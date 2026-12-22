@@ -12,6 +12,7 @@ import { lightLamps } from './render/lamps';
 import { detailRocks } from './render/rocks';
 import { drawCreatures } from './render/creatures';
 import { stepLife } from './life/life';
+import { stepSection } from './render/section';
 import { detailGround } from './render/ground';
 import { FX, PH, PW, draw, paintGrass } from './render/post';
 import { R3, U, haze, redrawShadows, scene, setLight, shade, turnLight, turning } from './render/stage';
@@ -78,6 +79,7 @@ export function step(now: number) {
   detailWoods();
   detailRocks();
   detailGround();
+  stepSection(cs.yaw, dt);
   stepLife(dt);
   drawCreatures();
   if (run.shadow > 0) {

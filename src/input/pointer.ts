@@ -145,8 +145,9 @@ export function listen(ui: Feedback, changed: () => void) {
   const up = (e: PointerEvent) => {
     if (!down.delete(e.pointerId) || down.size) return;
     if (!pinch && drag?.kind === 'orbit' && drag.tap && went < 8) {
-      if (drag.tap.h) ui.select(drag.tap.h);
-      else poke(drag.tap.x, drag.tap.z);
+      const { h, x, z } = drag.tap;
+      if (h) ui.peek(h);
+      else if (!poke(x, z)) ui.peek(null);
     }
     if (!pinch) stop(e.type === 'pointercancel');
     pinch = null;

@@ -62,6 +62,9 @@ export const U = {
   /** grass colours painted for a square around the camera, and its middle */
   G: texture(blank),
   gc: shared(new T.Vector2(1e6, 0)),
+  /** the house that is cut open: its middle and how it is turned, and half its size with how brightly it is lit */
+  in0: shared(new T.Vector4()),
+  in1: shared(new T.Vector4()),
 };
 export const LIGHTS = [
   {

@@ -50,12 +50,16 @@ const night = () => run.light === 2,
 
 /** Walking there and back, with something to do in between. Every errand is a list of tasks like this. */
 function go(b: Being, p: Person, to: Spot, there: Task[], from: Spot = p.home): Task[] | null {
-  const way = route(from, to),
+  let way = route(from, to),
     back = route(to, p.home);
   if (!way || !back) return null;
-  const long = lengthOf(way),
-    ride = p.horse && long > 26,
-    pace = ride ? 2.7 + r() * 0.5 : (p.child ? 1.5 : 1) * (0.85 + hash(b.s, 3) * 0.35);
+  let ride = false;
+  if (p.horse && lengthOf(way) > 26) {
+    // a horse needs a way without stairs, there and back. Without one it stays at home.
+    const [w, b] = [route(from, to, true), route(to, p.home, true)];
+    if (w && b) [way, back, ride] = [w, b, true];
+  }
+  const pace = ride ? 2.7 + r() * 0.5 : (p.child ? 1.5 : 1) * (0.85 + hash(b.s, 3) * 0.35);
   const start: Task = { route: way, pace, look: ride ? 'rider' : p.self };
   return [
     { ...start, ...(there[0]?.route ? {} : there[0]), route: way },

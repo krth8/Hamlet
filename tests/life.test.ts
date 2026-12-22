@@ -4,7 +4,22 @@ import { startLand } from '../src/core/scenes';
 import { outside, rebuildGround } from '../src/core/terrain';
 import type { House, Pt } from '../src/core/types';
 import { clearVillage, pack, st, unpack } from '../src/core/village';
-import { BARN, BAKERY, CHAPEL, FISHER, HOME, KEEP, MILL, PUB, SHOP, SMITHY } from '../src/core/uses';
+import {
+  BARN,
+  BAKERY,
+  CHAPEL,
+  FISHER,
+  FLORIST,
+  HOME,
+  JOINER,
+  KEEP,
+  MILL,
+  POTTER,
+  PUB,
+  SHOP,
+  SMITHY,
+  WEAVER,
+} from '../src/core/uses';
 import { sculpt } from '../src/core/sculpt';
 import { FIELD, edge, within } from '../src/core/yards';
 import { buildParts, forgetChunks, plans, world } from '../src/generators/build';
@@ -13,7 +28,10 @@ import { out } from '../src/life/being';
 import { beings, poke, settle, stepLife } from '../src/life/life';
 import { chartWoods, sprouts } from '../src/world/nature';
 import { beside, fort } from '../src/world/fort';
-import { clear, fenced } from '../src/world/roads';
+import { clear, doors, fenced, floorAt, route } from '../src/world/roads';
+import { section, sidesBy } from '../src/generators/section';
+import { seats } from '../src/generators/inside';
+import { indoors } from '../src/life/indoors';
 import { run } from '../src/state';
 
 const build = () => {
@@ -238,11 +256,17 @@ describe('places of trade', () => {
   const of = (i: number) => plans.get(st.houses[i]!.s)!;
 
   it('are what the player says, with their things outside', () => {
-    street([PUB, SHOP, BAKERY, SMITHY, MILL, FISHER]);
-    st.houses.forEach((h, i) => {
-      expect(of(i).use).toBe(h.u);
-      expect(of(i).stall).not.toBeNull();
-    });
+    for (const uses of [
+      [FLORIST, WEAVER, POTTER, JOINER],
+      [PUB, SHOP, BAKERY, SMITHY, MILL, FISHER],
+    ]) {
+      clearVillage();
+      street(uses);
+      st.houses.forEach((h, i) => {
+        expect(of(i).use).toBe(h.u);
+        expect(of(i).stall).not.toBeNull();
+      });
+    }
     expect(batches.sail.count).toBe(1);
     expect(batches.spar.count).toBe(1);
   });
@@ -250,7 +274,7 @@ describe('places of trade', () => {
     for (let k = 0; k < 3; k++) {
       clearVillage();
       forgetChunks();
-      [BARN, PUB, SHOP, BAKERY, SMITHY, MILL, FISHER, CHAPEL, HOME].forEach((u, i) =>
+      [BARN, PUB, SHOP, BAKERY, SMITHY, MILL, FISHER, CHAPEL, HOME, FLORIST, WEAVER, POTTER, JOINER].forEach((u, i) =>
         st.houses.push(house(-32 + i * 8, 0, { k, u, w: 2.4 + i * 0.5, d: 5 - i * 0.3, n: 1 + (i % 3), a: i * 0.4 })),
       );
       build();
@@ -258,25 +282,27 @@ describe('places of trade', () => {
         for (let i = 0; i < b.count * 16; i++) if (!Number.isFinite(b.matrix[i])) throw new Error('broken part');
     }
   });
-  it('come by themselves around a crossing with houses, and give way to what the player wants', () => {
-    street(Array(5).fill(undefined));
-    st.houses.push(...[-6, 0, 6].map((x) => house(x, 4.2)));
-    st.paths.push({
-      p: [
-        [-3, -12],
-        [-3, 0.6],
-        [-3, 12],
-      ],
-      s: 6,
-    });
+  it('come by themselves in a fair mix, stay what they are, and give way to what the player wants', () => {
+    for (let i = 0; i < 40; i++) {
+      st.houses.push(house((i % 8) * 6 - 21, Math.floor(i / 8) * 6 - 12, { s: 1000 + i * 37 }));
+      if (i === 19) build();
+    }
+    const early = st.houses.slice(0, 20).map((h) => h.t);
     build();
-    const uses = () => [...plans.values()].map((p) => p.use);
-    expect(uses().filter((u) => u === PUB)).toHaveLength(1);
-    expect(uses().filter((u) => u === SHOP)).toHaveLength(1);
-    const pub = st.houses.find((h) => plans.get(h.s)!.use === PUB)!;
-    pub.u = HOME;
+    expect(st.houses.slice(0, 20).map((h) => h.t)).toEqual(early);
+    const uses = st.houses.map((h) => h.t!),
+      count = (u: number) => uses.filter((v) => v === u).length;
+    expect(count(0)).toBeGreaterThan(15);
+    expect(count(0)).toBeLessThan(32);
+    expect(new Set(uses).size).toBeGreaterThan(6);
+    // no lake, no fishermen, and nobody needs four pubs
+    expect(count(FISHER)).toBe(0);
+    for (const u of [PUB, SHOP, BAKERY, CHAPEL, FLORIST]) expect(count(u)).toBeLessThan(5);
+    const some = st.houses.find((h) => h.t)!;
+    some.u = HOME;
     build();
-    expect(plans.get(pub.s)!.use).toBe(0);
+    expect(plans.get(some.s)!.use).toBe(0);
+    expect(plans.get(st.houses[39]!.s)!.use).toBe(uses[39]);
   });
   it('have someone at work and guests who sit down, each in their own seat', () => {
     street([PUB, undefined, undefined, SMITHY, SHOP, undefined]);
@@ -289,6 +315,91 @@ describe('places of trade', () => {
     });
     expect([...seen]).toEqual(expect.arrayContaining(['sit', 'craft', 'talk']));
     expect(crowded).toBe(0);
+  });
+});
+
+describe('horses', () => {
+  it('go round by the gentle road where the short one is a stair', () => {
+    sculpt(0, 0, 7, 'up', 0, 3);
+    st.houses.push(house(-16, -2), house(16, -2));
+    st.paths.push(
+      {
+        p: [
+          [-16, 1],
+          [-8, 1],
+          [0, 1],
+          [8, 1],
+          [16, 1],
+        ],
+        s: 5,
+      },
+      {
+        p: [
+          [-14, 1],
+          [-13, 9],
+          [-8, 17],
+          [0, 19],
+          [8, 17],
+          [13, 9],
+          [14, 1],
+        ],
+        s: 6,
+      },
+    );
+    build();
+    const [a, b] = [doors[0]!, doors[1]!],
+      climb = (way: Pt[]) =>
+        Math.max(
+          ...way.slice(1).map((q, i) => {
+            const p = way[i]!;
+            return Math.abs(floorAt(...q) - floorAt(...p)) / Math.max(0.5, Math.hypot(q[0] - p[0], q[1] - p[1]));
+          }),
+        ),
+      ride = route(a, b, true)!;
+    expect(ride).not.toBeNull();
+    expect(climb(ride)).toBeLessThan(0.42);
+    // with only the stairs left, they stay at home
+    st.paths.pop();
+    build();
+    expect(route(doors[0]!, doors[1]!)).not.toBeNull();
+    expect(route(doors[0]!, doors[1]!, true)).toBeNull();
+  });
+});
+
+describe('a house cut open', () => {
+  it('has rooms and people inside in every use, and nothing in front of the cut', () => {
+    const all = [BARN, PUB, SHOP, BAKERY, SMITHY, MILL, FISHER, CHAPEL, HOME, KEEP, FLORIST, WEAVER, POTTER, JOINER];
+    for (const [i, u] of all.entries())
+      for (const yaw of [0.3, 2.2]) {
+        clearVillage();
+        forgetChunks();
+        const h = house(0, 0, { u, k: i % 3, n: 1 + (i % 3), w: 4.6, d: 3.6 });
+        st.houses.push(h, house(12, 0));
+        section.h = h;
+        section.sides = sidesBy(yaw, h);
+        build();
+        pass(20);
+        expect(seats.length).toBeGreaterThan(0);
+        expect(indoors.filter((b) => b.here > 0.9).length).toBeGreaterThan(0);
+        for (const b of indoors) expect(outside(h, b.x, b.z)).toBeLessThan(0.1);
+        for (const b of Object.values(batches))
+          for (let k = 0; k < b.count * 16; k++) if (!Number.isFinite(b.matrix[k])) throw new Error('broken part');
+      }
+    section.h = null;
+    build();
+    pass(0.2);
+    expect(indoors).toHaveLength(0);
+  });
+  it('is whole again afterwards', () => {
+    st.houses.push(house(0, 0, { n: 2 }));
+    build();
+    const before = batches.block.matrix.slice(0, batches.block.count * 16);
+    section.h = st.houses[0]!;
+    buildParts();
+    expect(batches.block.count * 16).not.toBe(before.length);
+    section.h = null;
+    buildParts();
+    expect(batches.block.matrix.slice(0, batches.block.count * 16)).toEqual(before);
   });
 });
 

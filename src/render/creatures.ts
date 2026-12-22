@@ -3,6 +3,7 @@ import { W, groundAt, samp } from '../core/grid';
 import { ACTS, SAYS, busyWith, type Look } from '../life/being';
 import { floorAt } from '../world/roads';
 import { beings } from '../life/life';
+import { indoors } from '../life/indoors';
 import { touch } from '../state';
 import { spots } from './air';
 import { patch } from './patch';
@@ -558,7 +559,10 @@ const moving = (look: Look) => () => {
   });
   If(act.equal(6), () => q.y.subAssign(busy.mul(0.1)));
   // put away: the tool when not at work, the lantern by day and when hands are full
-  const idle = act.notEqual(4).and(act.lessThan(7)).or(busy.lessThan(0.3)),
+  const idle = act
+      .notEqual(4)
+      .and(act.lessThan(7).or(act.greaterThan(8)))
+      .or(busy.lessThan(0.3)),
     held = U.night.lessThan(0.55).or(act.equal(4)).or(act.greaterThan(5));
   If(
     limb
@@ -734,7 +738,7 @@ export function drawCreatures() {
   const n: Partial<Record<Look, number>> = {};
   let shadows = 0,
     bubbles = 0;
-  for (const b of beings) {
+  for (const b of indoors.length ? [...beings, ...indoors] : beings) {
     if (b.here < 0.02) continue;
     const swims = b.look === 'duck',
       y = swims ? Math.max(groundAt(b.x, b.z), samp(W, b.x, b.z), 0) : (b.level?.(b.x, b.z) ?? floorAt(b.x, b.z));
@@ -758,7 +762,9 @@ export function drawCreatures() {
     L.setFromUnitVectors(UP, SMALL.has(b.look) ? N : UP);
     const up = b.up ?? 0;
     V.y += up;
-    M.compose(V, Q.setFromEuler(E.set(0, b.a, 0)).premultiply(L), Z.setScalar(size));
+    // in bed: on the back, with the head behind
+    const lies = b.act === 'sleep' && !b.route.length && !b.halt;
+    M.compose(V, Q.setFromEuler(E.set(lies ? -Math.PI / 2 : 0, b.a, 0, 'YXZ')).premultiply(L), Z.setScalar(size));
     V.y -= up;
     c.mesh.setMatrixAt(i, M);
     c.move.setXYZW(i, b.step, b.v / b.size, b.settled, ACTS.indexOf(busyWith(b)) + (b.s % 97) / 100);

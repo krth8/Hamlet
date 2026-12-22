@@ -5,6 +5,8 @@ import { leanRoof, roof } from './roof';
 export interface WindowOptions {
   shutters?: boolean;
   flowers?: boolean;
+  /** ends in a point, as in a chapel */
+  pointed?: boolean;
 }
 const LEAVES = ['#6a9440', '#7fa64c', '#5b8438'],
   PETALS = ['#e8788a', '#f3c14e', '#f0ece0', '#d65a4a', '#b983c9'];
@@ -14,6 +16,21 @@ export function windowAt(m: Matrix4, u: number, y: number, w = 0.56, h = 0.78, o
   if (!clear(m, u, y, 0.25)) return;
   const { style, lod } = now,
     { trim, name } = style;
+  if (o.pointed) {
+    // two halves of an arch lean on each other
+    P(m, 'glass', u, y, 0.02, w, h, 0.08, 0);
+    P(m, 'glass', u, y + h / 2, 0.018, w * 0.7, w * 0.7, 0.08, 0, 0, 0, Math.PI / 4);
+    const stone = name === 'norse' ? trim : style.stone[2]!;
+    for (const s of [-1, 1]) {
+      P(m, 'block', u + s * (w / 2 + 0.05), y, 0.07, 0.13, h, 0.2, stone);
+      P(m, 'block', u + s * w * 0.29, y + h / 2 + w * 0.29, 0.07, 0.13, w * 0.88, 0.2, stone, 0, 0, s * 0.74);
+    }
+    P(m, 'block', u, y - h / 2 - 0.05, 0.09, w + 0.3, 0.11, 0.26, stone);
+    if (lod) return;
+    P(m, 'box', u, y + 0.08, 0.06, 0.035, h + w * 0.75, 0.05, '#4d4b48');
+    for (const k of [-0.22, 0.12, 0.42]) P(m, 'box', u, y + k, 0.06, w, 0.03, 0.05, '#4d4b48');
+    return;
+  }
   if (lod) {
     P(m, 'box', u, y, 0.05, w + 0.16, h + 0.16, 0.16, trim);
     P(m, 'glass', u, y, 0.12, w, h, 0.05, 0);

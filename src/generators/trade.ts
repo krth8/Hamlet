@@ -1,11 +1,12 @@
 import type { Matrix4 } from 'three/webgpu';
 import type { House, Pt } from '../core/types';
-import { BAKERY, CHAPEL, FISHER, MILL, PUB, SHOP, SMITHY } from '../core/uses';
+import { BAKERY, CHAPEL, FISHER, FLORIST, JOINER, MILL, POTTER, PUB, SHOP, SMITHY, WEAVER } from '../core/uses';
 import * as D from './details';
 import { P, RX, RY, RZ, T, any, faces, ground, mul, now, spot, type Face } from './kit';
 import { offSide, world, type Plan } from './plan';
+import { chapel, florist, joiner, loaves, potter, taproom, weaver, workshop } from './workshops';
 
-const PALE = '#f3e8cf',
+export const PALE = '#f3e8cf',
   WOOD = '#94785c',
   DARK = '#6d5440',
   IRON = '#4b545b',
@@ -24,6 +25,19 @@ export function posts(h: House, p: Plan): Posts | null {
   const { s, u } = p.stall,
     half = (s % 2 ? p.w : p.d) / 2,
     at = (x: number, z: number) => world(h, ...offSide(s, u + x, half + z));
+  if (p.use === PUB && p.stall.wide)
+    return {
+      keeper: { at: at(0, 0.5), face: at(0, 2) },
+      guests: [
+        [-0.45, 1.5, -0.45, 0.5],
+        [-1.6, 2.8, -1, 2.8],
+        [0.45, 1.5, 0.45, 0.5],
+        [1.6, 2.8, 1, 2.8],
+        [-0.42, 2.8, -1, 2.8],
+        [0.42, 2.8, 1, 2.8],
+      ].map(([x, z, a, b]) => ({ at: at(x!, z!), face: at(a!, b!), sit: true })),
+      front: at(0, 2.1),
+    };
   if (p.use === PUB)
     return {
       keeper: { at: at(-0.95, 1.2), face: at(0, 1.2) },
@@ -36,7 +50,7 @@ export function posts(h: House, p: Plan): Posts | null {
       front: at(0, 2.3),
     };
   const stands: [number, number][] =
-    p.use === SMITHY
+    p.use === SMITHY || p.use === JOINER
       ? [
           [0.55, 1.75],
           [-0.35, 1.85],
@@ -51,6 +65,14 @@ export function posts(h: House, p: Plan): Posts | null {
     front: at(0, 2.3),
   };
 }
+
+const CLOTHS: Record<number, string> = {
+  [SHOP]: '#d98474',
+  [BAKERY]: '#e6b765',
+  [FLORIST]: '#a3bf88',
+  [WEAVER]: '#b79ac4',
+  [POTTER]: '#c98873',
+};
 
 /** A sign on a bracket, with a picture of what is made here on both sides */
 function sign(m: Matrix4, u: number, use: number) {
@@ -129,7 +151,10 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
   const { lod, style } = now,
     r = spot(700);
   if (p.use === MILL) sails(p, rf, along, top);
-  if (p.use === CHAPEL) return belfry(p, rf, along, across, top);
+  if (p.use === CHAPEL) {
+    chapel(p, low);
+    return belfry(p, rf, along, across, top);
+  }
   const [ds, du] = p.doors[0] ?? [0, 0],
     door = low[ds]!,
     away = du > 0 ? -1 : 1;
@@ -139,6 +164,8 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
   const face = low[p.stall.s]!,
     g = mul(face.m, T(p.stall.u, 0, 0)),
     y = (x: number, z: number) => ground(g, x, z);
+  if (p.use === PUB && p.stall.wide) return taproom(g, p.color);
+  if (p.use === JOINER) return joiner(g, p.stall.wide);
   if (p.use === PUB) {
     const h = y(0, 1.22);
     P(g, 'stone', 0, h + 0.55, 1.22, 1.5, 0.08, 0.58, WOOD);
@@ -178,6 +205,7 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
   }
   if (p.use === SMITHY) {
     const h = y(0, 0.7);
+    if (p.stall.wide) workshop(g);
     // the hearth against the wall
     for (let k = 0; k < 9; k++)
       P(
@@ -205,7 +233,7 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
         any(['#3c3734', '#e07a3c', '#4a423d', '#f0a04a'], r),
       );
     for (const x of [-1.22, -0.28]) P(g, 'stone', x, h + 1.05, 0.62, 0.08, 1.1, 0.08, DARK);
-    P(g, 'cone', -0.75, h + 1.72, 0.36, 1.25, 0.5, 0.9, IRON);
+    P(g, 'cone', -0.75, h + 1.55, 0.36, 1.2, 0.5, 0.8, IRON);
     P(g, 'cyl', -0.75, h + 2.2, 0.2, 0.26, 0.9, 0.26, IRON);
     // the anvil on its block
     P(g, 'trunk', 0.05, h + 0.2, 1.12, 0.5, 0.44, 0.5, '#8b6b52');
@@ -234,8 +262,11 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
     for (const x of [0.95, 1.25]) sack(g, x, 0.4, y(x, 0.4), r);
     return;
   }
-  const c = counter(g, h, p.use === SHOP ? '#d98474' : p.use === BAKERY ? '#e6b765' : '#86aec4');
+  const c = counter(g, h, CLOTHS[p.use] ?? '#86aec4');
   if (lod) return;
+  if (p.use === FLORIST) return florist(g, c, face.m, p);
+  if (p.use === WEAVER) return weaver(g, c);
+  if (p.use === POTTER) return potter(g, c);
   if (p.use === SHOP) {
     crate(c, -0.5, 0.02, 0, ['#d26a58', '#e08f7e'], r);
     crate(c, 0, 0.02, 0, ['#e9b24f', '#f0c878'], r);
@@ -268,7 +299,7 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
         0,
         r() * 0.6,
       );
-    for (const x of [-1.05, -1.32]) sack(g, x, 0.4, y(x, 0.4), r);
+    loaves(g);
     // a round oven, still warm
     P(g, 'bud', 1.3, y(1.3, 0.55) + 0.38, 0.55, 1, 1.05, 0.95, '#d8c2a0');
     P(g, 'cyl', 1.3, y(1.3, 0.55) + 0.12, 0.55, 1.05, 0.3, 1.05, any(style.stone, r));

@@ -5,7 +5,7 @@ import { localStyle, st } from '../core/village';
 import type { House, Pt, Stroke, Tree, Yard } from '../core/types';
 import { grown, outline } from '../core/yards';
 import { meetings, survey, type Place } from '../world/place';
-import { suggest } from '../world/suggest';
+import { suit } from '../world/suit';
 import { answer, type Answer, type Thing } from '../world/rules';
 import { autoBridges, bridge } from './bridge';
 import { house } from './house';
@@ -19,6 +19,8 @@ import { thing } from './things';
 import { fortify, keep } from './castle';
 import { fort } from '../world/fort';
 import { KEEP } from '../core/uses';
+import { interior } from './inside';
+import { carve, section } from './section';
 import { trees } from './trees';
 import { yard } from './yard';
 
@@ -182,15 +184,18 @@ export function buildParts() {
   for (const l of st.lamps)
     chunk('l' + l.s, [l.x, l.z, l.k, l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
   plans.clear();
-  const crossings = meetings(),
-    suits = suggest(crossings);
+  const crossings = meetings();
+  // houses from before, or put there by a scene
+  for (const h of st.houses) h.t ??= suit(h);
   for (const h of st.houses) {
-    const lod = lods.get(h.s) ?? 0;
-    const p = plan(h, st.houses, suits.get(h));
+    const open = section.h === h,
+      lod = open ? 0 : (lods.get(h.s) ?? 0);
+    const p = plan(h);
     plans.set(h.s, p);
-    chunk('h' + h.s, [lod, h.x, h.z, h.a, h.born, h.y.toFixed(3), JSON.stringify(p)].join(), () =>
-      h.r ? tower(h, p, lod) : p.use === KEEP ? keep(h, p, lod) : house(h, p, lod),
-    );
+    const sig = [lod, h.x, h.z, h.a, h.born, h.y.toFixed(3), JSON.stringify(p), open && section.sides].join(),
+      make = () => (h.r ? tower(h, p, lod) : p.use === KEEP ? keep(h, p, lod) : house(h, p, lod));
+    chunk('h' + h.s, sig, open ? () => carve(h, p, make) : make);
+    if (open) chunk('inside', sig, () => interior(h, p));
   }
   for (const y of st.yards) {
     const style = y.k ? 0 : styleBy(y, 14);

@@ -5,6 +5,7 @@ import { scatter, wary, wildlife } from './wildlife';
 import { chart } from '../world/roads';
 import { guards } from './guards';
 import { live, type Being } from './being';
+import { stepIndoors } from './indoors';
 import { fowl, shoo } from './fowl';
 import { folk, greet, meet } from './people';
 import { forgetFlocks, sheep, startle } from './sheep';
@@ -45,11 +46,13 @@ export function stepLife(dt: number) {
   beings = live(beings, dt);
   meet(beings, dt);
   wary(beings, dt);
+  stepIndoors(beings, dt);
 }
-/** A tap on the ground */
+/** A tap on the ground. True when it was for someone. */
 export function poke(x: number, z: number) {
-  if (greet(beings, x, z)) return;
+  if (greet(beings, x, z)) return true;
   startle(beings, x, z);
   shoo(beings, x, z);
   scatter(beings, x, z, 1.4);
+  return false;
 }

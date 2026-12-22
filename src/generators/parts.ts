@@ -93,6 +93,11 @@ export const setBorn = (t?: number, from?: number) => {
 export const frame = (x: number, y: number, z: number, ry: number) =>
   F.compose(V.set(x, y, z), Q.setFromEuler(E.set(0, ry, 0)), Sc.set(1, 1, 1));
 
+/** Gives back what is left of a part once a building is cut open: nothing, the part itself, or other parts in its place */
+export type Knife = (t: PartName, m: Matrix4) => [PartName, Matrix4][];
+let knife: Knife | null = null;
+export const setKnife = (k: Knife | null) => void (knife = k);
+
 /** Place one part: position, size, colour, pop-in delay, rotation and brightness. */
 export function put(
   t: PartName,
@@ -109,13 +114,16 @@ export function put(
   rz = 0,
   shade = 1,
 ) {
+  M.compose(V.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), Sc.set(a, b, c)).premultiply(F);
+  if (!knife) return lay(t, M, color, delay, shade);
+  for (const [t2, m] of knife(t, M)) lay(t2, m, color, delay, shade);
+}
+function lay(t: PartName, at: Matrix4, color: string | number, delay: number, shade: number) {
   const m = batches[t],
     k = m.count;
   if (k >= m.cap) return;
   m.count++;
-  M.compose(V.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), Sc.set(a, b, c))
-    .premultiply(F)
-    .toArray(m.matrix, k * 16);
+  at.toArray(m.matrix, k * 16);
   // glass has the colour of the hour, so only its brightness is its own
   col
     .set(t === 'glass' ? 0xffffff : color)

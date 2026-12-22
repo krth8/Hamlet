@@ -1,4 +1,4 @@
-/** What people use a house for, in House.u. Missing: whatever suits its shape and place. */
+/** What people use a house for, in House.u. Missing: what it was given when it was built, in House.t. */
 export const BARN = 1,
   PUB = 2,
   SHOP = 3,
@@ -9,6 +9,10 @@ export const BARN = 1,
   CHAPEL = 8,
   HOME = 9,
   /** the great tower of a castle */
-  KEEP = 10;
+  KEEP = 10,
+  FLORIST = 11,
+  WEAVER = 12,
+  POTTER = 13,
+  JOINER = 14;
 /** Those with something standing outside for people to gather at */
-export const TRADES = [PUB, SHOP, BAKERY, SMITHY, MILL, FISHER];
+export const TRADES = [PUB, SHOP, BAKERY, SMITHY, MILL, FISHER, FLORIST, WEAVER, POTTER, JOINER];

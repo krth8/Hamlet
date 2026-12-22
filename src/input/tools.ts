@@ -6,6 +6,7 @@ import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
 import type { House, Lamp, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
+import { suit } from '../world/suit';
 import { BARN, KEEP } from '../core/uses';
 import { grown, outline, within } from '../core/yards';
 import { MAX } from '../render/lamps';
@@ -37,6 +38,8 @@ export interface Action {
 }
 export interface Feedback {
   select(h: House | null): void;
+  /** look into a house, or no longer into any */
+  peek(h: House | null): void;
   /** that cannot be done here. The reason is only spoken. */
   no(reason: string): void;
 }
@@ -97,6 +100,8 @@ function drawHouse(q0: Hit, great = false): Action {
     c: color(),
     k: great ? 1 : styleAt(q0.x, q0.z),
     ...(great ? { u: KEEP } : kind() === BARNS ? { u: BARN } : {}),
+    // just a house until it is let go of
+    t: 0,
     y: 0,
   };
   // a barn is bigger than a cottage
@@ -128,6 +133,8 @@ function drawHouse(q0: Hit, great = false): Action {
         h.born = now();
         st.houses.push(h);
       }
+      h.t = suit(h);
+      if (h.t) h.born = now();
       return true;
     },
   };
@@ -325,8 +332,7 @@ export const grabs = () => tool.name === 'house' || (tool.name === 'tower' && ki
 export function begin(q: Hit, ui: Feedback): Action | null {
   const t = tool.name;
   if (t === 'look') {
-    if (!q.h) ui.select(null);
-    // a tap chooses the house, a drag turns the camera
+    // a tap opens the house, a drag turns the camera
     return null;
   }
   const onHouse = grabs() && q.h;

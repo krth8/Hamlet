@@ -6,14 +6,15 @@ import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
 import { grown, GARDEN, outline } from '../core/yards';
 import { deck, spans } from '../generators/bridge';
-import { boardwalk } from '../generators/path';
+import { STEEP, boardwalk } from '../generators/path';
 import { offSide, world, type Plan } from '../generators/plan';
 
 /** The paths as something to walk on: points joined to the next ones, across bridges and where paths meet */
 interface Node {
   x: number;
   z: number;
-  to: [node: number, length: number][];
+  /** `rough`: stairs or planks, which no horse will go on */
+  to: [node: number, length: number, rough: boolean][];
   /** which part of the net it is in. Between different parts there is no way. */
   net: number;
 }
@@ -82,6 +83,21 @@ export function clear([a, b]: Pt, [c, d]: Pt) {
   return true;
 }
 
+/** Ground a horse can walk on, straight from one point to another */
+function gentle([a, b]: Pt, [c, d]: Pt) {
+  const l = Math.hypot(c - a, d - b),
+    n = Math.max(1, Math.round(l / 0.6));
+  let y = floorAt(a, b);
+  for (let i = 1; i <= n; i++) {
+    const was = y;
+    y = floorAt(a + ((c - a) * i) / n, b + ((d - b) * i) / n);
+    // the hump of a bridge is nothing to a horse
+    const most = raised.near(a, b, 0.75).length ? 1 : STEEP;
+    if (Math.abs(y - was) > (most * l) / n + 0.02) return false;
+  }
+  return true;
+}
+
 export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
   nodes = [];
   close = new Squares(2);
@@ -134,10 +150,13 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
         }
   }
 
-  const link = (a: number, b: number) => {
-    const d = Math.hypot(nodes[a]!.x - nodes[b]!.x, nodes[a]!.z - nodes[b]!.z);
-    nodes[a]!.to.push([b, d]);
-    nodes[b]!.to.push([a, d]);
+  const link = (a: number, b: number, planks = false) => {
+    const m = nodes[a]!,
+      n = nodes[b]!,
+      d = Math.hypot(m.x - n.x, m.z - n.z),
+      rough = planks || !gentle([m.x, m.z], [n.x, n.z]);
+    m.to.push([b, d, rough]);
+    n.to.push([a, d, rough]);
   };
   for (const [strokes, reach] of [
     [st.paths, 0.95],
@@ -153,7 +172,7 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
         const i = nodes.length,
           end = k === 0 || k === p.length - 1;
         nodes.push({ x, z, to: [], net: -1 });
-        if (last >= 0) link(last, i);
+        if (last >= 0) link(last, i, strokes === st.paths && f.k === 3);
         // other paths, or the same one further back
         const others = close
           .near(x, z, end ? Math.max(reach, 1.3) : 0.95)
@@ -196,11 +215,16 @@ export function spot(x: number, z: number, reach = 14): Spot {
 }
 export const net = (s: Spot) => (s.node < 0 ? -1 : nodes[s.node]!.net);
 
-/** The way from one spot to another along the paths, or straight over the grass when they are close. Null: no way. */
-export function route(from: Spot, to: Spot): Pt[] | null {
+/**
+ * The way from one spot to another along the paths, or straight over the grass when they are close. Null: no way.
+ * On horseback stairs, steep slopes and planks are out of the question; on foot they are only a little longer.
+ */
+export function route(from: Spot, to: Spot, ride = false): Pt[] | null {
   const direct = Math.hypot(from.x - to.x, from.z - to.z);
-  if (direct < 9 && clear([from.x, from.z], [to.x, to.z])) return [[to.x, to.z]];
+  if (direct < 9 && clear([from.x, from.z], [to.x, to.z]) && (!ride || gentle([from.x, from.z], [to.x, to.z])))
+    return [[to.x, to.z]];
   if (net(from) < 0 || net(from) !== net(to)) return null;
+  if (ride) for (const s of [from, to]) if (!gentle([s.x, s.z], [nodes[s.node]!.x, nodes[s.node]!.z])) return null;
   // from the end to the beginning, so that the way comes out in order
   const goal = nodes[from.node]!,
     cost = new Map([[to.node, 0]]),
@@ -235,14 +259,16 @@ export function route(from: Spot, to: Spot): Pt[] | null {
     if (i === from.node) break;
     if (done.has(i)) continue;
     done.add(i);
-    for (const [j, d] of nodes[i]!.to) {
-      const c = cost.get(i)! + d;
+    for (const [j, d, rough] of nodes[i]!.to) {
+      if (rough && ride) continue;
+      const c = cost.get(i)! + (rough ? d * 1.5 : d);
       if (c >= (cost.get(j) ?? 1e9)) continue;
       cost.set(j, c);
       next.set(j, i);
       push([c + Math.hypot(nodes[j]!.x - goal.x, nodes[j]!.z - goal.z), j]);
     }
   }
+  if (from.node !== to.node && !next.has(from.node)) return null;
   const line: Pt[] = [];
   for (let i: number | undefined = from.node; i !== undefined; i = next.get(i)) line.push([nodes[i]!.x, nodes[i]!.z]);
   // everyone keeps to the right, so that those who meet can pass
