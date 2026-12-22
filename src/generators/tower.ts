@@ -1,113 +1,193 @@
-import { pick, rng } from '../core/math';
+import type { Matrix4 } from 'three';
 import type { House } from '../core/types';
-import { doorAt, doorDir, windowAt } from './openings';
-import { A4, F, frame, put, setBorn } from './parts';
-import { FH, ROOF, STONE, STONE_FAR, WOOD } from './style';
+import * as D from './details';
+import { P, RX, RY, T, any, begin, clear, faces, ground, mul, now, spot } from './kit';
+import { setBorn } from './parts';
+import type { Plan } from './plan';
+import { roof } from './roof';
+import { FH } from './style';
+import { storey } from './walls';
 
-export function tower(h: House, lod = 0) {
-  const r = rng(h.s),
-    roof = ROOF[h.c % 4],
-    R = h.r!,
-    top = h.n * FH + 1;
-  setBorn(h.born);
-  let da = h.a;
-  const to = doorDir(h);
-  if (to) da = Math.atan2(to[0] - h.x, to[1] - h.z);
-  frame(h.x, h.y, h.z, da);
-  const base = F.clone();
-  if (lod) put('drum', 0, top / 2 - 0.3, 0, R * 2 + 0.14, top + 0.6, R * 2 + 0.14, STONE_FAR);
-  else put('cyl', 0, top / 2 - 0.4, 0, R * 2 - 0.1, top + 0.8, R * 2 - 0.1, '#8d806c');
-  const wins: [number, number][] = [];
-  for (let f = 0; f < h.n; f++) for (let k = 0; k < 3; k++) if (f || k) wins.push([k * 2.094 + f * 0.7, f * FH + 1.3]);
-  for (let y = -0.6, row = 0; !lod && y < top; y += 0.25, row++) {
-    const n = Math.round((R * 6.283) / 0.46);
+/** The angle of a side of the box around the tower that a door stands on */
+const angle = ([s, u]: Plan['doors'][number], R: number) =>
+  (s * Math.PI) / 2 + Math.asin(Math.max(-0.95, Math.min(0.95, u / R)));
+const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+function drum(m: Matrix4, R: number, y0: number, y1: number, open: [a: number, y: number, w: number, h: number][]) {
+  const { style, lod } = now;
+  if (lod) return P(m, 'drum', 0, (y0 + y1) / 2, 0, R * 2 + 0.14, y1 - y0, R * 2 + 0.14, style.far);
+  P(m, 'cyl', 0, (y0 + y1) / 2, 0, R * 2 - 0.1, y1 - y0, R * 2 - 0.1, '#8d806c');
+  for (let y = y0, row = 0; y < y1 - 0.05; row++) {
+    const r = spot(500, row),
+      h = Math.min(y1 - y, 0.2 + r() * 0.1),
+      n = Math.round((R * 6.283) / 0.44);
     for (let k = 0; k < n; k++) {
-      const a = ((k + (row % 2) * 0.5 + r() * 0.12) / n) * 6.283,
-        da2 = Math.atan2(Math.sin(a), Math.cos(a));
+      const a = ((k + (row % 2) * 0.5 + r() * 0.16) / n) * 6.283;
       if (
-        (Math.abs(da2) * R < 0.62 && y < 1.4 && y > -0.1) ||
-        wins.some(
-          ([b, q]) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * R < 0.5 && Math.abs(y + 0.12 - q) < 0.52,
+        open.some(
+          (o) => Math.abs(turned(a - o[0])) * R < o[2] / 2 + 0.16 && Math.abs(y + h / 2 - o[1]) < o[3] / 2 + 0.06,
         )
       )
         continue;
-      const o = R - 0.02;
-      put(
+      const g = mul(m, RY(a));
+      if (y + h < -0.25 && y + h < ground(g, 0, R) - 0.1) continue;
+      P(
+        g,
         'stone',
-        Math.sin(a) * o,
-        y + 0.12,
-        Math.cos(a) * o,
-        (6.283 * R) / n - 0.03,
-        0.23,
-        0.18 + r() * 0.08,
-        pick(STONE, r),
-        0.02 + Math.max(0, y) * 0.14 + r() * 0.1,
         0,
-        a,
+        y + h / 2,
+        R - 0.02,
+        (6.283 * R) / n - 0.03,
+        h - 0.02,
+        0.18 + r() * 0.08,
+        any(style.stone, r),
+        0,
+        0,
         0,
         0.9 + r() * 0.2,
       );
     }
+    y += h;
   }
-  doorAt(R + 0.02, 0.4, lod);
-  for (const [a, y] of wins) {
-    F.copy(base).multiply(A4.makeRotationY(a));
-    windowAt(0, y, R + 0.0, 0.5, 0.72, 0.3 + y * 0.15, r, lod);
+}
+/** A pointed roof that bends out at the bottom */
+function spire(m: Matrix4, R: number, y0: number, rise: number) {
+  const { style, lod } = now,
+    f = style.flare,
+    y = (t: number) => y0 + rise - (rise * (t * (1 + f) - f * t * t)) / 1;
+  if (lod) {
+    P(m, 'spire', 0, y0 + rise * 0.55, 0, R * (2 - f * 0.6), rise * 0.9, R * (2 - f * 0.6), now.roof[0]!);
+    if (f > 0.3) P(m, 'spire', 0, y0 + rise * 0.17, 0, R * 2.06, rise * 0.36, R * 2.06, now.roof[1]!);
+    return;
   }
-  F.copy(base);
-  const T0 = 0.2 + top * 0.14,
-    n = Math.round((R * 6.283) / 0.4);
-  if (lod) put('drum', 0, top + 0.05, 0, R * 2 + 0.5, 0.24, R * 2 + 0.5, STONE_FAR);
-  for (let k = 0; !lod && k < n; k++) {
-    const a = (k / n) * 6.283;
-    put(
-      'stone',
-      Math.sin(a) * (R + 0.1),
-      top + 0.05,
-      Math.cos(a) * (R + 0.1),
-      0.3,
-      0.24,
-      0.34,
-      STONE[k % 5],
-      T0 + k * 0.01,
-      0,
-      a,
-    );
-  }
-  const rh = R * 2.3,
-    rr = R + 0.45;
-  if (lod) put('spire', 0, top + 0.2 + rh / 2, 0, rr * 2 + 0.1, rh + 0.1, rr * 2 + 0.1, roof[0]!);
-  else put('cone', 0, top + 0.15 + rh / 2, 0, rr * 2 - 0.1, rh, rr * 2 - 0.1, '#6a4431', T0 + 0.1);
-  const ang = Math.atan(rh / rr),
-    rows = Math.round(Math.hypot(rh, rr) / 0.33);
-  for (let i = 0; !lod && i < rows; i++) {
+  P(m, 'cone', 0, y0 + rise * 0.46, 0, R * (1.9 - f * 0.7), rise * 0.92, R * (1.9 - f * 0.7), '#5b4231');
+  P(m, 'cyl', 0, y0 + 0.02, 0, R * 1.9, 0.08, R * 1.9, '#5b4231');
+  const rows = Math.round(Math.hypot(rise, R) / 0.3);
+  for (let i = 0; i < rows; i++) {
     const t = (i + 0.5) / rows,
-      q = rr * (1 - t),
-      m = Math.max(4, Math.round((q * 6.283) / 0.33));
-    for (let k = 0; k < m; k++) {
-      const a = ((k + (i % 2) * 0.5) / m) * 6.283;
-      F.copy(base)
-        .multiply(A4.makeRotationY(a))
-        .multiply(A4.makeTranslation(0, top + 0.15 + rh * t, q))
-        .multiply(A4.makeRotationX(ang));
-      put(
+      q = R * t,
+      a = Math.atan((rise / R) * (1 + f - 2 * f * t)),
+      len = R / rows / Math.cos(a),
+      n = Math.max(5, Math.round((q * 6.283) / 0.3)),
+      r = spot(520, i);
+    for (let k = 0; k < n; k++)
+      P(
+        mul(m, RY(((k + (i % 2) * 0.5) / n) * 6.283), T(0, y(t), q), RX(a + 0.1)),
         'tile',
         0,
         0.05,
         0,
-        (6.283 * q) / m - 0.01,
+        (6.283 * q) / n + 0.01,
         0.065,
-        0.44,
-        pick(roof, r),
-        T0 + 0.2 + i * 0.05,
-        0.1,
+        len * 1.4,
+        any(now.roof, r),
         0,
+        (r() - 0.5) * 0.06,
         0,
         0.88 + r() * 0.24,
       );
-    }
   }
-  F.copy(base);
-  put('trunk', 0, top + 0.15 + rh + 0.35, 0, 0.07, 1, 0.07, WOOD, T0 + 0.9);
-  put('box', 0.28, top + rh + 0.8, 0, 0.5, 0.28, 0.03, '#f0714f', T0 + 1);
+}
+
+export function tower(h: House, p: Plan, lod = 0) {
+  begin(h, p, lod);
+  setBorn(h.born, h.y);
+  if (now.style.name === 'norse') return stave(p);
+  const { style, m } = now,
+    tale = style.name === 'tale',
+    R = p.r,
+    // the storybook tower wears a timbered storey on top
+    head = tale && p.n > 1 ? 1 : 0,
+    stone = (p.n - head) * FH + (head ? 0 : 0.7),
+    top = p.n * FH + (head ? 0.1 : 0.7),
+    doors = p.doors.map((o) => angle(o, R)),
+    open: [number, number, number, number][] = doors.map((a) => [a, 0.8, 1.1, 1.8]);
+  for (let f = 0; f < p.n - head; f++)
+    for (let k = 0; k < 3; k++) {
+      const a = (doors[0] ?? 0) + k * 2.094 + f * 0.7;
+      if (f || !doors.some((o) => Math.abs(turned(o - a)) * R < 1.3)) open.push([a, f * FH + 1.3, 0.62, 0.9]);
+    }
+  drum(m, R, -p.base, stone, open);
+  for (const a of doors) D.doorAt(mul(m, RY(a), T(0, 0, R)), 0);
+  for (const [a, y] of open.slice(doors.length)) D.windowAt(mul(m, RY(a), T(0, 0, R)), 0, y, 0.48, 0.72);
+  let out = R;
+  if (head) {
+    out = R + 0.32;
+    const n = Math.max(8, Math.round((out * 6.283) / 0.95));
+    P(m, 'cyl', 0, stone + FH / 2, 0, out * 2 - 0.1, FH, out * 2 - 0.1, now.wall);
+    for (let k = 0; k < n; k++) {
+      const g = mul(m, RY((k / n) * 6.283), T(0, 0, out - 0.06)),
+        wide = (out * 6.283) / n + 0.06;
+      for (const y of [0.08, FH - 0.06]) P(g, 'stone', 0, stone + y, 0, wide, 0.17, 0.14, style.wood);
+      if (lod > 1) continue;
+      const side = mul(m, RY(((k + 0.5) / n) * 6.283), T(0, 0, out - 0.06));
+      P(side, 'stone', 0, stone + FH / 2, 0, 0.14, FH, 0.13, style.wood);
+      if (!lod) P(side, 'stone', 0, stone - 0.12, -0.12, 0.13, 0.14, 0.5, style.wood, -0.7);
+      if (k % 2 === 0) D.windowAt(mul(g, T(0, 0, 0.02)), 0, stone + 1.05, 0.5, 0.74, { flowers: k % 4 === 0 });
+    }
+  } else if (lod) P(m, 'drum', 0, top - 0.1, 0, R * 2 + 0.5, 0.24, R * 2 + 0.5, style.far);
+  else
+    for (let k = 0, n = Math.round((R * 6.283) / 0.4); k < n; k++)
+      P(mul(m, RY((k / n) * 6.283)), 'stone', 0, top - 0.1, R + 0.1, 0.36, 0.24, 0.34, style.stone[k % 5]!);
+  if (!tale && h.s % 3 === 0) {
+    // an open top with battlements
+    if (lod) P(m, 'drum', 0, top + 0.25, 0, R * 2 + 0.3, 0.5, R * 2 + 0.3, style.far);
+    for (let k = 0, n = Math.max(6, Math.round(R * 5)); !lod && k < n; k++) {
+      const g = mul(m, RY((k / n) * 6.283));
+      P(g, 'stone', 0, top + 0.18, R + 0.06, (6.283 * R) / n + 0.02, 0.34, 0.3, any(style.stone));
+      P(g, 'stone', 0, top + 0.52, R + 0.06, ((6.283 * R) / n) * 0.55, 0.36, 0.3, any(style.stone));
+    }
+    return flag(m, top - 0.2);
+  }
+  const reach = out + (tale ? 0.42 : 0.3);
+  spire(m, reach, top, p.rise);
+  flag(m, top + p.rise);
+}
+
+function flag(m: Matrix4, y: number) {
+  P(m, 'trunk', 0, y + 0.6, 0, 0.08, 1.5, 0.08, now.style.wood);
+  P(m, 'box', 0.32, y + 1.12, 0, 0.6, 0.32, 0.03, now.door);
+}
+
+/** A stepped tower of upright planks, roof above roof, like a stave church */
+function stave(p: Plan) {
+  const { style, m, lod } = now,
+    w = p.r * 1.75,
+    doors = p.doors.map(([s, u]) => [s, Math.max(-w / 2 + 0.7, Math.min(w / 2 - 0.7, u))] as const),
+    body = p.n > 1 ? p.n - 1 : 1,
+    tiers = p.n > 3 ? 3 : 2;
+  let y = 0,
+    k = w;
+  for (let f = 0; f < body; f++) {
+    const gaps = Object.fromEntries(
+      [0, 1, 2, 3].map((s) => [
+        s,
+        !f && doors.some((o) => o[0] === s)
+          ? [{ u: doors.find((o) => o[0] === s)![1], y: 0.8, w: 1.1, h: 1.8 }]
+          : [{ u: 0, y: y + 1.1, w: 0.66, h: 0.94 }],
+      ]),
+    );
+    storey(f ? 'planks' : 'logs', m, k, k, y, y + FH, gaps, { foot: f ? 0 : p.base });
+    for (const s of [0, 1, 2, 3])
+      if (f || !doors.some((o) => o[0] === s)) D.windowAt(faces(m, k, k)[s]!.m, 0, y + 1.1, 0.52, 0.8);
+    y += FH;
+  }
+  for (const [s, u] of doors) D.doorAt(faces(m, w, w)[s]!.m, u);
+  for (let i = 0; i < tiers; i++) {
+    const last = i === tiers - 1,
+      rise = last ? k * 1.25 : k * 0.62;
+    // two crossing gables on each tier
+    for (const q of [0, 1])
+      roof(mul(m, RY((q * Math.PI) / 2)), k, k, y, { rise, eave: 0.34, end: 0.3, sag: 0, small: !last });
+    if (last) return flag(m, y + rise);
+    const next = k * 0.56,
+      high = i ? 0.75 : 1.05,
+      from = y + rise * 0.62;
+    storey('planks', m, next, next, from - 0.5, from + high, {});
+    if (!lod || lod < 2)
+      for (const f of faces(m, next, next))
+        if (clear(f.m, 0, from + high / 2, 0.2)) D.windowAt(f.m, 0, from + high * 0.62, 0.34, 0.42);
+    y = from + high;
+    k = next;
+  }
 }

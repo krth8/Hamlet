@@ -281,8 +281,53 @@ input::-moz-range-thumb {
   border-radius: 50%;
   background: #7d9a45;
 }
+#sel [data-k][aria-pressed='true'] {
+  background: #dda63f88;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+#sel hr {
+  width: 0;
+  height: 30px;
+  margin: 0 5px;
+  border: 0;
+  border-left: 1px solid var(--hair);
+}
 #roofs {
   display: flex;
+  justify-content: center;
+  flex-basis: 100%;
+}
+
+/* handles around the chosen house */
+#knobs {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+#knobs button {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+#knobs svg {
+  width: 32px;
+  height: 32px;
+  padding: 5px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 2px 0 #2b211866;
+}
+#knobs button:active svg {
+  background: var(--gold);
 }
 #sel #roofs button {
   width: 38px;
@@ -681,4 +726,10 @@ input::-moz-range-thumb {
     animation: none !important;
     transition: none !important;
   }
+}
+#knobs [data-s='0'] svg,
+#knobs [data-s='1'] svg,
+#knobs [data-s='2'] svg,
+#knobs [data-s='3'] svg {
+  rotate: var(--turn);
 }

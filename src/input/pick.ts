@@ -2,21 +2,34 @@ import * as T from 'three';
 import { EDGE, S, groundAt } from '../core/grid';
 import { outside } from '../core/terrain';
 import { st } from '../core/village';
-import type { House } from '../core/types';
+import type { House, Pt } from '../core/types';
 import { FH } from '../generators/style';
 import { cam } from '../render/stage';
 export interface Hit {
   x: number;
   z: number;
   h: House | null;
+  /** where the house was hit */
+  wall: Pt | null;
   ok: boolean;
 }
 const ray = new T.Raycaster(),
   nd = new T.Vector2();
 
-export function aim(e: PointerEvent): Hit {
+const look = (e: PointerEvent) => {
   nd.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
   ray.setFromCamera(nd, cam);
+};
+/** Where the pointer meets a level plane */
+export function level(e: PointerEvent, y: number): Pt | null {
+  look(e);
+  const { origin: o, direction: d } = ray.ray,
+    t = (y - o.y) / d.y;
+  return t > 0 && t < 2000 ? [o.x + d.x * t, o.z + d.z * t] : null;
+}
+
+export function aim(e: PointerEvent): Hit {
+  look(e);
   const o = ray.ray.origin,
     d = ray.ray.direction;
   let hs: House | null = null,
@@ -38,7 +51,7 @@ export function aim(e: PointerEvent): Hit {
     for (let t = Math.max(1, mid - 16); t < mid + 16; t += 0.25) {
       const y = o.y + d.y * t - h.y;
       if (y < 0) break;
-      if (y < h.n * FH + 2 && outside(h, o.x + d.x * t, o.z + d.z * t) < 0.1) {
+      if (y < h.n * FH + 1.5 + (h.r ?? Math.min(h.w, h.d) * 0.25) && outside(h, o.x + d.x * t, o.z + d.z * t) < 0.1) {
         if (t < ht) {
           ht = t;
           hs = h;
@@ -58,8 +71,15 @@ export function aim(e: PointerEvent): Hit {
       }
       const x = o.x + d.x * b,
         z = o.z + d.z * b;
-      return { x, z, h: ht < b ? hs : null, ok: Math.abs(x) < EDGE && Math.abs(z) < EDGE };
+      const front = ht < b;
+      return {
+        x,
+        z,
+        h: front ? hs : null,
+        wall: front ? [o.x + d.x * ht, o.z + d.z * ht] : null,
+        ok: Math.abs(x) < EDGE && Math.abs(z) < EDGE,
+      };
     }
   }
-  return { x: 0, z: 0, h: hs, ok: false };
+  return { x: 0, z: 0, h: hs, wall: null, ok: false };
 }

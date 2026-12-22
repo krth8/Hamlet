@@ -15,7 +15,7 @@ import {
   touched,
   version,
 } from './grid';
-import { mix } from './math';
+import { mix, noise } from './math';
 import { pack as shrink, unpack as grow } from './pack';
 import type { Saved, Village } from './types';
 
@@ -24,10 +24,16 @@ const empty = (): Village => ({ houses: [], streams: [], paths: [], bridges: [],
 export const st: Village = empty();
 export const clearVillage = () => Object.assign(st, empty());
 
+/** The style that belongs to a place, so that houses far from any other still come in clumps */
+export function localStyle(x: number, z: number) {
+  const v = noise(x * 0.04 + 50, z * 0.04 + 9);
+  return v < 0.42 ? 0 : v < 0.6 ? 1 : 2;
+}
 const adopt = (v: Village) => {
   // older saves lack the newer lists
   Object.assign(st, empty(), v);
   for (const t of st.trees) t.length = 4;
+  for (const h of st.houses) h.k ??= localStyle(h.x, h.z);
 };
 const freeze = (drop: string[]) => JSON.stringify(st, (k, v) => (drop.includes(k) ? undefined : v));
 

@@ -7,6 +7,8 @@ import { rebuildGround } from '../src/core/terrain';
 import { clearVillage, ground, mark, pack, st, undo, unpack, wipe } from '../src/core/village';
 import { wild } from '../src/core/wild';
 import type { House } from '../src/core/types';
+import { plan, onSide, offSide } from '../src/generators/plan';
+import { STYLES } from '../src/generators/style';
 import { buildParts, forgetChunks, lods } from '../src/generators/build';
 import { batches, partNames } from '../src/generators/parts';
 
@@ -152,6 +154,104 @@ describe('generators', () => {
   });
 });
 
+describe('houses and what is around them', () => {
+  const only = (h: House) => {
+    st.houses.push(h);
+    build();
+    return plan(h);
+  };
+  const road = (...p: [number, number][]) => st.paths.push({ p, s: st.paths.length + 1 });
+  // open, dry and fairly level ground
+  const X = 140,
+    Z = 28;
+  it('names the sides the same way in both directions', () => {
+    for (let s = 0; s < 4; s++) expect(onSide(s, ...offSide(s, 0.7, 2))).toEqual([0.7, 2]);
+  });
+  it('puts a door where a path ends at the house', () => {
+    road([X + 8, Z + 0.6], [X + 5, Z + 0.6], [X + 2.1, Z + 0.6]);
+    const p = only(cottage(X, Z));
+    expect(p.pass).toBeNull();
+    expect(p.doors).toHaveLength(1);
+    expect(p.doors[0]![0]).toBe(1);
+    expect(p.doors[0]![1]).toBeCloseTo(-0.6, 1);
+  });
+  it('gives a house one door for each path that comes to it', () => {
+    road([X, Z + 8], [X, Z + 4], [X, Z + 1.6]);
+    road([X - 8, Z], [X - 5, Z], [X - 2.1, Z]);
+    expect(
+      only(cottage(X, Z))
+        .doors.map((d) => d[0])
+        .sort(),
+    ).toEqual([0, 3]);
+  });
+  it('opens a passage when a path goes through, but not when it only passes by', () => {
+    road([X, Z + 8], [X, Z], [X, Z - 8]);
+    expect(only(cottage(X, Z)).pass).toMatchObject({ axis: 0 });
+    clearVillage();
+    road([X - 8, Z + 3], [X, Z + 3], [X + 8, Z + 3]);
+    const p = only(cottage(X, Z));
+    expect(p.pass).toBeNull();
+    expect(p.doors[0]![0]).toBe(0);
+  });
+  it('stands on stilts in the water and on a cellar where the land falls away', () => {
+    let spot: [number, number] | undefined;
+    for (let x = -200; x < 200 && !spot; x += 7)
+      for (let z = -200; z < 200 && !spot; z += 7) if (wild(x, z) < -0.5 && wild(x + 3, z) < -0.3) spot = [x, z];
+    const p = only(cottage(...spot!));
+    expect(p.stilts).toBe(true);
+    expect(p.decks.length).toBeGreaterThan(0);
+    clearVillage();
+    startLand(true);
+    const dry = only({ ...cottage(-6, -7), w: 5, d: 5 });
+    expect(dry.stilts).toBe(false);
+    expect(dry.base).toBeGreaterThan(1);
+  });
+  it('lets overlapping houses grow together at the same level', () => {
+    startLand(true);
+    st.houses.push(cottage(-8, -3), { ...cottage(-5, -3), s: 8 });
+    build();
+    expect(st.houses[0]!.y).toBe(st.houses[1]!.y);
+    expect(plan(st.houses[0]!).near).toHaveLength(1);
+    const together = batches.stone.count + batches.box.count;
+    st.houses[1]!.x = 12;
+    build();
+    expect(batches.stone.count + batches.box.count).toBeGreaterThan(together);
+  });
+  it('builds every style, size and luck without broken parts', () => {
+    STYLES.forEach((_, k) => {
+      for (let s = 0; s < 40; s++) {
+        clearVillage();
+        st.houses.push({
+          ...cottage(X, Z),
+          k,
+          s: s * 71,
+          w: 2 + (s % 9),
+          d: 2 + ((s * 5) % 8),
+          n: 1 + (s % 5),
+          c: s % 4,
+          r: s % 6 ? undefined : 1.1 + (s % 3),
+        });
+        lods.set(s * 71, s % 3);
+        build();
+        for (const part of partNames) {
+          const b = batches[part];
+          for (let i = 0; i < b.count * 16; i++)
+            if (!Number.isFinite(b.matrix[i]!)) throw new Error(`${part} in style ${k}, seed ${s * 71}`);
+        }
+        expect(batches.stone.count + batches.box.count).toBeGreaterThan(10);
+      }
+    });
+    lods.clear();
+  });
+  it('keeps the choices of a house while it is stretched', () => {
+    const h = { ...cottage(X, Z), w: 6, d: 4, n: 2, k: 0 },
+      a = only(h);
+    h.w = 6.3;
+    const b = plan(h);
+    expect([b.hip, b.lean, b.wing?.s, b.rise]).toEqual([a.hip, a.lean, a.wing?.s, a.rise]);
+  });
+});
+
 describe('village data', () => {
   it('undoes building and sculpting', () => {
     const before = ground(HOME);
@@ -185,6 +285,16 @@ describe('village data', () => {
     const b = Array(192 * 192).fill(250);
     unpack({ b, s: pack(0).s, v: 2 });
     expect(samp(B, 3, -20)).toBeCloseTo(2.5, 3);
+  });
+  it('gives houses from older saves a style that stays', () => {
+    const old = pack(0);
+    old.s.houses = [cottage(100, 100)];
+    unpack(old);
+    const { k } = st.houses[0]!;
+    expect(k).toBeTypeOf('number');
+    st.houses[0]!.x = -100;
+    unpack(JSON.parse(JSON.stringify(pack(0))));
+    expect(st.houses[0]!.k).toBe(k);
   });
   it('opens saves from before there were lamps', () => {
     const old = pack(0);

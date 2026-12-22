@@ -1,11 +1,13 @@
 import { clamp } from '../core/math';
 import { cv } from '../render/stage';
 import { ct, lim, pan } from './camera';
+import type { House } from '../core/types';
 import { aim, type Hit } from './pick';
 import { ring, showRing } from './ring';
 import { begin, finish, tool, type Action, type Feedback } from './tools';
 
-type Drag = { kind: 'tool'; act: Action; x: number; y: number } | { kind: 'orbit' } | { kind: 'pan' };
+type Drag =
+  { kind: 'tool'; act: Action; x: number; y: number } | { kind: 'orbit'; tap?: House | null } | { kind: 'pan' };
 interface Pinch {
   /** fingers down; when it changes, start measuring anew */
   n: number;
@@ -63,7 +65,8 @@ const hover = (q: Hit) => showRing(q.x, q.z, radius(q));
 /** One finger or the left button uses the tool. Two fingers move, turn and zoom, three tilt; so do the other buttons and the wheel. */
 export function listen(ui: Feedback, changed: () => void) {
   const down = new Map<number, [number, number]>();
-  let pinch: Pinch | null = null;
+  let pinch: Pinch | null = null,
+    went = 0;
 
   const stop = (cancelled: boolean) => {
     const d = drag;
@@ -88,7 +91,10 @@ export function listen(ui: Feedback, changed: () => void) {
       const q = aim(e),
         act = begin(q, ui);
       hover(q);
-      drag = act ? { kind: 'tool', act, x: e.clientX, y: e.clientY } : { kind: 'orbit' };
+      drag = act
+        ? { kind: 'tool', act, x: e.clientX, y: e.clientY }
+        : { kind: 'orbit', tap: tool.name === 'look' ? q.h : null };
+      went = 0;
     }
   });
 
@@ -124,6 +130,7 @@ export function listen(ui: Feedback, changed: () => void) {
       pinch = g;
       ring.visible = false;
     } else if (!pinch && drag?.kind === 'orbit') {
+      went += Math.hypot(dx, dy);
       ct.yaw -= dx * 0.006;
       ct.pit += dy * 0.005;
       lim();
@@ -137,6 +144,7 @@ export function listen(ui: Feedback, changed: () => void) {
 
   const up = (e: PointerEvent) => {
     if (!down.delete(e.pointerId) || down.size) return;
+    if (!pinch && drag?.kind === 'orbit' && drag.tap && went < 8) ui.select(drag.tap);
     if (!pinch) stop(e.type === 'pointercancel');
     pinch = null;
     if (e.pointerType !== 'mouse') ring.visible = false;

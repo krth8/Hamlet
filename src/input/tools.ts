@@ -3,8 +3,9 @@ import { treeId, woodsOf } from '../core/forest';
 import { B, EDGE, H, W, samp, tilesNear } from '../core/grid';
 import { clamp } from '../core/math';
 import { sculpt, type SculptMode } from '../core/sculpt';
-import { mark, st, undo, unmark } from '../core/village';
+import { localStyle, mark, st, undo, unmark } from '../core/village';
 import type { House, Lamp, Stroke } from '../core/types';
+import { outside } from '../core/terrain';
 import { MAX } from '../render/lamps';
 import { U } from '../render/stage';
 import { run } from '../state';
@@ -44,11 +45,43 @@ function land(q: Hit): Action {
   };
 }
 
+/** The nearest house within reach */
+function neighbour(x: number, z: number, reach: number) {
+  let best: House | null = null;
+  for (const h of st.houses) {
+    const d = outside(h, x, z);
+    if (d < reach) {
+      reach = d;
+      best = h;
+    }
+  }
+  return best;
+}
+/** New houses are built like the ones around them, so that styles gather in clumps */
+const styleAt = (x: number, z: number) => neighbour(x, z, 12)?.k ?? localStyle(x, z);
+
 function drawHouse(q0: Hit): Action {
-  const a0 = Math.round(ct.yaw / (Math.PI / 12)) * (Math.PI / 12),
+  // close to another house, line up with it so the two can grow together
+  const next = neighbour(q0.x, q0.z, 2.5),
+    square = Math.PI / 2,
+    a0 =
+      next && !next.r
+        ? next.a + Math.round((ct.yaw - next.a) / square) * square
+        : Math.round(ct.yaw / (Math.PI / 12)) * (Math.PI / 12),
     c = Math.cos(a0),
     s = Math.sin(a0);
-  const h: House = { x: q0.x, z: q0.z, w: 3.6, d: 2.8, a: a0, n: 1, s: seed(), c: color(), y: 0 };
+  const h: House = {
+    x: q0.x,
+    z: q0.z,
+    w: 3.6,
+    d: 2.8,
+    a: a0,
+    n: 1,
+    s: seed(),
+    c: color(),
+    k: styleAt(q0.x, q0.z),
+    y: 0,
+  };
   let placed = false;
   return {
     move(q) {
@@ -65,8 +98,8 @@ function drawHouse(q0: Hit): Action {
         mv = (Math.sign(v || 1) * d) / 2;
       h.x = q0.x + c * mu + s * mv;
       h.z = q0.z - s * mu + c * mv;
-      // the ridge always runs along the longer side
-      Object.assign(h, w >= d ? { w, d, a: a0 } : { w: d, d: w, a: a0 + Math.PI / 2 });
+      h.w = w;
+      h.d = d;
       change();
     },
     end() {
@@ -80,7 +113,20 @@ function drawHouse(q0: Hit): Action {
 }
 
 function drawTower(q0: Hit): Action {
-  const h: House = { x: q0.x, z: q0.z, w: 0, d: 0, r: 1.2, a: ct.yaw, n: 2, s: seed(), c: color(), y: 0, born: now() };
+  const h: House = {
+    x: q0.x,
+    z: q0.z,
+    w: 0,
+    d: 0,
+    r: 1.2,
+    a: ct.yaw,
+    n: 2,
+    s: seed(),
+    c: color(),
+    k: styleAt(q0.x, q0.z),
+    y: 0,
+    born: now(),
+  };
   st.houses.push(h);
   change();
   return {
@@ -194,13 +240,15 @@ function erase(q0: Hit): Action {
 }
 
 function draw(q0: Hit, list: Stroke[], ui: Feedback, isBridge: boolean): Action {
-  const f: Stroke = { p: [[q0.x, q0.z]], s: seed(), born: -99 };
+  const f: Stroke = { p: [(list === st.paths && q0.wall) || [q0.x, q0.z]], s: seed(), born: -99 };
   let placed = false;
   return {
     move(q) {
-      const l = f.p[f.p.length - 1]!;
-      if (Math.hypot(q.x - l[0], q.z - l[1]) < 0.7) return;
-      f.p.push([q.x, q.z]);
+      const l = f.p[f.p.length - 1]!,
+        // a path drawn onto a house ends at its wall. Past the house it comes out on the other side.
+        [x, z] = (list === st.paths && q.wall) || [q.x, q.z];
+      if (Math.hypot(x - l[0], z - l[1]) < 0.7) return;
+      f.p.push([x, z]);
       if (!placed) list.push(f);
       placed = true;
       change();
@@ -221,7 +269,11 @@ function draw(q0: Hit, list: Stroke[], ui: Feedback, isBridge: boolean): Action 
 /** Start the current tool at a point. Null means the press should turn the camera instead. */
 export function begin(q: Hit, ui: Feedback): Action | null {
   const t = tool.name;
-  if (t === 'look') return null;
+  if (t === 'look') {
+    if (!q.h) ui.select(null);
+    // a tap chooses the house, a drag turns the camera
+    return null;
+  }
   const onHouse = (t === 'house' || t === 'tower') && q.h;
   if (!onHouse) ui.select(null);
   if (!onHouse && !q.ok) return null;

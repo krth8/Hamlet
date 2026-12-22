@@ -15,7 +15,8 @@ export type PartName =
   | 'wall'
   | 'slab'
   | 'drum'
-  | 'spire';
+  | 'spire'
+  | 'wheel';
 /** Flat arrays of one kind of building part. The renderer draws them directly; generators only fill them. */
 export class Batch {
   count = 0;
@@ -36,21 +37,23 @@ export class Batch {
   }
 }
 export const batches: Record<PartName, Batch> = {
-  stone: new Batch(40000),
-  box: new Batch(24000),
-  tile: new Batch(26000),
-  glass: new Batch(2500),
+  stone: new Batch(60000),
+  box: new Batch(40000),
+  tile: new Batch(40000),
+  glass: new Batch(6000),
   gable: new Batch(200),
-  cyl: new Batch(200),
+  cyl: new Batch(1500),
   cone: new Batch(9000),
-  trunk: new Batch(3000),
+  trunk: new Batch(5000),
   leaf: new Batch(12000),
-  bud: new Batch(12000),
+  bud: new Batch(16000),
   // whole surfaces with bricks or tiles painted on, for buildings seen from afar
-  wall: new Batch(400),
-  slab: new Batch(400),
+  wall: new Batch(3000),
+  slab: new Batch(4000),
   drum: new Batch(200),
-  spire: new Batch(200),
+  spire: new Batch(600),
+  // a whole water wheel, turning about its own middle
+  wheel: new Batch(60),
 };
 export const partNames = Object.keys(batches) as PartName[];
 
@@ -63,8 +66,15 @@ const M = new Matrix4(),
   V = new Vector3(),
   Sc = new Vector3(),
   col = new Color();
-let born = -99;
-export const setBorn = (t?: number) => void (born = t ?? -99);
+let born = -99,
+  foot = 0,
+  climb = 0;
+/** When the next parts pop in. With a ground level given, they do so from the ground up. */
+export const setBorn = (t?: number, from?: number) => {
+  born = t ?? -99;
+  climb = from === undefined ? 0 : 0.16;
+  foot = from ?? 0;
+};
 export const frame = (x: number, y: number, z: number, ry: number) =>
   F.compose(V.set(x, y, z), Q.setFromEuler(E.set(0, ry, 0)), Sc.set(1, 1, 1));
 
@@ -96,5 +106,5 @@ export function put(
       .set(color)
       .multiplyScalar(shade)
       .toArray(m.color, k * 3);
-  m.birth[k] = calm ? -99 : born + delay;
+  m.birth[k] = calm ? -99 : born + delay + Math.max(0, m.matrix[k * 16 + 13]! - foot) * climb;
 }

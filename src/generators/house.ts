@@ -1,177 +1,373 @@
-import { pick, rng } from '../core/math';
-import { local } from '../core/terrain';
+import type { Matrix4 } from 'three';
 import type { House } from '../core/types';
-import { doorAt, doorDir, windowAt } from './openings';
-import { A4, F, frame, put, setBorn } from './parts';
-import { FH, PLA, ROOF, STONE, STONE_FAR, STRAW, WOOD } from './style';
+import * as D from './details';
+import { P, RY, T, any, begin, clear, faces, ground, mul, now, spot, type Face } from './kit';
+import { setBorn } from './parts';
+import type { Plan, Side } from './plan';
+import { leanRoof, roof } from './roof';
+import { FH, type Wall } from './style';
+import { PASS_TOP, storey, type Gaps } from './walls';
+
+interface Window extends D.WindowOptions {
+  s: Side;
+  f: number;
+  u: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** What each floor is made of */
+function materials(p: Plan): Wall[] {
+  const { style } = now,
+    r = spot(1);
+  if (p.kind === 'barn' || p.kind === 'shed') return [style.name === 'stone' && r() < 0.6 ? 'stone' : 'planks'];
+  let low = any(style.low, r);
+  const high = any(style.high, r),
+    top = any(style.high, r);
+  if (p.pass && style.name !== 'norse') low = 'stone';
+  if (p.stilts && low !== 'logs') low = 'planks';
+  // the storey under the roof may be of something else
+  return Array.from({ length: p.n }, (_, f) => (f === 0 ? low : f === p.n - 1 && p.n > 2 ? top : high));
+}
+
+/** How the windows of a side are spread */
+function spread(len: number, seed: number) {
+  const n = Math.max(1, Math.floor((len - 0.5) / 1.35)),
+    r = spot(300, seed),
+    how = r();
+  if (n === 1) return [{ u: 0, w: len > 2.4 && how < 0.4 ? 0.95 : 0.56 }];
+  // wide ones, further apart
+  if (how < 0.3 && n > 2)
+    return Array.from({ length: n - 1 }, (_, i) => ({ u: ((i + 0.5) / (n - 1) - 0.5) * len, w: 0.95 }));
+  // pairs
+  if (how < 0.5 && n > 3)
+    return Array.from({ length: Math.floor(n / 2) }, (_, i) => {
+      const u = ((i + 0.5) / Math.floor(n / 2) - 0.5) * len;
+      return [u - 0.42, u + 0.42];
+    })
+      .flat()
+      .map((u) => ({ u, w: 0.56 }));
+  return Array.from({ length: n }, (_, i) => ({ u: ((i + 0.5) / n - 0.5) * len, w: 0.56 }));
+}
 
 /** `lod` 0 lays every stone and tile, 1 paints them on flat walls and roofs, 2 keeps only the shape and colours. */
-export function house(h: House, lod = 0) {
-  const r = rng(h.s),
-    roof = ROOF[h.c % 4],
-    pl = PLA[h.s % 4],
-    w = h.w,
-    d = h.d,
-    top = h.n * FH;
-  setBorn(h.born);
-  let ds = 0;
-  const to = doorDir(h);
-  if (to) {
-    const [u, v] = local(h, ...to);
-    const a = Math.abs(u) - w / 2,
-      b = Math.abs(v) - d / 2;
-    ds = b > a ? (v > 0 ? 0 : 2) : u > 0 ? 1 : 3;
-  }
-  frame(h.x, h.y, h.z, h.a);
-  const base = F.clone();
-  if (lod) put('wall', 0, FH / 2 - 0.33, 0, w + 0.14, FH + 0.6, d + 0.14, STONE_FAR);
-  else put('box', 0, FH / 2 - 0.5, 0, w - 0.1, FH + 1, d - 0.1, '#8d806c');
-  if (h.n > 1) put('box', 0, FH + (top - FH) / 2, 0, w + 0.1, top - FH, d + 0.1, pl, 0.3);
-  const J = 0.05;
-  for (let s = 0; s < 4; s++) {
-    const len = s % 2 ? d : w,
-      o = (s % 2 ? w : d) / 2;
-    F.copy(base).multiply(A4.makeRotationY(([0, 1, 2, -1][s] * Math.PI) / 2));
-    const n = Math.max(1, Math.floor(len / 1.55)),
-      us = [...Array(n)].map((_, i) => ((i + 0.5) / n) * len - len / 2),
-      door = s == ds;
-    const g = us.filter((u) => !door || Math.abs(u) > 0.95);
-    for (let y = -0.6, row = 0; !lod && y < FH - 0.05; y += 0.245, row++) {
-      let u = -len / 2 + (row % 2 ? -0.02 : 0.02);
-      while (u < len / 2 - 0.02) {
-        let k = 0.32 + r() * 0.3;
-        if (len / 2 - u - k < 0.2) k = len / 2 - u + 0.02;
-        const c = u + k / 2;
-        const hole =
-          (door && Math.abs(c) < 0.42 + k / 2 && y < 1.5 && y > -0.1) ||
-          g.some((q) => Math.abs(c - q) < 0.3 + k / 2 && Math.abs(y + 0.12 - 1.12) < 0.5);
-        if (!hole)
-          put(
-            'stone',
-            c,
-            y + 0.12,
-            o - 0.02,
-            k - 0.03,
-            0.225,
-            0.16 + r() * 0.07,
-            pick(STONE, r),
-            0.02 + Math.max(0, y) * 0.22 + r() * 0.1,
-            0,
-            0,
-            (r() - 0.5) * 0.03,
-            0.92 + r() * 0.18,
-          );
-        u += k;
+export function house(h: House, p: Plan, lod = 0) {
+  begin(h, p, lod);
+  setBorn(h.born, h.y);
+  const { style, m, r } = now,
+    { odds } = style,
+    { w, d, n } = p,
+    barn = p.kind === 'barn',
+    walls = materials(p),
+    shutters = r() < odds.shutter,
+    flowers = r() < odds.flowers,
+    /** floors reach out over the one below, but not far up */
+    grow = (f: number) => (barn ? 0 : style.jetty * 2 * Math.min(f, 2)),
+    passGap = (s: Side) =>
+      p.pass && p.pass.axis === s % 2 ? { u: s === 0 || s === 3 ? p.pass.u : -p.pass.u, w: p.pass.w } : null;
+
+  // every opening first, so that walls can be laid around them
+  const windows: Window[] = [];
+  for (let s = 0; s < 4; s++)
+    for (let f = 0; f < n; f++) {
+      const len = (s % 2 ? d : w) + grow(f);
+      if (barn && r() < 0.5) continue;
+      for (const q of spread(len, s * 9 + (f ? 1 : 0))) {
+        const half = q.w / 2 + 0.2,
+          hit = (u: number, w: number) => Math.abs(u - q.u) < half + w / 2;
+        if (f === 0 && p.doors.some((o) => o[0] === s && hit(o[1], barn ? 1.7 : 1.1))) continue;
+        const gap = passGap(s);
+        if (f === 0 && gap && hit(gap.u, gap.w + 0.35)) continue;
+        if (p.wing?.s === s && hit(p.wing.u, p.wing.w)) continue;
+        if (f === 0 && (p.lean === s || p.wheel?.s === s)) continue;
+        if (f > 0 && p.oriel?.s === s && hit(p.oriel.u, 1.4)) continue;
+        if (f === 1 && p.balcony === s && Math.abs(q.u) < 0.8 + q.w / 2) continue;
+        windows.push({
+          s,
+          f,
+          u: q.u,
+          y: f * FH + 1.1,
+          w: q.w,
+          h: f ? 0.8 : 0.76,
+          shutters: shutters && q.w < 0.7 && len / Math.max(1, Math.floor(len / 1.35)) > 1.3,
+          flowers: flowers && r() < 0.6,
+        });
       }
     }
-    if (door) doorAt(o + 0.02, 0.35, lod);
-    for (const u of g) windowAt(u, 1.12, o + 0.03, 0.56, 0.72, 0.45, r, lod);
-    for (let f = 1; f < h.n; f++) {
-      const y = f * FH,
-        O = o + J,
-        dl = 0.35 + f * 0.25;
-      put('box', 0, y + 0.07, O + 0.02, len + 0.24, 0.16, 0.14, WOOD, dl);
-      if (lod < 2) put('box', 0, y + FH - 0.06, O + 0.02, len + 0.22, 0.13, 0.12, WOOD, dl);
-      for (const e of [-1, 1]) put('box', e * (len / 2 + 0.01), y + FH / 2, O + 0.01, 0.15, FH, 0.13, WOOD, dl);
-      for (let i = 1; lod < 2 && i < n; i++)
-        put('box', (i / n) * len - len / 2, y + FH / 2, O + 0.01, 0.1, FH, 0.1, WOOD, dl);
-      if (!lod && len > 2.2)
-        for (const e of [-1, 1])
-          put('box', e * (len / 2 - 0.3), y + 0.42, O, 0.08, 0.85, 0.08, WOOD, dl, 0, 0, e * 0.75);
-      for (const u of us) windowAt(u, y + 1.08, O + 0.01, 0.52, 0.74, dl + 0.15, r, lod);
+  const frame = style.name === 'stone' ? 0.24 : 0.14;
+  for (let f = 0; f < n; f++) {
+    const gaps: Gaps = {};
+    for (const o of windows) if (o.f === f) (gaps[o.s] ??= []).push({ u: o.u, y: o.y, w: o.w + frame, h: o.h + frame });
+    if (f === 0) {
+      for (const [s, u] of p.doors) (gaps[s] ??= []).push({ u, y: 0.8, w: barn && s === p.front ? 1.9 : 1.12, h: 1.8 });
+      for (let s = 0; s < 4; s++) {
+        const g = passGap(s);
+        if (g)
+          (gaps[s] ??= []).push({
+            u: g.u,
+            y: PASS_TOP / 2 - 0.3,
+            w: g.w,
+            h: PASS_TOP + 0.6,
+            arch: walls[0] === 'stone',
+          });
+      }
     }
+    storey(walls[f]!, m, w + grow(f), d + grow(f), f * FH, (f + 1) * FH, gaps, {
+      foot: f || p.stilts ? 0 : p.base,
+      pass: f ? null : p.pass,
+      over: grow(f) > grow(f - 1) && f > 0,
+    });
   }
-  F.copy(base);
-  const rise = d * 0.56,
-    T0 = 0.35 + h.n * 0.25,
-    wl = h.n > 1 ? J : 0;
-  put('gable', 0, top - 0.02, 0, w + wl * 2 - 0.06, rise * 0.97, d + wl * 2 - 0.06, pl, T0);
-  for (const e of lod < 2 ? [-1, 1] : []) {
-    const x = e * (w / 2 + wl);
-    put('box', x, top + rise * 0.45, 0, 0.1, rise * 0.9, 0.1, WOOD, T0 + 0.1);
-    put('box', x, top + rise * 0.36, 0, 0.09, 0.09, d * 0.62, WOOD, T0 + 0.1);
-    put('box', x, top + 0.03, 0, 0.12, 0.13, d + 0.1, WOOD, T0 + 0.1);
+  const at = (f: number): Face[] => faces(m, w + grow(f), d + grow(f)),
+    low = at(0),
+    high = at(n - 1);
+  for (const o of windows) D.windowAt(at(o.f)[o.s]!.m, o.u, o.y, o.w, o.h, o);
+
+  if (p.pass) portal(p, low);
+  if (p.stilts) stilts(p, low);
+  for (const s of p.decks) {
+    const long = low[s]!.len + 0.6,
+      door = p.doors.some((q) => q[0] === s);
+    if (clear(low[s]!.m, 0, 0.3, 1)) D.deck(low[s]!.m, 0, 0.02, long, 1.5, { posts: true, rail: !door });
   }
-  const ov = 0.32,
-    ang = Math.atan(rise / (d / 2)),
-    sl = (d / 2 + ov) / Math.cos(ang),
-    L = w + 0.6,
-    straw = h.c % 4 === STRAW;
-  for (const s of [0, 1]) {
-    F.copy(base)
-      .multiply(A4.makeTranslation(0, top + rise + 0.03, 0))
-      .multiply(A4.makeRotationY(s * Math.PI))
-      .multiply(A4.makeRotationX(ang));
-    put('box', 0, straw ? 0.06 : 0, sl / 2, L, straw ? 0.2 : 0.07, sl, straw ? '#b58c3a' : '#6a4431', T0 + 0.1);
-    for (const e of [-1, 1]) put('box', e * (L / 2), 0.02, sl / 2, 0.09, 0.17, sl + 0.06, WOOD, T0 + 0.15);
-    if (lod) {
-      put('slab', 0, straw ? 0.14 : 0.06, sl / 2, L, 0.13, sl + 0.08, roof[0]!, T0 + 0.2);
+  for (const [s, u] of p.doors) {
+    const g = low[s]!.m;
+    D.doorAt(g, u, 0, !p.decks.includes(s), barn && s === p.front ? 1.6 : 0.82);
+  }
+  // a way into the cellar where the ground falls away
+  if (p.base > 2.3 && !p.stilts) {
+    const s = [0, 1, 2, 3]
+      .filter((q) => !p.doors.some((o) => o[0] === q))
+      .sort((a, b) => ground(low[a]!.m, 0, 0.5) - ground(low[b]!.m, 0, 0.5))[0];
+    if (s !== undefined && ground(low[s]!.m, 0, 0.5) < -1.7)
+      D.doorAt(low[s]!.m, 0, ground(low[s]!.m, 0, 0.5) + 0.05, false);
+  }
+
+  // the main roof
+  const attic = !p.hip && p.rise > 1.3 && !barn ? p.rise * 0.32 : undefined;
+  const W = w + grow(n - 1),
+    K = d + grow(n - 1),
+    top = n * FH,
+    rf = p.ridge ? mul(m, RY(Math.PI / 2)) : m,
+    [along, across] = p.ridge ? [K, W] : [W, K],
+    surface = roof(rf, along, across, top, { rise: p.rise, hip: p.hip, window: attic }),
+    reach = across / 2 + style.eave;
+  for (const q of p.dormers) {
+    // where the front of the dormer stands on the roof
+    const t = Math.min(0.78, (across / 2 - 0.15) / reach),
+      g = q.e > 0 ? rf : mul(rf, RY(Math.PI));
+    D.dormer(g, q.e * q.u, surface(t) + 0.02, t * reach);
+  }
+  if (p.chimney)
+    D.chimneyAt(m, p.chimney[0], p.chimney[1], top - (style.name === 'stone' && !p.hip ? 0.1 : -0.3), p.chimney[2]);
+  if (attic) for (const s of p.ridge ? [0, 2] : [1, 3]) D.windowAt(high[s]!.m, 0, top + attic, 0.42, 0.5);
+  if (barn) for (const s of p.ridge ? [0, 2] : [1, 3]) hatch(high[s]!.m, top);
+
+  if (p.wing) wing(p, walls, flowers);
+  if (p.lean >= 0) D.leanTo(low[p.lean]!.m, low[p.lean]!.len);
+  if (p.oriel) D.orielAt(at(Math.min(1, n - 1))[p.oriel.s]!.m, p.oriel.u, FH);
+  if (p.balcony >= 0) balcony(p, at(1)[p.balcony]!);
+  if (p.wheel) {
+    const g = low[p.wheel.s]!.m,
+      size = 1.25;
+    // the paddles just reach into the water
+    P(g, 'wheel', p.wheel.u, p.wheel.y + size - 0.28, 0.62, size, size, 0.72, '#7a5636');
+    P(g, 'box', p.wheel.u, p.wheel.y + size - 0.28, 0.3, 0.22, 0.22, 1.5, style.wood);
+  }
+  life(p, low, windows);
+}
+
+function portal(p: Plan, low: Face[]) {
+  const { style, lod } = now;
+  for (const s of p.pass!.axis ? [1, 3] : [0, 2]) {
+    const g = low[s]!.m,
+      u = s === 0 || s === 3 ? p.pass!.u : -p.pass!.u,
+      half = p.pass!.w / 2;
+    if (style.name === 'norse') {
+      for (const e of [-1, 1]) {
+        P(g, 'stone', u + e * half, 0.8, 0.05, 0.2, 1.9, 0.26, style.trim);
+        P(g, 'stone', u + e * (half - 0.25), PASS_TOP - 0.25, 0.05, 0.72, 0.12, 0.16, style.wood, 0, 0, e * 0.8);
+      }
+      P(g, 'stone', u, PASS_TOP + 0.05, 0.05, p.pass!.w + 0.5, 0.24, 0.28, style.trim);
       continue;
     }
-    const rows = Math.max(3, Math.round(sl / (straw ? 0.7 : 0.33))),
-      cn = Math.max(3, Math.round(L / (straw ? 0.14 : 0.31))),
-      q = L / cn;
-    for (let i = 0; i < rows; i++)
-      for (let k = 0; k < cn; k++)
-        put(
-          straw ? 'box' : 'tile',
-          -L / 2 + (k + 0.5) * q + (straw ? 0 : i % 2 ? 0.04 : -0.04),
-          (straw ? 0.17 : 0.085) + r() * 0.02,
-          ((i + 0.5) * sl) / rows,
-          straw ? q + 0.03 : q - 0.02,
-          0.065,
-          (sl / rows) * (straw ? 1.12 + r() * 0.22 : 1.3),
-          pick(roof, r),
-          T0 + 0.2 + (rows - i) * 0.05 + k * 0.008,
-          0.13,
-          (r() - 0.5) * 0.07,
+    if (lod) {
+      P(g, 'box', u, PASS_TOP + 0.02, 0.08, p.pass!.w + 0.4, 0.2, 0.2, style.stone[2]!);
+      continue;
+    }
+    const r = spot(310 + s),
+      n = 11,
+      y = PASS_TOP - half;
+    for (let i = 0; i < n; i++) {
+      const a = (Math.PI * (i + 0.5)) / n;
+      P(
+        g,
+        'stone',
+        u + Math.cos(a) * (half + 0.1),
+        y + Math.sin(a) * (half + 0.1),
+        0.06,
+        0.3,
+        0.25,
+        0.32,
+        any(style.stone, r),
+        0,
+        0,
+        a,
+        1.08,
+      );
+    }
+    for (const e of [-1, 1])
+      for (let i = 0; i < Math.floor(y / 0.27) + 1; i++)
+        P(
+          g,
+          'stone',
+          u + e * (half + 0.1),
+          y - 0.14 - i * 0.27,
+          0.06,
+          i % 2 ? 0.26 : 0.36,
+          0.25,
+          0.3,
+          any(style.stone, r),
           0,
-          0.88 + r() * 0.24,
+          0,
+          0,
+          1.05,
         );
   }
-  F.copy(base);
-  for (let k = 0, n = lod ? 1 : Math.round(L / 0.36); k < n; k++)
-    put(
-      'tile',
-      -L / 2 + ((k + 0.5) * L) / n,
-      top + rise + (straw ? 0.2 : 0.11),
-      0,
-      L / n + 0.02,
-      0.13,
-      0.27,
-      roof[1],
-      T0 + 0.6 + k * 0.02,
-      0,
-      0,
-      0,
-      0.95,
+}
+
+function stilts(p: Plan, low: Face[]) {
+  const { style, lod } = now;
+  P(now.m, 'box', 0, -0.12, 0, p.w + 0.3, 0.22, p.d + 0.3, style.wood);
+  for (const f of low) {
+    const k = Math.max(1, Math.round(f.len / (lod ? 2.6 : 1.3)));
+    for (let i = 0; i < k; i++) {
+      const u = (i / k - 0.5) * (f.len - 0.2),
+        g = Math.min(-0.3, ground(f.m, u, -0.1));
+      P(f.m, 'trunk', u, g / 2 - 0.15, -0.1, 0.27, -g + 0.3, 0.27, style.wood);
+      if (!lod) P(f.m, 'stone', u + 0.35, -0.5, -0.1, 0.1, 0.8, 0.1, style.wood, 0, 0, -0.85);
+    }
+  }
+}
+
+/** A loading door under the ridge of a barn, with its hoist */
+function hatch(g: Matrix4, top: number) {
+  const { style } = now;
+  if (!clear(g, 0, top + 0.6, 0.2)) return;
+  P(g, 'box', 0, top + 0.62, 0.06, 0.92, 1, 0.1, now.door);
+  for (const e of [-1, 1]) P(g, 'box', 0, top + 0.62, 0.12, 1.24, 0.08, 0.03, style.trim, 0, 0, e * 0.82);
+  P(g, 'stone', 0, top + 1.3, 0.35, 0.12, 0.14, 0.9, style.wood);
+}
+
+function wing(p: Plan, walls: Wall[], flowers: boolean) {
+  const q = p.wing!,
+    { style } = now,
+    f = faces(now.m, p.w, p.d)[q.s]!,
+    /** the wing reaches a little into the house, so its roof meets the main one */
+    deep = 1.4,
+    ext = q.out + deep,
+    g = mul(f.m, T(q.u, 0, q.out - ext / 2)),
+    n = p.n,
+    grow = (i: number) => style.jetty * 2 * Math.min(i, 2),
+    wide = q.w > 2.4 ? 1.1 : 0.9;
+  for (let i = 0; i < n; i++) {
+    const y = i * FH + 1.1;
+    storey(
+      walls[i]!,
+      g,
+      q.w + grow(i),
+      ext + grow(i),
+      i * FH,
+      (i + 1) * FH,
+      { 0: [{ u: 0, y, w: wide + 0.24, h: 1 }] },
+      { foot: i ? 0 : p.base, over: i > 0 && grow(i) > grow(i - 1) },
     );
-  const cx = w * 0.28,
-    cz = d * 0.18,
-    ct = top + rise + 0.75;
-  if (lod) put('wall', cx, (top + rise * 0.45 + ct) / 2, cz, 0.61, ct - top - rise * 0.45, 0.61, STONE_FAR);
-  for (let y = top + rise * 0.45, i = 0; !lod && y < ct; y += 0.2, i++)
-    for (const [a, b] of [
-      [-1, -1],
-      [1, -1],
-      [-1, 1],
-      [1, 1],
-    ])
-      put(
-        'stone',
-        cx + a * 0.15,
-        y,
-        cz + b * 0.15,
-        0.31,
-        0.19,
-        0.31,
-        pick(STONE, r),
-        T0 + 0.5 + i * 0.05,
-        0,
-        (r() - 0.5) * 0.1,
-        0,
-        0.95,
-      );
-  put('stone', cx, ct, cz, 0.76, 0.12, 0.76, STONE[2], T0 + 1);
-  put('cyl', cx, ct + 0.15, cz, 0.26, 0.26, 0.26, '#b5573d', T0 + 1.1);
+    D.windowAt(faces(g, q.w + grow(i), ext + grow(i))[0]!.m, 0, y, wide, 0.84, { flowers: flowers && i === n - 1 });
+  }
+  const W = q.w + grow(n - 1),
+    E = ext + grow(n - 1),
+    rise = Math.min(p.rise * 0.94, W * (style.rise[0] + style.rise[1]) * 0.52),
+    // long enough for its ridge to run into the main roof
+    span = p.ridge === (q.s % 2 ? 1 : 0) ? (q.s % 2 ? p.w : p.d) : 3,
+    back = Math.min(span / 2 + q.out - 0.1, E + 1.6);
+  roof(mul(g, T(0, 0, E / 2 - back / 2), RY(-Math.PI / 2)), back, W, n * FH - 0.04, {
+    rise,
+    one: true,
+    sag: 0.02,
+    window: rise * 0.34,
+  });
+  D.windowAt(faces(g, W, E)[0]!.m, 0, n * FH + rise * 0.34, 0.4, 0.48);
+}
+
+function balcony(p: Plan, f: Face) {
+  const { style } = now,
+    gallery = style.name === 'norse',
+    w = gallery ? f.len : Math.min(2.6, f.len - 0.3);
+  if (!clear(f.m, 0, FH + 0.4, 0.8)) return;
+  // a door out to it
+  D.doorAt(f.m, 0, FH + 0.05, false);
+  D.deck(f.m, 0, FH + 0.05, w, 0.95, { rail: true, braces: true });
+  if (!gallery) return;
+  for (const e of [-1, 0, 1]) P(f.m, 'stone', e * (w / 2 - 0.07), FH + 1, 0.92, 0.12, 1.85, 0.12, style.wood);
+  if (p.n > 2 || (p.ridge ? p.balcony % 2 === 0 : p.balcony % 2 === 1))
+    leanRoof(f.m, w + 0.3, 0.95, FH * 2 + 0.12, FH * 2 - 0.18);
+}
+
+/** What people have put around the house. It depends on whether it stands in a crowd or on its own. */
+function life(p: Plan, low: Face[], windows: Window[]) {
+  const { style, lod, h } = now,
+    { odds } = style,
+    r = spot(400),
+    [ds, du] = p.doors[0] ?? [-1, 0],
+    front = low[Math.max(0, ds)]!;
+  const passing = p.pass?.axis === ds % 2;
+  if (
+    ds >= 0 &&
+    p.porch &&
+    !p.decks.includes(ds) &&
+    !p.wing &&
+    p.balcony !== ds &&
+    !passing &&
+    p.kind !== 'barn' &&
+    clear(front.m, du, 1, 1.2)
+  )
+    D.porch(front.m, du);
+  if (p.garden >= 0) D.garden(low[p.garden]!.m, low[p.garden]!.len);
+  if (r() < odds.ivy + (p.mossy ? 0.3 : 0)) {
+    const s = Math.floor(r() * 4),
+      f = low[s]!,
+      u = (r() < 0.5 ? -1 : 1) * (f.len / 2 - 0.55),
+      free =
+        !p.doors.some((o) => o[0] === s && Math.abs(o[1] - u) < 1.1) &&
+        !(p.pass?.axis === s % 2) &&
+        s !== p.lean &&
+        s !== p.wheel?.s &&
+        s !== p.wing?.s;
+    if (free && !p.stilts)
+      D.ivy(f.m, u, 0, 1.1, style.jetty ? 1.8 : Math.min(p.n * FH, 1.8 + r() * 2), style.name === 'stone' || r() < 0.4);
+  }
+  if (lod || p.stilts) return;
+  const free = (s: Side, u: number, half = 0.4) =>
+    !p.doors.some((o) => o[0] === s && Math.abs(o[1] - u) < half + 0.75) &&
+    !(p.pass?.axis === s % 2) &&
+    ![p.lean, p.garden, p.wheel?.s, p.wing?.s, ...p.decks].includes(s) &&
+    clear(low[s]!.m, u, 0.4, 0.6) &&
+    Math.abs(ground(low[s]!.m, u, 0.6)) < 0.35;
+  if (p.busy && ds >= 0 && !passing) {
+    const e = du > 0 ? -1 : 1;
+    if (r() < 0.6 && p.n > 1) D.sign(front.m, du + e * 0.95);
+    D.wallLamp(front.m, du - e * 0.72, 1.45);
+    const shop = windows.find((o) => o.s === ds && o.f === 0);
+    if (shop && r() < 0.5) D.awning(front.m, shop.u, shop.w + 0.5);
+  }
+  for (let s = 0; s < 4; s++) {
+    const f = low[s]!,
+      u = (r() < 0.5 ? 1 : -1) * (f.len / 2 - 0.65),
+      what = r();
+    if (!free(s, u)) continue;
+    if (what < 0.25) D.barrel(f.m, u, 0.45);
+    else if (what < 0.5 && !p.busy) D.woodpile(f.m, u);
+    else if (what < 0.85) D.bush(f.m, u, 0.4, h.s % 2 === 0);
+  }
 }

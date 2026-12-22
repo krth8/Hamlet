@@ -16,6 +16,7 @@ import { explore } from './explore';
 import { rebuild } from './rebuild';
 import { readSave } from './save';
 import { run, touch } from './state';
+import { placeKnobs } from './ui/knobs';
 import { changed, panelOpen, showSpeed, startUi, ui } from './ui/ui';
 
 let frame = 0,
@@ -74,6 +75,7 @@ export function step(now: number) {
   }
   pickDetail();
   farCrowns(cs.d > (touch ? 40 : 70));
+  placeKnobs();
   draw(dt);
 }
 

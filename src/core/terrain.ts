@@ -59,7 +59,8 @@ function near(pts: Pt[], R: number, fn: (cell: number, dist: number, k: number) 
   for (const c of hit) if (redo[tileOf(c)]) fn(c, Math.sqrt(D[c]!), K[c]!);
 }
 
-export function local(h: House, x: number, z: number): Pt {
+type Box = Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'>;
+export function local(h: Box, x: number, z: number): Pt {
   const c = Math.cos(h.a),
     s = Math.sin(h.a),
     dx = x - h.x,
@@ -67,12 +68,56 @@ export function local(h: House, x: number, z: number): Pt {
   return [c * dx - s * dz, s * dx + c * dz];
 }
 
-export function outside(h: House, x: number, z: number): number {
+export function outside(h: Box, x: number, z: number): number {
   if (h.r) return Math.hypot(x - h.x, z - h.z) - h.r;
   const [u, v] = local(h, x, z),
     a = Math.abs(u) - h.w / 2,
     b = Math.abs(v) - h.d / 2;
   return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
+}
+
+/** The corners of a house, a little inside its walls */
+const corners = (h: House): Pt[] => {
+  const c = Math.cos(h.a),
+    s = Math.sin(h.a);
+  return [1, -1].flatMap((i) =>
+    [1, -1].map((j): Pt => {
+      const u = i * (h.w / 2 - 0.15),
+        v = j * (h.d / 2 - 0.15);
+      return [h.x + c * u + s * v, h.z - s * u + c * v];
+    }),
+  );
+};
+/** Two houses overlap, and so have grown together */
+export function joined(a: House, b: House): boolean {
+  const reach = (h: House) => h.r ?? (h.w + h.d) / 2;
+  if (Math.abs(a.x - b.x) + Math.abs(a.z - b.z) > (reach(a) + reach(b)) * 1.42) return false;
+  if (a.r && b.r) return Math.hypot(a.x - b.x, a.z - b.z) < a.r + b.r - 0.2;
+  if (a.r) return outside(b, a.x, a.z) < a.r - 0.2;
+  if (b.r) return joined(b, a);
+  // boxes are apart when some side of one of them has the whole of the other in front of it
+  const apart = (p: House, q: House) => {
+    const l = corners(q).map((c) => local(p, ...c));
+    return ([p.w, p.d] as const).some((size, i) => [1, -1].some((e) => l.every((c) => e * c[i]! > size / 2 - 0.15)));
+  };
+  return !apart(a, b) && !apart(b, a);
+}
+/** Houses in groups that have grown together */
+export function clusters(): House[][] {
+  const left = new Set(st.houses),
+    out: House[][] = [];
+  for (const h of left) {
+    const g = [h];
+    left.delete(h);
+    for (const a of g)
+      for (const b of left)
+        if (joined(a, b)) {
+          left.delete(b);
+          g.push(b);
+        }
+    out.push(g);
+  }
+  return out;
 }
 
 type Bank = [x: number, z: number, size: number, turn: number];
@@ -143,30 +188,44 @@ function carve(s: Stroke, { p, level }: River) {
 }
 
 const footprint = (h: House) => (h.r || Math.hypot(h.w, h.d) / 2) + 2.2;
-/** Level the ground under a house and blend it into the land around. */
-function pad(h: House) {
-  const R = footprint(h);
+/** Distance to the nearest of some houses */
+function distance(g: House[], x: number, z: number) {
+  let d = 1e9;
+  for (const h of g) d = Math.min(d, outside(h, x, z));
+  return d;
+}
+/**
+ * Level the ground under houses that belong together and blend it into the land around. Where the land falls away
+ * steeply or goes under water it is left alone, and the house stands on a cellar or on stilts instead.
+ */
+function pad(g: House[]) {
+  const x0 = Math.min(...g.map((h) => h.x - footprint(h))),
+    x1 = Math.max(...g.map((h) => h.x + footprint(h))),
+    z0 = Math.min(...g.map((h) => h.z - footprint(h))),
+    z1 = Math.max(...g.map((h) => h.z + footprint(h)));
   let sum = 0,
     n = 0;
   const cells: number[] = [];
-  for (let j = Math.max(0, Math.ceil(gx(h.z - R))); j <= Math.min(N - 2, gx(h.z + R)); j++)
-    for (let i = Math.max(0, Math.ceil(gx(h.x - R))); i <= Math.min(N - 2, gx(h.x + R)); i++) {
-      const d = outside(h, at(i), at(j)),
+  for (let j = Math.max(0, Math.ceil(gx(z0))); j <= Math.min(N - 2, gx(z1)); j++)
+    for (let i = Math.max(0, Math.ceil(gx(x0))); i <= Math.min(N - 2, gx(x1)); i++) {
+      const d = distance(g, at(i), at(j)),
         c = j * N + i;
       if (d >= 2.1) continue;
       cells.push(c, d);
       if (d < 0.2) {
-        sum += B[c]!;
+        sum += Math.max(0, B[c]!);
         n++;
       }
     }
-  h.y = Math.max(0.4, n ? sum / n : samp(B, h.x, h.z));
+  const y = Math.max(0.55, n ? sum / n : samp(B, g[0]!.x, g[0]!.z));
+  for (const h of g) h.y = y;
   for (let q = 0; q < cells.length; q += 2) {
     const c = cells[q]!,
       d = cells[q + 1]!;
     if (!redo[tileOf(c)] || (W[c]! > 0 && d > 0.4)) continue;
-    H[c] = mix(h.y, H[c]!, ss(0.35, 2.1, d));
-    mask[c * 4 + 1] = Math.max(mask[c * 4 + 1]!, 255 * (1 - ss(0, 0.9, d)));
+    const leave = Math.max(ss(0.9, 1.6, y - B[c]!), ss(0.1, 0.35, -B[c]!));
+    H[c] = mix(y, H[c]!, Math.max(ss(0.35, 2.1, d), leave));
+    mask[c * 4 + 1] = Math.max(mask[c * 4 + 1]!, 255 * (1 - ss(0, 0.9, d)) * (1 - leave));
   }
 }
 
@@ -198,9 +257,9 @@ export function rebuildGround(): number[] {
     curve(s.p, step).forEach((p) => tilesNear(p[0], p[1], R + C, add));
   const streams = list(st.streams, along(0.25, REACH), (s) => 's' + s.s + s.p.join(), true),
     houses = list(
-      st.houses,
-      (h, add) => tilesNear(h.x, h.z, footprint(h) + C, add),
-      (h) => 'h' + [h.x, h.z, h.w, h.d, h.r, h.a],
+      clusters(),
+      (g, add) => g.forEach((h) => tilesNear(h.x, h.z, footprint(h) + C, add)),
+      (g) => 'h' + g.map((h) => [h.x, h.z, h.w, h.d, h.r, h.a]),
       true,
     ),
     paths = list(st.paths, along(0.2, 1.2), (s) => 'p' + s.p.join(), false);

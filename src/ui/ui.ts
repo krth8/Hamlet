@@ -1,14 +1,16 @@
 import { mark, canUndo, st, undo, wipe } from '../core/village';
 import type { SculptMode } from '../core/sculpt';
 import type { House } from '../core/types';
-import { ROOF } from '../generators/style';
+import { styleOf } from '../generators/plan';
+import { STYLES } from '../generators/style';
 import { ring } from '../input/ring';
 import { tool, type Feedback, type ToolName } from '../input/tools';
 import { FX } from '../render/post';
 import { U, setLight } from '../render/stage';
 import { save } from '../save';
 import { calm, run } from '../state';
-import { EFFECTS, HOUSE, MODES, NEW, NO, SETTINGS, SHIELD, SKIES, TOOLS, UNDO, YES, svg } from './icons';
+import { BUILDS, EFFECTS, HOUSE, MODES, NEW, NO, SETTINGS, SHIELD, SKIES, TOOLS, UNDO, YES, svg } from './icons';
+import { holdHouse, startKnobs } from './knobs';
 import { endLesson, teach, teaching, watch } from './lesson';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
@@ -40,16 +42,22 @@ function showPopup() {
   $('pop').hidden = $('sel').hidden && $('sub').hidden && !teaching();
   document.querySelector('[data-t=land]')?.setAttribute('aria-expanded', String(!$('sub').hidden));
   if (h) {
+    const style = styleOf(h);
     $('sel')
       .querySelectorAll<HTMLElement>('[data-c]')
-      .forEach((b) => press(b, +b.dataset.c! === h.c % 4));
-    $('sel').querySelector<HTMLButtonElement>('[data-a=up]')!.disabled = h.n >= 5;
-    $('sel').querySelector<HTMLButtonElement>('[data-a=down]')!.disabled = h.n <= 1;
+      .forEach((b) => {
+        press(b, +b.dataset.c! === h.c % 4);
+        b.querySelector('i')!.style.background = style.roofs[+b.dataset.c!]![0]!;
+      });
+    $('sel')
+      .querySelectorAll<HTMLElement>('[data-k]')
+      .forEach((b) => press(b, STYLES[+b.dataset.k!] === style));
   }
   placePopup();
 }
 function pick(h: House | null) {
   selected = h;
+  holdHouse(h);
   showPopup();
 }
 /** Fade the ends of the toolbar where there is more to see */
@@ -120,10 +128,12 @@ export function startUi() {
       .join('') +
     `<label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label>`;
   $('sel').innerHTML =
+    BUILDS.map(([n, i], k) => `<button data-k="${k}" ${named(n)}>${svg(i)}</button>`).join('') +
+    '<hr>' +
     Object.entries(HOUSE)
       .map(([k, [n, i]]) => `<button data-a="${k}" ${named(n)}>${svg(i)}</button>`)
       .join('') +
-    `<div id="roofs">${ROOF.map((c, k) => `<button data-c="${k}" ${named('Roof ' + (k + 1))}><i style="background:${c[0]}"></i></button>`).join('')}</div>`;
+    `<div id="roofs">${[0, 1, 2, 3].map((k) => `<button data-c="${k}" ${named('Roof ' + (k + 1))}><i></i></button>`).join('')}</div>`;
   $('ask').innerHTML =
     svg(NEW, 40) +
     `<button id="yes" ${named('Yes')}>${svg(YES, 28)}</button><button id="no" ${named('No')}>${svg(NO, 28)}</button>`;
@@ -193,6 +203,7 @@ export function startUi() {
     save();
   };
 
+  startKnobs(changed);
   $('undo').onclick = stepBack;
   $('fresh').onclick = () => {
     openPanel(false);
@@ -209,18 +220,19 @@ export function startUi() {
     changed();
   };
   $('sel').onclick = (e) => {
-    const { a, c } = button(e)?.dataset ?? {},
+    const { a, c, k } = button(e)?.dataset ?? {},
       h = selected;
-    if ((!a && !c) || !h) return;
+    if ((!a && !c && !k) || !h) return;
     mark();
-    if (a === 'up') {
-      h.n = Math.min(5, h.n + 1);
-      h.born = U.t.value - 0.35;
-    } else if (a === 'down') h.n = Math.max(1, h.n - 1);
-    else if (a === 'turn') h.a += Math.PI / 12;
-    else if (a === 'del') {
+    if (a === 'luck') {
+      h.s = Math.floor(Math.random() * 1e6);
+      h.born = U.t.value;
+    } else if (a === 'del') {
       st.houses = st.houses.filter((x) => x !== h);
-      selected = null;
+      pick(null);
+    } else if (k) {
+      h.k = +k;
+      h.born = U.t.value;
     } else if (c) h.c = +c;
     showPopup();
     run.dirty = true;

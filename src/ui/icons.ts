@@ -60,10 +60,55 @@ export const MODES: Record<SculptMode, Item> = {
 const hut = p('M4 17v11h14V17', PALE) + p('M2 18 11 9l9 9Z', RED),
   tiny = (x: number, y: number) => p(`M${x + 2} ${y}v7h10v-7`, PALE) + p(`m${x} ${y + 1} 7-7 7 7Z`, RED);
 export const HOUSE = {
-  up: ['Taller', hut + p('M26 24V9M22 13l4-4 4 4')],
-  down: ['Shorter', hut + p('M26 9v15M22 20l4 4 4-4')],
-  turn: ['Turn', tiny(9, 16) + p('M27 9a13 13 0 1 0 2 8M28 3v7h-7')],
+  luck: [
+    'Another variation',
+    p('M5 9.5 16 4l11 5.5v12L16 28 5 21.5Z', PALE) +
+      p('M5 9.5 16 15l11-5.5M16 15v13', 'none') +
+      [
+        [16, 9.5],
+        [9, 16],
+        [12, 22.5],
+        [20, 21],
+        [23.5, 15.5],
+      ]
+        .map(([x, y]) => disc(x!, y!, 1.1, '#2b2118'))
+        .join(''),
+  ],
   del: TOOLS.erase,
+} satisfies Record<string, Item>;
+
+/** In the order of STYLES */
+export const BUILDS: Item[] = [
+  [
+    'Timber-framed',
+    p('M7 15h18v13H7Z', PALE) +
+      p('M7 28 16 17l9 11M16 15v13M7 21.5h18', 'none', 'stroke-width="1.5"') +
+      p('M2 17c6-2 9-7 14-14 5 7 8 12 14 14Z', RED),
+  ],
+  [
+    'Stone',
+    p('M6 14h20v14H6Z', '#dcc897') +
+      p(
+        'M6 18.5h20M6 23.5h20M12 14v4.5M20 14v4.5M9 18.5v5M16 18.5v5M23 18.5v5M12 23.5V28M20 23.5V28',
+        'none',
+        'stroke-width="1.4"',
+      ) +
+      p('M22 9V4h4v9', '#dcc897') +
+      p('M4 15 16 6l12 9Z', '#9b9684'),
+  ],
+  [
+    'Log house with a grass roof',
+    p('M6 15h20v13H6Z', '#8f4a34') +
+      p('M4 19h24M4 23.5h24', 'none', 'stroke-width="1.6"') +
+      p('M3 16 16 6l13 10-2 2-11-8-11 8Z', GREEN) +
+      p('m13 3 6 7M19 3l-6 7', 'none'),
+  ],
+];
+/** On the handles around a chosen house */
+export const HANDLES = {
+  side: ['Move this wall', p('M16 4v24M10 10l6-6 6 6M10 22l6 6 6-6', 'none', 'stroke-width="3"')],
+  top: ['Height', p('M16 4v24M9 11l7-7 7 7M9 21l7 7 7-7', 'none', 'stroke-width="3"')],
+  turn: ['Turn', p('M26 9a12 12 0 1 0 2 9M27 3v7h-7', 'none', 'stroke-width="3"')],
 } satisfies Record<string, Item>;
 
 export const EFFECTS = {

@@ -88,6 +88,38 @@ function leaf(s: Shader) {
     'transformed.xz+=.03*sin(uT*1.3+instanceMatrix[3].x+position.y*4.);vS=.62+.75*smoothstep(-.5,.5,position.y);',
   );
 }
+/** Turns about its own axle */
+function turning(s: Shader) {
+  pop(s);
+  const turn = 'float tw=-uT*.7;mat2 tm=mat2(cos(tw),sin(tw),-sin(tw),cos(tw));';
+  s.vertexShader = s.vertexShader
+    .replace(
+      '#include <beginnormal_vertex>',
+      `#include <beginnormal_vertex>\n${turn}objectNormal.xy=tm*objectNormal.xy;`,
+    )
+    .replace('/*sway*/', 'transformed.xy=tm*transformed.xy;');
+}
+/** A water wheel of radius 1 and width 1, facing z */
+function wheel() {
+  const parts: T.BufferGeometry[] = [],
+    add = (w: number, h: number, d: number, out: number, a: number, z = 0) =>
+      parts.push(new T.BoxGeometry(w, h, d).translate(0, out, z).rotateZ(a));
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    add(0.05, 0.3, 0.9, 0.87, a);
+    for (const z of [-0.45, 0.45]) {
+      add(0.5, 0.1, 0.07, 0.8, a, z);
+      if (i % 2) add(0.07, 0.8, 0.07, 0.4, a, z);
+    }
+  }
+  add(0.16, 0.16, 1.5, 0, 0);
+  const g = new T.BufferGeometry();
+  for (const name of ['position', 'normal']) {
+    const all = parts.flatMap((p) => Array.from(p.toNonIndexed().attributes[name]!.array));
+    g.setAttribute(name, new T.Float32BufferAttribute(all, 3));
+  }
+  return g;
+}
 /** Bricks and tiles painted on one flat surface. The define picks how the pattern wraps. */
 function clad(s: Shader) {
   pop(s);
@@ -136,6 +168,7 @@ const shapes: Record<PartName, [T.BufferGeometry, (s: Shader) => void]> = {
   slab: [box(), clad],
   drum: [new T.CylinderGeometry(0.5, 0.5, 1, 16), clad],
   spire: [new T.ConeGeometry(0.5, 1, 16), clad],
+  wheel: [wheel(), turning],
 };
 const meshes = {} as Record<PartName, T.InstancedMesh>;
 for (const k of partNames) {

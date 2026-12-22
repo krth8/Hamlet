@@ -6,7 +6,7 @@ import type { Pt, Tree } from '../core/types';
 import { autoBridges, bridge } from './bridge';
 import { house } from './house';
 import { lamp } from './lamp';
-import { doorDir } from './openings';
+import { plan, type Plan } from './plan';
 import { F, batches, partNames, put, setBorn, type PartName } from './parts';
 import { STONE } from './style';
 import { tower } from './tower';
@@ -28,6 +28,8 @@ let cache = new Map<string, Chunk>(),
 export const changedFrom = {} as Record<PartName, number>;
 /** Detail level per building, by seed. Missing means full detail. */
 export const lods = new Map<number, number>();
+/** What was decided for each building the last time, by seed */
+export const plans = new Map<number, Plan>();
 export const forgetChunks = () => cache.clear();
 
 function chunk(key: string, sig: string, fn: () => void) {
@@ -112,10 +114,13 @@ export function buildParts() {
   for (const p of st.paths) chunk('p' + p.s, p.p.join() + p.born + '|' + along(p.p, 0.3), () => autoBridges(p));
   for (const l of st.lamps)
     chunk('l' + l.s, [l.x, l.z, l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
+  plans.clear();
   for (const h of st.houses) {
     const lod = lods.get(h.s) ?? 0;
-    chunk('h' + h.s, [lod, h.x, h.z, h.w, h.d, h.r, h.a, h.n, h.c, h.born, h.y.toFixed(3), doorDir(h)].join(), () =>
-      h.r ? tower(h, lod) : house(h, lod),
+    const p = plan(h);
+    plans.set(h.s, p);
+    chunk('h' + h.s, [lod, h.x, h.z, h.a, h.born, h.y.toFixed(3), JSON.stringify(p)].join(), () =>
+      h.r ? tower(h, p, lod) : house(h, p, lod),
     );
   }
   cache = next;

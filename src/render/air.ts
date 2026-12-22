@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { H, samp } from '../core/grid';
 import { hash } from '../core/math';
+import { plans } from '../generators/build';
+import { world } from '../generators/plan';
 import { st } from '../core/village';
 import { U, scene } from './stage';
 const puffs = (n: number, vs: string, fs: string) => {
@@ -49,16 +51,13 @@ const flies = puffs(
 export function air() {
   const a = smoke.geometry.attributes.position!;
   let n = 0;
-  for (const h of st.houses)
-    if (!h.r && n < 60) {
-      const c = Math.cos(h.a),
-        s = Math.sin(h.a),
-        u = h.w * 0.28,
-        v = h.d * 0.18;
-      for (let i = 0; i < PUFF; i++)
-        a.setXYZ(n * PUFF + i, h.x + c * u + s * v, h.y + h.n * 1.95 + h.d * 0.56 + 1, h.z - s * u + c * v);
-      n++;
-    }
+  for (const h of st.houses) {
+    const top = plans.get(h.s)?.chimney;
+    if (!top || n >= 60) continue;
+    const [x, z] = world(h, top[0], top[1]);
+    for (let i = 0; i < PUFF; i++) a.setXYZ(n * PUFF + i, x, h.y + top[2] + 0.45, z);
+    n++;
+  }
   smoke.geometry.setDrawRange(0, n * PUFF);
   a.needsUpdate = true;
   const f = flies.geometry.attributes.position!;
