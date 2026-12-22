@@ -124,6 +124,8 @@ const pFin = pass(
  vec3 e=gl_FragColor.rgb;e=mix(e,e*e*(3.-2.*e),.22);
  if(ink>.01){vec2 f=gl_FragCoord.xy*px.y*900.;float y=dot(e,vec3(.3,.59,.11));vec3 k=mix(vec3(y),e,.9);k=mix(k,pow(k,vec3(.9)),.8);k=k*vec3(1.0,.965,.86)+vec3(.03,.024,.018);
   k*=.965+.05*vn(f*.55)+.03*vn(f*.13);e=mix(e,mix(k,e*vec3(1.05,1.,.95),ng*ng*.6),ink);}
+ // moonlight is seen mostly without colour, in blue; lit windows keep theirs
+ float moon=smoothstep(.6,1.,ng)*(1.-smoothstep(.42,.6,e.r-e.b)*smoothstep(.75,.9,e.r));e=mix(e,dot(e,vec3(.3,.59,.11))*vec3(.5,.78,1.5),moon*.5);
  gl_FragColor.rgb=e+(ign(gl_FragCoord.xy+mod(uT*60.,64.)*5.6)-.5)*.018;}`,
   { uT: U.t, ng: U.night, ink: U.ink },
 );

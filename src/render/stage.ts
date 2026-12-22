@@ -1,6 +1,7 @@
 import * as T from 'three';
-import { run, touch } from '../state';
+import { calm, run, touch } from '../state';
 export const glassMat = new T.MeshBasicMaterial();
+const LAMP = new T.Color('#ffc35c').multiplyScalar(1.7);
 export const cv = document.getElementById('c') as HTMLCanvasElement,
   R3 = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
 R3.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.3 : 2));
@@ -52,10 +53,11 @@ export const LIGHTS = [
     i: 3.3,
     h: '#cfe6f2',
     hi: 1.5,
+    g: '#6d7a4a',
     hor: '#d5e6e0',
     top: '#7db4cf',
     w: 0,
-    e: 1,
+    moon: false,
   },
   {
     n: 'Kveldssol',
@@ -64,22 +66,24 @@ export const LIGHTS = [
     i: 3.6,
     h: '#d3c6dc',
     hi: 1.25,
+    g: '#6d7a4a',
     hor: '#f6cfa4',
     top: '#8a9fc4',
     w: 0.55,
-    e: 1,
+    moon: false,
   },
   {
-    n: 'Skumring',
-    sun: [0.6, 0.6, -0.5],
-    c: '#93b0ee',
-    i: 2,
-    h: '#93a8d6',
-    hi: 1.9,
-    hor: '#6f86ad',
-    top: '#263a66',
+    n: 'Måneskinn',
+    sun: [0.75, 0.6, -0.45],
+    c: '#8fb0ff',
+    i: 4.6,
+    h: '#4a64b8',
+    hi: 1.05,
+    g: '#1c2850',
+    hor: '#3b5490',
+    top: '#0d1a42',
     w: 1,
-    e: 1,
+    moon: true,
   },
 ];
 const reach = { x: NaN, z: NaN, size: 0 };
@@ -111,27 +115,93 @@ export function haze(dist: number) {
   fog.near = U.fog.value.x;
   fog.far = U.fog.value.y;
 }
-/** The drawn style wants a little more of both. */
-export function balance() {
-  const L = LIGHTS[run.light]!,
-    k = U.ink.value;
-  sun.intensity = L.i * (1 + 0.05 * k);
-  hemi.intensity = L.hi * (1 + 0.1 * k);
+/** The light as it is right now, on its way between two entries of LIGHTS */
+interface Light {
+  sun: T.Vector3;
+  c: T.Color;
+  h: T.Color;
+  g: T.Color;
+  hor: T.Color;
+  top: T.Color;
+  i: number;
+  hi: number;
+  w: number;
+  /** which of the two is up */
+  moon: boolean;
 }
-export function setLight() {
+const read = (L: (typeof LIGHTS)[number]): Light => ({
+  sun: new T.Vector3(...(L.sun as [number, number, number])).normalize(),
+  c: new T.Color(L.c),
+  h: new T.Color(L.h),
+  g: new T.Color(L.g),
+  hor: new T.Color(L.hor),
+  top: new T.Color(L.top),
+  i: L.i,
+  hi: L.hi,
+  w: L.w,
+  moon: L.moon,
+});
+const now = read(LIGHTS[0]!);
+let from = read(LIGHTS[0]!),
+  goal = from,
+  progress = 1;
+/** True while the sun or moon is moving */
+export const turning = () => progress < 1;
+const HORIZON = 0.07;
+
+/** The drawn style wants a little more of both */
+export function balance() {
+  const k = U.ink.value;
+  sun.intensity = now.i * (1 + 0.05 * k);
+  hemi.intensity = now.hi * (1 + 0.1 * k);
+}
+/** Go to the chosen time of day, at once or by moving the sun there. */
+export function setLight(instant = false) {
   const L = LIGHTS[run.light]!;
-  U.sun.value.set(L.sun[0]!, L.sun[1]!, L.sun[2]!).normalize();
-  aimSun();
-  sun.color.set(L.c);
-  hemi.color.set(L.h);
-  balance();
-  U.sunC.value.set(L.c).multiplyScalar(L.i / 3);
-  U.hor.value.set(L.hor);
-  U.top.value.set(L.top);
-  fog.color.set(L.hor);
-  U.night.value = L.w;
-  glassMat.color.set('#33505c').lerp(new T.Color('#ffc35c').multiplyScalar(1.7), L.w);
-  run.shadow = 9;
+  from = { ...now, sun: now.sun.clone() };
+  for (const k of ['c', 'h', 'g', 'hor', 'top'] as const) from[k] = now[k].clone();
+  goal = read(L);
+  progress = 0;
+  if (instant || calm) turnLight(Infinity);
   document.getElementById('light')!.setAttribute('aria-label', 'Bytt lys, nå ' + L.n.toLowerCase());
-  document.querySelector('h1')!.style.color = run.light == 2 ? '#f4f7ea' : '#1d3b37';
+  document.querySelector('h1')!.style.color = L.moon ? '#f4f7ea' : '#1d3b37';
+}
+/** Move the light a step. Between day and night one body sets before the other rises. */
+export function turnLight(dt: number) {
+  if (progress >= 1) return;
+  const swap = from.moon !== goal.moon;
+  progress = Math.min(1, progress + dt / (swap ? 4.5 : 2.5));
+  const k = T.MathUtils.smoothstep(progress, 0, 1);
+  for (const q of ['c', 'h', 'g', 'hor', 'top'] as const) now[q].lerpColors(from[q], goal[q], k);
+  now.hi = T.MathUtils.lerp(from.hi, goal.hi, k);
+  now.w = T.MathUtils.lerp(from.w, goal.w, k);
+  if (swap) {
+    const rising = k >= 0.5,
+      end = rising ? goal : from,
+      up = Math.abs(k * 2 - 1);
+    now.moon = end.moon;
+    now.c.copy(end.c);
+    now.i = end.i * T.MathUtils.smoothstep(up, 0, 0.5);
+    now.sun
+      .copy(end.sun)
+      .setY(T.MathUtils.lerp(HORIZON, end.sun.y, up))
+      .normalize();
+  } else {
+    now.moon = goal.moon;
+    now.i = T.MathUtils.lerp(from.i, goal.i, k);
+    now.sun.lerpVectors(from.sun, goal.sun, k).normalize();
+  }
+  U.sun.value.copy(now.sun);
+  aimSun();
+  sun.color.copy(now.c);
+  hemi.color.copy(now.h);
+  hemi.groundColor.copy(now.g);
+  balance();
+  U.sunC.value.copy(now.c).multiplyScalar(now.i / 3);
+  U.hor.value.copy(now.hor);
+  U.top.value.copy(now.top);
+  fog.color.copy(now.hor);
+  U.night.value = now.w;
+  glassMat.color.set('#33505c').lerp(LAMP, now.w);
+  run.shadow = Math.max(run.shadow, progress < 1 ? 0.1 : 1);
 }

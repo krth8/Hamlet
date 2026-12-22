@@ -8,7 +8,7 @@ import { camera, cs, ct, fit } from './input/camera';
 import { busy, listen, tick } from './input/pointer';
 import { quality, thin } from './render/grass';
 import { FX, PH, PW, draw } from './render/post';
-import { R3, U, haze, scene, setLight, shade } from './render/stage';
+import { R3, U, haze, scene, setLight, shade, turnLight, turning } from './render/stage';
 import { rebuild } from './rebuild';
 import { readSave } from './save';
 import { run, touch } from './state';
@@ -45,7 +45,7 @@ export function step(now: number) {
   last = now;
   const dt = Math.min(0.05, ms / 1000 || 0.016);
   U.t.value += dt;
-  if (!idle && ms < 200) adapt(ms);
+  if (!idle && !turning() && ms < 200) adapt(ms);
   frame++;
   tick(dt);
   if (run.dirty && (run.cost < 7 || frame % 2)) {
@@ -55,6 +55,7 @@ export function step(now: number) {
   camera(dt);
   thin(cs.d);
   haze(cs.d);
+  turnLight(dt);
   shade(cs.x, cs.z, cs.d);
   detail();
   if (run.shadow > 0) {
@@ -71,7 +72,7 @@ if (saved) {
   run.light = saved.l ?? 0;
 } else demo();
 U.t.value = 5;
-setLight();
+setLight(true);
 fit();
 if (innerWidth < innerHeight) {
   cs.d = ct.d = 80;
