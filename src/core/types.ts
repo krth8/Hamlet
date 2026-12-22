@@ -1,0 +1,36 @@
+export type Pt = [x: number, z: number];
+export type Rand = () => number;
+
+/** A rectangular house, or a round tower when `r` is set. */
+export interface House {
+  x: number;
+  z: number;
+  a: number;
+  w: number;
+  d: number;
+  r?: number;
+  /** floors */ n: number;
+  /** seed */ s: number;
+  /** roof colour */ c: number;
+  /** ground level, set when the terrain is rebuilt */ y: number;
+  /** clock time it was built, drives the pop-in animation */ born?: number;
+}
+export interface Stroke {
+  p: Pt[];
+  s: number;
+  born?: number;
+}
+/** x, z, scale, kind (0-1), born */
+export type Tree = [number, number, number, number, number?];
+export interface Village {
+  houses: House[];
+  streams: Stroke[];
+  paths: Stroke[];
+  bridges: Stroke[];
+  trees: Tree[];
+}
+export interface Saved {
+  b: number[];
+  s: Village;
+  l?: number;
+}

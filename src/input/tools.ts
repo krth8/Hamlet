@@ -1,0 +1,224 @@
+import { curve } from '../core/curves';
+import { B, samp } from '../core/grid';
+import { clamp } from '../core/math';
+import { sculpt, type SculptMode } from '../core/sculpt';
+import { mark, st, undo, unmark } from '../core/village';
+import type { House, Stroke } from '../core/types';
+import { U } from '../render/stage';
+import { run } from '../state';
+import { ct } from './camera';
+import type { Hit } from './pick';
+
+export type ToolName = 'look' | 'land' | 'stream' | 'bridge' | 'path' | 'house' | 'tower' | 'tree' | 'erase';
+export const tool = { name: 'land' as ToolName, mode: 'up' as SculptMode, size: 3.2 };
+
+/** One press-drag-release. `end` returns false when nothing was changed, and then the undo mark is dropped. */
+export interface Action {
+  move?(q: Hit, moved: number): void;
+  /** every frame while held */
+  tick?(dt: number): void;
+  end(): boolean;
+}
+export interface Feedback {
+  select(h: House | null): void;
+  hint(text: string): void;
+}
+
+const now = () => U.t.value;
+const seed = () => Math.floor(Math.random() * 1e6);
+const color = () => Math.floor(Math.random() * 4);
+const change = () => void (run.dirty = true);
+
+function land(q: Hit): Action {
+  const level = samp(B, q.x, q.z);
+  return {
+    move: (p) => void (q = p),
+    tick(dt) {
+      sculpt(q.x, q.z, tool.size, tool.mode, level, dt);
+      run.shaped = true;
+      change();
+    },
+    end: () => true,
+  };
+}
+
+function drawHouse(q0: Hit): Action {
+  const a0 = Math.round(ct.yaw / (Math.PI / 12)) * (Math.PI / 12),
+    c = Math.cos(a0),
+    s = Math.sin(a0);
+  const h: House = { x: q0.x, z: q0.z, w: 3.6, d: 2.8, a: a0, n: 1, s: seed(), c: color(), y: 0 };
+  let placed = false;
+  return {
+    move(q) {
+      const dx = q.x - q0.x,
+        dz = q.z - q0.z,
+        u = c * dx - s * dz,
+        v = s * dx + c * dz;
+      if (!placed && Math.hypot(u, v) < 0.8) return;
+      if (!placed) st.houses.push(h);
+      placed = true;
+      const w = clamp(Math.abs(u), 2.2, 9),
+        d = clamp(Math.abs(v), 2.2, 9);
+      const mu = (Math.sign(u || 1) * w) / 2,
+        mv = (Math.sign(v || 1) * d) / 2;
+      h.x = q0.x + c * mu + s * mv;
+      h.z = q0.z - s * mu + c * mv;
+      // the ridge always runs along the longer side
+      Object.assign(h, w >= d ? { w, d, a: a0 } : { w: d, d: w, a: a0 + Math.PI / 2 });
+      change();
+    },
+    end() {
+      if (!placed) {
+        h.born = now();
+        st.houses.push(h);
+      }
+      return true;
+    },
+  };
+}
+
+function drawTower(q0: Hit): Action {
+  const h: House = { x: q0.x, z: q0.z, w: 0, d: 0, r: 1.2, a: ct.yaw, n: 2, s: seed(), c: color(), y: 0, born: now() };
+  st.houses.push(h);
+  change();
+  return {
+    move(q) {
+      h.r = clamp(Math.hypot(q.x - q0.x, q.z - q0.z), 1.1, 3);
+      change();
+    },
+    end: () => true,
+  };
+}
+
+function grab(h: House, q0: Hit, ui: Feedback): Action {
+  const ox = h.x - q0.x,
+    oz = h.z - q0.z;
+  let moving = false;
+  return {
+    move(q, moved) {
+      moving ||= moved > 10;
+      if (!moving) return;
+      h.x = clamp(q.x + ox, -24, 24);
+      h.z = clamp(q.z + oz, -24, 24);
+      change();
+    },
+    end() {
+      if (!moving) {
+        ui.select(h);
+        ui.hint('Endre huset under.');
+      }
+      return moving;
+    },
+  };
+}
+
+function plant(q: Hit): Action {
+  let last = q;
+  const add = () => {
+    for (let i = 0; i < 2; i++) {
+      const a = Math.random() * Math.PI * 2,
+        r = Math.sqrt(Math.random()) * 1.2;
+      const x = last.x + Math.cos(a) * r,
+        z = last.z + Math.sin(a) * r;
+      if (st.trees.length < 800 && !st.trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 0.8))
+        st.trees.push([x, z, 0.7 + Math.random() * 0.6, Math.random(), now()]);
+    }
+    change();
+  };
+  add();
+  return {
+    move(p) {
+      if (Math.hypot(p.x - last.x, p.z - last.z) < 1.1) return;
+      last = p;
+      add();
+    },
+    end: () => true,
+  };
+}
+
+function erase(q0: Hit): Action {
+  let removed = 0;
+  const total = () => st.trees.length + st.houses.length + st.streams.length + st.paths.length + st.bridges.length;
+  const wipe = (q: Hit) => {
+    const before = total();
+    const far = (r: number) => (f: Stroke) => !curve(f.p, 0.3).some((p) => Math.hypot(p[0] - q.x, p[1] - q.z) < r);
+    if (q.h) {
+      if (removed === 0) st.houses = st.houses.filter((h) => h !== q.h);
+    } else {
+      // topmost first, so a bridge goes before the path or stream under it
+      st.trees = st.trees.filter((t) => Math.hypot(t[0] - q.x, t[1] - q.z) > 1.2);
+      st.bridges = st.bridges.filter(far(0.8));
+      if (total() === before) st.paths = st.paths.filter(far(0.6));
+      if (total() === before) st.streams = st.streams.filter(far(0.8));
+    }
+    if (total() === before) return;
+    removed++;
+    run.shadow = 1;
+    change();
+  };
+  wipe(q0);
+  return { move: wipe, end: () => removed > 0 };
+}
+
+function draw(q0: Hit, list: Stroke[], ui: Feedback, isBridge: boolean): Action {
+  const f: Stroke = { p: [[q0.x, q0.z]], s: seed(), born: -99 };
+  let placed = false;
+  return {
+    move(q) {
+      const l = f.p[f.p.length - 1]!;
+      if (Math.hypot(q.x - l[0], q.z - l[1]) < 0.7) return;
+      f.p.push([q.x, q.z]);
+      if (!placed) list.push(f);
+      placed = true;
+      change();
+    },
+    end() {
+      if (placed && isBridge && curve(f.p, 0.34).length < 4) {
+        list.splice(list.indexOf(f), 1);
+        placed = false;
+        change();
+        ui.hint('Broen må være litt lengre.');
+      }
+      f.born = now();
+      return placed;
+    },
+  };
+}
+
+/** Start the current tool at a point. Null means the press should turn the camera instead. */
+export function begin(q: Hit, ui: Feedback): Action | null {
+  const t = tool.name;
+  if (t === 'look') return null;
+  const onHouse = (t === 'house' || t === 'tower') && q.h;
+  if (!onHouse) ui.select(null);
+  if (!onHouse && !q.ok) return null;
+  mark();
+  if (onHouse) return grab(onHouse, q, ui);
+  switch (t) {
+    case 'land':
+      return land(q);
+    case 'house':
+      return drawHouse(q);
+    case 'tower':
+      return drawTower(q);
+    case 'tree':
+      return plant(q);
+    case 'erase':
+      return erase(q);
+    case 'stream':
+      return draw(q, st.streams, ui, false);
+    case 'path':
+      return draw(q, st.paths, ui, false);
+    case 'bridge':
+      return draw(q, st.bridges, ui, true);
+  }
+}
+
+export function finish(a: Action, cancelled: boolean) {
+  if (cancelled) {
+    if (undo()) run.dirty = run.shaped = true;
+  } else if (a.end()) {
+    run.dirty = true;
+    run.shadow = 3;
+  } else unmark();
+}

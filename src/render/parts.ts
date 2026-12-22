@@ -1,0 +1,129 @@
+import * as T from 'three';
+import { noise } from '../core/math';
+import { changedFrom } from '../generators/build';
+import { batches, partNames, type PartName } from '../generators/parts';
+import { ONE, patch } from './patch';
+import { glassMat, scene } from './stage';
+type Shader = T.WebGLProgramParametersWithUniforms;
+function blob() {
+  const g = new T.IcosahedronGeometry(0.5, 2),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i),
+      k = 0.88 + 0.3 * noise(x * 7 + y * 5 + 20, z * 7 - y * 4 + 20);
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  const n = g.attributes.normal;
+  for (let i = 0; i < n.count; i++) {
+    const v = new T.Vector3(p.getX(i), p.getY(i), p.getZ(i));
+    const l = v.length();
+    v.normalize().multiplyScalar(1);
+    n.setXYZ(i, v.x + (l - 0.5) * 3, v.y, v.z + (l - 0.5) * 3);
+  }
+  return g;
+}
+const gable = new T.BufferGeometry().setFromPoints(
+  [
+    [-0.5, 0, -0.5],
+    [-0.5, 0, 0.5],
+    [-0.5, 1, 0],
+    [0.5, 0, 0.5],
+    [0.5, 0, -0.5],
+    [0.5, 1, 0],
+    [-0.5, 0, 0.5],
+    [0.5, 0, 0.5],
+    [0.5, 1, 0],
+    [-0.5, 0, 0.5],
+    [0.5, 1, 0],
+    [-0.5, 1, 0],
+    [0.5, 0, -0.5],
+    [-0.5, 0, -0.5],
+    [-0.5, 1, 0],
+    [0.5, 0, -0.5],
+    [-0.5, 1, 0],
+    [0.5, 1, 0],
+  ].map((a) => new T.Vector3(a[0], a[1], a[2])),
+);
+gable.computeVertexNormals();
+// Bricks and tiles are plain 12-triangle boxes; the rounded edge is shaded per pixel instead of modelled.
+function bevel(s: Shader) {
+  pop(s);
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vL,vO;flat varying vec3 vZ;flat varying mat3 vB;')
+    .replace(
+      '/*sway*/',
+      'vL=position;vO=normal;mat3 iB=mat3(instanceMatrix);vZ=vec3(length(iB[0]),length(iB[1]),length(iB[2]));vB=normalMatrix*mat3(iB[0]/vZ.x,iB[1]/vZ.y,iB[2]/vZ.z);',
+    );
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vL,vO;flat varying vec3 vZ;flat varying mat3 vB;')
+    .replace(
+      '#include <normal_fragment_begin>',
+      '#include <normal_fragment_begin>\nvec3 be=(1.-smoothstep(vec3(0.),vec3(.045),(.5-abs(vL))*vZ))*(1.-abs(vO));normal=normalize(vB*(vO+sign(vL)*be*.9));',
+    )
+    .replace(
+      '#include <color_fragment>',
+      '#include <color_fragment>\nvec3 ed=(1.-smoothstep(vec3(0.),vec3(.022),(.5-abs(vL))*vZ))*(1.-abs(vO));diffuseColor.rgb*=1.-.4*max(ed.x,max(ed.y,ed.z));',
+    );
+}
+function pop(s: Shader) {
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float aB;uniform float uT;varying float vS;')
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+ vS=1.;float ag=clamp((uT-aB)/.45,0.,1.),bk=ag-1.;transformed*=max(0.,1.+2.7*bk*bk*bk+1.7*bk*bk);/*sway*/`,
+    );
+  s.fragmentShader =
+    ONE +
+    s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vS;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vS;');
+}
+function leaf(s: Shader) {
+  pop(s);
+  s.vertexShader = s.vertexShader.replace(
+    '/*sway*/',
+    'transformed.xz+=.03*sin(uT*1.3+instanceMatrix[3].x+position.y*4.);vS=.62+.75*smoothstep(-.5,.5,position.y);',
+  );
+}
+const box = () => new T.BoxGeometry(1, 1, 1);
+const shapes: Record<PartName, [T.BufferGeometry, (s: Shader) => void]> = {
+  stone: [box(), bevel],
+  tile: [box(), bevel],
+  box: [box(), pop],
+  glass: [box(), pop],
+  gable: [gable, pop],
+  cyl: [new T.CylinderGeometry(0.5, 0.5, 1, 24), pop],
+  cone: [new T.ConeGeometry(0.5, 1, 18), pop],
+  trunk: [new T.CylinderGeometry(0.32, 0.5, 1, 7), pop],
+  leaf: [blob(), leaf],
+};
+const meshes = {} as Record<PartName, T.InstancedMesh>;
+for (const k of partNames) {
+  const b = batches[k],
+    [g, f] = shapes[k],
+    lit = k !== 'glass';
+  g.setAttribute('aB', new T.InstancedBufferAttribute(b.birth, 1));
+  const m = new T.InstancedMesh(g, patch<T.Material>(lit ? new T.MeshLambertMaterial() : glassMat, f), 0);
+  m.instanceMatrix = new T.InstancedBufferAttribute(b.matrix, 16);
+  m.instanceColor = new T.InstancedBufferAttribute(b.color, 3);
+  m.frustumCulled = false;
+  m.castShadow = m.receiveShadow = lit;
+  scene.add(m);
+  meshes[k] = m;
+}
+/** Send changed instances to the GPU. */
+export function uploadParts() {
+  for (const k of partNames) {
+    const m = meshes[k],
+      from = changedFrom[k],
+      n = (m.count = batches[k].count);
+    if (from >= n) continue;
+    for (const a of [m.instanceMatrix, m.instanceColor!, m.geometry.attributes.aB as T.InstancedBufferAttribute]) {
+      a.addUpdateRange(from * a.itemSize, (n - from) * a.itemSize);
+      a.needsUpdate = true;
+    }
+  }
+}

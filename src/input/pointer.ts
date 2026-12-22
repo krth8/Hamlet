@@ -1,0 +1,116 @@
+import { clamp } from '../core/math';
+import { cv } from '../render/stage';
+import { ct, lim, pan } from './camera';
+import { aim, type Hit } from './pick';
+import { ring, showRing } from './ring';
+import { begin, finish, tool, type Action, type Feedback } from './tools';
+
+type Drag = { kind: 'tool'; act: Action; x: number; y: number } | { kind: 'orbit' } | { kind: 'pan' };
+interface Pinch {
+  x: number;
+  y: number;
+  d: number;
+  r: number;
+}
+
+let drag: Drag | null = null;
+/** True while the player is holding a tool */
+export const busy = () => drag !== null;
+export const tick = (dt: number) => drag?.kind === 'tool' && drag.act.tick?.(dt);
+
+const radius = (q: Hit) => {
+  if (!q.ok || tool.name === 'look') return 0;
+  if (tool.name === 'land') return tool.size;
+  if (tool.name === 'tree' || tool.name === 'erase') return 1.2;
+  return q.h && (tool.name === 'house' || tool.name === 'tower') ? 0 : 0.6;
+};
+const hover = (q: Hit) => showRing(q.x, q.z, radius(q));
+
+/** One finger or the left button uses the tool. Two fingers move, turn and zoom; so do the other buttons and the wheel. */
+export function listen(ui: Feedback, changed: () => void) {
+  const down = new Map<number, [number, number]>();
+  let pinch: Pinch | null = null;
+
+  const stop = (cancelled: boolean) => {
+    const d = drag;
+    drag = null;
+    if (d?.kind !== 'tool') return;
+    finish(d.act, cancelled);
+    changed();
+  };
+
+  cv.addEventListener('contextmenu', (e) => e.preventDefault());
+  cv.addEventListener('pointerdown', (e) => {
+    cv.setPointerCapture(e.pointerId);
+    down.set(e.pointerId, [e.clientX, e.clientY]);
+    if (down.size === 2) {
+      stop(true);
+      pinch = null;
+    }
+    if (down.size !== 1) return;
+    if (e.button === 1 || (e.button === 2 && e.shiftKey)) drag = { kind: 'pan' };
+    else if (e.button === 2) drag = { kind: 'orbit' };
+    else {
+      const q = aim(e),
+        act = begin(q, ui);
+      hover(q);
+      drag = act ? { kind: 'tool', act, x: e.clientX, y: e.clientY } : { kind: 'orbit' };
+    }
+  });
+
+  cv.addEventListener('pointermove', (e) => {
+    const p = down.get(e.pointerId);
+    if (!p) {
+      if (e.pointerType === 'mouse') hover(aim(e));
+      return;
+    }
+    const dx = e.clientX - p[0],
+      dy = e.clientY - p[1];
+    p[0] = e.clientX;
+    p[1] = e.clientY;
+    if (down.size >= 2) {
+      const [a, b] = [...down.values()] as [[number, number], [number, number]];
+      const g: Pinch = {
+        x: (a[0] + b[0]) / 2,
+        y: (a[1] + b[1]) / 2,
+        d: Math.hypot(a[0] - b[0], a[1] - b[1]),
+        r: Math.atan2(b[1] - a[1], b[0] - a[0]),
+      };
+      if (pinch) {
+        pan(g.x - pinch.x, g.y - pinch.y);
+        ct.d *= pinch.d / Math.max(20, g.d);
+        ct.yaw += Math.atan2(Math.sin(g.r - pinch.r), Math.cos(g.r - pinch.r));
+        lim();
+      }
+      pinch = g;
+      ring.visible = false;
+    } else if (!pinch && drag?.kind === 'orbit') {
+      ct.yaw -= dx * 0.006;
+      ct.pit += dy * 0.005;
+      lim();
+    } else if (!pinch && drag?.kind === 'pan') pan(dx, dy);
+    else if (!pinch && drag?.kind === 'tool') {
+      const q = aim(e);
+      hover(q);
+      if (q.ok) drag.act.move?.(q, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
+    }
+  });
+
+  const up = (e: PointerEvent) => {
+    if (!down.delete(e.pointerId) || down.size) return;
+    if (!pinch) stop(e.type === 'pointercancel');
+    pinch = null;
+    if (e.pointerType !== 'mouse') ring.visible = false;
+  };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+  cv.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      ct.d *= Math.exp(clamp(e.deltaY, -120, 120) * 0.0014);
+      lim();
+    },
+    { passive: false },
+  );
+}

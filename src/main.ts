@@ -1,0 +1,82 @@
+import './render/sky';
+import './render/water';
+import { demo } from './core/scenes';
+import { st, unpack } from './core/village';
+import { batches } from './generators/parts';
+import { camera, cs, ct, fit } from './input/camera';
+import { busy, listen, tick } from './input/pointer';
+import { quality, thin } from './render/grass';
+import { FX, PH, PW, draw } from './render/post';
+import { R3, U, setLight } from './render/stage';
+import { rebuild } from './rebuild';
+import { readSave } from './save';
+import { run, touch } from './state';
+import { changed, panelOpen, showSpeed, startUi, ui } from './ui/ui';
+
+let frame = 0,
+  last = 0,
+  counted = 0,
+  average = 0,
+  cuts = 0,
+  touched = 0;
+for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown'])
+  addEventListener(e, () => (touched = performance.now()), { passive: true, capture: true });
+
+/** Step resolution, then grass, down when the device cannot hold 50 frames a second. */
+function adapt(ms: number) {
+  average = average ? average * 0.95 + ms * 0.05 : ms;
+  if (++counted % 30 === 0 && panelOpen()) showSpeed(`${Math.round(1000 / average)} bilder/s, ${PW} × ${PH}`);
+  if (counted < 76 || average < 20 || cuts > 3) return;
+  cuts++;
+  counted = average = 0;
+  if (cuts === 3) quality.grass = 0.65;
+  else {
+    R3.setPixelRatio(Math.max(0.85, R3.getPixelRatio() * 0.85));
+    fit();
+  }
+}
+
+export function step(now: number) {
+  const ms = now - last;
+  // a phone left alone runs at half rate to stay cool
+  const idle = touch && !busy() && !run.dirty && run.shadow <= 0 && performance.now() - touched > 2500 && !panelOpen();
+  if (idle && ms < 30) return;
+  last = now;
+  const dt = Math.min(0.05, ms / 1000 || 0.016);
+  U.t.value += dt;
+  if (!idle && ms < 200) adapt(ms);
+  frame++;
+  tick(dt);
+  if (run.dirty && (run.cost < 7 || frame % 2)) {
+    run.dirty = false;
+    rebuild();
+  }
+  camera(dt);
+  thin(cs.d);
+  if (run.shadow > 0) {
+    run.shadow -= dt;
+    if (frame % (touch ? 3 : 2) === 0 || run.shadow <= 0) R3.shadowMap.needsUpdate = true;
+  }
+  draw(cs.d);
+}
+
+const saved = readSave();
+if (saved) {
+  unpack(saved);
+  run.light = saved.l ?? 0;
+} else demo();
+U.t.value = 5;
+setLight();
+fit();
+if (innerWidth < innerHeight) {
+  cs.d = ct.d = 80;
+  cs.pit = ct.pit = 0.72;
+}
+startUi();
+listen(ui, changed);
+step(0);
+document.getElementById('load')?.remove();
+
+const debug = import.meta.env.DEV && location.hash === '#test';
+if (debug) Object.assign(globalThis, { game: { st, ct, cs, U, step, batches, FX, R3 } });
+else R3.setAnimationLoop(step);

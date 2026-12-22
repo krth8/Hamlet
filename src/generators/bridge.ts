@@ -1,0 +1,164 @@
+import { curve } from '../core/curves';
+import { H, W, samp } from '../core/grid';
+import { clamp, mix, pick, rng } from '../core/math';
+import type { Pt, Stroke } from '../core/types';
+import { frame, put, setBorn } from './parts';
+import { STONE } from './style';
+
+export function bridge(pts: Pt[], seed: number, b?: number) {
+  pts = curve(pts, 0.34);
+  const n = pts.length;
+  if (n < 4) return;
+  const r = rng(seed);
+  setBorn(b);
+  const L = (n - 1) * 0.34,
+    wid = 0.72,
+    y0 = samp(H, ...pts[0]),
+    y1 = samp(H, ...pts[n - 1]);
+  let wl = -9;
+  for (const p of pts) {
+    const w = samp(W, ...p),
+      h = samp(H, ...p);
+    if (w > h) wl = Math.max(wl, w);
+  }
+  if (wl < -5) {
+    wl = Math.min(...pts.map((p) => samp(H, ...p)));
+  }
+  const rise = clamp(L * 0.11, 0.4, 1.7);
+  const lift = (t: number) => Math.sin(Math.PI * t);
+  const dk = (t: number) =>
+    Math.max(mix(y0, y1, t) + rise * lift(t), Math.min(wl + 0.75, mix(y0, y1, t) + 3 * lift(t) + 0.0)) + 0.06;
+  const na = Math.max(1, Math.round(L / 4.2)),
+    sp = L / na;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1),
+      p = pts[i],
+      a = pts[Math.max(0, i - 1)],
+      c = pts[Math.min(n - 1, i + 1)],
+      ry = Math.atan2(c[0] - a[0], c[1] - a[1]),
+      y = dk(t),
+      g = samp(H, ...p),
+      s = t * L,
+      mid = (Math.floor(Math.min(s, L - 0.01) / sp) + 0.5) * sp,
+      q = (s - mid) / (sp / 2 - 0.38),
+      dm = dk(mid / L),
+      dl = Math.abs(t - 0.5) * -0.0 + t * 1.1;
+    const slope = Math.atan2(dk(Math.min(1, t + 1 / n)) - dk(Math.max(0, t - 1 / n)), 0.68);
+    let u = g - 0.3;
+    if (Math.abs(q) < 1) u = Math.max(u, wl - 0.15 + (dm - 0.42 - wl + 0.15) * Math.sqrt(1 - q * q));
+    u = Math.min(u, y - 0.3);
+    frame(p[0], 0, p[1], ry);
+    if (y - 0.12 > u) put('box', 0, (y - 0.1 + u) / 2, 0, wid * 2 - 0.12, y - 0.1 - u, 0.37, '#8d806c', dl);
+    for (const e of [-1, 1]) {
+      for (let v = y - 0.16, row = 0; v > u - 0.05; v -= 0.23, row++)
+        put(
+          'stone',
+          e * (wid - 0.04),
+          v,
+          row % 2 ? 0.08 : -0.08,
+          0.17 + r() * 0.06,
+          0.215,
+          0.36,
+          pick(STONE, r),
+          dl + 0.1 + r() * 0.1,
+          0,
+          0,
+          0,
+          0.9 + r() * 0.2,
+        );
+      put(
+        'stone',
+        e * (wid - 0.02),
+        y + 0.17,
+        0,
+        0.2,
+        0.3,
+        0.345,
+        pick(STONE, r),
+        dl + 0.25,
+        -slope,
+        0,
+        0,
+        0.98 + r() * 0.14,
+      );
+      if (i % 5 == 0 || i == n - 1)
+        put('stone', e * (wid - 0.02), y + 0.26, 0, 0.32, 0.62, 0.32, STONE[2], dl + 0.35, 0, 0, 0, 1.05);
+    }
+    for (const e of [-1, 0, 1])
+      put(
+        'stone',
+        e * 0.4,
+        y - 0.02,
+        e ? 0.05 : -0.06,
+        0.4,
+        0.12,
+        0.36,
+        pick(STONE, r),
+        dl + 0.15,
+        -slope,
+        0,
+        0,
+        1.02 + r() * 0.16,
+      );
+  }
+  for (let k = 0; k < na; k++) {
+    const mid = (k + 0.5) * sp,
+      hw = sp / 2 - 0.32,
+      hh = dk(mid / L) - 0.36 - wl + 0.12;
+    if (hh < 0.25) continue;
+    const m = Math.max(7, Math.round(((hw + hh) * 3.14) / 2 / 0.3));
+    for (let i = 0; i <= m; i++) {
+      const a = (Math.PI * i) / m,
+        s = mid - Math.cos(a) * hw,
+        t = clamp(s / L, 0, 1),
+        j = t * (n - 1),
+        f = Math.min(n - 2, j | 0),
+        x = mix(pts[f][0], pts[f + 1][0], j - f),
+        z = mix(pts[f][1], pts[f + 1][1], j - f),
+        ry = Math.atan2(pts[f + 1][0] - pts[f][0], pts[f + 1][1] - pts[f][1]);
+      const y = wl - 0.12 + Math.sin(a) * hh;
+      if (y > dk(t) - 0.1) continue;
+      frame(x, y, z, ry);
+      for (const e of [-1, 1])
+        put(
+          'stone',
+          e * (wid + 0.03),
+          0,
+          0,
+          0.24,
+          0.34,
+          0.25,
+          STONE[(i * 2) % 5],
+          t * 1.1 + 0.3,
+          Math.atan2(-Math.cos(a) * hh, Math.sin(a) * hw) * -1 - Math.PI * 0,
+          0,
+          0,
+          1.12,
+        );
+    }
+  }
+}
+
+export function autoBridges(f: Stroke) {
+  const p = curve(f.p, 0.3),
+    wet = p.map((q) => samp(W, ...q) - samp(H, ...q) > 0.04);
+  let a = -1;
+  for (let i = 0; i <= p.length; i++) {
+    if (wet[i] && a < 0) a = i;
+    if (!wet[i] && a >= 0) {
+      let e = i;
+      while (e < p.length && e < i + 5)
+        if (wet[e]) i = e += 1;
+        else e++;
+      const s = Math.max(0, a - 4),
+        z = Math.min(p.length - 1, i + 3);
+      if (z - s > 4)
+        bridge(
+          p.slice(s, z + 1).filter((_, k, l) => k % 4 == 0 || k == l.length - 1),
+          f.s + a,
+          f.born,
+        );
+      a = -1;
+    }
+  }
+}
