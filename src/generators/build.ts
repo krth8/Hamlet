@@ -1,5 +1,5 @@
 import { curve } from '../core/curves';
-import { H, N, W, gx, mask, samp } from '../core/grid';
+import { H, W, pathAt, samp } from '../core/grid';
 import { banks, outside } from '../core/terrain';
 import { st } from '../core/village';
 import type { Pt, Tree } from '../core/types';
@@ -73,7 +73,7 @@ export function buildParts() {
   }
   const clump = new Map<string, Tree[]>();
   for (const t of st.trees) {
-    const k = 't' + (((t[0] + 42) / 6) | 0) + '_' + (((t[1] + 42) / 6) | 0);
+    const k = 't' + Math.floor(t[0] / 6) + '_' + Math.floor(t[1] / 6);
     const l = clump.get(k);
     if (l) l.push(t);
     else clump.set(k, [t]);
@@ -89,7 +89,7 @@ export function buildParts() {
         Math.round(samp(H, x, z) * 50) +
         (samp(W, x, z) > 0 ? 'w' : '') +
         (st.houses.some((h) => outside(h, x, z) < 0.7 * t[2]) ? 'h' : '') +
-        (mask[(Math.round(gx(z)) * N + Math.round(gx(x))) * 4] > 90 ? 'p;' : ';');
+        (pathAt(x, z) > 90 ? 'p;' : ';');
     }
     chunk(k, g, () => trees(l));
   }

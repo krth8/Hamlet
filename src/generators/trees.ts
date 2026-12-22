@@ -1,4 +1,4 @@
-import { H, N, W, gx, mask, samp } from '../core/grid';
+import { H, W, pathAt, samp } from '../core/grid';
 import { pick, rng } from '../core/math';
 import { outside } from '../core/terrain';
 import { st } from '../core/village';
@@ -16,7 +16,7 @@ export function trees(list: Tree[]) {
       y < 0.35 ||
       y < samp(W, x, z) + 0.05 ||
       st.houses.some((h) => outside(h, x, z) < 0.7 * size) ||
-      mask[(Math.round(gx(z)) * N + Math.round(gx(x))) * 4] > 90
+      pathAt(x, z) > 90
     )
       continue;
     setBorn(b);

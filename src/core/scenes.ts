@@ -1,21 +1,24 @@
-import { B, C, N, S, WILD, rim, samp } from './grid';
+import { B, CELLS, HOME, N, SIDE, at, edited, rim, samp, touched } from './grid';
 import { noise, rng } from './math';
-import { clearVillage, st } from './village';
+import { clearVillage, reset, st } from './village';
 
-/** The start area: the wild landscape as it is, or with a hill and a pond to build around. Its edges always match the wild. */
+/** Untouched land, or with a hill and a pond in the middle to build around. */
 export function startLand(hills: boolean) {
-  B.set(WILD);
+  reset();
   if (!hills) return;
-  for (let j = 0; j < N; j++)
-    for (let i = 0; i < N; i++) {
-      const x = i * C - S / 2,
-        z = j * C - S / 2;
+  const from = ((SIDE - 1) / 2) * CELLS;
+  for (let j = from; j < from + CELLS; j++)
+    for (let i = from; i < from + CELLS; i++) {
+      const x = at(i),
+        z = at(j);
       const hill =
         6.2 * Math.exp(-((x + 9) ** 2 + (z + 11) ** 2) / 52) * (0.75 + 0.5 * noise(x * 0.3, z * 0.3)) +
         2.6 * Math.exp(-((x - 13) ** 2 + (z + 7) ** 2) / 40) -
         2.6 * Math.exp(-((x - 7) ** 2 + (z - 10) ** 2) / 20);
       B[j * N + i]! += hill * (1 - rim(x, z));
     }
+  edited[HOME] = 1;
+  touched(HOME);
 }
 function scatter(n: number) {
   const r = rng(11);

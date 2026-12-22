@@ -1,16 +1,18 @@
 import './render/sky';
 import './render/water';
-import { buildBackdrop, detail } from './render/backdrop';
+import { buildBackdrop, detailWoods } from './render/backdrop';
 import { demo } from './core/scenes';
 import { st, unpack } from './core/village';
 import { batches } from './generators/parts';
 import { camera, cs, ct, fit } from './input/camera';
 import { busy, listen, tick } from './input/pointer';
-import { quality, thin } from './render/grass';
-import { FX, PH, PW, draw } from './render/post';
+import { growGrass, moveGrass, quality, thin } from './render/grass';
+import { detailGround } from './render/ground';
+import { FX, PH, PW, draw, paintGrass } from './render/post';
 import { R3, U, haze, scene, setLight, shade, turnLight, turning } from './render/stage';
 import { pickDetail } from './lod';
 import { farCrowns } from './render/parts';
+import { explore } from './explore';
 import { rebuild } from './rebuild';
 import { readSave } from './save';
 import { run, touch } from './state';
@@ -55,11 +57,17 @@ export function step(now: number) {
     rebuild();
   }
   camera(dt);
+  explore(cs.x, cs.z, cs.d);
+  if (cs.d < 130 && moveGrass(cs.x, cs.z)) {
+    paintGrass();
+    growGrass();
+  }
   thin(cs.d);
   haze(cs.d);
   turnLight(dt);
   shade(cs.x, cs.z, cs.d);
-  detail();
+  detailWoods();
+  detailGround();
   if (run.shadow > 0) {
     run.shadow -= dt;
     if (frame % (touch ? 3 : 2) === 0 || run.shadow <= 0) R3.shadowMap.needsUpdate = true;

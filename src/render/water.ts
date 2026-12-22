@@ -1,14 +1,12 @@
 import * as T from 'three';
-import { flow } from '../core/grid';
+import { CELLS, N, SIDE, TILES, W, at, flow, opened } from '../core/grid';
 import { NOISE } from './glsl';
-import { grid } from './ground';
+import { LAND } from './patch';
 import { U, scene } from './stage';
 const wMat = new T.ShaderMaterial({
   transparent: true,
   uniforms: {
-    uH: U.H,
-    uM: U.M,
-    uW: U.W,
+    ...LAND,
     uT: U.t,
     s: U.sun,
     sc: U.sunC,
@@ -26,9 +24,9 @@ const wMat = new T.ShaderMaterial({
   float a=fract(uT*.45),b=fract(uT*.45+.5);vec2 f=vF*2.4;return mix(vn((p-f*a)*3.),vn((p-f*b)*3.+17.),abs(a*2.-1.));}
  void main(){vec2 p=vW.xz;
   #ifndef CREEK
-  if(max(abs(p.x),abs(p.y))<27.&&mAt(p).a<.5)discard;
+  if(open(p)&&mAt(p).a<.5)discard;
   #endif
-  float cr=step(.05,length(vF));float mr=max(abs(p.x),abs(p.y));float d=mr<27.9?vW.y-hAt(p):mix(vW.y-wAt(p),1.8,smoothstep(700.,750.,mr));
+  float cr=step(.05,length(vF));float mr=max(abs(p.x),abs(p.y));float d=open(p)?vW.y-hAt(p):mix(vW.y-wAt(p),1.8,smoothstep(700.,750.,mr));
   #ifdef CREEK
   if(vW.y<.02)discard;
   #endif
@@ -53,9 +51,44 @@ scene.add(sea);
 const cM = wMat.clone();
 cM.uniforms = wMat.uniforms;
 cM.defines = { CREEK: 1 };
-export const cG = grid();
-cG.setAttribute('aF', new T.BufferAttribute(flow, 2));
-const creek = new T.Mesh(cG, cM);
-creek.frustumCulled = false;
-creek.renderOrder = 1;
-scene.add(creek);
+const L = CELLS + 1,
+  creeks: (T.Mesh | undefined)[] = Array(TILES);
+/** The surface of the streams in one tile, only where there is water */
+export function shapeCreek(t: number) {
+  const old = creeks[t];
+  if (old) {
+    scene.remove(old);
+    old.geometry.dispose();
+    creeks[t] = undefined;
+  }
+  if (!opened[t]) return;
+  const i0 = (t % SIDE) * CELLS,
+    j0 = Math.floor(t / SIDE) * CELLS,
+    id = new Map<number, number>(),
+    pos: number[] = [],
+    dir: number[] = [],
+    idx: number[] = [];
+  const add = (c: number) => {
+    let k = id.get(c);
+    if (k === undefined) {
+      id.set(c, (k = id.size));
+      pos.push(at(c % N), W[c]!, at(Math.floor(c / N)));
+      dir.push(flow[c * 2]!, flow[c * 2 + 1]!);
+    }
+    return k;
+  };
+  for (let j = 0; j < L - 1; j++)
+    for (let i = 0; i < L - 1; i++) {
+      const c = (j0 + j) * N + i0 + i;
+      if (!(W[c]! + W[c + 1]! + W[c + N]! + W[c + N + 1]!)) continue;
+      idx.push(add(c), add(c + N), add(c + 1), add(c + 1), add(c + N), add(c + N + 1));
+    }
+  if (!idx.length) return;
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aF', new T.Float32BufferAttribute(dir, 2));
+  g.setIndex(idx);
+  const m = (creeks[t] = new T.Mesh(g, cM));
+  m.renderOrder = 1;
+  scene.add(m);
+}

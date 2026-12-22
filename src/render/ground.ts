@@ -1,31 +1,11 @@
 import * as T from 'three';
-import { C, H, N, NN, S, W } from '../core/grid';
+import { C, CELLS, H, N, SIDE, TILES, at, band, mask, middle, opened } from '../core/grid';
+import { wild } from '../core/wild';
+import { touch } from '../state';
 import { NOISE } from './glsl';
-import { patch } from './patch';
-import { scene } from './stage';
-const idx = new Uint32Array((N - 1) * (N - 1) * 6);
-for (let j = 0, k = 0; j < N - 1; j++)
-  for (let i = 0; i < N - 1; i++) {
-    const a = j * N + i;
-    idx.set([a, a + N, a + 1, a + 1, a + N, a + N + 1], k);
-    k += 6;
-  }
+import { patch, sendTile } from './patch';
+import { cam, scene } from './stage';
 
-export function grid() {
-  const g = new T.BufferGeometry(),
-    p = new Float32Array(NN * 3);
-  for (let j = 0; j < N; j++)
-    for (let i = 0; i < N; i++) {
-      p[(j * N + i) * 3] = i * C - S / 2;
-      p[(j * N + i) * 3 + 2] = j * C - S / 2;
-    }
-  g.setAttribute('position', new T.BufferAttribute(p, 3));
-  g.setIndex(new T.BufferAttribute(idx, 1));
-  return g;
-}
-
-export const gG = grid();
-gG.setAttribute('normal', new T.BufferAttribute(new Float32Array(NN * 3), 3));
 /**
  * One painted ground for all land. `start` reads paths and wear from the village, `wild` works out its colours per pixel
  * and `far` per corner, which is enough at a distance.
@@ -53,7 +33,8 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
         `
   vec2 p=vW.xz;vec3 n=normalize(vN);
   #ifdef START
-  vec4 m=mAt(p),bk=texture2D(uG,p/56.+.5);
+  vec4 m=mAt(p);vec2 g=abs(p-uGc);
+  vec4 bk=max(g.x,g.y)<27.9?texture2D(uG,(p-uGc)/56.+.5):vec4(sqrt(grassC(p)),fb(p*1.3));
   #else
   vec4 m=vec4(0.);
   #ifdef FAR
@@ -70,10 +51,8 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
   vec3 rock=mix(vec3(.2,.185,.165),vec3(.46,.42,.36),strata*.65+fine*.25);
   rock=mix(rock,vec3(.17,.23,.07),smoothstep(.55,.75,fb(p*.9+4.))*.6);
   col=mix(col,rock,rk);}
-  #ifndef START
   float hi=smoothstep(24.,40.,vW.y+(q-.5)*14.);col=mix(col,mix(vec3(.30,.29,.25),vec3(.44,.42,.37),q),hi*.85);
   col=mix(col,vec3(.86,.89,.93),smoothstep(44.,54.,vW.y+(vn(p*.11)-.5)*16.)*smoothstep(.45,.7,n.y));
-  #endif
   vec3 sand=mix(vec3(.52,.42,.26),vec3(.68,.58,.39),fine*.5+q*.5);
   col=mix(col,sand,smoothstep(.55,.2,vW.y+(q-.5)*.5));
   col=mix(col,mix(vec3(.17,.14,.09),vec3(.33,.29,.2),fine),smoothstep(.55,.9,m.b+(q-.5)*.4));
@@ -85,26 +64,135 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
       );
   });
 }
-const ground = new T.Mesh(gG, groundMaterial('start'));
-ground.receiveShadow = ground.castShadow = true;
-ground.frustumCulled = false;
-scene.add(ground);
-/** Copy the height grid into the mesh and work out normals. */
-export function shapeGround(water: Float32Array) {
-  const p = gG.attributes.position!.array as Float32Array,
-    n = gG.attributes.normal!.array as Float32Array;
-  for (let j = 0; j < N; j++)
-    for (let i = 0; i < N; i++) {
-      const k = j * N + i;
-      p[k * 3 + 1] = H[k]!;
-      water[k * 3 + 1] = W[k]!;
-      const a = H[i ? k - 1 : k]! - H[i < N - 1 ? k + 1 : k]!,
-        b = H[j ? k - N : k]! - H[j < N - 1 ? k + N : k]!,
-        c = 2 * C,
-        l = 1 / Math.hypot(a, b, c);
-      n[k * 3] = a * l;
-      n[k * 3 + 1] = c * l;
-      n[k * 3 + 2] = b * l;
+const L = CELLS + 1,
+  material = groundMaterial('start'),
+  SKIRT = 1.5;
+/** Triangles of a tile using every `step`-th corner. Skirts at the edges hide gaps between tiles of different detail. */
+const indices = new Map<number, T.BufferAttribute>();
+function index(step: number) {
+  let a = indices.get(step);
+  if (a) return a;
+  const on: number[] = [],
+    out: number[] = [];
+  for (let i = 0; i < CELLS; i += step) on.push(i);
+  // a sliver at the end would look odd, so the last step may be a little longer
+  if (step > 1 && CELLS - on[on.length - 1]! < step / 2) on.pop();
+  on.push(CELLS);
+  for (let q = 1; q < on.length; q++) {
+    const j = on[q - 1]! * L,
+      k = on[q]! * L;
+    for (let p = 1; p < on.length; p++) {
+      const i = on[p - 1]!,
+        n = on[p]!;
+      out.push(j + i, k + i, j + n, j + n, k + i, k + n);
     }
-  gG.attributes.position!.needsUpdate = gG.attributes.normal!.needsUpdate = true;
+    const i = on[q - 1]!,
+      n = on[q]!;
+    [i, CELLS * L + n, n * L, i * L + CELLS].forEach((a, side) => {
+      const b = [n, CELLS * L + i, i * L, n * L + CELLS][side]!,
+        low = L * L + side * L,
+        [la, lb] = side === 1 || side === 2 ? [low + n, low + i] : [low + i, low + n];
+      out.push(a, b, la, b, lb, la);
+    });
+  }
+  indices.set(step, (a = new T.BufferAttribute(new Uint32Array(out), 1)));
+  return a;
+}
+
+const lands: (T.Mesh | undefined)[] = Array(TILES);
+/** Height of any corner. Closed tiles have none stored, so it is worked out. */
+const corner = (i: number, j: number) =>
+  i >= 0 && j >= 0 && i < N && j < N && opened[band[j]! * SIDE + band[i]!] ? H[j * N + i]! : wild(at(i), at(j));
+
+function shape(t: number) {
+  let mesh = lands[t];
+  if (!mesh) {
+    const g = new T.BufferGeometry();
+    for (const k of ['position', 'normal'])
+      g.setAttribute(k, new T.BufferAttribute(new Float32Array((L * L + 4 * L) * 3), 3));
+    g.boundingSphere = new T.Sphere();
+    mesh = lands[t] = new T.Mesh(g, material);
+    mesh.receiveShadow = mesh.castShadow = true;
+    scene.add(mesh);
+  }
+  const { position, normal } = mesh.geometry.attributes as Record<string, T.BufferAttribute>,
+    p = position!.array as Float32Array,
+    n = normal!.array as Float32Array,
+    i0 = (t % SIDE) * CELLS,
+    j0 = Math.floor(t / SIDE) * CELLS;
+  let low = 1e9,
+    high = -1e9;
+  for (let j = 0, k = 0; j < L; j++)
+    for (let i = 0; i < L; i++, k += 3) {
+      const c = (j0 + j) * N + i0 + i,
+        inner = i > 0 && j > 0 && i < CELLS && j < CELLS,
+        h = H[c]!,
+        a = inner ? H[c - 1]! - H[c + 1]! : corner(i0 + i - 1, j0 + j) - corner(i0 + i + 1, j0 + j),
+        b = inner ? H[c - N]! - H[c + N]! : corner(i0 + i, j0 + j - 1) - corner(i0 + i, j0 + j + 1),
+        l = 1 / Math.hypot(a, b, 2 * C);
+      p[k] = at(i0 + i);
+      p[k + 1] = h;
+      p[k + 2] = at(j0 + j);
+      n[k] = a * l;
+      n[k + 1] = 2 * C * l;
+      n[k + 2] = b * l;
+      if (h < low) low = h;
+      if (h > high) high = h;
+    }
+  for (let side = 0, k = L * L * 3; side < 4; side++)
+    for (let i = 0; i < L; i++, k += 3) {
+      const from = [i, CELLS * L + i, i * L, i * L + CELLS][side]! * 3;
+      p.copyWithin(k, from, from + 3);
+      n.copyWithin(k, from, from + 3);
+      p[k + 1]! -= SKIRT;
+    }
+  position!.needsUpdate = normal!.needsUpdate = true;
+  const [x, z] = middle(t);
+  mesh.geometry.boundingSphere!.set(new T.Vector3(x, (low + high) / 2, z), Math.hypot(40, (high - low) / 2 + SKIRT));
+}
+
+/** A number that changes when the ground near the edge of a tile does */
+function edge(t: number) {
+  const a = Math.floor(t / SIDE) * CELLS * N + (t % SIDE) * CELLS;
+  let s = 0;
+  for (let i = 0; i < CELLS; i++)
+    for (const c of [a + i, a + N + i, a + i * N, a + i * N + 1, a + (CELLS - 1) * N + i, a + i * N + CELLS - 1])
+      s = (Math.imul(s, 31) + Math.round(H[c]! * 1000) + mask[c * 4]! + mask[c * 4 + 2]! * 7) | 0;
+  return s;
+}
+const edges: number[] = [];
+/** Redraw the tiles that changed, and open neighbours whose shared edge did. Returns all of them. */
+export function syncGround(changed: number[]) {
+  const all = new Set(changed);
+  for (const t of changed) {
+    const e = opened[t] ? edge(t) : NaN;
+    if (e === edges[t]) continue;
+    edges[t] = e;
+    for (let j = -1; j < 2; j++)
+      for (let i = -1; i < 2; i++) {
+        const a = (t % SIDE) + i,
+          b = Math.floor(t / SIDE) + j;
+        if (a >= 0 && b >= 0 && a < SIDE && b < SIDE && opened[b * SIDE + a]) all.add(b * SIDE + a);
+      }
+  }
+  for (const t of all) {
+    sendTile(t);
+    if (opened[t]) shape(t);
+    else if (lands[t]) {
+      scene.remove(lands[t]!);
+      lands[t]!.geometry.dispose();
+      lands[t] = undefined;
+    }
+  }
+  return all;
+}
+/** Fewer triangles further away */
+export function detailGround() {
+  for (const m of lands) {
+    if (!m) continue;
+    const s = m.geometry.boundingSphere!,
+      d = (s.center.distanceTo(cam.position) - s.radius) * (touch ? 1.6 : 1);
+    const a = index(d < 45 ? 1 : d < 110 ? 2 : d < 230 ? 4 : 8);
+    if (m.geometry.index !== a) m.geometry.setIndex(a);
+  }
 }

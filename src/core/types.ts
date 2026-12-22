@@ -35,11 +35,16 @@ export interface Village {
   bridges: Stroke[];
   trees: Tree[];
   lamps: Lamp[];
+  /** wild trees that were felled */
+  cut: number[];
 }
 export interface Saved {
-  b: number[];
+  /** sculpted tiles: number and packed heights */
+  t?: [number, string][];
+  /** before version 3: heights of the only tile there was */
+  b?: number[];
   s: Village;
   l?: number;
-  /** 2: the land goes on outside the start area. Older saves were islands. */
+  /** 3: tiles. 2: one tile in a wide landscape. Before that, an island. */
   v?: number;
 }

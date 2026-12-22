@@ -63,8 +63,8 @@ export function air() {
   a.needsUpdate = true;
   const f = flies.geometry.attributes.position!;
   for (let i = 0; i < 70; i++) {
-    const x = (hash(i, 1) - 0.5) * 34,
-      z = (hash(i, 2) - 0.5) * 34;
+    const x = U.gc.value.x + (hash(i, 1) - 0.5) * 34,
+      z = U.gc.value.y + (hash(i, 2) - 0.5) * 34;
     f.setXYZ(i, x, Math.max(0, samp(H, x, z)) + 0.9, z);
   }
   f.needsUpdate = true;

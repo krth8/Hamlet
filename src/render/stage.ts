@@ -43,7 +43,11 @@ export const U = {
   H: { value: null as T.Texture | null },
   M: { value: null as T.Texture | null },
   W: { value: null as T.Texture | null },
+  /** which tiles are open */
+  O: { value: null as T.Texture | null },
+  /** grass colours painted for a square around the camera, and its middle */
   G: { value: null as T.Texture | null },
+  gc: { value: new T.Vector2(1e6, 0) },
   lamp: { value: null as T.Texture | null },
   cell: { value: null as T.Texture | null },
   cam: { value: cam.matrixWorld },

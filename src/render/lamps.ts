@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { H, samp } from '../core/grid';
+import { H, S, samp } from '../core/grid';
 import { st } from '../core/village';
 import { FLAME } from '../generators/lamp';
 import { U } from './stage';
@@ -10,8 +10,8 @@ import { U } from './stage';
  */
 export const MAX = 256,
   RADIUS = 8,
-  SIDE = 18,
   CELL = 4,
+  SIDE = S / CELL,
   EACH = 8;
 const at = new Float32Array(MAX * 4),
   cells = new Float32Array(SIDE * SIDE * EACH);
@@ -20,26 +20,32 @@ const tAt = new T.DataTexture(at, MAX, 1, T.RGBAFormat, T.FloatType),
 U.lamp.value = tAt;
 U.cell.value = tCells;
 
+let last = '';
 export function placeLamps() {
-  st.lamps.forEach((l, i) => at.set([l.x, samp(H, l.x, l.z) + FLAME, l.z, 0], i * 4));
+  const lit = st.lamps.map((l) => [l.x, samp(H, l.x, l.z) + FLAME, l.z] as const),
+    now = lit.join();
+  if (now === last) return;
+  last = now;
   cells.fill(-1);
-  for (let j = 0; j < SIDE; j++)
-    for (let i = 0; i < SIDE; i++) {
-      const x = (i + 0.5 - SIDE / 2) * CELL,
-        z = (j + 0.5 - SIDE / 2) * CELL;
-      st.lamps
-        .map(
-          (l, k) =>
-            [
-              Math.hypot(Math.max(0, Math.abs(l.x - x) - CELL / 2), Math.max(0, Math.abs(l.z - z) - CELL / 2)),
-              k,
-            ] as const,
-        )
-        .filter(([d]) => d < RADIUS)
-        .sort((a, b) => a[0] - b[0])
-        .slice(0, EACH)
-        .forEach(([, k], n) => (cells[(j * SIDE + i) * EACH + n] = k));
-    }
+  const near = new Map<number, [distance: number, lamp: number][]>(),
+    c = (v: number) => Math.min(SIDE - 1, Math.max(0, Math.floor(v / CELL + SIDE / 2)));
+  lit.forEach(([x, y, z], k) => {
+    at.set([x, y, z, 0], k * 4);
+    for (let j = c(z - RADIUS); j <= c(z + RADIUS); j++)
+      for (let i = c(x - RADIUS); i <= c(x + RADIUS); i++) {
+        const gap = (v: number, n: number) => Math.max(0, Math.abs(v - (n + 0.5 - SIDE / 2) * CELL) - CELL / 2),
+          d = Math.hypot(gap(x, i), gap(z, j)),
+          id = j * SIDE + i;
+        if (d >= RADIUS) continue;
+        if (!near.has(id)) near.set(id, []);
+        near.get(id)!.push([d, k]);
+      }
+  });
+  for (const [id, list] of near)
+    list
+      .sort((a, b) => a[0] - b[0])
+      .slice(0, EACH)
+      .forEach(([, k], n) => (cells[id * EACH + n] = k));
   tAt.needsUpdate = tCells.needsUpdate = true;
 }
 

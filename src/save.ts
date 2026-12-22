@@ -1,5 +1,4 @@
-import { NN } from './core/grid';
-import { pack } from './core/village';
+import { pack, readable } from './core/village';
 import type { Saved } from './core/types';
 import { run } from './state';
 
@@ -20,7 +19,7 @@ export function save() {
 export function readSave(): Saved | null {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null;
-    return o?.b?.length === NN ? o : null;
+    return readable(o) ? o : null;
   } catch {
     return null;
   }

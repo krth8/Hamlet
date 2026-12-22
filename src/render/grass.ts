@@ -1,8 +1,7 @@
 import * as T from 'three';
-import { H, N, S, gx, mask } from '../core/grid';
+import { C, H, N, SIDE, TILE, band, gx, mask, opened } from '../core/grid';
 import { clamp, noise, rng, ss } from '../core/math';
 import { touch } from '../state';
-import { gG } from './ground';
 import { ONE, patch } from './patch';
 import { U, scene } from './stage';
 let grass: T.Mesh<T.InstancedBufferGeometry>,
@@ -43,8 +42,8 @@ const GN = touch ? 30000 : 60000,
   );
   const r = rng(4);
   for (let i = 0; i < GN; i++) {
-    const x = (r() - 0.5) * S,
-      z = (r() - 0.5) * S,
+    const x = (r() - 0.5) * TILE,
+      z = (r() - 0.5) * TILE,
       o = r();
     gO.set([x, z, o, (0.55 + 0.9 * o) * (0.6 + 0.8 * noise(x * 0.5, z * 0.5))], i * 4);
   }
@@ -57,7 +56,7 @@ const GN = touch ? 30000 : 60000,
       s.vertexShader = s.vertexShader
         .replace(
           '#include <common>',
-          `#include <common>\nattribute vec4 aA;attribute vec3 aN;varying vec3 vG;uniform float uT,uWide;uniform sampler2D uG;`,
+          `#include <common>\nattribute vec4 aA;attribute vec3 aN;varying vec3 vG;uniform float uT,uWide;uniform sampler2D uG;uniform vec2 uGc;`,
         )
         .replace(
           '#include <beginnormal_vertex>',
@@ -67,7 +66,7 @@ const GN = touch ? 30000 : 60000,
           '#include <begin_vertex>',
           `float a=aN.z*40.,ca=cos(a),sa=sin(a);vec3 q=position*aA.w;q.xz*=mix(1.,uWide,step(position.y,.01));q.xz=mat2(ca,sa,-sa,ca)*q.xz;
    float ws=.5+.25*sin(aA.x*.5+uT*1.1)+.25*sin(aA.z*.6-aA.x*.25+uT*.7);q.xz+=vec2(.8,.35)*(ws-.4)*q.y*.9;
-   vec3 gc=texture2D(uG,aA.xz/${S}.+.5).rgb;vG=gc*gc*(position.y>.01?1.55:.95);if(aN.z>.993&&position.y>.01)vG=vec3(.62,.6,.3);vec3 transformed=q+aA.xyz;`,
+   vec3 gc=texture2D(uG,(aA.xz-uGc)/${TILE}.+.5).rgb;vG=gc*gc*(position.y>.01?1.55:.95);if(aN.z>.993&&position.y>.01)vG=vec3(.62,.6,.3);vec3 transformed=q+aA.xyz;`,
         );
       s.fragmentShader =
         ONE +
@@ -87,20 +86,33 @@ const GN = touch ? 30000 : 60000,
   grass = m;
 }
 
+/** The square of grass follows the camera. Returns true when it moved and must be grown and painted again. */
+export function moveGrass(x: number, z: number) {
+  const step = 4,
+    c = U.gc.value;
+  x = Math.round(x / step) * step;
+  z = Math.round(z / step) * step;
+  if (c.x === x && c.y === z) return false;
+  c.set(x, z);
+  return true;
+}
+/** Tufts have fixed places that repeat from square to square, so they stay put as the square moves. */
+const place = (v: number, c: number) => c + ((((v - c + TILE / 2) % TILE) + TILE) % TILE) - TILE / 2;
 export function growGrass() {
-  const nr = gG.attributes.normal!.array;
+  const { x: cx, y: cz } = U.gc.value;
   let n = 0;
   for (let i = 0; i < GN; i++) {
-    const x = gO[i * 4],
-      z = gO[i * 4 + 1],
+    const x = place(gO[i * 4]!, cx),
+      z = place(gO[i * 4 + 1]!, cz),
       u = gx(x),
       v = gx(z),
       a = u | 0,
       b = v | 0,
       f = u - a,
       g = v - b,
-      k = b * N + a,
-      w0 = (1 - f) * (1 - g),
+      k = b * N + a;
+    if (a < 1 || b < 1 || a > N - 3 || b > N - 3 || !opened[band[b]! * SIDE + band[a]!]) continue;
+    const w0 = (1 - f) * (1 - g),
       w1 = f * (1 - g),
       w2 = (1 - f) * g,
       w3 = f * g,
@@ -110,17 +122,22 @@ export function growGrass() {
       mask[k * 4 + q] * w0 + mask[k * 4 + 4 + q] * w1 + mask[(k + N) * 4 + q] * w2 + mask[(k + N) * 4 + 4 + q] * w3;
     if (m(0) > 76 || m(1) > 115 || m(2) > 153) continue;
     const c = (g > 0.5 ? k + N : k) + (f > 0.5 ? 1 : 0),
-      ny = nr[c * 3 + 1];
+      sx = H[c - 1]! - H[c + 1]!,
+      sz = H[c - N]! - H[c + N]!,
+      ny = (2 * C) / Math.hypot(sx, sz, 2 * C);
     if (ny < 0.77) continue;
     const s =
-      gO[i * 4 + 3] * ss(0.45, 0.75, h) * ss(0.76, 0.86, ny) * (1 - ss(20, 28, Math.max(Math.abs(x), Math.abs(z))));
+      gO[i * 4 + 3] *
+      ss(0.45, 0.75, h) *
+      ss(0.76, 0.86, ny) *
+      (1 - ss(20, 28, Math.max(Math.abs(x - cx), Math.abs(z - cz))));
     if (s < 0.08) continue;
     gA[n * 4] = x;
     gA[n * 4 + 1] = h - 0.02;
     gA[n * 4 + 2] = z;
     gA[n * 4 + 3] = s;
-    gB[n * 3] = nr[c * 3];
-    gB[n * 3 + 1] = nr[c * 3 + 2];
+    gB[n * 3] = (sx * ny) / (2 * C);
+    gB[n * 3 + 1] = (sz * ny) / (2 * C);
     gB[n * 3 + 2] = gO[i * 4 + 2];
     n++;
   }

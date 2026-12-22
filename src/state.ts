@@ -2,8 +2,6 @@
 export const run = {
   /** something changed and the village must be rebuilt this frame */
   dirty: true,
-  /** the sculpted ground changed */
-  shaped: true,
   /** seconds left of shadow-map refreshes */
   shadow: 9,
   light: 0,

@@ -1,5 +1,4 @@
-import { mark, clearVillage, canUndo, st, undo } from '../core/village';
-import { startLand } from '../core/scenes';
+import { mark, canUndo, st, undo, wipe } from '../core/village';
 import type { SculptMode } from '../core/sculpt';
 import type { House } from '../core/types';
 import { ring } from '../input/ring';
@@ -45,7 +44,7 @@ function refresh() {
 }
 function stepBack() {
   if (!undo()) return;
-  run.dirty = run.shaped = true;
+  run.dirty = true;
   ui.select(null);
   changed();
 }
@@ -124,9 +123,8 @@ export function startUi() {
   $('yes').onclick = () => {
     $('ask').hidden = true;
     mark();
-    startLand(false);
-    clearVillage();
-    run.dirty = run.shaped = true;
+    wipe();
+    run.dirty = true;
     ui.select(null);
     changed();
   };

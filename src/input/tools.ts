@@ -1,5 +1,6 @@
 import { curve } from '../core/curves';
-import { B, H, W, samp } from '../core/grid';
+import { treeId, woodsOf } from '../core/forest';
+import { B, EDGE, H, W, samp, tilesNear } from '../core/grid';
 import { clamp } from '../core/math';
 import { sculpt, type SculptMode } from '../core/sculpt';
 import { mark, st, undo, unmark } from '../core/village';
@@ -36,7 +37,6 @@ function land(q: Hit): Action {
     move: (p) => void (q = p),
     tick(dt) {
       sculpt(q.x, q.z, tool.size, tool.mode, level, dt);
-      run.shaped = true;
       change();
     },
     end: () => true,
@@ -99,8 +99,8 @@ function grab(h: House, q0: Hit, ui: Feedback): Action {
     move(q, moved) {
       moving ||= moved > 10;
       if (!moving) return;
-      h.x = clamp(q.x + ox, -24, 24);
-      h.z = clamp(q.z + oz, -24, 24);
+      h.x = clamp(q.x + ox, -EDGE, EDGE);
+      h.z = clamp(q.z + oz, -EDGE, EDGE);
       change();
     },
     end() {
@@ -121,7 +121,7 @@ function plant(q: Hit): Action {
         r = Math.sqrt(Math.random()) * 1.2;
       const x = last.x + Math.cos(a) * r,
         z = last.z + Math.sin(a) * r;
-      if (st.trees.length < 800 && !st.trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 0.8))
+      if (st.trees.length < 3000 && !st.trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 0.8))
         st.trees.push([x, z, 0.7 + Math.random() * 0.6, Math.random(), now()]);
     }
     change();
@@ -160,7 +160,13 @@ function hang(q0: Hit, ui: Feedback): Action | null {
 function erase(q0: Hit): Action {
   let removed = 0;
   const total = () =>
-    st.lamps.length + st.trees.length + st.houses.length + st.streams.length + st.paths.length + st.bridges.length;
+    -st.cut.length +
+    st.lamps.length +
+    st.trees.length +
+    st.houses.length +
+    st.streams.length +
+    st.paths.length +
+    st.bridges.length;
   const wipe = (q: Hit) => {
     const before = total();
     const far = (r: number) => (f: Stroke) => !curve(f.p, 0.3).some((p) => Math.hypot(p[0] - q.x, p[1] - q.z) < r);
@@ -169,6 +175,12 @@ function erase(q0: Hit): Action {
     } else {
       // topmost first, so a bridge goes before the path or stream under it
       st.trees = st.trees.filter((t) => Math.hypot(t[0] - q.x, t[1] - q.z) > 1.2);
+      tilesNear(q.x, q.z, 1.2, (t) =>
+        woodsOf(t).forEach((w, k) => {
+          const id = treeId(t, k);
+          if (Math.hypot(w.x - q.x, w.z - q.z) < 1.2 && !st.cut.includes(id)) st.cut.push(id);
+        }),
+      );
       st.lamps = st.lamps.filter((l) => Math.hypot(l.x - q.x, l.z - q.z) > 0.9);
       st.bridges = st.bridges.filter(far(0.8));
       if (total() === before) st.paths = st.paths.filter(far(0.6));
@@ -241,7 +253,7 @@ export function begin(q: Hit, ui: Feedback): Action | null {
 
 export function finish(a: Action, cancelled: boolean) {
   if (cancelled) {
-    if (undo()) run.dirty = run.shaped = true;
+    if (undo()) run.dirty = true;
   } else if (a.end()) {
     run.dirty = true;
     run.shadow = 3;

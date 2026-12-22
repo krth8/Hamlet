@@ -42,9 +42,9 @@ export const batches: Record<PartName, Batch> = {
   glass: new Batch(2500),
   gable: new Batch(200),
   cyl: new Batch(200),
-  cone: new Batch(4000),
-  trunk: new Batch(900),
-  leaf: new Batch(3600),
+  cone: new Batch(9000),
+  trunk: new Batch(3000),
+  leaf: new Batch(12000),
   bud: new Batch(12000),
   // whole surfaces with bricks or tiles painted on, for buildings seen from afar
   wall: new Batch(400),

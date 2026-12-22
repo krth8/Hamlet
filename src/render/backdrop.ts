@@ -1,22 +1,21 @@
 import * as T from 'three';
-import { S } from '../core/grid';
-import { hash, rng } from '../core/math';
-import { NEAR, wild, wooded } from '../core/wild';
+import { type WildTree, grow, ringOf, treeId, woodsOf } from '../core/forest';
+import { H, HOME, S, TILE, TILES, W, middle, opened, pathAt, samp } from '../core/grid';
+import { outside } from '../core/terrain';
+import { st } from '../core/village';
+import { COARSE, NEAR, wild, wildGrid } from '../core/wild';
 import { touch } from '../state';
 import { groundMaterial } from './ground';
 import { patch } from './patch';
 import { U, cam, scene } from './stage';
 
 /**
- * Pregenerated land around the start area, in three nested rings of eight tiles. Each ring has tiles three times
- * larger than the one inside it and the same number of triangles, so detail falls off with distance. Tiles are separate
- * meshes with their own bounds and are skipped when out of view.
+ * Pregenerated land for everything that is not open for building: small tiles in the area that can be, with less detail
+ * away from the middle, and eight large ones around it all. Tiles are skipped when out of view.
  */
-const CELLS = 56,
-  RINGS = 3;
 const shapes: Record<string, T.BufferGeometry> = {};
 
-function tile(cx: number, cz: number, size: number): T.BufferGeometry {
+function tile(cx: number, cz: number, size: number, CELLS: number): T.BufferGeometry {
   const n = CELLS + 1,
     step = size / CELLS,
     w = n + 2,
@@ -119,9 +118,14 @@ const PINE = ['#56753a', '#637f3e', '#4c6b3c'],
   LEAF = ['#7c9a3f', '#8aa648', '#6b8c42', '#94a94c'];
 
 /** Woods that swap to detailed trees when the camera comes close */
-const woods: { near: T.InstancedMesh; far: T.InstancedMesh }[] = [];
+interface Wood {
+  near: T.InstancedMesh;
+  far: T.InstancedMesh;
+}
+const woods: Wood[] = [],
+  planted: { pine: Wood; leaf: Wood }[] = [];
 const DETAIL = touch ? 45 : 90;
-export function detail() {
+export function detailWoods() {
   for (const { near, far } of woods) {
     const b = far.boundingSphere!;
     near.visible = b.center.distanceTo(cam.position) - b.radius < DETAIL;
@@ -129,83 +133,117 @@ export function detail() {
   }
 }
 
-function forest(cx: number, cz: number, size: number, ring: number) {
-  const r = rng((cx * 73 + cz * 179 + 5) | 0),
-    gap = [2.8, 4.6, 11][ring]!,
-    scale = [1.3, 1.45, 2.2][ring]!;
-  const found: Record<string, [number, number, number, number, string][]> = { pine: [], leaf: [] },
-    n = Math.floor(size / gap);
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const x = cx - size / 2 + (i + r()) * gap,
-        z = cz - size / 2 + (j + r()) * gap,
-        chance = r(),
-        s = scale * (0.75 + r() * 0.55),
-        pick = r(),
-        kind = r();
-      if (chance > wooded(x, z) + 0.035) continue;
-      const y = wild(x, z);
-      if (y < 0.6 || y > 40 + hash(i, j) * 10) continue;
-      if (Math.abs(wild(x + 1.5, z) - y) + Math.abs(wild(x, z + 1.5) - y) > 2) continue;
-      const pine = kind < 0.35 + y * 0.035;
-      found[pine ? 'pine' : 'leaf']!.push([
-        x,
-        y - 0.15,
-        z,
-        s,
-        (pine ? PINE : LEAF)[Math.floor(pick * (pine ? 3 : 4))]!,
-      ]);
-    }
-  const m = new T.Matrix4(),
-    q = new T.Quaternion(),
-    up = new T.Vector3(0, 1, 0),
-    c = new T.Color();
-  for (const [kind, list] of Object.entries(found)) {
-    if (!list.length) continue;
-    const mesh = new T.InstancedMesh(shapes[kind + (ring ? 'Far' : 'Near')]!, leaves, list.length);
-    list.forEach(([x, y, z, s, color], i) => {
-      mesh.setMatrixAt(i, m.compose(new T.Vector3(x, y, z), q.setFromAxisAngle(up, i * 2.4), new T.Vector3(s, s, s)));
-      mesh.setColorAt(i, c.set(color).multiplyScalar(0.88 + 0.24 * hash(i, ring)));
-    });
-    mesh.computeBoundingSphere();
-    mesh.castShadow = mesh.receiveShadow = true;
-    scene.add(mesh);
-    if (ring !== 1) continue;
-    const near = new T.InstancedMesh(shapes[kind + 'Near']!, leaves, 0);
+const M = new T.Matrix4(),
+  Q = new T.Quaternion(),
+  UP = new T.Vector3(0, 1, 0),
+  V = new T.Vector3(),
+  Z = new T.Vector3(),
+  tint = new T.Color();
+function fill(m: T.InstancedMesh, list: WildTree[]) {
+  list.forEach((t, i) => {
+    m.setMatrixAt(i, M.compose(V.set(t.x, t.y - 0.15, t.z), Q.setFromAxisAngle(UP, t.x * 2.4), Z.setScalar(t.size)));
+    const shades = t.pine ? PINE : LEAF;
+    m.setColorAt(i, tint.set(shades[Math.floor(t.tint * shades.length)]!).multiplyScalar(t.shade));
+  });
+  m.count = list.length;
+  m.instanceMatrix.needsUpdate = true;
+  if (m.instanceColor) m.instanceColor.needsUpdate = true;
+}
+function forest(shape: string, list: WildTree[]) {
+  const m = new T.InstancedMesh(shapes[shape]!, leaves, list.length);
+  fill(m, list);
+  m.computeBoundingSphere();
+  m.castShadow = m.receiveShadow = true;
+  scene.add(m);
+  return m;
+}
+function plant(t: number) {
+  const pair = (pine: boolean): Wood => {
+    const list = woodsOf(t).filter((w) => w.pine === pine),
+      kind = pine ? 'pine' : 'leaf',
+      far = forest(kind + (ringOf(t) > 1 ? 'Far' : 'Near'), list),
+      near = new T.InstancedMesh(shapes[kind + 'Near']!, leaves, 0);
+    near.instanceMatrix = far.instanceMatrix;
+    near.instanceColor = far.instanceColor;
     near.count = list.length;
-    near.instanceMatrix = mesh.instanceMatrix;
-    near.instanceColor = mesh.instanceColor;
-    near.computeBoundingSphere();
-    near.visible = false;
+    near.boundingSphere = far.boundingSphere;
+    // sculpting may lift trees, so allow some room
+    far.boundingSphere!.radius += 6;
     near.castShadow = near.receiveShadow = true;
     scene.add(near);
-    woods.push({ near, far: mesh });
+    const wood = { near, far };
+    if (list.length) woods.push(wood);
+    else near.visible = far.visible = false;
+    return wood;
+  };
+  planted[t] = { pine: pair(true), leaf: pair(false) };
+}
+
+let felled = new Set<number>();
+/** Wild trees follow the ground and make way for whatever is built, in the tiles that changed. */
+export function tendWoods(changed: Iterable<number>) {
+  const cut = new Set(st.cut),
+    todo = new Set(changed);
+  for (const id of cut) if (!felled.has(id)) todo.add(Math.floor(id / 1000));
+  for (const id of felled) if (!cut.has(id)) todo.add(Math.floor(id / 1000));
+  felled = cut;
+  for (const t of todo) {
+    if (still[t]) still[t]!.visible = !opened[t];
+    if (!planted[t]) continue;
+    const left = woodsOf(t).filter((_, k) => !cut.has(treeId(t, k)));
+    const list = !opened[t]
+      ? left
+      : left
+          .map((w) => ({ ...w, y: samp(H, w.x, w.z) }))
+          .filter(
+            (w) =>
+              w.y > Math.max(0.35, samp(W, w.x, w.z) + 0.05) &&
+              pathAt(w.x, w.z) < 90 &&
+              !st.houses.some((h) => outside(h, w.x, w.z) < 0.6 * w.size),
+          );
+    for (const pine of [true, false]) {
+      const { near, far } = planted[t]![pine ? 'pine' : 'leaf'];
+      fill(
+        far,
+        list.filter((w) => w.pine === pine),
+      );
+      near.count = far.count;
+    }
   }
 }
 
+const still: (T.Mesh | undefined)[] = [];
 export function buildBackdrop() {
   performance.mark('backdrop');
-  for (let ring = 0, size: number = S; ring < RINGS; ring++, size *= 3) {
-    const material = groundMaterial(ring ? 'far' : 'wild');
-    for (let j = -1; j <= 1; j++)
-      for (let i = -1; i <= 1; i++) {
-        if (!i && !j) continue;
-        const land = new T.Mesh(tile(i * size, j * size, size), material);
-        land.castShadow = land.receiveShadow = true;
-        scene.add(land);
-        const parts = ring === 1 ? 3 : 1,
-          part = size / parts;
-        for (let b = 0; b < parts; b++)
-          for (let a = 0; a < parts; a++)
-            forest(i * size + (a - (parts - 1) / 2) * part, j * size + (b - (parts - 1) / 2) * part, part, ring);
-      }
+  const land = (x: number, z: number, size: number, cells: number, m: T.Material) => {
+    const mesh = new T.Mesh(tile(x, z, size, cells), m);
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh);
+    return mesh;
+  };
+  const wildLand = groundMaterial('wild'),
+    farLand = groundMaterial('far');
+  for (let t = 0; t < TILES; t++) {
+    if (t === HOME) continue;
+    const near = ringOf(t) === 1;
+    still[t] = land(...middle(t), TILE, near ? 56 : 18, near ? wildLand : farLand);
+    plant(t);
   }
+  for (let j = -1; j <= 1; j++)
+    for (let i = -1; i <= 1; i++) {
+      if (!i && !j) continue;
+      land(i * S, j * S, S, 56, farLand);
+      const list = grow(i * S, j * S, S, 11, 2.2);
+      for (const pine of [true, false]) {
+        const some = list.filter((w) => w.pine === pine);
+        if (some.length) forest(pine ? 'pineFar' : 'leafFar', some);
+      }
+    }
   // ground heights for all the land, so water knows how deep it is and draws its shore
   const n = NEAR * 2 + 1,
-    h = new Float32Array(n * n * RINGS);
-  for (let ring = 0, k = 0, step = 1; ring < RINGS; ring++, step *= 3)
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[k++] = wild((i - NEAR) * step, (j - NEAR) * step);
-  const t = new T.DataTexture(h, n, n * RINGS, T.RedFormat, T.FloatType);
+    h = new Float32Array(n * n * 3);
+  [1, COARSE, 9].forEach((step, k) => h.set(wildGrid(0, 0, NEAR * 2 * step, NEAR * 2), k * n * n));
+  const t = new T.DataTexture(h, n, n * 3, T.RedFormat, T.FloatType);
   t.needsUpdate = true;
   U.W.value = t;
   performance.measure('backdrop', 'backdrop');

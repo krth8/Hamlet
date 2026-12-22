@@ -1,35 +1,21 @@
-import { flow } from './core/grid';
 import { rebuildGround } from './core/terrain';
-import { st } from './core/village';
 import { buildParts } from './generators/build';
 import { air } from './render/air';
+import { tendWoods } from './render/backdrop';
 import { growGrass } from './render/grass';
-import { shapeGround } from './render/ground';
+import { syncGround } from './render/ground';
 import { placeLamps } from './render/lamps';
 import { uploadParts } from './render/parts';
-import { texH, texM } from './render/patch';
-import { cG } from './render/water';
+import { shapeCreek } from './render/water';
 import { run } from './state';
 
-let last = '';
-/** Village data to picture. The ground is only redone when something that shapes it changed. */
+/** Village data to picture. Only tiles whose ground changed are redone. */
 export function rebuild() {
-  const t0 = performance.now();
-  const shape = JSON.stringify([
-    st.streams.map((f) => [f.p, f.s]),
-    st.paths.map((f) => f.p),
-    st.houses.map((h) => [h.x, h.z, h.w, h.d, h.r, h.a]),
-  ]);
-  if (run.shaped || shape !== last) {
-    run.shaped = false;
-    last = shape;
-    rebuildGround();
-    const { position, aF } = cG.attributes;
-    shapeGround(position!.array as Float32Array);
-    (aF!.array as Float32Array).set(flow);
-    position!.needsUpdate = aF!.needsUpdate = texH.needsUpdate = texM.needsUpdate = true;
-    growGrass();
-  }
+  const t0 = performance.now(),
+    changed = syncGround(rebuildGround());
+  for (const t of changed) shapeCreek(t);
+  tendWoods(changed);
+  if (changed.size) growGrass();
   buildParts();
   uploadParts();
   placeLamps();

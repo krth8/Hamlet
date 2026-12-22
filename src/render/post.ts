@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { S } from '../core/grid';
+import { TILE } from '../core/grid';
 import { touch } from '../state';
 import { NOISE } from './glsl';
 import { R3, U, balance, cam, scene } from './stage';
@@ -201,12 +201,15 @@ export function draw(dt: number) {
   blit(pFin, null, rC, rD, bu[0]!, PW, PH);
 }
 
-{
-  const m = pass(NOISE + `void main(){vec2 p=(u-.5)*${S}.;gl_FragColor=vec4(sqrt(grassC(p)),fb(p*1.3));}`),
-    b = new T.WebGLRenderTarget(touch ? 768 : 1024, touch ? 768 : 1024, { depthBuffer: false });
-  qm.material = m;
-  R3.setRenderTarget(b);
+const painted = new T.WebGLRenderTarget(touch ? 768 : 1024, touch ? 768 : 1024, { depthBuffer: false }),
+  pGrass = pass(NOISE + `void main(){vec2 p=(u-.5)*${TILE}.+uGc;gl_FragColor=vec4(sqrt(grassC(p)),fb(p*1.3));}`, {
+    uGc: U.gc,
+  });
+/** Paint the grass colours around the camera once, so each frame only has to look them up. */
+export function paintGrass() {
+  qm.material = pGrass;
+  R3.setRenderTarget(painted);
   R3.render(qs, qc);
   R3.setRenderTarget(null);
-  U.G.value = b.texture;
+  U.G.value = painted.texture;
 }

@@ -2,6 +2,8 @@ import { mix, noise, ss } from './math';
 
 /** Half the size of the finest ring of wild land around the start area */
 export const NEAR = 84;
+/** Distance between corners of the land beyond that ring */
+export const COARSE = 56 / 18;
 
 const fbm = (x: number, z: number) =>
   noise(x, z) * 0.55 + noise(x * 2.1 + 5, z * 2.1) * 0.3 + noise(x * 4.3, z * 4.3 + 9) * 0.15;
@@ -36,3 +38,12 @@ export function wild(x: number, z: number): number {
 /** How wooded a place is, 0 to 1 */
 export const wooded = (x: number, z: number) =>
   ss(0.44, 0.6, noise(x * 0.028 + 90, z * 0.028 + 4) * 0.7 + noise(x * 0.09, z * 0.09 + 60) * 0.3 + 0.1 * alpine(x, z));
+
+/** Heights over a square, `cells` + 1 nodes a side */
+export function wildGrid(cx: number, cz: number, size: number, cells: number) {
+  const n = cells + 1,
+    out = new Float32Array(n * n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) out[j * n + i] = wild(cx + (i / cells - 0.5) * size, cz + (j / cells - 0.5) * size);
+  return out;
+}
