@@ -21,6 +21,7 @@ import { st } from '../core/village';
 import { groundUnder } from '../generators/fun';
 import { spot, type Spot } from '../world/roads';
 import { run } from '../state';
+import { RINK, findRinks, type Rink } from './rinks';
 import { being, out, type Being, type Look, type Pose, type Task } from './being';
 
 const r = Math.random;
@@ -35,6 +36,7 @@ interface Seat extends Place {
 }
 interface Venue {
   f: Fun;
+  rink?: Rink;
   k: number;
   sig: string;
   seats: Seat[];
@@ -92,6 +94,39 @@ function leap(a: Pt, ya: number, b: Pt, yb: number, long: number): Pose {
   };
 }
 
+const onIce: Pose = (b) => ({ x: b.x, y: Math.max(samp(H, b.x, b.z), samp(W, b.x, b.z), 0) + 0.02, z: b.z });
+/** Around and around, in and out a little, and now and then a turn on the spot */
+function glide(v: Venue, s: Seat, i: number, child: boolean): Task[] {
+  const { x, z, r: wide } = v.rink!,
+    start = Math.atan2(s.at[0] - x, s.at[1] - z),
+    way = v.f.s % 2 ? 1 : -1,
+    pace = child ? 1.9 + r() * 0.5 : 2 + r() * 0.9,
+    lane = 0.42 + 0.46 * (((i * 5) % v.seats.length) / v.seats.length),
+    on = { act: 'skate' as const, pose: onIce };
+  let t = start;
+  const laps = (n: number): Pt[] =>
+    Array.from({ length: Math.round((n * 6.283) / 0.3) }, () => {
+      t += 0.3 * way;
+      const d = wide * (lane + 0.12 * Math.sin(t * 1.7 + i));
+      return [x + Math.sin(t) * d, z + Math.cos(t) * d];
+    });
+  const tasks: Task[] = [{ route: [s.at], pace: 0.8 }];
+  for (let k = 0, n = 2 + Math.floor(r() * 3); k < n; k++) {
+    tasks.push({ ...on, route: laps(1 + r() * 2), pace, time: 0.1 });
+    if (r() < 0.55) {
+      let from = -1;
+      tasks.push({
+        ...on,
+        time: 1.6 + r() * 1.6,
+        pose: (b, now) => {
+          if (from < 0) from = now;
+          return { ...onIce(b, now), a: b.a + (now - from) * 7.5 * way };
+        },
+      });
+    }
+  }
+  return [...tasks, { ...on, route: [s.at], pace: 1.2, time: 0.2 }];
+}
 /** Bathing: off the end, about in the water and up again */
 function bathe(v: Venue, s: Seat): Task[] {
   const deck = planks(v.f),
@@ -176,6 +211,8 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
       ];
     case 'swim':
       return bathe(v, s);
+    case 'skate':
+      return glide(v, s, i, child);
   }
 }
 
@@ -188,6 +225,8 @@ const LURE = [
   [1, 0.4, 0],
   [1, 1.6, 0],
   [0.8, 2.2, 0.5],
+  // skating
+  [5, 4, 0.8],
 ];
 export const anywhere = () => venues.some((v) => LURE[v.k]![run.light]! > 0);
 /** Somewhere to go for fun: what there is time for, close to home, and rather where there are others */
@@ -323,15 +362,22 @@ function props(old: Map<string, Being>): Being[] {
 export const DRAW = 0.22,
   LOOSE = 0.62;
 
+/** Where people skate, for the ice to be swept there */
+export let rinks: Rink[] = [];
 /** The places there are now, and everything that moves in them */
 export function chartFun(old: Map<string, Being>): Being[] {
   const before = new Map(venues.map((v) => [v.f.s, v]));
-  venues = st.fun.map((f): Venue => {
-    const sig = [f.x, f.z, f.a, f.k, groundUnder(f)].join(),
+  rinks = run.winter ? findRinks() : [];
+  const all: [Fun, Rink?][] = [
+    ...st.fun.map((f): [Fun] => [f]),
+    ...rinks.map((q): [Fun, Rink] => [{ x: q.x, z: q.z, a: 0, s: q.s, k: RINK }, q]),
+  ];
+  venues = all.map(([f, rink]): Venue => {
+    const sig = [f.x, f.z, f.a, f.k, rink ? rink.r + ',' + rink.by : groundUnder(f)].join(),
       was = before.get(f.s),
       same = was?.sig === sig,
       k = f.k ?? 0,
-      seats = placesIn(f).map((p, i): Seat => {
+      seats = (rink?.places ?? placesIn(f)).map((p, i): Seat => {
         const o = same ? was!.seats[i] : undefined;
         return {
           ...p,
@@ -350,7 +396,7 @@ export function chartFun(old: Map<string, Being>): Being[] {
           if (Math.max(0, samp(W, ...p)) - samp(H, ...p) > 0.55) pool.push(p);
         }
     pool.sort((a, b) => near(f, a) - near(f, b));
-    return { f, k, sig, seats, pool, go: same ? was!.go : [0, 0], tilt: same ? was!.tilt : 1 };
+    return { f, rink, k, sig, seats, pool, go: same ? was!.go : [0, 0], tilt: same ? was!.tilt : 1 };
   });
   return props(old);
 }
@@ -371,6 +417,7 @@ const BUSY: Record<Doing, Being['act']> = {
   perform: 'strum',
   shoot: 'shoot',
   swim: 'swim',
+  skate: 'skate',
 };
 export function stepFun(all: Being[], dt: number, now: number) {
   clock += dt;

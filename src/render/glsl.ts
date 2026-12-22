@@ -3,6 +3,8 @@ import { COARSE, NEAR } from '../core/wild';
 import { U } from './stage';
 import {
   type Bit,
+  If,
+  Loop,
   abs,
   bool,
   clamp,
@@ -13,6 +15,7 @@ import {
   func,
   int,
   ivec2,
+  length,
   max,
   min,
   mix,
@@ -23,6 +26,7 @@ import {
   uint,
   vec2,
   vec3,
+  vec4,
 } from './tsl';
 
 /** Noise and terrain lookups shared by the shaders */
@@ -52,6 +56,35 @@ export const vn: Bit = func('vn', 'float', { p: 'vec2' }, (p) => {
       .mul(a.mul(a.mul(6).sub(15)).add(10))
       .toVar();
   return mix(mix(h21(i), h21(i.add(vec2(1, 0))), f.x), mix(h21(i.add(vec2(0, 1))), h21(i.add(1)), f.x), f.y);
+});
+/** Round stones: how far from the middle of the nearest, from its edge, its own number, and the way out from the middle */
+export const cob: Bit = func('cob', 'vec4', { p: 'vec2' }, (p) => {
+  const i = floor(p).toVar(),
+    f = fract(p).toVar(),
+    a = float(9).toVar(),
+    b = float(9).toVar(),
+    id = vec2(0).toVar(),
+    away = vec2(0).toVar();
+  Loop({ start: int(-1), end: int(2), name: 'y' }, ({ y }: Bit) => {
+    Loop({ start: int(-1), end: int(2), name: 'x' }, ({ x }: Bit) => {
+      const g = vec2(float(x), float(y)).toVar(),
+        c = i.add(g).toVar(),
+        o = vec2(h21(c), h21(c.add(31)))
+          .mul(0.8)
+          .add(0.1)
+          .toVar(),
+        d = length(g.add(o).sub(f)).toVar();
+      If(d.lessThan(a), () => {
+        b.assign(a);
+        a.assign(d);
+        id.assign(c);
+        away.assign(f.sub(g).sub(o));
+      }).ElseIf(d.lessThan(b), () => {
+        b.assign(d);
+      });
+    });
+  });
+  return vec4(b.sub(a), h21(id.add(5)), away);
 });
 /** Turned a little and made finer, so that the squares behind one layer of noise never line up with those of the next */
 export const askew = (p: Bit, k = 1): Bit =>

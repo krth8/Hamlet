@@ -509,7 +509,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>): Be
             [was.x, was.z] = home.into!;
             p.todo = [];
           }
-        } else if (stuck) {
+        } else if (stuck && !(p.idling && was.pose)) {
           p.todo = [];
           if (wet(was.x, was.z) || st.houses.some((o) => outside(o, was.x, was.z) < 0))
             Object.assign(was, { x: home.x, z: home.z, here: 0 });

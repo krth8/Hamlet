@@ -107,10 +107,12 @@ function still(look: Look) {
 const moving = (look: Look) => () => {
   if (THINGS.has(look)) return still(look);
   const M = attribute('iM', 'vec4'),
-    [stride, speed] = [M.x, M.y],
+    speed = M.y,
     act = int(M.w).toVar(),
+    // on skates every step is a long one
+    stride = select(act.equal(17), M.x.mul(0.27), M.x).toVar(),
     // they dance on the move
-    busy = select(act.equal(16), 1, M.z).toVar(),
+    busy = select(act.greaterThanEqual(16), 1, M.z).toVar(),
     sits = act.equal(6).or(act.equal(11)).toVar(),
     limbs = attribute('aLimb', 'vec4'),
     limb = int(limbs.z.add(0.5)).toVar(),
@@ -266,6 +268,8 @@ const moving = (look: Look) => () => {
             sin(t.mul(2.1)).mul(0.12).add(1.75),
           ),
         );
+      // hands on the back, as those do who have skated before
+      doing(17, sin(stride).mul(0.12).sub(0.55));
       doing(16, select(right, 2.35, sin(t.mul(5)).mul(0.3).add(0.5)));
       if (look === 'rider') be.subAssign(0.3);
       // arms are never quite straight, and bend more the more they do. High up they are stretched out.
@@ -293,7 +297,11 @@ const moving = (look: Look) => () => {
       select(
         act.equal(12),
         busy.mul(-0.22),
-        select(act.equal(4), busy.mul(sin(t.mul(4)).mul(0.12).add(0.4)), effort.mul(effort).mul(0.22)),
+        select(
+          act.equal(4),
+          busy.mul(sin(t.mul(4)).mul(0.12).add(0.4)),
+          effort.mul(effort).mul(select(act.equal(17), 0.4, 0.22)),
+        ),
       ),
       0,
     ).toVar();
@@ -625,7 +633,7 @@ export function drawCreatures() {
     }
     if (shadows >= shade.instanceMatrix.count || THINGS.has(b.look)) continue;
     // on the ground under whoever is in the air
-    if (pose) V.y = Math.max(groundAt(V.x, V.z), Math.min(y, floorAt(V.x, V.z)));
+    if (pose) V.y = b.act === 'skate' ? y : Math.max(groundAt(V.x, V.z), Math.min(y, floorAt(V.x, V.z)));
     L.setFromUnitVectors(UP, N);
     const [wide, long] = WIDE[b.look] ?? [0.5, 0.5];
     M.compose(

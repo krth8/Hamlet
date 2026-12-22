@@ -21,6 +21,7 @@ export const ACTS = [
   'shoot',
   'strum',
   'dance',
+  'skate',
 ] as const;
 export type Act = (typeof ACTS)[number];
 export type Look =

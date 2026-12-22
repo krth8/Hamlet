@@ -30,8 +30,9 @@ function peck(b: Being): Task {
   }
   return { act: 'eat', time: 2 };
 }
+/** Ducks go south when the lakes freeze */
 const deep = (x: number, z: number) =>
-  samp(H, x, z) < -0.22 && samp(W, x, z) < 0.05 && !st.houses.some((h) => outside(h, x, z) < 0.7);
+  !run.winter && samp(H, x, z) < -0.22 && samp(W, x, z) < 0.05 && !st.houses.some((h) => outside(h, x, z) < 0.7);
 const swim = ([a, b]: Pt, [c, d]: Pt) => {
   const n = Math.ceil(Math.hypot(c - a, d - b) / 0.4);
   for (let i = 1; i <= n; i++) if (!deep(a + ((c - a) * i) / n, b + ((d - b) * i) / n)) return false;

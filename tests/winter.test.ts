@@ -1,9 +1,15 @@
 import { beforeEach, expect, it } from 'vitest';
-import { samp, H } from '../src/core/grid';
+import { from, moor } from '../src/core/fun';
+import { samp, H, W } from '../src/core/grid';
+import { startLand } from '../src/core/scenes';
+import { sculpt } from '../src/core/sculpt';
 import { rebuildGround } from '../src/core/terrain';
 import { clearVillage, pack, st } from '../src/core/village';
 import { buildParts, forgetChunks } from '../src/generators/build';
 import { batches } from '../src/generators/parts';
+import { beings, settle, stepLife } from '../src/life/life';
+import { rinks } from '../src/life/leisure';
+import { run } from '../src/state';
 import { CELL, NONE, ROOFS, chartRoofs, tops } from '../src/world/roofs';
 import { sprouts } from '../src/world/nature';
 
@@ -15,6 +21,7 @@ const build = () => {
 };
 beforeEach(() => {
   forgetChunks();
+  run.winter = false;
   clearVillage();
 });
 
@@ -74,4 +81,50 @@ it('has few ferns', () => {
   build();
   const all = sprouts(0, 0, 100);
   expect(all.filter((s) => s.kind === 'fern').length).toBeLessThan(all.length / 12);
+});
+it('freezes still water for skating near people, and nobody is left on it in spring', () => {
+  startLand(false);
+  rebuildGround();
+  let found = null;
+  for (let q = 0; q < 2000 && !found; q++)
+    found = moor(Math.cos(q * 2.4) * (4 + q * 0.06), Math.sin(q * 2.4) * (4 + q * 0.06));
+  const f = { ...found!, s: 4 };
+  const at = (u: number, v: number) => from(f, u, v);
+  // room for a rink, whatever the lake is like
+  for (let i = 0; i < 40; i++) sculpt(...at(0, 9), 9, 'down', 0, 0.1);
+  for (const u of [-6, 0, 6]) {
+    const [x, z] = at(u, -8);
+    st.houses.push({ ...{ x, z, w: 5, d: 4, a: 0, n: 2, k: 0, c: 0, y: 0 }, s: 900 + u });
+  }
+  st.paths.push({ p: [at(-9, -4), at(0, -4), at(9, -4)], s: 5 });
+  build();
+  settle();
+  expect(rinks).toHaveLength(0);
+  run.winter = true;
+  settle();
+  expect(rinks.length).toBeGreaterThan(0);
+  for (const q of rinks)
+    for (let a = 0; a < 6.28; a += 0.4)
+      expect(samp(H, q.x + Math.sin(a) * q.r * 0.9, q.z + Math.cos(a) * q.r * 0.9)).toBeLessThan(-0.05);
+  let skated = 0,
+    lost = 0;
+  for (let i = 0; i < 4000; i++) {
+    run.time += 0.05;
+    stepLife(0.05);
+    if (i === 2000) settle();
+    for (const b of beings)
+      if (b.act === 'skate' && b.v > 1) {
+        skated++;
+        if (!rinks.some((q) => Math.hypot(q.x - b.x, q.z - b.z) < q.r + 9)) lost++;
+      }
+  }
+  console.log('skated', skated / 20);
+  expect(skated / 20).toBeGreaterThan(20);
+  expect(lost).toBe(0);
+  expect(beings.some((b) => b.look === 'duck' && !b.leaving)).toBe(false);
+  run.winter = false;
+  settle();
+  expect(rinks).toHaveLength(0);
+  for (const b of beings)
+    if (b.id[0] === 'p' && !b.inside) expect(samp(H, b.x, b.z)).toBeGreaterThan(samp(W, b.x, b.z) - 0.2);
 });

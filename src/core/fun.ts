@@ -19,7 +19,7 @@ export const from = (f: Pick<Fun, 'x' | 'z' | 'a'>, u: number, v: number): Pt =>
   return [f.x + c * u + s * v, f.z - s * u + c * v];
 };
 /** What people come to do in a place */
-export type Doing = 'sit' | 'swing' | 'seesaw' | 'dance' | 'perform' | 'shoot' | 'swim' | 'lounge' | 'dangle';
+export type Doing = 'sit' | 'swing' | 'seesaw' | 'dance' | 'perform' | 'shoot' | 'swim' | 'skate' | 'lounge' | 'dangle';
 export interface Place {
   what: Doing;
   /** where they are, where they come from, and what they look at */

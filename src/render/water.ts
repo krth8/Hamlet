@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { CELLS, N, SIDE, TILES, W, at, flow, opened } from '../core/grid';
 import './fields';
-import { hAt, mAt, open, askew, vn, wAt } from './glsl';
+import { askew, cob, hAt, mAt, open, vn, wAt } from './glsl';
 import { U, scene } from './stage';
 import {
   type Bit,
@@ -17,10 +17,12 @@ import {
   dFdy,
   dot,
   float,
+  floor,
   fract,
   fwidth,
   length,
   max,
+  min,
   mix,
   normalize,
   positionWorld,
@@ -124,22 +126,71 @@ function water(creek: boolean) {
       trough = ss(0.44, 0.38, w).mul(ss(80, 25, away));
     // still water freezes from the shore outwards
     const ice = float(0).toVar();
-    If(U.snow.greaterThan(0), () => {
+    If(U.snow.greaterThan(0).and(cr.lessThan(0.5)), () => {
       const q = vn(askew(p, 0.5))
-          .mul(0.6)
-          .add(vn(askew(p, 1.7)).mul(0.4))
-          .toVar(),
-        till = d.add(q.sub(0.5).mul(1.5)).toVar();
-      ice.assign(ss(0.92, 0.84, till).mul(cr.oneMinus()).mul(U.snow));
+        .mul(0.6)
+        .add(vn(askew(p, 1.7)).mul(0.4))
+        .toVar();
+      ice.assign(ss(0, 0.15, U.snow.mul(4).sub(min(d, 3)).sub(q.sub(0.5).mul(1.4))));
       crest.mulAssign(ice.oneMinus());
+      // large plates with fine cracks between them, and smaller ones within some of those
+      const thin = max(away.mul(0.0011), 0.016).toVar(),
+        bent = p
+          .add(
+            vec2(vn(p.mul(0.9)), vn(p.mul(0.9).add(31)))
+              .sub(0.5)
+              .mul(0.9),
+          )
+          .toVar(),
+        big = cob(bent.mul(0.24)).toVar(),
+        small = cob(askew(bent, 0.72)).toVar(),
+        crack = ss(thin.mul(0.5), thin.mul(0.12), big.x)
+          .add(ss(thin.mul(1.1), thin.mul(0.3), small.x).mul(step(0.45, big.y)).mul(0.55))
+          .min(1)
+          .mul(ss(150, 50, away))
+          .toVar(),
+        // light that is caught along a crack
+        halo = ss(0.13, 0, big.x).mul(0.3),
+        clear = mix(vec3(0.2, 0.42, 0.56), vec3(0.08, 0.24, 0.4), ss(0.1, 2, d)).mul(big.y.mul(0.22).add(0.89)),
+        swept = float(0).toVar(),
+        marks = float(0).toVar();
+      for (const rink of U.rinks) {
+        const o = p.sub(rink.xy).toVar(),
+          far = length(o).toVar(),
+          on = ss(0.7, -0.1, far.sub(rink.z).add(q.sub(0.5).mul(1.4)))
+            .mul(step(0.1, rink.z))
+            .toVar(),
+          // the skates leave arcs that cross each other, long since broken off
+          arcs = (cx: number, cy: number, k: number) => {
+            const e = o.sub(vec2(cx, cy).mul(rink.z)).toVar(),
+              lane = length(e)
+                .add(vn(e.mul(0.4).add(k * 9)).mul(1.8))
+                .mul(k)
+                .toVar();
+            return ss(thin.mul(3.2), thin, abs(fract(lane).sub(0.5))).mul(
+              ss(0.66, 0.82, vn(vec2(floor(lane).mul(7.3), e.x.sub(e.y).mul(0.5)))),
+            );
+          };
+        swept.assign(max(swept, on));
+        marks.addAssign(
+          arcs(0.3, 0.2, 2.3)
+            .add(arcs(-0.5, -0.4, 1.7))
+            .mul(on),
+        );
+      }
+      const dust = ss(0.4, 0.66, q.mul(0.55).add(vn(askew(p, 0.16)).mul(0.55)))
+        .max(ss(0.35, 0.05, d))
+        .mul(swept.mul(0.94).oneMinus())
+        .toVar();
       const sheet = mix(
-        vec3(0.5, 0.66, 0.74),
-        vec3(0.76, 0.84, 0.9),
-        ss(0.4, 0.62, q)
-          .mul(0.7)
-          .add(ss(0.72, 0.86, till).mul(0.3)),
-      );
-      c.assign(mix(c, sheet.mul(mix(vec3(1), vec3(0.16, 0.25, 0.42), ng.mul(ng))), ice));
+        clear,
+        vec3(0.8, 0.9, 0.95),
+        max(crack, halo).add(marks.mul(0.26)).min(1).mul(dust.mul(0.6).oneMinus()),
+      ).toVar();
+      sheet.assign(mix(sheet, vec3(0.8, 0.86, 0.92), dust.mul(0.85)));
+      sheet.mulAssign(mix(vec3(1), vec3(0.16, 0.25, 0.46), ng.mul(ng)));
+      sheet.addAssign(U.sunC.mul(pow(max(dot(reflect(U.sun.negate(), vec3(0, 1, 0)), v), 1e-4), 60)).mul(0.35));
+      c.assign(mix(c, mix(sheet, hor, fr.mul(0.35)), ice));
     });
     c.mulAssign(trough.mul(ice.oneMinus()).mul(-0.13).add(1));
     const edge = ss(0.13, 0.05, d.add(w.sub(0.5).mul(0.16))),
@@ -160,11 +211,11 @@ function water(creek: boolean) {
         0,
         1,
       )
-        .mul(ice.mul(-0.85).add(1))
+        .mul(ice.negate().add(1))
         .toVar();
     // moonlit foam is blue
     c.assign(mix(c, mix(vec3(0.88, 0.93, 0.9), vec3(0.13, 0.22, 0.36), ng.mul(ng)), foam));
-    const al = max(max(ice.mul(0.93), max(mix(0.62, 0.95, ss(0, 1.6, d)), steep.mul(0.92))), foam),
+    const al = max(max(ice.mul(0.97), max(mix(0.62, 0.95, ss(0, 1.6, d)), steep.mul(0.92))), foam),
       fg = smoothstep(U.fog.x, U.fog.y, length(cameraPosition.sub(at))).toVar();
     return vec4(mix(c, hor, fg), max(al, fg));
   })();

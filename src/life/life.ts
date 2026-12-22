@@ -20,7 +20,7 @@ let wait = Infinity,
 /** The village may have changed. While something is being drawn it does so all the time, so wait until it is quiet. */
 export const unsettle = () => void (wait = 0.3);
 /** All that matters to those who live there */
-const sign = () => JSON.stringify({ ...st, trees: st.trees.length, cut: st.cut.length }) + version.join();
+const sign = () => JSON.stringify({ ...st, trees: st.trees.length, cut: st.cut.length }) + version.join() + run.winter;
 /** Some may move in and others leave */
 export function settle() {
   wait = Infinity;

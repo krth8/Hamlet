@@ -59,6 +59,8 @@ export const U = {
   night: shared(0),
   /** 1 when snow lies on everything */
   snow: shared(0),
+  /** places swept for skating: middle and size */
+  rinks: Array.from({ length: 4 }, () => shared(new T.Vector4())),
   /** where the haze starts and where it hides everything */
   fog: shared(new T.Vector2(350, 950)),
   /** fine heights and wear of open land, one layer per tile, and which tiles are open. See fields.ts */

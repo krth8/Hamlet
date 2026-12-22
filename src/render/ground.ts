@@ -2,22 +2,19 @@ import * as T from 'three/webgpu';
 import { C, CELLS, H, N, S, SIDE, TILE, TILES, mask, middle, opened } from '../core/grid';
 import { touch } from '../state';
 import { sendTile } from './fields';
-import { askew, drop, fb, grassC, h21, mAt, node, painted, run, vn } from './glsl';
+import { askew, cob, drop, fb, grassC, h21, mAt, node, painted, run, vn } from './glsl';
 import { gloss, own, patch, shine, tilt } from './patch';
 import { SNOW, bare } from './snow';
 import { U, cam, scene } from './stage';
 import {
   type Bit,
   If,
-  Loop,
   abs,
   cameraViewMatrix,
   clamp,
   float,
   floor,
   fract,
-  func,
-  int,
   length,
   max,
   mix,
@@ -40,35 +37,6 @@ import {
   vec4,
 } from './tsl';
 
-/** Round stones: how far from the middle of the nearest, from its edge, its own number, and the way out from the middle */
-const cob = func('cob', 'vec4', { p: 'vec2' }, (p) => {
-  const i = floor(p).toVar(),
-    f = fract(p).toVar(),
-    a = float(9).toVar(),
-    b = float(9).toVar(),
-    id = vec2(0).toVar(),
-    away = vec2(0).toVar();
-  Loop({ start: int(-1), end: int(2), name: 'y' }, ({ y }: Bit) => {
-    Loop({ start: int(-1), end: int(2), name: 'x' }, ({ x }: Bit) => {
-      const g = vec2(float(x), float(y)).toVar(),
-        c = i.add(g).toVar(),
-        o = vec2(h21(c), h21(c.add(31)))
-          .mul(0.8)
-          .add(0.1)
-          .toVar(),
-        d = length(g.add(o).sub(f)).toVar();
-      If(d.lessThan(a), () => {
-        b.assign(a);
-        a.assign(d);
-        id.assign(c);
-        away.assign(f.sub(g).sub(o));
-      }).ElseIf(d.lessThan(b), () => {
-        b.assign(d);
-      });
-    });
-  });
-  return vec4(b.sub(a), h21(id.add(5)), away);
-});
 /** The tile being drawn */
 const which: Bit = uniform(0).onObjectUpdate(({ object }: Bit) => object.userData.tile);
 /** Lifts a flat tile to the shape of the land */

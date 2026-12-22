@@ -1,6 +1,5 @@
 import { curve } from './core/curves';
 import { fires } from './core/fun';
-import { falls } from './core/terrain';
 import type { Pt } from './core/types';
 import { st } from './core/village';
 import type { Being } from './life/being';
@@ -39,13 +38,14 @@ export function listen(e: Ear, beings: Being[]) {
   const water = st.streams.flatMap((s) => curve(s.p, 0.25).filter((_, i) => i % 6 === 0)) as Pt[];
   return {
     wind: 0.25 + 0.75 * clamp(e.d / 120, 0, 1),
-    brook: best(water.map(([x, z]) => from(e, x, z, 20))),
-    fall: best(
-      falls.map((f) => ({ ...from(e, f.x, f.z, 38), loud: from(e, f.x, f.z, 38).loud * clamp(f.drop / 3, 0.3, 1) })),
-    ),
+    brook: best(water.map(([x, z]) => from(e, x, z, 15))),
     fire: at(fires(), 14),
     smith: at(busy('craft'), 24),
     lute: at(busy('strum'), 26),
+    skates: at(
+      beings.filter((b) => b.act === 'skate' && b.v > 1),
+      16,
+    ),
     /** birds keep to the trees by day, and crickets to the grass at night */
     birds:
       e.light === 2
@@ -74,7 +74,7 @@ interface Voice {
   gain: GainNode;
   pan: StereoPannerNode;
 }
-const voices = {} as Record<'wind' | 'brook' | 'fall' | 'fire', Voice>;
+const voices = {} as Record<'wind' | 'brook' | 'fire', Voice>;
 
 /** Twice as far up sounds about twice as loud */
 const gain = (k: Level) => levels[k] ** 2 * (k === 'sound' ? 3 : 1);
@@ -139,16 +139,12 @@ function begin() {
   ]);
   drift(wind.frequency, 0.07, 110);
   drift(wind.frequency, 0.19, 50);
-  const brook = stream('brook', 0.8, [
-    ['highpass', 420, 0.3],
-    ['bandpass', 1150, 0.9],
+  // only a soft bed: the brook itself is heard in its bubbles
+  const brook = stream('brook', 0.7, [
+    ['lowpass', 1500, 0.2],
+    ['bandpass', 760, 0.6],
   ]);
-  drift(brook.frequency, 0.9, 190);
-  drift(brook.frequency, 2.7, 130);
-  stream('fall', 0.7, [
-    ['highpass', 130, 0.3],
-    ['lowpass', 900, 0.3],
-  ]);
+  drift(brook.frequency, 0.31, 120);
   stream('fire', 0.4, [['lowpass', 190, 0.5]]);
   document.addEventListener('visibilitychange', wake);
 }
@@ -236,7 +232,7 @@ export function knock() {
 
 let due = 0,
   heard: ReturnType<typeof listen> | null = null;
-const next = { bird: 1, smith: 0, lute: 0, cricket: 0, crack: 0, owl: 9 };
+const next = { bird: 1, smith: 0, lute: 0, cricket: 0, crack: 0, owl: 9, bubble: 0, skate: 0 };
 /** Every frame */
 export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
   if (!ctx || ctx.state !== 'running') return;
@@ -248,9 +244,8 @@ export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
         v.gain.gain.setTargetAtTime(loud * much, now, 0.4);
         v.pan.pan.setTargetAtTime(pan, now, 0.4);
       };
-    set(voices.wind, { loud: heard.wind, pan: 0 }, 0.5);
-    set(voices.brook, heard.brook, 0.3);
-    set(voices.fall, heard.fall, 0.8);
+    set(voices.wind, { loud: heard.wind, pan: 0 }, 0.2);
+    set(voices.brook, heard.brook, 0.07);
     set(voices.fire, heard.fire, 0.9);
   }
   if (levels.music) music.step(dt, ear.light, levels.sound && heard!.lute.loud);
@@ -296,6 +291,27 @@ export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
     }
   }
   if (next.lute <= 0) next.lute = h.lute.loud > 0.01 ? pluck(Math.sqrt(h.lute.loud), h.lute.pan) : 0.5;
+  if (next.bubble <= 0) {
+    next.bubble = 0.03 + r() * r() * 0.22;
+    if (h.brook.loud > 0.01) {
+      // now and then a deep one, mostly small ones, each rising as it bursts
+      const f = r() < 0.18 ? 230 + r() * 160 : 420 + r() * r() * 900,
+        long = 0.05 + 40 / f;
+      tone(
+        'sine',
+        f,
+        (0.012 + r() * 0.03) * h.brook.loud,
+        clamp(h.brook.pan + r() * 0.5 - 0.25, -1, 1),
+        now + 0.01,
+        long,
+        f * (1.15 + r() * 0.5),
+      );
+    }
+  }
+  if (next.skate <= 0) {
+    next.skate = 0.45 + r() * 0.35;
+    if (h.skates.loud > 0.01) click(2600 + r() * 900, 0.8, 0.035 * h.skates.loud, h.skates.pan, now + 0.01, 0.3);
+  }
   if (next.crack <= 0) {
     next.crack = 0.04 + r() * r() * 0.5;
     if (h.fire.loud > 0.01)
