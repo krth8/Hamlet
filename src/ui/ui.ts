@@ -1,3 +1,4 @@
+import { view } from '../view';
 import { mark, canUndo, st, undo } from '../core/village';
 import type { SculptMode } from '../core/sculpt';
 import type { House } from '../core/types';
@@ -58,7 +59,7 @@ function placePopup() {
   const b = from.getBoundingClientRect(),
     x = b.left + b.width / 2,
     w = pop.offsetWidth,
-    left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2));
+    left = Math.max(8, Math.min(view.w - w - 8, x - w / 2));
   // the dock has 8 pixels of space at its sides
   pop.style.setProperty('--left', left - 8 + 'px');
   pop.style.setProperty('--tip', Math.max(20, Math.min(w - 20, x - left)) - 2 + 'px');

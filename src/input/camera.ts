@@ -1,3 +1,4 @@
+import { view } from '../view';
 import { groundAt } from '../core/grid';
 import { clamp, mix, ss } from '../core/math';
 import { NEAR } from '../core/wild';
@@ -8,8 +9,8 @@ export const cs = { x: 0, z: 1, yaw: 0.55, pit: 0.62, d: 46 },
   ct = { ...cs };
 
 export function fit() {
-  const w = innerWidth,
-    h = innerHeight;
+  const w = view.w,
+    h = view.h;
   R3.setSize(w, h, false);
   cam.aspect = w / h;
   cam.updateProjectionMatrix();
@@ -41,7 +42,7 @@ export const lim = () => {
 };
 
 export function pan(dx: number, dy: number) {
-  const k = (ct.d * 2 * Math.tan((cam.fov * Math.PI) / 360)) / innerHeight,
+  const k = (ct.d * 2 * Math.tan((cam.fov * Math.PI) / 360)) / view.h,
     s = Math.sin(ct.yaw),
     c = Math.cos(ct.yaw);
   dy /= Math.max(0.35, Math.sin(ct.pit));

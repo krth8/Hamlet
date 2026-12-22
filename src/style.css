@@ -21,6 +21,15 @@ body {
   -webkit-user-select: none;
   overscroll-behavior: none;
 }
+/* only a corner of the page is on the screen: everything keeps to it */
+.cropped body {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: var(--w);
+  height: var(--h);
+  transform: translate(0);
+}
 [hidden] {
   display: none !important;
 }
@@ -93,15 +102,13 @@ svg {
   width: 48px;
 }
 /* six in a row on the narrowest phones */
-@media (max-width: 388px) {
-  #top {
-    gap: 5px;
-    left: 6px;
-    right: 6px;
-  }
-  #top > button {
-    width: 42px;
-  }
+.slimmer #top {
+  gap: 5px;
+  left: 6px;
+  right: 6px;
+}
+.slimmer #top > button {
+  width: 42px;
 }
 #light {
   --at: 0;
@@ -374,7 +381,7 @@ input::-moz-range-thumb {
   position: relative;
   align-self: flex-start;
   width: max-content;
-  max-width: calc(100vw - 16px);
+  max-width: calc(var(--w, 100vw) - 16px);
   margin-left: var(--left);
   padding: 5px 7px;
   transform-origin: var(--tip) calc(100% + 8px);
@@ -460,20 +467,18 @@ input::-moz-range-thumb {
   display: none;
 }
 #sel {
-  max-width: min(546px, calc(100vw - 34px));
+  max-width: min(546px, calc(var(--w, 100vw) - 34px));
 }
 /* the house itself needs the room on a small screen */
-@media (max-width: 480px) {
-  #sel button {
-    width: 40px;
-    height: 42px;
-  }
-  #sel hr {
-    margin: 0 1px;
-  }
-  #sel #roofs button {
-    width: 30px;
-  }
+.slim #sel button {
+  width: 40px;
+  height: 42px;
+}
+.slim #sel hr {
+  margin: 0 1px;
+}
+.slim #sel #roofs button {
+  width: 30px;
 }
 
 /* handles around the chosen house */
@@ -543,7 +548,7 @@ input::-moz-range-thumb {
   height: 46px;
 }
 @media (min-width: 800px) {
-  #tools button {
+  :root:not(.cropped) #tools button {
     width: 62px;
   }
 }

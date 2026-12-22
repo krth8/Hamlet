@@ -1,3 +1,4 @@
+import { view } from '../view';
 import * as T from 'three/webgpu';
 import { EDGE, S, groundAt } from '../core/grid';
 import { outside } from '../core/terrain';
@@ -20,7 +21,7 @@ const ray = new T.Raycaster(),
   nd = new T.Vector2();
 
 const look = (e: PointerEvent) => {
-  nd.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+  nd.set((e.clientX / view.w) * 2 - 1, 1 - (e.clientY / view.h) * 2);
   ray.setFromCamera(nd, cam);
 };
 /** Where the pointer meets a level plane */

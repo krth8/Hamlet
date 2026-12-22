@@ -1,3 +1,4 @@
+import { view } from '../view';
 import { Vector3 } from 'three/webgpu';
 import { EDGE } from '../core/grid';
 import { clamp } from '../core/math';
@@ -30,7 +31,7 @@ const V = new Vector3();
 /** Where a point in the world is on the screen */
 function project(x: number, y: number, z: number): [number, number] | null {
   V.set(x, y, z).project(cam);
-  return V.z < 1 ? [((V.x + 1) / 2) * innerWidth, ((1 - V.y) / 2) * innerHeight] : null;
+  return V.z < 1 ? [((V.x + 1) / 2) * view.w, ((1 - V.y) / 2) * view.h] : null;
 }
 const size = (h: House, s: number) => (h.r ? h.r * 2 : s % 2 ? h.w : h.d);
 const roofTop = (h: House) => h.n * FH + plan(h).rise + 0.9;

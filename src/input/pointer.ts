@@ -1,3 +1,4 @@
+import { view } from '../view';
 import { clamp } from '../core/math';
 import { cv } from '../render/stage';
 import { ct, lim, pan } from './camera';
@@ -52,7 +53,7 @@ function glide(dt: number) {
     x += KEYS[k]![0];
     y += KEYS[k]![1];
   }
-  if (x || y) pan(x * dt * innerHeight * 0.8, y * dt * innerHeight * 0.8);
+  if (x || y) pan(x * dt * view.h * 0.8, y * dt * view.h * 0.8);
 }
 
 const radius = (q: Hit) => {

@@ -1,3 +1,4 @@
+import { view } from './view';
 import { newLand } from './core/scenes';
 import { st, unpack } from './core/village';
 import { VALLEY, outlook } from './core/wild';
@@ -28,7 +29,7 @@ export function photo() {
 export function overlook() {
   const { houses } = st,
     mid = (k: 'x' | 'z') => (houses.length ? houses.reduce((s, h) => s + h[k], 0) / houses.length : 0),
-    tall = innerWidth < innerHeight;
+    tall = view.w < view.h;
   Object.assign(ct, { x: mid('x'), z: mid('z') + 1, yaw: 0.55, pit: tall ? 0.72 : 0.62, d: tall ? 80 : 46 });
   if (!houses.length) Object.assign(ct, { yaw: outlook(), pit: tall ? 0.24 : 0.2, d: tall ? 92 : 74 });
   lim();
