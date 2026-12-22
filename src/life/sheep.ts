@@ -27,6 +27,11 @@ function fits({ herd, things }: { herd: Herd; things: Thing[] }, x: number, z: n
     !things.some((t) => Math.hypot(t.x - x, t.z - z) < (t.what === 'hay' ? 1.15 : 0.7))
   );
 }
+/** Room to be pushed about in, a little wider than where they choose to stand */
+const penned = (b: Being) => (x: number, z: number) => {
+  const p = flocks.get(flockOf(b))?.herd.area.p;
+  return !p || (within(p, x, z) && edge(p, x, z) > 0.3);
+};
 function straight(f: { herd: Herd; things: Thing[] }, [a, b]: Pt, [c, d]: Pt) {
   const n = Math.ceil(Math.hypot(c - a, d - b) / 0.4);
   for (let i = 1; i <= n; i++) if (!fits(f, a + ((c - a) * i) / n, b + ((d - b) * i) / n)) return false;
@@ -87,7 +92,7 @@ export function sheep(herds: Herd[], things: Thing[], old: Map<string, Being>): 
       }
       const lamb = i % 4 === 3,
         dark = r() < 0.12;
-      return being({
+      const b = being({
         id,
         look: 'sheep',
         s: s + i,
@@ -102,6 +107,8 @@ export function sheep(herds: Herd[], things: Thing[], old: Map<string, Being>): 
         ],
         next,
       });
+      b.within = penned(b);
+      return b;
     });
   });
 }

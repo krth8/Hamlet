@@ -47,6 +47,8 @@ export interface Being {
   rise?: number;
   /** walks on top of something, at this height */
   level?(x: number, z: number): number;
+  /** has to stay in here, however much the others push */
+  within?(x: number, z: number): boolean;
   route: Pt[];
   pace: number;
   act: Act;
@@ -156,15 +158,18 @@ function apart(all: Being[], dt: number) {
           if (d >= room) continue;
           const push = ((room - d) / d) * Math.min(1, dt * 5) * 0.5,
             [p1, p2] = [b.v > 0.1 || o.v < 0.1 ? 1 : 0, o.v > 0.1 || b.v < 0.1 ? 1 : 0];
-          b.x += x * push * p1;
-          b.z += z * push * p1;
-          o.x -= x * push * p2;
-          o.z -= z * push * p2;
+          shove(b, x * push * p1, z * push * p1);
+          shove(o, -x * push * p2, -z * push * p2);
         }
     const k = i * 4096 + j;
     if (cells.has(k)) cells.get(k)!.push(b);
     else cells.set(k, [b]);
   }
+}
+function shove(b: Being, x: number, z: number) {
+  if (b.within?.(b.x + x, b.z + z) === false) return;
+  b.x += x;
+  b.z += z;
 }
 const girth = (b: Being) =>
   (b.look === 'sheep' ? 1.2 : b.look === 'rider' || b.look === 'stag' || b.look === 'doe' ? 1.5 : 0.8) * b.size;

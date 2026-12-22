@@ -1,4 +1,5 @@
-import { defineConfig, type Plugin } from 'vite';
+import { type Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 /** Puts script and styles into index.html, so the game is one file that runs anywhere. */
 const singleFile = (): Plugin => ({
@@ -20,4 +21,9 @@ const singleFile = (): Plugin => ({
     page.source = html.replace('</body>', () => `<script type="module">${script}</script></body>`);
   },
 });
-export default defineConfig({ base: './', plugins: [singleFile()], build: { chunkSizeWarningLimit: 900 } });
+export default defineConfig({
+  base: './',
+  plugins: [singleFile()],
+  build: { chunkSizeWarningLimit: 900 },
+  test: { setupFiles: './tests/luck.ts' },
+});
