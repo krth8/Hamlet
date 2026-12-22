@@ -1,21 +1,27 @@
 import * as T from 'three';
-import { groundAt } from '../core/grid';
-import { ACTS, type Look } from '../life/being';
+import { W, groundAt, samp } from '../core/grid';
+import { ACTS, SAYS, busyWith, type Look } from '../life/being';
+import { floorAt } from '../world/roads';
 import { beings } from '../life/life';
 import { touch } from '../state';
 import { patch } from './patch';
-import { cam, scene } from './stage';
+import { U as uniforms, cam, scene } from './stage';
 
 /** Which part of the body something belongs to, and so how it moves. Known to the shader below. */
 const BODY = 0,
   LEG = 1,
   OTHER = 2,
-  HEAD = 3;
+  HEAD = 3,
+  ARM = 4,
+  OTHER_ARM = 5,
+  /** held in the hand: a hoe while working, and a lantern after dark */
+  TOOL = 6,
+  LANTERN = 7;
 interface Bit {
   g: T.BufferGeometry;
   color: string;
-  /** 1 or 2: coloured by the tints of the one it belongs to instead */
-  tint?: 1 | 2;
+  /** 1 to 3: coloured by the tints of the one it belongs to instead */
+  tint?: 1 | 2 | 3;
   limb?: number;
   /** what a limb turns about */
   y?: number;
@@ -47,6 +53,113 @@ function assemble(bits: Bit[]) {
     out.setAttribute(k, new T.Float32BufferAttribute(v, k === 'aTint' ? 1 : 3));
   return out;
 }
+const tube = (x: number, y: number, z: number, top: number, low: number, h: number, n = 12) =>
+  new T.CylinderGeometry(top, low, h, n).translate(x, y, z);
+/** Everything above the hips. `up` is how high they sit. */
+function torso(kind: 'cap' | 'dress' | 'hat', up = 0): Bit[] {
+  const head = { limb: HEAD, y: 0.8 + up, z: 0 },
+    arm = { y: 0.71 + up, z: 0 },
+    x = 0.185;
+  return [
+    { g: tube(0, 0.58 + up, 0, 0.115, 0.165, 0.38), color: '#fff', tint: 1 },
+    { g: ball(0, 0.75 + up, 0, 0.27, 0.13, 0.22), color: '#fff', tint: 1 },
+    { g: tube(0, 0.46 + up, 0, 0.168, 0.172, 0.055), color: '#6d5440' },
+    ...(kind === 'dress' ? [{ g: ball(0, 0.56 + up, 0.09, 0.2, 0.3, 0.16), color: '#f4ecdc' }] : []),
+    { g: ball(0, 0.94 + up, 0, 0.3, 0.31, 0.29), color: '#fff', tint: 3, ...head },
+    { g: ball(0, 0.92 + up, 0.15, 0.06, 0.05, 0.06, 1), color: '#fff', tint: 3, ...head },
+    ...[-1, 1].map((e): Bit => ({
+      g: ball(e * 0.065, 0.96 + up, 0.136, 0.032, 0.045, 0.02, 1),
+      color: '#2b2118',
+      ...head,
+    })),
+    {
+      g: ball(0, 0.97 + up, -0.035, 0.32, 0.3, 0.28),
+      color: kind === 'dress' ? '#fff' : '#6b4a32',
+      tint: kind === 'dress' ? 2 : undefined,
+      ...head,
+    },
+    ...(kind === 'hat'
+      ? ([
+          { g: tube(0, 1.05 + up, 0, 0.29, 0.31, 0.03, 16), color: '#fff', tint: 2, ...head },
+          { g: tube(0, 1.11 + up, 0, 0.1, 0.16, 0.12), color: '#fff', tint: 2, ...head },
+        ] as Bit[])
+      : kind === 'cap'
+        ? ([
+            { g: ball(0, 1.05 + up, -0.02, 0.35, 0.17, 0.35), color: '#fff', tint: 2, ...head },
+            { g: ball(0.02, 1.13 + up, -0.08, 0.16, 0.12, 0.2), color: '#fff', tint: 2, ...head },
+          ] as Bit[])
+        : ([{ g: ball(0, 0.83 + up, -0.12, 0.2, 0.12, 0.14), color: '#fff', tint: 2, ...head }] as Bit[])),
+    ...[1, -1].flatMap((e): Bit[] => {
+      const limb = e > 0 ? ARM : OTHER_ARM;
+      return [
+        { g: tube(e * x, 0.6 + up, 0, 0.055, 0.05, 0.25, 8), color: '#fff', tint: 1, limb, ...arm },
+        { g: ball(e * x, 0.71 + up, 0, 0.12, 0.12, 0.12, 1), color: '#fff', tint: 1, limb, ...arm },
+        { g: ball(e * x, 0.455 + up, 0, 0.09, 0.09, 0.09, 1), color: '#fff', tint: 3, limb, ...arm },
+      ];
+    }),
+    ...([
+      {
+        g: new T.CylinderGeometry(0.018, 0.018, 0.85, 6).rotateX(Math.PI / 2).translate(x, 0.45 + up, 0.24),
+        color: '#a98a68',
+      },
+      { g: new T.BoxGeometry(0.13, 0.16, 0.03).translate(x, 0.38 + up, 0.66), color: '#6f757a' },
+    ].map((b) => ({ ...b, limb: TOOL, ...arm })) as Bit[]),
+    { g: new T.BoxGeometry(0.11, 0.14, 0.11).translate(-x, 0.32 + up, 0.02), color: '#ffd27a', limb: LANTERN, ...arm },
+    {
+      g: new T.ConeGeometry(0.09, 0.08, 4).rotateY(Math.PI / 4).translate(-x, 0.43 + up, 0.02),
+      color: '#39424a',
+      limb: LANTERN + 1,
+      ...arm,
+    },
+  ];
+}
+const person = (kind: 'cap' | 'dress' | 'hat') => () =>
+  assemble([
+    ...torso(kind),
+    ...[1, -1].flatMap((e): Bit[] => {
+      const limb = { limb: e > 0 ? LEG : OTHER, y: 0.4, z: 0 };
+      return [
+        { g: tube(e * 0.075, 0.22, 0, 0.065, 0.055, 0.36, 8), color: '#7a6552', ...limb },
+        { g: ball(e * 0.075, 0.05, 0.03, 0.11, 0.1, 0.18, 1), color: '#4f3d30', ...limb },
+      ];
+    }),
+    ...(kind === 'dress' ? [{ g: tube(0, 0.29, 0, 0.15, 0.25, 0.4, 16), color: '#fff', tint: 1 } as Bit] : []),
+  ]);
+/** Horse and rider in one */
+function horseman() {
+  const coat = '#a06f4b',
+    mane = '#4f382a',
+    neck = { limb: HEAD, y: 0.8, z: 0.4 };
+  return assemble([
+    ...torso('cap', 0.52),
+    ...[1, -1].map((e): Bit => ({
+      g: tube(0, 0, 0, 0.07, 0.055, 0.42, 8)
+        .rotateZ(e * 0.35)
+        .rotateX(-0.5)
+        .translate(e * 0.27, 0.74, 0.1),
+      color: '#7a6552',
+    })),
+    { g: ball(0, 0.72, 0, 0.44, 0.46, 1.06), color: coat },
+    { g: ball(0, 0.76, 0.34, 0.38, 0.42, 0.42), color: coat },
+    { g: tube(0, 0.93, 0, 0.19, 0.24, 0.05), color: '#b5533f' },
+    { g: new T.CylinderGeometry(0.1, 0.16, 0.56, 10).rotateX(0.65).translate(0, 1, 0.56), color: coat, ...neck },
+    { g: ball(0, 1.22, 0.78, 0.2, 0.22, 0.42), color: coat, ...neck },
+    { g: ball(0, 1.17, 0.95, 0.17, 0.16, 0.16), color: '#c79a76', ...neck },
+    { g: new T.BoxGeometry(0.06, 0.6, 0.14).rotateX(0.65).translate(0, 1.09, 0.45), color: mane, ...neck },
+    { g: ball(0, 0.64, -0.6, 0.12, 0.5, 0.14), color: mane },
+    ...[1, -1].flatMap((e): Bit[] => [
+      { g: new T.ConeGeometry(0.045, 0.13, 6).translate(e * 0.07, 1.36, 0.66), color: coat, ...neck },
+      { g: ball(e * 0.095, 1.25, 0.8, 0.03, 0.05, 0.05, 1), color: '#2b2118', ...neck },
+      ...[0.34, -0.36].flatMap((z): Bit[] => {
+        const limb = { limb: e * z > 0 ? LEG : OTHER, y: 0.56, z };
+        return [
+          { g: tube(e * 0.13, 0.32, z, 0.085, 0.05, 0.5, 8), color: coat, ...limb },
+          { g: tube(e * 0.13, 0.05, z, 0.055, 0.07, 0.1, 8), color: mane, ...limb },
+        ];
+      }),
+    ]),
+  ]);
+}
 const SHAPES: Record<Look, () => T.BufferGeometry> = {
   sheep() {
     const wool: Bit[] = [
@@ -77,18 +190,74 @@ const SHAPES: Record<Look, () => T.BufferGeometry> = {
       ]),
     ]);
   },
+  hen() {
+    const head = { limb: HEAD, y: 0.26, z: 0.07 };
+    return assemble([
+      { g: ball(0, 0.2, 0, 0.21, 0.22, 0.3), color: '#fff', tint: 1 },
+      { g: ball(0, 0.27, -0.13, 0.1, 0.2, 0.16, 1), color: '#fff', tint: 1 },
+      { g: ball(0, 0.32, 0.13, 0.13, 0.19, 0.13), color: '#fff', tint: 1, ...head },
+      { g: ball(0, 0.42, 0.13, 0.04, 0.08, 0.1, 1), color: '#fff', tint: 2, ...head },
+      { g: ball(0, 0.3, 0.2, 0.04, 0.07, 0.03, 1), color: '#fff', tint: 2, ...head },
+      {
+        g: new T.ConeGeometry(0.03, 0.08, 6).rotateX(Math.PI / 2).translate(0, 0.35, 0.22),
+        color: '#fff',
+        tint: 3,
+        ...head,
+      },
+      ...[1, -1].flatMap((e): Bit[] => [
+        { g: ball(e * 0.1, 0.21, -0.02, 0.06, 0.14, 0.2, 1), color: '#fff', tint: 1 },
+        { g: ball(e * 0.055, 0.36, 0.17, 0.02, 0.025, 0.02, 1), color: '#2b2118', ...head },
+        {
+          g: tube(e * 0.05, 0.05, 0, 0.012, 0.012, 0.12, 5),
+          color: '#fff',
+          tint: 3,
+          limb: e > 0 ? LEG : OTHER,
+          y: 0.11,
+        },
+      ]),
+    ]);
+  },
+  duck() {
+    const head = { limb: HEAD, y: 0.12, z: 0.13 };
+    return assemble([
+      { g: ball(0, 0.05, 0, 0.26, 0.22, 0.44), color: '#fff', tint: 1 },
+      { g: ball(0, 0.12, -0.2, 0.13, 0.1, 0.16, 1), color: '#fff', tint: 1 },
+      { g: ball(0, 0.18, 0.16, 0.11, 0.24, 0.11), color: '#fff', tint: 2, ...head },
+      { g: ball(0, 0.3, 0.18, 0.15, 0.15, 0.17), color: '#fff', tint: 2, ...head },
+      { g: ball(0, 0.28, 0.29, 0.09, 0.035, 0.12, 1), color: '#fff', tint: 3, ...head },
+      ...[1, -1].flatMap((e): Bit[] => [
+        { g: ball(e * 0.11, 0.1, -0.04, 0.07, 0.14, 0.29, 1), color: '#fff', tint: 1 },
+        { g: ball(e * 0.065, 0.32, 0.22, 0.02, 0.03, 0.02, 1), color: '#2b2118', ...head },
+      ]),
+    ]);
+  },
+  cap: person('cap'),
+  dress: person('dress'),
+  hat: person('hat'),
+  rider: horseman,
 };
+/** How far each sinks when it lies down */
+const LOW: Partial<Record<Look, number>> = { sheep: 0.22, hen: 0.08 };
 
 const MOVE = `
-attribute vec3 aColor,aLimb,iTa,iTb;attribute float aTint;attribute vec4 iM;varying vec3 vTone;
-// iM: stride, how fast, how settled, what they are busy with
-float bend(){float swing=sin(iM.x)*min(iM.y*.55,.75),busy=iM.z;int act=int(iM.w+.5),limb=int(aLimb.z+.5);
- if(limb==1||limb==2)return (limb==1?swing:-swing)*(1.);
- if(limb==3)return act==1?busy*(1.05+.12*sin(uT*7.+iM.x)):act==2?busy*.45:.06*sin(iM.x*2.)*min(iM.y,1.);
+attribute vec3 aColor,aLimb,iTa,iTb,iTc;attribute float aTint;attribute vec4 iM;varying vec3 vTone;varying float vLit;uniform float uNight;
+// iM: stride, how fast, how settled, what they are busy with (the order of ACTS)
+float bend(){float swing=sin(iM.x)*min(iM.y*.55,.75),busy=iM.z,t=uT+fract(iM.w)*9.;int act=int(iM.w),limb=int(aLimb.z+.5);
+ if(limb==1||limb==2)return limb==1?swing:-swing;
+ if(limb==3)return act==1?busy*(EAT+.12*sin(uT*7.+iM.x)):act==2?busy*.45:act==3?busy*.09*sin(t*4.):.06*sin(iM.x*2.)*min(iM.y,1.);
+ if(limb>3){bool right=limb==4||limb==6;float a=right?-swing:swing;
+  if(limb>6)a*=.3;
+  if(act==3)a-=busy*(right?.8+.45*sin(t*5.):.35+.3*sin(t*3.1));
+  if(act==4)a-=busy*(right?1.+.6*sin(t*4.):1.1+.6*sin(t*4.));
+  if(act==5&&right)a-=busy*(2.6+.4*sin(t*12.));
+  return a;}
  return 0.;}
+// leaning over the work, from the hips up
+float lean(){return int(iM.w)==4&&(aLimb.z<.5||aLimb.z>2.5)&&position.y>.42?iM.z*(.4+.12*sin((uT+fract(iM.w)*9.)*4.)):0.;}
 vec2 turned(vec2 p,float a){float c=cos(a),s=sin(a);return vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
 `;
-const LAY = `if(int(iM.w+.5)==2){float k=iM.z;bool l=aLimb.z>.5&&aLimb.z<2.5;if(l)transformed.y*=1.-.8*k;else transformed.y-=.22*k;}`;
+const LAY = `if(int(iM.w)==2){float k=iM.z;bool l=aLimb.z>.5&&aLimb.z<2.5;if(l)transformed.y*=1.-.8*k;else transformed.y-=LOW*k;}
+int lb=int(aLimb.z+.5);if(lb==6&&(int(iM.w)!=4||iM.z<.3))transformed=vec3(0.,.6,0.);if(lb>6&&(uNight<.55||(int(iM.w)==4)))transformed=vec3(0.,.6,0.);vLit=lb==7?1.:0.;`;
 
 const CAP = touch ? 90 : 240;
 interface Crowd {
@@ -105,26 +274,33 @@ function crowd(look: Look): Crowd {
       return a;
     },
     move = attribute('iM', 4),
-    tints = [attribute('iTa', 3), attribute('iTb', 3)];
+    tints = [attribute('iTa', 3), attribute('iTb', 3), attribute('iTc', 3)];
+  const material = new T.MeshLambertMaterial();
+  material.defines = {
+    LOW: (LOW[look] ?? 0).toFixed(2),
+    EAT: look === 'hen' ? '1.5' : look === 'duck' ? '1.2' : '1.05',
+  };
   const m = patch(
-    new T.MeshLambertMaterial(),
+    material,
     (s) => {
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nuniform float uT;' + MOVE)
         .replace(
           '#include <beginnormal_vertex>',
-          '#include <beginnormal_vertex>\nfloat be=bend();objectNormal.zy=turned(objectNormal.zy,-be);',
+          '#include <beginnormal_vertex>\nfloat be=bend(),le=lean();objectNormal.zy=turned(objectNormal.zy,-be-le);',
         )
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-vTone=aTint>1.5?iTb:aTint>.5?iTa:aColor;vTone*=.8+.3*smoothstep(0.,.75,position.y);
+vTone=aTint>2.5?iTc:aTint>1.5?iTb:aTint>.5?iTa:aColor;vTone*=.8+.3*smoothstep(0.,.75,position.y);
 transformed.zy=turned(position.zy-aLimb.yx,-be)+aLimb.yx;
+transformed.zy=turned(transformed.zy-vec2(0.,.42),-le)+vec2(0.,.42);
 transformed.y+=abs(sin(iM.x))*.035*min(iM.y,1.5);${LAY}`,
         );
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vTone;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=vTone;');
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTone;varying float vLit;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=vTone;')
+        .replace('#include <opaque_fragment>', 'outgoingLight+=vec3(2.4,1.5,.55)*vLit;\n#include <opaque_fragment>');
     },
     [0.1, 12, 1],
   );
@@ -156,6 +332,69 @@ shade.frustumCulled = false;
 shade.renderOrder = 1;
 scene.add(shade);
 
+/** What people say has no words: a few painted signs in a bubble */
+const TALK = 40;
+function signs() {
+  const c = document.createElement('canvas');
+  c.width = 128 * SAYS.length;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  g.lineWidth = 7;
+  g.lineCap = g.lineJoin = 'round';
+  SAYS.forEach((what, i) => {
+    g.setTransform(1, 0, 0, 1, i * 128, 0);
+    g.strokeStyle = '#2b2118';
+    g.fillStyle = '#fbf3df';
+    const p = new Path2D(
+      what === 'cross'
+        ? 'M64 8 78 24 98 14 98 34 120 40 106 56 118 74 96 78 90 96 72 88 60 120 52 88 32 96 30 78 8 72 22 56 10 38 32 34 34 14 52 24Z'
+        : 'M20 14H108Q118 14 118 26V76Q118 88 108 88H72L58 114 52 88H20Q10 88 10 76V26Q10 14 20 14Z',
+    );
+    g.fill(p);
+    g.stroke(p);
+    g.fillStyle = g.strokeStyle = what === 'cross' ? '#b5432f' : what === 'heart' ? '#d0574a' : '#5c4a3a';
+    if (what === 'chat')
+      for (const x of [40, 64, 88]) {
+        g.beginPath();
+        g.arc(x, 52, 7.5, 0, 7);
+        g.fill();
+      }
+    if (what === 'cross') g.stroke(new Path2D('M38 56C44 40 56 44 50 56S66 70 68 54M84 36V56M84 70V71'));
+    if (what === 'heart')
+      g.fill(new Path2D('M64 78C28 54 40 28 56 32 61 33 63 37 64 41 65 37 67 33 72 32 88 28 100 54 64 78Z'));
+    if (what === 'tune') {
+      g.stroke(new Path2D('M52 68V32L84 26V62'));
+      for (const [x, y] of [
+        [45, 69],
+        [77, 63],
+      ] as const) {
+        g.beginPath();
+        g.ellipse(x, y, 10, 8, -0.3, 0, 7);
+        g.fill();
+      }
+    }
+  });
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+}
+const say = new T.Points(
+  new T.BufferGeometry()
+    .setAttribute('position', new T.BufferAttribute(new Float32Array(TALK * 3), 3))
+    .setAttribute('aSay', new T.BufferAttribute(new Float32Array(TALK * 2), 2)),
+  new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { tS: { value: signs() }, uPx: uniforms.px },
+    vertexShader:
+      'attribute vec2 aSay;uniform float uPx;varying float vS;void main(){vS=aSay.x;vec4 v=viewMatrix*vec4(position,1.);float o=min(1.,aSay.y*5.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(.5*o*uPx/-v.z,0.,120.);}',
+    fragmentShader: `uniform sampler2D tS;varying float vS;void main(){vec4 c=texture2D(tS,vec2((gl_PointCoord.x+floor(vS+.5))/${SAYS.length}.,1.-gl_PointCoord.y));if(c.a<.05)discard;gl_FragColor=vec4(c.rgb*.9,c.a);}`,
+  }),
+);
+say.frustumCulled = false;
+say.renderOrder = 4;
+scene.add(say);
+
 const M = new T.Matrix4(),
   Q = new T.Quaternion(),
   L = new T.Quaternion(),
@@ -165,14 +404,24 @@ const M = new T.Matrix4(),
   Z = new T.Vector3(),
   UP = new T.Vector3(0, 1, 0),
   col = new T.Color();
+const SMALL = new Set<Look>(['sheep', 'hen']),
+  WIDE: Partial<Record<Look, [number, number]>> = {
+    sheep: [0.72, 1.05],
+    rider: [0.8, 1.6],
+    hen: [0.34, 0.42],
+    duck: [0.36, 0.55],
+  };
 const FAR = touch ? 70 : 110;
 
 /** Show everyone who is near enough to be seen */
 export function drawCreatures() {
   const n: Partial<Record<Look, number>> = {};
-  let shadows = 0;
+  let shadows = 0,
+    bubbles = 0;
   for (const b of beings) {
-    const y = groundAt(b.x, b.z);
+    if (b.here < 0.02) continue;
+    const swims = b.look === 'duck',
+      y = swims ? Math.max(groundAt(b.x, b.z), samp(W, b.x, b.z), 0) : floorAt(b.x, b.z);
     if (V.set(b.x, y, b.z).distanceToSquared(cam.position) > FAR * FAR) continue;
     const c = (crowds[b.look] ??= crowd(b.look)),
       i = n[b.look] ?? 0;
@@ -182,19 +431,38 @@ export function drawCreatures() {
       // pops up a little too big before it settles, like the buildings do
       q = b.here - 1,
       size = b.size * Math.max(0.001, 1 + 2.7 * q * q * q + 1.7 * q * q);
-    U.set(
-      groundAt(b.x - e, b.z) - groundAt(b.x + e, b.z),
-      2 * e,
-      groundAt(b.x, b.z - e) - groundAt(b.x, b.z + e),
-    ).normalize();
-    L.setFromUnitVectors(UP, U);
+    if (swims || y > groundAt(b.x, b.z) + 0.05) U.copy(UP);
+    else
+      U.set(
+        groundAt(b.x - e, b.z) - groundAt(b.x + e, b.z),
+        2 * e,
+        groundAt(b.x, b.z - e) - groundAt(b.x, b.z + e),
+      ).normalize();
+    // people stand upright, animals along the slope
+    L.setFromUnitVectors(UP, SMALL.has(b.look) ? U : UP);
     M.compose(V, Q.setFromEuler(E.set(0, b.a, 0)).premultiply(L), Z.setScalar(size));
     c.mesh.setMatrixAt(i, M);
-    c.move.setXYZW(i, b.step, b.v / b.size, b.settled, ACTS.indexOf(b.act));
+    c.move.setXYZW(i, b.step, b.v / b.size, b.settled, ACTS.indexOf(busyWith(b)) + (b.s % 97) / 100);
     b.tints.forEach((t, k) => col.set(t).toArray(c.tints[k]!.array, i * 3));
-    M.compose(V.addScaledVector(U, 0.03), Q, Z.set(size * 0.72, size, size * 1.05));
+    if (b.say && bubbles < TALK) {
+      const p = say.geometry.attributes.position!,
+        k = say.geometry.attributes.aSay!;
+      p.setXYZ(bubbles, b.x, y + (b.look === 'rider' ? 2.05 : 1.5) * size, b.z);
+      k.setXY(bubbles++, SAYS.indexOf(b.say.what), b.say.time);
+    }
+    if (shadows >= shade.instanceMatrix.count) continue;
+    L.setFromUnitVectors(UP, U);
+    const [wide, long] = WIDE[b.look] ?? [0.5, 0.5];
+    M.compose(
+      V.addScaledVector(U, 0.03),
+      Q.setFromEuler(E.set(0, b.a, 0)).premultiply(L),
+      Z.set(size * wide, size, size * long),
+    );
     shade.setMatrixAt(shadows++, M);
   }
+  say.geometry.setDrawRange(0, bubbles);
+  say.visible = bubbles > 0;
+  for (const k of ['position', 'aSay']) say.geometry.attributes[k]!.needsUpdate = true;
   shade.count = shadows;
   if (shadows) shade.instanceMatrix.needsUpdate = true;
   for (const [k, c] of Object.entries(crowds) as [Look, Crowd][]) {

@@ -4,7 +4,7 @@ import { banks, outside } from '../core/terrain';
 import { localStyle, st } from '../core/village';
 import type { House, Pt, Stroke, Tree, Yard } from '../core/types';
 import { grown, outline } from '../core/yards';
-import { survey } from '../world/place';
+import { survey, type Place } from '../world/place';
 import { answer, type Answer, type Thing } from '../world/rules';
 import { autoBridges, bridge } from './bridge';
 import { house } from './house';
@@ -110,7 +110,7 @@ function styleBy(s: Stroke, reach: number) {
   return best?.k ?? localStyle(...s.p[0]!);
 }
 /** What the rules made of the village the last time */
-export let world: Answer = { things: [], herds: [] };
+export let world: Answer & { place: Place } = { place: { areas: [], crossings: [] }, things: [], herds: [] };
 /** Bridges are made of what the houses around them are: wood among log houses, stone elsewhere */
 function wooden(s: Stroke) {
   if (s.k) return s.k === 2;
@@ -190,7 +190,8 @@ export function buildParts() {
     const style = y.k ? 0 : styleBy(y, 14);
     chunk('y' + y.s, [y.p, y.k, y.born, style, under(y)].join(), () => yard(y, style));
   }
-  world = answer(survey(st.houses.filter((h) => plans.get(h.s)?.kind === 'barn')));
+  const place = survey(st.houses.filter((h) => plans.get(h.s)?.kind === 'barn'));
+  world = { place, ...answer(place) };
   const cells = new Map<string, Thing[]>();
   for (const t of world.things) {
     const k = 'x' + Math.floor(t.x / 6) + '_' + Math.floor(t.z / 6);

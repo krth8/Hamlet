@@ -94,13 +94,18 @@ function stairs(f: Stroke) {
   }
 }
 
-/** A boardwalk: planks on beams, level over wet and uneven ground */
-function boards(f: Stroke) {
-  const p = curve(f.p, 0.27),
-    r = rng(f.s + 5);
+/** Where a boardwalk goes and how high: level over wet and uneven ground */
+export function boardwalk(f: Stroke) {
+  const p = curve(f.p, 0.27);
   let y = p.map((q) => Math.max(samp(H, ...q), samp(W, ...q), 0) + 0.12);
   for (let n = 0; n < 6; n++)
     y = y.map((v, i) => Math.max(v, (y[Math.max(0, i - 1)]! + v * 2 + y[Math.min(y.length - 1, i + 1)]!) / 4));
+  return { p, y };
+}
+/** Planks on beams */
+function boards(f: Stroke) {
+  const { p, y } = boardwalk(f),
+    r = rng(f.s + 5);
   for (let i = 0; i < p.length; i++) {
     const a = Math.max(0, i - 1),
       b = Math.min(p.length - 1, i + 1),

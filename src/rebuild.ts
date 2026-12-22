@@ -1,6 +1,6 @@
 import { rebuildGround } from './core/terrain';
-import { buildParts, world } from './generators/build';
-import { settle } from './life/life';
+import { buildParts } from './generators/build';
+import { unsettle } from './life/life';
 import { air } from './render/air';
 import { tendWoods } from './render/backdrop';
 import { tendRocks } from './render/rocks';
@@ -21,7 +21,7 @@ export function rebuild() {
   if (changed.size) growGrass();
   buildParts();
   uploadParts();
-  settle(world);
+  unsettle();
   placeLamps();
   air();
   run.shadow = Math.max(run.shadow, 0.1);

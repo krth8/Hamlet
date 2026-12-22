@@ -1,22 +1,45 @@
-import type { Answer } from '../world/rules';
+import { version } from '../core/grid';
+import { st } from '../core/village';
+import { plans, world } from '../generators/build';
+import { chart } from '../world/roads';
 import { live, type Being } from './being';
+import { fowl, shoo } from './fowl';
+import { folk, greet, meet } from './people';
 import { forgetFlocks, sheep, startle } from './sheep';
 
 /** Everyone in the landscape. Nothing here is saved: the village says who there should be. */
 export let beings: Being[] = [];
 
-/** The village changed, so some may move in and others leave */
-export function settle({ herds, things }: Answer) {
-  const old = new Map(beings.filter((b) => !b.leaving).map((b) => [b.id, b]));
+let wait = Infinity,
+  known = '';
+/** The village may have changed. While something is being drawn it does so all the time, so wait until it is quiet. */
+export const unsettle = () => void (wait = 0.3);
+/** All that matters to those who live there */
+const sign = () => JSON.stringify({ ...st, trees: 0, cut: 0 }) + version.join();
+/** Some may move in and others leave */
+export function settle() {
+  wait = Infinity;
+  const sig = sign();
+  if (sig === known) return;
+  known = sig;
+  const { place, herds, things } = world,
+    old = new Map(beings.filter((b) => !b.leaving).map((b) => [b.id, b]));
   forgetFlocks();
-  const now = sheep(herds, things, old),
+  chart(plans);
+  const now = [...folk(place, things, old), ...sheep(herds, things, old), ...fowl(old)],
     ids = new Set(now.map((b) => b.id)),
     gone = beings.filter((b) => b.leaving || !ids.has(b.id));
   for (const b of gone) b.leaving = true;
   beings = [...now, ...gone];
 }
 export function stepLife(dt: number) {
+  if ((wait -= dt) <= 0) settle();
   beings = live(beings, dt);
+  meet(beings, dt);
 }
 /** A tap on the ground */
-export const poke = (x: number, z: number) => startle(beings, x, z);
+export function poke(x: number, z: number) {
+  if (greet(beings, x, z)) return;
+  startle(beings, x, z);
+  shoo(beings, x, z);
+}

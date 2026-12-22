@@ -2,9 +2,12 @@ import { mix } from '../core/math';
 import type { Pt } from '../core/types';
 
 /** What someone can be busy with while standing still. The order is known to the shader in render/creatures. */
-export const ACTS = ['stand', 'eat', 'rest', 'talk', 'work', 'sit', 'wave', 'ride'] as const;
+export const ACTS = ['stand', 'eat', 'rest', 'talk', 'work', 'wave'] as const;
 export type Act = (typeof ACTS)[number];
-export type Look = 'sheep';
+export type Look = 'sheep' | 'hen' | 'duck' | 'cap' | 'dress' | 'hat' | 'rider';
+/** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
+export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
+export type Say = (typeof SAYS)[number];
 
 /** The next thing to do: go somewhere, and then be busy for a while */
 export interface Task {
@@ -15,6 +18,10 @@ export interface Task {
   time?: number;
   /** a point to turn to on arrival */
   face?: Pt;
+  /** out of sight once there, having gone in through a door */
+  inside?: boolean;
+  /** on horseback, say */
+  look?: Look;
 }
 /**
  * Anyone who moves about, person or animal. They all walk, turn and keep apart in the same way; only `next`, which
@@ -30,18 +37,22 @@ export interface Being {
   a: number;
   size: number;
   /** colours of the parts that differ from one to another */
-  tints: [string, string];
+  tints: [string, string, string];
   next(b: Being): Task;
   route: Pt[];
   pace: number;
   act: Act;
   time: number;
   face?: Pt;
+  inside: boolean;
+  /** something came up: stop for so many seconds, turn to a point, and then go on */
+  halt?: { time: number; act: Act; face: Pt };
+  say?: { what: Say; time: number };
   /** speed right now, how far into its stride, and how much it has settled into `act` */
   v: number;
   step: number;
   settled: number;
-  /** 0 to 1 while appearing, and back again once `leaving` */
+  /** 0 to 1 while appearing, and back again once `leaving` or inside */
   here: number;
   leaving?: boolean;
 }
@@ -51,6 +62,7 @@ export const being = (b: Pick<Being, 'id' | 'look' | 's' | 'x' | 'z' | 'a' | 'si
   pace: 1,
   act: 'stand',
   time: 0,
+  inside: false,
   v: 0,
   step: 0,
   settled: 0,
@@ -70,18 +82,29 @@ export function give(b: Being, t: Task) {
   b.act = t.act ?? 'stand';
   b.time = t.time ?? 0;
   b.face = t.face;
+  b.inside = t.inside ?? false;
+  if (t.look) b.look = t.look;
 }
+export const busyWith = (b: Being) => b.halt?.act ?? b.act;
+/** Can be met and spoken to */
+export const out = (b: Being) => b.here > 0.9 && !b.leaving && !b.inside;
+
 /** Move everyone on. Returns those who are still there. */
 export function live(all: Being[], dt: number): Being[] {
   for (const b of all) {
-    b.here = Math.max(0, Math.min(1, b.here + (b.leaving ? -dt : dt) * 2.5));
+    const hidden = b.leaving || (b.inside && !b.route.length);
+    b.here = Math.max(0, Math.min(1, b.here + (hidden ? -dt : dt) * 2.5));
     if (b.leaving) continue;
+    if (b.say && (b.say.time -= dt) <= 0) delete b.say;
     const to = b.route[0];
     let want = 0;
-    if (to) {
+    if (b.halt) {
+      turnTo(b, ...b.halt.face, dt * 5);
+      if ((b.halt.time -= dt) <= 0) delete b.halt;
+    } else if (to) {
       const far = Math.hypot(to[0] - b.x, to[1] - b.z),
         last = b.route.length === 1;
-      if (far < (last ? 0.12 : 0.4)) b.route.shift();
+      if (far < (last ? 0.12 : 0.45)) b.route.shift();
       else {
         const off = turnTo(b, ...to, dt * 4.5);
         want = off > 1.2 ? 0 : b.pace * Math.cos(off) * (last ? Math.min(1, 0.25 + far) : 1);
@@ -92,7 +115,7 @@ export function live(all: Being[], dt: number): Being[] {
       if (b.time <= 0) give(b, b.next(b));
     }
     b.v = mix(b.v, want, Math.min(1, dt * 7));
-    b.settled = mix(b.settled, b.route.length ? 0 : 1, Math.min(1, dt * 4));
+    b.settled = mix(b.settled, b.route.length && !b.halt ? 0 : 1, Math.min(1, dt * 5));
     b.x += Math.sin(b.a) * b.v * dt;
     b.z += Math.cos(b.a) * b.v * dt;
     b.step += (b.v * dt * 7) / b.size;
@@ -104,6 +127,7 @@ export function live(all: Being[], dt: number): Being[] {
 function apart(all: Being[], dt: number) {
   const cells = new Map<number, Being[]>();
   for (const b of all) {
+    if (b.here < 0.5) continue;
     const i = Math.floor(b.x),
       j = Math.floor(b.z);
     for (let p = -1; p < 2; p++)
@@ -112,7 +136,7 @@ function apart(all: Being[], dt: number) {
           const x = b.x - o.x,
             z = b.z - o.z,
             d = Math.hypot(x, z) || 0.01,
-            room = 0.36 * (b.size + o.size);
+            room = 0.3 * (girth(b) + girth(o));
           if (d >= room) continue;
           const push = ((room - d) / d) * Math.min(1, dt * 5) * 0.5,
             [p1, p2] = [b.v > 0.1 || o.v < 0.1 ? 1 : 0, o.v > 0.1 || b.v < 0.1 ? 1 : 0];
@@ -126,3 +150,4 @@ function apart(all: Being[], dt: number) {
     else cells.set(k, [b]);
   }
 }
+const girth = (b: Being) => (b.look === 'sheep' ? 1.2 : b.look === 'rider' ? 1.5 : 0.8) * b.size;

@@ -311,13 +311,15 @@ function rows(y: Yard, p: Pt[], garden: boolean) {
   const r = rng(y.s + 1),
     crop = CROPS[y.s % CROPS.length]!,
     gap = 0.72;
-  along(p, gap, 0.9, 0.45, (x, z, _, a) => {
-    const c = Math.cos(a) * 0.45,
-      s = Math.sin(a) * 0.45,
-      slope = Math.atan2(samp(H, x + c, z + s) - samp(H, x - c, z - s), 0.9);
-    frame(x, samp(H, x, z), z, -a);
-    put('stone', 0, 0.01, 0, 0.93, 0.2, 0.44, pick(EARTH, r), r() * 0.3, 0, 0, slope, 0.94 + r() * 0.12);
-  });
+  // corn hides its furrows
+  if (garden || crop !== wheat)
+    along(p, gap, 0.9, 0.45, (x, z, _, a) => {
+      const c = Math.cos(a) * 0.45,
+        s = Math.sin(a) * 0.45,
+        slope = Math.atan2(samp(H, x + c, z + s) - samp(H, x - c, z - s), 0.9);
+      frame(x, samp(H, x, z), z, -a);
+      put('stone', 0, 0.01, 0, 0.93, 0.2, 0.44, pick(EARTH, r), r() * 0.3, 0, 0, slope, 0.94 + r() * 0.12);
+    });
   // plants stand a little apart in a big field, so that it does not use up all the parts
   const step = clamp(Math.sqrt(p.length) * 0.05, 0.42, 0.75);
   along(p, gap, garden ? 0.45 : step, 0.55, (x, z, row, a) => {

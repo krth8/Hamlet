@@ -1,0 +1,239 @@
+import { curve } from '../core/curves';
+import { H, W, groundAt, samp, trodden } from '../core/grid';
+import { outside } from '../core/terrain';
+import type { House, Pt } from '../core/types';
+import { st } from '../core/village';
+import { grown, GARDEN, outline } from '../core/yards';
+import { deck, spans } from '../generators/bridge';
+import { boardwalk } from '../generators/path';
+import { offSide, world, type Plan } from '../generators/plan';
+
+/** The paths as something to walk on: points joined to the next ones, across bridges and where paths meet */
+interface Node {
+  x: number;
+  z: number;
+  to: [node: number, length: number][];
+  /** which part of the net it is in. Between different parts there is no way. */
+  net: number;
+}
+/** Somewhere to go */
+export interface Spot {
+  x: number;
+  z: number;
+  /** where the way from here meets the net, or -1 */
+  node: number;
+  /** a door: the last step, in through it */
+  into?: Pt;
+  h?: House;
+}
+/** Points by the square they are in, for finding what is close */
+class Squares<V extends { x: number; z: number }> {
+  private m = new Map<number, V[]>();
+  constructor(private size: number) {}
+  private key = (i: number, j: number) => i * 8192 + j;
+  add(v: V) {
+    const k = this.key(Math.floor(v.x / this.size), Math.floor(v.z / this.size)),
+      l = this.m.get(k);
+    if (l) l.push(v);
+    else this.m.set(k, [v]);
+  }
+  /** Everything within reach, in no order */
+  near(x: number, z: number, reach: number): V[] {
+    const out: V[] = [],
+      n = Math.ceil(reach / this.size),
+      i = Math.floor(x / this.size),
+      j = Math.floor(z / this.size);
+    for (let p = -n; p <= n; p++)
+      for (let q = -n; q <= n; q++)
+        for (const v of this.m.get(this.key(i + p, j + q)) ?? []) if (Math.hypot(v.x - x, v.z - z) < reach) out.push(v);
+    return out;
+  }
+}
+
+let nodes: Node[] = [],
+  close = new Squares<Node & { i: number }>(2),
+  raised = new Squares<{ x: number; z: number; y: number }>(1),
+  fences = new Squares<{ x: number; z: number }>(1);
+export let doors: Spot[] = [];
+
+/** Height of what one walks on: a bridge, planks or the ground */
+export function floorAt(x: number, z: number) {
+  let best = 0.75,
+    y = groundAt(x, z);
+  for (const q of raised.near(x, z, best)) {
+    const d = Math.hypot(q.x - x, q.z - z);
+    if (d < best) [best, y] = [d, Math.max(q.y, groundAt(x, z))];
+  }
+  return y;
+}
+/** In the water, without a bridge or planks */
+const wet = (x: number, z: number) =>
+  Math.max(0, samp(W, x, z)) - samp(H, x, z) > 0.12 && !raised.near(x, z, 0.75).length;
+export const fenced = (x: number, z: number) => fences.near(x, z, 0.3).length > 0;
+/** Can one walk straight from one point to another, off the path? */
+export function clear([a, b]: Pt, [c, d]: Pt) {
+  const n = Math.ceil(Math.hypot(c - a, d - b) / 0.25);
+  for (let i = 0; i <= n; i++) {
+    const x = a + ((c - a) * i) / n,
+      z = b + ((d - b) * i) / n;
+    if (wet(x, z) || fenced(x, z) || st.houses.some((h) => outside(h, x, z) < 0.12)) return false;
+  }
+  return true;
+}
+
+export function chart(plans: Map<number, Plan>) {
+  nodes = [];
+  close = new Squares(2);
+  raised = new Squares(1);
+  fences = new Squares(1);
+  const raise = (line: Pt[]) => {
+    const { pts, dk } = deck(line);
+    if (pts.length > 3) pts.forEach(([x, z], i) => raised.add({ x, z, y: dk(i / (pts.length - 1)) + 0.04 }));
+  };
+  for (const f of st.paths)
+    if (f.k === 3) {
+      const { p, y } = boardwalk(f);
+      p.forEach(([x, z], i) => raised.add({ x, z, y: y[i]! + 0.06 }));
+    } else for (const s of spans(f)) raise(s.p);
+  for (const b of st.bridges) raise(b.p);
+  for (const y of st.yards) {
+    if (grown(y) && y.k !== GARDEN) continue;
+    const p = curve(y.p, 0.25),
+      ring = y.k === GARDEN || outline(y);
+    for (const [x, z] of p) if (trodden(x, z) < 70) fences.add({ x, z });
+    const a = p[0]!,
+      b = p[p.length - 1]!,
+      gap = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    // the ends are joined
+    if (ring && gap < 12)
+      for (let t = 0; t < gap; t += 0.25) {
+        const x = a[0] + ((b[0] - a[0]) * t) / gap,
+          z = a[1] + ((b[1] - a[1]) * t) / gap;
+        if (trodden(x, z) < 70) fences.add({ x, z });
+      }
+  }
+
+  const link = (a: number, b: number) => {
+    const d = Math.hypot(nodes[a]!.x - nodes[b]!.x, nodes[a]!.z - nodes[b]!.z);
+    nodes[a]!.to.push([b, d]);
+    nodes[b]!.to.push([a, d]);
+  };
+  for (const [strokes, reach] of [
+    [st.paths, 0.95],
+    [st.bridges, 1.9],
+  ] as const)
+    for (const f of strokes) {
+      const first = nodes.length,
+        p = curve(f.p, 0.5);
+      let last = -1;
+      p.forEach(([x, z], k) => {
+        const shut = wet(x, z) || st.houses.some((h) => outside(h, x, z) < -0.15 && !plans.get(h.s)?.pass);
+        if (shut) return void (last = -1);
+        const i = nodes.length,
+          end = k === 0 || k === p.length - 1;
+        nodes.push({ x, z, to: [], net: -1 });
+        if (last >= 0) link(last, i);
+        // other paths, or the same one further back
+        const others = close
+          .near(x, z, end ? Math.max(reach, 1.3) : 0.95)
+          .filter((o) => o.i < first || i - o.i > 5)
+          .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+        if (others[0]) link(others[0].i, i);
+        close.add(Object.assign(nodes[i]!, { i }));
+        last = i;
+      });
+    }
+  nodes.forEach((n, i) => {
+    if (n.net >= 0) return;
+    const all = [i];
+    n.net = i;
+    for (const a of all)
+      for (const [b] of nodes[a]!.to)
+        if (nodes[b]!.net < 0) {
+          nodes[b]!.net = i;
+          all.push(b);
+        }
+  });
+  doors = st.houses.flatMap((h) => {
+    const p = plans.get(h.s);
+    if (!p) return [];
+    return p.doors.slice(0, 1).map(([s, u]) => {
+      const half = (s % 2 ? p.w : p.d) / 2,
+        [x, z] = world(h, ...offSide(s, u, half + 0.55));
+      return { ...spot(x, z), into: world(h, ...offSide(s, u, half - 0.25)), h };
+    });
+  });
+}
+/** A place with its way to the net, if there is one near */
+export function spot(x: number, z: number, reach = 14): Spot {
+  const l = close
+    .near(x, z, reach)
+    .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))
+    .filter((_, i) => i < 6 || i % 12 === 0)
+    .slice(0, 14);
+  return { x, z, node: l.find((n) => clear([x, z], [n.x, n.z]))?.i ?? -1 };
+}
+export const net = (s: Spot) => (s.node < 0 ? -1 : nodes[s.node]!.net);
+
+/** The way from one spot to another along the paths, or straight over the grass when they are close. Null: no way. */
+export function route(from: Spot, to: Spot): Pt[] | null {
+  const direct = Math.hypot(from.x - to.x, from.z - to.z);
+  if (direct < 9 && clear([from.x, from.z], [to.x, to.z])) return [[to.x, to.z]];
+  if (net(from) < 0 || net(from) !== net(to)) return null;
+  // from the end to the beginning, so that the way comes out in order
+  const goal = nodes[from.node]!,
+    cost = new Map([[to.node, 0]]),
+    next = new Map<number, number>(),
+    done = new Set<number>(),
+    heap: [number, number][] = [[0, to.node]];
+  const push = (v: [number, number]) => {
+      let i = heap.push(v) - 1;
+      while (i && heap[(i - 1) >> 1]![0] > v[0]) {
+        heap[i] = heap[(i - 1) >> 1]!;
+        i = (i - 1) >> 1;
+      }
+      heap[i] = v;
+    },
+    pop = () => {
+      const top = heap[0]!,
+        v = heap.pop()!;
+      if (!heap.length) return top;
+      let i = 0;
+      for (;;) {
+        let c = i * 2 + 1;
+        if (c + 1 < heap.length && heap[c + 1]![0] < heap[c]![0]) c++;
+        if (c >= heap.length || heap[c]![0] >= v[0]) break;
+        heap[i] = heap[c]!;
+        i = c;
+      }
+      heap[i] = v;
+      return top;
+    };
+  while (heap.length) {
+    const [, i] = pop();
+    if (i === from.node) break;
+    if (done.has(i)) continue;
+    done.add(i);
+    for (const [j, d] of nodes[i]!.to) {
+      const c = cost.get(i)! + d;
+      if (c >= (cost.get(j) ?? 1e9)) continue;
+      cost.set(j, c);
+      next.set(j, i);
+      push([c + Math.hypot(nodes[j]!.x - goal.x, nodes[j]!.z - goal.z), j]);
+    }
+  }
+  const line: Pt[] = [];
+  for (let i: number | undefined = from.node; i !== undefined; i = next.get(i)) line.push([nodes[i]!.x, nodes[i]!.z]);
+  // everyone keeps to the right, so that those who meet can pass
+  const out: Pt[] = line.flatMap(([x, z], i): Pt[] => {
+    if (i % 2 && i < line.length - 1) return [];
+    const [a, b] = line[Math.max(0, i - 1)]!,
+      [c, d] = line[Math.min(line.length - 1, i + 1)]!,
+      l = Math.hypot(c - a, d - b) || 1;
+    return [[x - ((d - b) / l) * 0.24, z + ((c - a) / l) * 0.24]];
+  });
+  out.push([to.x, to.z]);
+  return out;
+}
+export const lengthOf = (p: Pt[]) =>
+  p.reduce((s, q, i) => s + (i ? Math.hypot(q[0] - p[i - 1]![0], q[1] - p[i - 1]![1]) : 0), 0);

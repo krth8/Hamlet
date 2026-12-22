@@ -95,7 +95,11 @@ export function sheep(herds: Herd[], things: Thing[], old: Map<string, Being>): 
         z,
         a: r() * 6.283,
         size: lamb ? 0.62 : 0.9 + r() * 0.2,
-        tints: [dark ? '#6f6058' : WOOL[Math.floor(r() * WOOL.length)]!, dark || r() < 0.4 ? '#4a4038' : '#e6d2b8'],
+        tints: [
+          dark ? '#6f6058' : WOOL[Math.floor(r() * WOOL.length)]!,
+          dark || r() < 0.4 ? '#4a4038' : '#e6d2b8',
+          '#fff',
+        ],
         next,
       });
     });

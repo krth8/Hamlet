@@ -5,14 +5,11 @@ import type { Pt, Rand, Stroke } from '../core/types';
 import { frame, put, setBorn } from './parts';
 import { STONE } from './style';
 
-export function bridge(pts: Pt[], seed: number, b?: number, wood = false) {
+/** Where a bridge goes and how high it is: along it, `t` runs from 0 to 1 */
+export function deck(pts: Pt[]) {
   pts = curve(pts, 0.34);
-  const n = pts.length;
-  if (n < 4) return;
-  const r = rng(seed);
-  setBorn(b);
-  const L = (n - 1) * 0.34,
-    wid = 0.72,
+  const n = pts.length,
+    L = (n - 1) * 0.34,
     y0 = samp(H, ...pts[0]),
     y1 = samp(H, ...pts[n - 1]);
   let wl = -9;
@@ -28,6 +25,15 @@ export function bridge(pts: Pt[], seed: number, b?: number, wood = false) {
   const lift = (t: number) => Math.sin(Math.PI * t);
   const dk = (t: number) =>
     Math.max(mix(y0, y1, t) + rise * lift(t), Math.min(wl + 0.75, mix(y0, y1, t) + 3 * lift(t) + 0.0)) + 0.06;
+  return { pts, L, wl, dk };
+}
+export function bridge(line: Pt[], seed: number, b?: number, wood = false) {
+  const { pts, L, wl, dk } = deck(line),
+    n = pts.length,
+    wid = 0.72;
+  if (n < 4) return;
+  const r = rng(seed);
+  setBorn(b);
   if (wood) return timber(pts, r, dk);
   const na = Math.max(1, Math.round(L / 4.2)),
     sp = L / na;
@@ -185,7 +191,9 @@ function timber(pts: Pt[], r: Rand, dk: (t: number) => number) {
   }
 }
 
-export function autoBridges(f: Stroke, wood = false) {
+/** The stretches of a path that need a bridge over a stream */
+export function spans(f: Stroke) {
+  const out: { p: Pt[]; s: number }[] = [];
   const p = curve(f.p, 0.3),
     wet = p.map((q) => samp(W, ...q) - samp(H, ...q) > 0.04);
   let a = -1;
@@ -199,13 +207,10 @@ export function autoBridges(f: Stroke, wood = false) {
       const s = Math.max(0, a - 4),
         z = Math.min(p.length - 1, i + 3);
       if (z - s > 4)
-        bridge(
-          p.slice(s, z + 1).filter((_, k, l) => k % 4 == 0 || k == l.length - 1),
-          f.s + a,
-          f.born,
-          wood,
-        );
+        out.push({ p: p.slice(s, z + 1).filter((_, k, l) => k % 4 == 0 || k == l.length - 1), s: f.s + a });
       a = -1;
     }
   }
+  return out;
 }
+export const autoBridges = (f: Stroke, wood = false) => spans(f).forEach(({ p, s }) => bridge(p, s, f.born, wood));
