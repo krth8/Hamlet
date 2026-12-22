@@ -101,10 +101,10 @@ export function put(
   M.compose(V.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), Sc.set(a, b, c))
     .premultiply(F)
     .toArray(m.matrix, k * 16);
-  if (t !== 'glass')
-    col
-      .set(color)
-      .multiplyScalar(shade)
-      .toArray(m.color, k * 3);
+  // glass has the colour of the hour, so only its brightness is its own
+  col
+    .set(t === 'glass' ? 0xffffff : color)
+    .multiplyScalar(shade)
+    .toArray(m.color, k * 3);
   m.birth[k] = calm ? -99 : born + delay + Math.max(0, m.matrix[k * 16 + 13]! - foot) * climb;
 }

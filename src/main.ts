@@ -7,6 +7,7 @@ import { batches } from './generators/parts';
 import { camera, cs, ct, fit } from './input/camera';
 import { busy, listen, tick } from './input/pointer';
 import { growGrass, moveGrass, quality, thin } from './render/grass';
+import { lightLamps } from './render/lamps';
 import { detailGround } from './render/ground';
 import { FX, PH, PW, draw, paintGrass } from './render/post';
 import { R3, U, haze, scene, setLight, shade, turnLight, turning } from './render/stage';
@@ -66,6 +67,7 @@ export function step(now: number) {
   thin(cs.d);
   haze(cs.d);
   turnLight(dt);
+  lightLamps(dt);
   shade(cs.x, cs.z, cs.d);
   detailWoods();
   detailGround();
