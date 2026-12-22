@@ -1,4 +1,4 @@
-import type { Matrix4 } from 'three';
+import type { Matrix4 } from 'three/webgpu';
 import { P, RX, RY, RZ, T, any, clear, ground, mul, now, spot } from './kit';
 import { leanRoof, roof } from './roof';
 

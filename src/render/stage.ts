@@ -1,65 +1,67 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { calm, run, touch } from '../state';
-export const glassMat = new T.MeshBasicMaterial();
+import { type Bit, Fn, shared, texture, vec2 } from './tsl';
 const LAMP = new T.Color('#ffc35c').multiplyScalar(1.7);
+export const glassMat = new T.MeshBasicNodeMaterial(),
+  /** colour of window panes: dark by day, lit at night */
+  glow = shared(new T.Color());
 export const cv = document.getElementById('c') as HTMLCanvasElement,
-  R3 = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+  /** Draws with WebGPU where there is such a thing, and with WebGL 2 elsewhere. `#gl` asks for the latter. */
+  R3 = new T.WebGPURenderer({
+    canvas: cv,
+    antialias: false,
+    powerPreference: 'high-performance',
+    forceWebGL: /gl/.test(location.hash),
+  });
 R3.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.3 : 2));
 R3.shadowMap.enabled = true;
-R3.shadowMap.type = T.PCFSoftShadowMap;
-R3.shadowMap.autoUpdate = false;
-R3.toneMapping = T.ACESFilmicToneMapping;
+R3.shadowMap.type = T.PCFShadowMap;
+// the last pass of post.ts does both of these
+R3.toneMapping = T.NoToneMapping;
+R3.outputColorSpace = T.LinearSRGBColorSpace;
 export const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(32, 1, 0.5, 1500);
 const fog = new T.Fog(0xffffff, 350, 950);
 scene.fog = fog;
-// Sunlight falls in soft steps instead of a smooth ramp, like two washes of paint
-T.ShaderChunk.lights_lambert_pars_fragment = T.ShaderChunk.lights_lambert_pars_fragment
-  .replace(
-    'varying vec3 vViewPosition;',
-    'varying vec3 vViewPosition;\nuniform float uInk;\n#ifndef GLOSS\n#define GLOSS 0.\n#define SHINE 20.\n#define OWN 0.\n#endif\nfloat gloss=GLOSS,shine=SHINE,own=OWN;vec3 tilt=vec3(0.);',
-  )
-  .replace(
-    'vec3 irradiance = dotNL',
-    `dotNL = mix( dotNL, .62 * smoothstep( .10, .2, dotNL ) + .3 * smoothstep( .5, .62, dotNL ), uInk );
-  // sun and moon glint. The colour already has the shadow in it, so nothing shines in the shade.
-  if(gloss>0.){vec3 gn=normalize(geometryNormal+tilt),gh=normalize(directLight.direction+geometryViewDir);
-   float gs=pow(saturate(dot(gn,gh)),shine),gf=pow(1.-saturate(dot(geometryViewDir,gh)),4.);
-   gs=mix(gs,gs*.45+.55*smoothstep(.3,.62,gs),uInk);
-   reflectedLight.directSpecular+=directLight.color*mix(vec3(1.),material.diffuseColor*2.2,own)*gs*gloss*(.75+1.6*gf)*smoothstep(0.,.15,dot(geometryNormal,directLight.direction));}
-	vec3 irradiance = dotNL`,
-  );
 const hemi = new T.HemisphereLight(0xffffff, 0x6d7a4a, 1.4),
   sun = new T.DirectionalLight(0xffffff, 3);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.bias = -0.0004;
-sun.shadow.radius = 3;
+sun.shadow.bias = -0.0009;
+sun.shadow.autoUpdate = false;
+/** Draw the shadows anew in the next frame */
+export const redrawShadows = () => void (sun.shadow.needsUpdate = true);
+// four looks at a map that is already smooth between its points. No noise, which would show in a drawing.
+(sun.shadow as Bit).filterNode = Fn(({ depthTexture, shadowCoord }: Bit) => {
+  const at = (x: number, y: number) =>
+    texture(depthTexture, shadowCoord.xy.add(vec2(x, y).div(sun.shadow.mapSize.x))).compare(shadowCoord.z);
+  return at(-0.7, -0.3).add(at(0.3, -0.7)).add(at(0.7, 0.3)).add(at(-0.3, 0.7)).mul(0.25);
+});
 scene.add(hemi, sun, sun.target);
+const blank = new T.DataTexture(new Uint8Array(4), 1, 1);
+blank.needsUpdate = true;
 /** Uniforms shared by all materials */
 export const U = {
-  px: { value: 1000 },
+  px: shared(1000),
   /** 0: soft 3D, 1: drawn with ink and watercolour */
-  ink: { value: 1 },
-  t: { value: 0 },
-  sun: { value: new T.Vector3() },
-  sunC: { value: new T.Color() },
-  hor: { value: new T.Color() },
-  top: { value: new T.Color() },
-  night: { value: 0 },
+  ink: shared(1),
+  t: shared(0),
+  sun: shared(new T.Vector3()),
+  sunC: shared(new T.Color()),
+  hor: shared(new T.Color()),
+  top: shared(new T.Color()),
+  night: shared(0),
   /** where the haze starts and where it hides everything */
-  fog: { value: new T.Vector2(350, 950) },
-  H: { value: null as T.Texture | null },
-  M: { value: null as T.Texture | null },
-  W: { value: null as T.Texture | null },
-  /** which tiles are open */
-  O: { value: null as T.Texture | null },
+  fog: shared(new T.Vector2(350, 950)),
+  /** fine heights and wear of open land, one layer per tile, and which tiles are open. See fields.ts */
+  H: null as Bit,
+  M: null as Bit,
+  O: null as Bit,
+  /** heights of all land */
+  W: texture(blank),
   /** grass colours painted for a square around the camera, and its middle */
-  G: { value: null as T.Texture | null },
-  gc: { value: new T.Vector2(1e6, 0) },
-  lamp: { value: null as T.Texture | null },
-  cell: { value: null as T.Texture | null },
-  cam: { value: cam.matrixWorld },
+  G: texture(blank),
+  gc: shared(new T.Vector2(1e6, 0)),
 };
 export const LIGHTS = [
   {
@@ -119,7 +121,7 @@ function aimSun() {
   sun.position.copy(U.sun.value).multiplyScalar(away).add(sun.target.position);
   Object.assign(sun.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 1, far: away * 2 });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.normalBias = 0.002 * size;
+  sun.shadow.normalBias = 0.003 * size;
 }
 /** The haze backs away as the camera zooms out, so the village stays clear from far above. */
 export function haze(dist: number) {
@@ -212,6 +214,6 @@ export function turnLight(dt: number) {
   U.top.value.copy(now.top);
   fog.color.copy(now.hor);
   U.night.value = now.w;
-  glassMat.color.set('#33505c').lerp(LAMP, now.w);
+  (glow.value as T.Color).set('#33505c').lerp(LAMP, now.w);
   run.shadow = Math.max(run.shadow, progress < 1 ? 0.1 : 1);
 }

@@ -11,10 +11,10 @@
     "format": "prettier --write src tests"
   },
   "dependencies": {
-    "three": "^0.170.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
-    "@types/three": "^0.170.0",
+    "@types/three": "^0.188.0",
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
     "vite": "^6.4.6",

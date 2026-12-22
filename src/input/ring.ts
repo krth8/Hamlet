@@ -1,14 +1,14 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { H, samp } from '../core/grid';
 import type { House } from '../core/types';
 import { world } from '../generators/plan';
 import { scene } from '../render/stage';
 
 const STEPS = 72;
-const pos = new T.BufferAttribute(new Float32Array(STEPS * 3), 3);
+const pos = new T.BufferAttribute(new Float32Array((STEPS + 1) * 3), 3);
 const geometry = new T.BufferGeometry().setAttribute('position', pos);
 /** Brush outline that follows the ground */
-export const ring = new T.LineLoop(
+export const ring = new T.Line(
   geometry,
   new T.LineBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.9, depthTest: false, fog: false }),
 );
@@ -17,9 +17,9 @@ ring.renderOrder = 9;
 ring.visible = false;
 scene.add(ring);
 
-const outlinePos = new T.BufferAttribute(new Float32Array(STEPS * 3), 3);
+const outlinePos = new T.BufferAttribute(new Float32Array((STEPS + 1) * 3), 3);
 /** The footprint of the chosen house */
-export const outline = new T.LineLoop(new T.BufferGeometry().setAttribute('position', outlinePos), ring.material);
+export const outline = new T.Line(new T.BufferGeometry().setAttribute('position', outlinePos), ring.material);
 outline.frustumCulled = false;
 outline.renderOrder = 9;
 outline.visible = false;
@@ -30,7 +30,7 @@ export function showOutline(h: House | null) {
   const w = h.w / 2 + 0.45,
     d = h.d / 2 + 0.45,
     r = (h.r ?? 0) + 0.45;
-  for (let i = 0; i < STEPS; i++) {
+  for (let i = 0; i <= STEPS; i++) {
     const a = (i / STEPS) * Math.PI * 2,
       c = Math.cos(a),
       s = Math.sin(a),
@@ -46,7 +46,7 @@ export function showOutline(h: House | null) {
 
 export function showRing(x: number, z: number, radius: number) {
   ring.visible = radius > 0;
-  for (let i = 0; i < STEPS; i++) {
+  for (let i = 0; i <= STEPS; i++) {
     const a = (i / STEPS) * Math.PI * 2,
       px = x + Math.cos(a) * radius,
       pz = z + Math.sin(a) * radius;

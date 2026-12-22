@@ -1,4 +1,4 @@
-import type { Matrix4 } from 'three';
+import type { Matrix4 } from 'three/webgpu';
 import { clamp } from '../core/math';
 import { P, RX, RY, T, any, mul, now, spot } from './kit';
 

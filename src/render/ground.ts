@@ -1,97 +1,193 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { C, CELLS, H, N, SIDE, TILES, at, band, mask, middle, opened } from '../core/grid';
 import { wild } from '../core/wild';
 import { touch } from '../state';
-import { NOISE } from './glsl';
-import { patch, sendTile } from './patch';
-import { cam, scene } from './stage';
+import { sendTile } from './fields';
+import { fb, grassC, h21, mAt, painted, vn } from './glsl';
+import { gloss, own, patch, shine, tilt } from './patch';
+import { U, cam, scene } from './stage';
+import {
+  type Bit,
+  If,
+  Loop,
+  abs,
+  cameraViewMatrix,
+  clamp,
+  float,
+  floor,
+  fract,
+  func,
+  int,
+  length,
+  max,
+  mix,
+  normalGeometry,
+  normalViewGeometry,
+  normalize,
+  positionGeometry,
+  positionWorld,
+  property,
+  select,
+  sqrt,
+  ss,
+  step,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from './tsl';
+
+/** Round stones: how far from the middle of the nearest, from its edge, its own number, and the way out from the middle */
+const cob = func('cob', 'vec4', { p: 'vec2' }, (p) => {
+  const i = floor(p).toVar(),
+    f = fract(p).toVar(),
+    a = float(9).toVar(),
+    b = float(9).toVar(),
+    id = vec2(0).toVar(),
+    away = vec2(0).toVar();
+  Loop({ start: int(-1), end: int(2), name: 'y' }, ({ y }: Bit) => {
+    Loop({ start: int(-1), end: int(2), name: 'x' }, ({ x }: Bit) => {
+      const g = vec2(float(x), float(y)).toVar(),
+        c = i.add(g).toVar(),
+        o = vec2(h21(c), h21(c.add(31)))
+          .mul(0.8)
+          .add(0.1)
+          .toVar(),
+        d = length(g.add(o).sub(f)).toVar();
+      If(d.lessThan(a), () => {
+        b.assign(a);
+        a.assign(d);
+        id.assign(c);
+        away.assign(f.sub(g).sub(o));
+      }).ElseIf(d.lessThan(b), () => {
+        b.assign(d);
+      });
+    });
+  });
+  return vec4(b.sub(a), h21(id.add(5)), away);
+});
+const many = (x: Bit, k: number): Bit => fract(x.mul(k));
 
 /**
  * One painted ground for all land. `start` reads paths and wear from the village, `wild` works out its colours per pixel
  * and `far` per corner, which is enough at a distance.
  */
 export function groundMaterial(kind: 'start' | 'wild' | 'far') {
-  const m = new T.MeshLambertMaterial();
-  m.defines = { [kind.toUpperCase()]: 1 };
-  return patch(
-    m,
-    (s) => {
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vW,vN;varying vec4 vC;\n' + NOISE)
-        .replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\nvW=position;vN=normal;\n#ifdef FAR\nvC=vec4(sqrt(grassC(position.xz)),vn(position.xz*.6));\n#endif\n',
-        );
-      s.fragmentShader = s.fragmentShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nvarying vec3 vW,vN;varying vec4 vC;vec3 dome=vec3(0.);vec2 away;\n' +
-            NOISE +
-            `
-  vec3 cob(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),o=vec2(h21(i+g),h21(i+g+31.))*.8+.1;float d=length(g+o-f);if(d<a){b=a;a=d;id=h21(i+g+5.);away=f-g-o;}else if(d<b)b=d;}return vec3(a,b-a,id);}`,
-        )
-        .replace(
-          '#include <color_fragment>',
-          `
-  vec2 p=vW.xz;vec3 n=normalize(vN);
-  #ifdef START
-  vec4 m=mAt(p);vec2 g=abs(p-uGc);
-  vec4 bk=max(g.x,g.y)<27.9?texture2D(uG,(p-uGc)/56.+.5):vec4(sqrt(grassC(p)),fb(p*1.3));
-  #else
-  vec4 m=vec4(0.);
-  #ifdef FAR
-  vec4 bk=vC;
-  #else
-  vec4 bk=vec4(sqrt(grassC(p)),fb(p*1.3));
-  #endif
-  #endif
-  float q=bk.a,fine=vn(p*9.);
-  vec3 col=bk.rgb*bk.rgb;
-  float fl=step(.965,h21(floor(p*4.5)))*smoothstep(.16,.08,length(fract(p*4.5)-.5))*smoothstep(.45,.6,vn(p*.35+60.));
-  col=mix(col,h21(floor(p*4.5)+9.)>.5?vec3(.9,.85,.7):vec3(.85,.4,.35),fl);
-  float rk=smoothstep(.80,.68,n.y+(q-.5)*.18);if(rk>.01){float strata=vn(vec2(vW.y*3.2+q*1.6,(p.x+p.y)*.25));
-  vec3 rock=mix(vec3(.2,.185,.165),vec3(.46,.42,.36),strata*.65+fine*.25);
-  rock=mix(rock,vec3(.17,.23,.07),smoothstep(.55,.75,fb(p*.9+4.))*.6);
-  col=mix(col,rock,rk);}
-  float hi=smoothstep(24.,40.,vW.y+(q-.5)*14.);col=mix(col,mix(vec3(.30,.29,.25),vec3(.44,.42,.37),q),hi*.85);
-  col=mix(col,vec3(.86,.89,.93),smoothstep(44.,54.,vW.y+(vn(p*.11)-.5)*16.)*smoothstep(.45,.7,n.y));
-  vec3 sand=mix(vec3(.52,.42,.26),vec3(.68,.58,.39),fine*.5+q*.5);
-  col=mix(col,sand,smoothstep(.55,.2,vW.y+(q-.5)*.5));
-  col=mix(col,mix(vec3(.17,.14,.09),vec3(.33,.29,.2),fine),smoothstep(.55,.9,m.b+(q-.5)*.4));
-  float pa=smoothstep(.35,.6,m.r+(q-.5)*.45);
-  // a path is earth and pebbles out in the grass, and the closer to a house the more of it is paved
-  vec3 cb=vec3(0.);float laid=0.,stone=0.;
-  if(pa>.01){laid=clamp((1.-m.a)*2.7,0.,1.);
-   vec3 dirt=mix(vec3(.36,.27,.17),vec3(.52,.42,.27),q*.7+fine*.3);
-   vec3 pb=cob(p*6.5);vec2 pebble=away;float small=smoothstep(.06,.16,pb.y)*step(.66,pb.z)*smoothstep(.42,.3,pb.x);
-   dirt=mix(dirt,mix(vec3(.50,.45,.37),vec3(.66,.61,.52),fract(pb.z*7.)),small*.85);
-   cb=cob(p*2.5);stone=smoothstep(.05,.13,cb.y)*step(cb.z,laid*1.25-.12);
-   vec3 slab=mix(vec3(.47,.45,.42),vec3(.66,.59,.48),fract(cb.z*9.))*(.86+.28*fract(cb.z*23.));
-   vec3 joint=mix(dirt*.8,vec3(.2,.27,.1),smoothstep(.45,.65,q)*.6);
-   col=mix(col,mix(mix(dirt,joint,laid),slab*(.93+.14*fine),stone),pa);
-   vec2 up=mix(pebble*small*1.1,away*.75*smoothstep(.2,.5,length(away)),stone)*pa;dome=vec3(up.x,0.,up.y);}
-  col*=1.-.45*m.g; col*=mix(1.,.45,smoothstep(0.,-1.6,vW.y));
-  diffuseColor.rgb=col;
-  // grass has a faint sheen. Wet sand, banks and rock glisten, each paving stone lies at its own angle, and snow glitters.
-  stone*=pa;float wetness=max(smoothstep(.42,.12,vW.y+(q-.5)*.3),smoothstep(.6,.95,m.b)*.8)*step(-.05,vW.y);
-  float snow=smoothstep(44.,54.,vW.y)*smoothstep(.45,.7,n.y);
-  float bare=max(max(rk,pa),max(smoothstep(.55,.2,vW.y+(q-.5)*.5),max(smoothstep(.55,.9,m.b),hi)));
-  gloss=.06+.06*q;shine=10.;own=1.-bare;
-  gloss=mix(gloss,.13*(.4+fine),rk);shine=mix(shine,16.,rk);
-  gloss=mix(gloss,.2+.12*cb.z,stone);shine=mix(shine,26.,stone);
-  gloss=mix(gloss,.42*(.45+fine),wetness);shine=mix(shine,42.,wetness);
-  gloss=mix(gloss,.12+.9*step(.985,h21(floor(p*7.))),snow);shine=mix(shine,18.,snow);
-  gloss*=1.-fl;
-  vec2 lie=(vec2(vn(p*3.1),vn(p*3.1+40.))-.5)*mix(.22,.1,wetness)+(vec2(h21(vec2(cb.z,1.)),h21(vec2(cb.z,2.)))-.5)*.3*stone;
-  tilt=(viewMatrix*vec4(lie.x,0.,lie.y,0.)).xyz;`,
-        )
-        .replace(
-          '#include <normal_fragment_begin>',
-          '#include <normal_fragment_begin>\nnormal=normalize(normal+(viewMatrix*vec4(dome,0.)).xyz);',
-        );
-    },
-    [0.05, 10],
-  );
+  const dome: Bit = property('vec3', 'dome'),
+    start = kind === 'start';
+  const plain = (p: Bit) => vec4(sqrt(grassC(p)), fb(p.mul(1.3)));
+  const color = () => {
+    const at = positionWorld,
+      p = at.xz.toVar(),
+      n = normalize(varying(normalGeometry)).toVar(),
+      m = (start ? mAt(p) : vec4(0)).toVar(),
+      bk = vec4(0).toVar();
+    if (start) {
+      const g = abs(p.sub(U.gc)).toVar();
+      If(max(g.x, g.y).lessThan(27.9), () => bk.assign(painted(p))).Else(() => bk.assign(plain(p)));
+    } else if (kind === 'far')
+      bk.assign(varying(vec4(sqrt(grassC(positionGeometry.xz)), vn(positionGeometry.xz.mul(0.6)))));
+    else bk.assign(plain(p));
+    const q = bk.a.toVar(),
+      wob = q.sub(0.5).toVar(),
+      fine = vn(p.mul(9)).toVar(),
+      col = bk.rgb.mul(bk.rgb).toVar(),
+      up = at.y;
+    dome.assign(vec3(0));
+    // a few small flowers
+    const cell = floor(p.mul(4.5)).toVar(),
+      fl = step(0.965, h21(cell))
+        .mul(ss(0.16, 0.08, length(fract(p.mul(4.5)).sub(0.5))))
+        .mul(ss(0.45, 0.6, vn(p.mul(0.35).add(60))))
+        .toVar();
+    col.assign(mix(col, select(h21(cell.add(9)).greaterThan(0.5), vec3(0.9, 0.85, 0.7), vec3(0.85, 0.4, 0.35)), fl));
+    const rk = ss(0.8, 0.68, n.y.add(wob.mul(0.18))).toVar();
+    If(rk.greaterThan(0.01), () => {
+      const strata = vn(vec2(up.mul(3.2).add(q.mul(1.6)), p.x.add(p.y).mul(0.25))),
+        rock = mix(vec3(0.2, 0.185, 0.165), vec3(0.46, 0.42, 0.36), strata.mul(0.65).add(fine.mul(0.25)));
+      col.assign(mix(col, mix(rock, vec3(0.17, 0.23, 0.07), ss(0.55, 0.75, fb(p.mul(0.9).add(4))).mul(0.6)), rk));
+    });
+    const hi = ss(24, 40, up.add(wob.mul(14))).toVar(),
+      snow = ss(0.45, 0.7, n.y).toVar();
+    col.assign(mix(col, mix(vec3(0.3, 0.29, 0.25), vec3(0.44, 0.42, 0.37), q), hi.mul(0.85)));
+    col.assign(mix(col, vec3(0.86, 0.89, 0.93), ss(44, 54, up.add(vn(p.mul(0.11)).sub(0.5).mul(16))).mul(snow)));
+    snow.mulAssign(ss(44, 54, up));
+    const beach = ss(0.55, 0.2, up.add(wob.mul(0.5))).toVar();
+    col.assign(mix(col, mix(vec3(0.52, 0.42, 0.26), vec3(0.68, 0.58, 0.39), fine.add(q).mul(0.5)), beach));
+    const mud = ss(0.55, 0.9, m.b).toVar();
+    if (start)
+      col.assign(
+        mix(col, mix(vec3(0.17, 0.14, 0.09), vec3(0.33, 0.29, 0.2), fine), ss(0.55, 0.9, m.b.add(wob.mul(0.4)))),
+      );
+    // a path is earth and pebbles out in the grass, and the closer to a house the more of it is paved
+    const pa = ss(0.35, 0.6, m.r.add(wob.mul(0.45))).toVar(),
+      cb = vec4(0).toVar(),
+      stone = float(0).toVar();
+    if (start)
+      If(pa.greaterThan(0.01), () => {
+        const laid = clamp(m.a.oneMinus().mul(2.7), 0, 1).toVar(),
+          dirt = mix(vec3(0.36, 0.27, 0.17), vec3(0.52, 0.42, 0.27), q.mul(0.7).add(fine.mul(0.3))).toVar(),
+          pb = cob(p.mul(6.5)).toVar(),
+          small = ss(0.06, 0.16, pb.x)
+            .mul(step(0.66, pb.y))
+            .mul(ss(0.42, 0.3, length(pb.zw)))
+            .toVar();
+        dirt.assign(mix(dirt, mix(vec3(0.5, 0.45, 0.37), vec3(0.66, 0.61, 0.52), many(pb.y, 7)), small.mul(0.85)));
+        cb.assign(cob(p.mul(2.5)));
+        stone.assign(ss(0.05, 0.13, cb.x).mul(step(cb.y, laid.mul(1.25).sub(0.12))));
+        const slab = mix(vec3(0.47, 0.45, 0.42), vec3(0.66, 0.59, 0.48), many(cb.y, 9)).mul(
+            many(cb.y, 23).mul(0.28).add(0.86),
+          ),
+          joint = mix(dirt.mul(0.8), vec3(0.2, 0.27, 0.1), ss(0.45, 0.65, q).mul(0.6));
+        col.assign(mix(col, mix(mix(dirt, joint, laid), slab.mul(fine.mul(0.14).add(0.93)), stone), pa));
+        const d = mix(pb.zw.mul(small).mul(1.1), cb.zw.mul(ss(0.2, 0.5, length(cb.zw))).mul(0.75), stone).mul(pa);
+        dome.assign(vec3(d.x, 0, d.y));
+      });
+    col.mulAssign(m.g.mul(-0.45).add(1));
+    col.mulAssign(mix(1, 0.45, ss(0, -1.6, up)));
+    // grass has a faint sheen. Wet sand, banks and rock glisten, each paving stone lies at its own angle, and snow glitters.
+    stone.mulAssign(pa);
+    const wet = max(ss(0.42, 0.12, up.add(wob.mul(0.3))), ss(0.6, 0.95, m.b).mul(0.8))
+        .mul(step(-0.05, up))
+        .toVar(),
+      bare = max(max(rk, pa), max(beach, max(mud, hi)));
+    gloss.assign(q.mul(0.06).add(0.06));
+    shine.assign(10);
+    own.assign(bare.oneMinus());
+    for (const [g, s, k] of [
+      [fine.add(0.4).mul(0.13), 16, rk],
+      [cb.y.mul(0.12).add(0.2), 26, stone],
+      [fine.add(0.45).mul(0.42), 42, wet],
+      [
+        step(0.985, h21(floor(p.mul(7))))
+          .mul(0.9)
+          .add(0.12),
+        18,
+        snow,
+      ],
+    ] as Bit[]) {
+      gloss.assign(mix(gloss, g, k));
+      shine.assign(mix(shine, s, k));
+    }
+    gloss.mulAssign(fl.oneMinus());
+    const lie = vec2(vn(p.mul(3.1)), vn(p.mul(3.1).add(40)))
+      .sub(0.5)
+      .mul(mix(0.22, 0.1, wet))
+      .add(
+        vec2(h21(vec2(cb.y, 1)), h21(vec2(cb.y, 2)))
+          .sub(0.5)
+          .mul(stone)
+          .mul(0.3),
+      )
+      .toVar();
+    tilt.assign(cameraViewMatrix.mul(vec4(lie.x, 0, lie.y, 0)).xyz);
+    return col;
+  };
+  return patch({
+    gloss: [0.05, 10],
+    color,
+    normal: start ? () => normalize(normalViewGeometry.add(cameraViewMatrix.mul(vec4(dome, 0)).xyz)) : undefined,
+  });
 }
 const L = CELLS + 1,
   material = groundMaterial('start'),

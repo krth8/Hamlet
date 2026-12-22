@@ -1,11 +1,12 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { TILES, middle } from '../core/grid';
 import { hash, noise, rng } from '../core/math';
 import { rocksOf } from '../core/rocks';
 import { touch } from '../state';
-import { NOISE } from './glsl';
-import { patch } from './patch';
+import { grassC, vn } from './glsl';
+import { gloss, patch } from './patch';
 import { cam, scene } from './stage';
+import { mix, normalWorldGeometry, positionWorld, ss, vec2, vec3 } from './tsl';
 
 /** A boulder with a few sides knocked flat */
 function boulder(seed: number, detail: number) {
@@ -36,31 +37,25 @@ function boulder(seed: number, detail: number) {
 }
 const near = boulder(3, 1),
   far = boulder(3, 0);
-const material = patch(
-  new T.MeshLambertMaterial(),
-  (s) => {
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vP,vU;')
-      .replace(
-        '#include <project_vertex>',
-        '#include <project_vertex>\nvP=(instanceMatrix*vec4(transformed,1.)).xyz;vU=normalize(mat3(instanceMatrix)*objectNormal);',
-      );
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vP,vU;\n' + NOISE)
-      .replace(
-        '#include <color_fragment>',
-        `float q=vn(vP.xz*1.7+vP.y),band=vn(vec2(vP.y*3.4+q*1.4,(vP.x+vP.z)*.4));
-  vec3 rock=mix(vec3(.27,.25,.225),vec3(.53,.49,.42),band*.55+q*.35);
-  // moss and grass settle on top, and snow high up
-  float top=smoothstep(.62,.86,normalize(vU).y+(q-.5)*.35);
-  rock=mix(rock,sqrt(grassC(vP.xz))*sqrt(grassC(vP.xz))*1.05,top*.8*smoothstep(44.,24.,vP.y));
-  rock=mix(rock,vec3(.86,.89,.93),smoothstep(.35,.6,normalize(vU).y+(q-.5)*.3)*smoothstep(40.,50.,vP.y));
-  diffuseColor.rgb=rock;gloss*=1.-top;
-#include <color_fragment>`,
-      );
+const material = patch({
+  gloss: [0.12, 16],
+  color() {
+    const p = positionWorld,
+      up = normalWorldGeometry.y,
+      q = vn(p.xz.mul(1.7).add(p.y)).toVar(),
+      wob = q.sub(0.5),
+      band = vn(vec2(p.y.mul(3.4).add(q.mul(1.4)), p.x.add(p.z).mul(0.4))),
+      // moss and grass settle on top, and snow high up
+      top = ss(0.62, 0.86, up.add(wob.mul(0.35))).toVar(),
+      rock = mix(vec3(0.27, 0.25, 0.225), vec3(0.53, 0.49, 0.42), band.mul(0.55).add(q.mul(0.35)));
+    gloss.mulAssign(top.oneMinus());
+    return mix(
+      mix(rock, grassC(p.xz).mul(1.05), top.mul(0.8).mul(ss(44, 24, p.y))),
+      vec3(0.86, 0.89, 0.93),
+      ss(0.35, 0.6, up.add(wob.mul(0.3))).mul(ss(40, 50, p.y)),
+    );
   },
-  [0.12, 16],
-);
+});
 
 const fields: (T.InstancedMesh | undefined)[] = Array(TILES),
   stale = new Set<number>(),

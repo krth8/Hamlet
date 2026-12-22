@@ -1,4 +1,4 @@
-import type { Matrix4 } from 'three';
+import type { Matrix4 } from 'three/webgpu';
 import type { House, Pt } from '../core/types';
 import { BAKERY, CHAPEL, FISHER, MILL, PUB, SHOP, SMITHY } from '../core/uses';
 import * as D from './details';

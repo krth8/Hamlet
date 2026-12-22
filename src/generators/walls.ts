@@ -1,4 +1,4 @@
-import type { Matrix4 } from 'three';
+import type { Matrix4 } from 'three/webgpu';
 import { P, any, faces, ground, now, spot } from './kit';
 import type { Plan } from './plan';
 import type { Wall } from './style';

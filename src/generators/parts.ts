@@ -1,4 +1,4 @@
-import { Color, Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { Color, Euler, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import { calm } from '../state';
 
 export type PartName =

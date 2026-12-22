@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { EDGE, S, groundAt } from '../core/grid';
 import { outside } from '../core/terrain';
 import { st } from '../core/village';

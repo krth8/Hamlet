@@ -1,215 +1,456 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { TILE } from '../core/grid';
 import { touch } from '../state';
-import { NOISE } from './glsl';
-import { R3, U, balance, cam, scene } from './stage';
+import { fb, grassC, vn } from './glsl';
+import { R3, U, balance, cam, redrawShadows, scene } from './stage';
+import {
+  type Bit,
+  Fn,
+  If,
+  Loop,
+  abs,
+  acesFilmicToneMapping,
+  clamp,
+  cos,
+  cross,
+  dot,
+  exp,
+  float,
+  floor,
+  fract,
+  ivec2,
+  length,
+  log,
+  max,
+  min,
+  mix,
+  normalize,
+  pow,
+  sRGBTransferOETF,
+  screenCoordinate,
+  screenUV,
+  select,
+  shared,
+  sign,
+  sin,
+  smoothstep,
+  sqrt,
+  ss,
+  texture,
+  textureLoad,
+  vec2,
+  vec3,
+  vec4,
+} from './tsl';
 
 export const FX = { ao: 0.7, dof: 0.55, glow: 0.5, mist: 0.5, lens: 0.25, ink: 1, line: 0.5 };
 try {
   Object.assign(FX, JSON.parse(localStorage.getItem('lysningen-fx') ?? '{}'));
 } catch {}
 const rt = (o: T.RenderTargetOptions = {}) =>
-  new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false, ...o });
-const hdr: T.RenderTargetOptions = R3.extensions.has('EXT_color_buffer_float')
-  ? { format: T.RGBFormat, internalFormat: 'R11F_G11F_B10F' as T.PixelFormatGPU }
-  : {}; // half the memory traffic of RGBA16F
-const rS = rt({ depthBuffer: true, samples: touch ? 2 : 4, ...hdr }),
+  new T.RenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false, ...o });
+const rS = rt({ depthBuffer: true, samples: 4 }),
   rA = rt(),
   rA2 = rt(),
   rC = rt(),
   rD = rt(),
-  bl = [0, 1, 2, 3, 4].map(() => rt(hdr)),
-  bu = [0, 1, 2, 3].map(() => rt(hdr));
+  down = [0, 1, 2, 3, 4].map(() => rt()),
+  up = [0, 1, 2, 3].map(() => rt()),
+  // What the middle of the screen shows is in focus. One pixel holds that distance and eases to each new one.
+  focus = [0, 1].map(() => rt({ minFilter: T.NearestFilter, magFilter: T.NearestFilter }));
 rS.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType);
-type Uniforms = Record<string, T.IUniform>;
-const X = {
-  tD: { value: rS.depthTexture },
-  vw: { value: new T.Vector4() },
-  px: { value: new T.Vector2() },
-  fA: { value: new T.Vector4() },
-  lens: { value: 0 },
-  line: { value: 0 },
-  cm: { value: new T.Matrix4() },
-  tF: { value: null as T.Texture | null },
-};
-const VP = `uniform sampler2D tD,tA,tB,tC,tF;uniform vec4 vw,fA;uniform vec2 px;uniform float lens;varying vec2 u;
-float lin(vec2 q){float z=texture2D(tD,q).r*2.-1.;return 1500./(1500.5-z*1499.5);}
-vec3 vp(vec2 q){float d=lin(q);return vec3((q*2.-1.)*vw.xy*d,-d);}
-float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
-`;
-const qs = new T.Scene(),
-  qc = new T.Camera(),
-  qg = new T.BufferGeometry();
-qg.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-const qm = new T.Mesh<T.BufferGeometry, T.Material>(qg);
-qm.frustumCulled = false;
-qs.add(qm);
-const pass = (f: string, ex: Uniforms = {}) =>
-  new T.ShaderMaterial({
-    depthTest: false,
-    depthWrite: false,
-    uniforms: { ...X, tA: { value: null }, tB: { value: null }, tC: { value: null }, ...ex },
-    vertexShader: 'varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader: VP + f,
-  });
+focus.forEach((t) => t.setSize(1, 1));
+
+const depth: Bit = texture(rS.depthTexture),
+  /** size of the picture, and of one of its points */
+  whole = shared(new T.Vector2(4, 4)),
+  px = vec2(1).div(whole),
+  /** half the picture at a distance of 1 */
+  vw = shared(new T.Vector2()),
+  ao = shared(0),
+  dof = shared(0),
+  bloom = shared(0),
+  mist = shared(0),
+  lens = shared(0),
+  line = shared(0),
+  ease = shared(1),
+  cm = shared(new T.Matrix4());
+/** Distance along the view at a place in the picture. 0.5 and 1500 are the reach of the camera. */
+const lin = (q: Bit): Bit => float(750).div(float(1500).sub(depthAt(q).mul(1499.5)));
+const depthAt = (q: Bit): Bit => textureLoad(depth, ivec2(clamp(q, 0, 0.99999).mul(whole))).r;
+/** The place itself, as the camera sees it. Pictures count their rows from the top. */
+const vp = (q: Bit, d: Bit = lin(q).toVar()): Bit =>
+  vec3(q.x.mul(2).sub(1).mul(vw.x).mul(d), q.y.mul(-2).add(1).mul(vw.y).mul(d), d.negate());
+const ign = (p: Bit): Bit => fract(fract(dot(p, vec2(0.06711056, 0.00583715))).mul(52.9829189));
+const around = () => ign(screenCoordinate.xy).mul(6.283).toVar();
+
+/** A picture worked out from others, point by point. `u` runs from 0 to 1. */
+function pass(out: T.RenderTarget | null, f: (u: Bit) => Bit) {
+  const m = new T.NodeMaterial();
+  Object.assign(m, { depthTest: false, depthWrite: false, fog: false, lights: false });
+  m.fragmentNode = Fn(() => f(screenUV.toVar()))();
+  const q = new T.QuadMesh(m);
+  return () => {
+    R3.setRenderTarget(out);
+    q.render(R3);
+  };
+}
+const see = (t: T.RenderTarget, q: Bit): Bit => texture(t.texture, q).level(0);
 const TAPS = touch ? 16 : 40,
   AOT = touch ? 7 : 12;
-const pAO =
-  pass(`void main(){float d=lin(u);if(d>150.){gl_FragColor=vec4(1.,d,0.,1.);return;}vec3 p=vp(u),r=vp(u+vec2(px.x,0)),l=vp(u-vec2(px.x,0)),t=vp(u+vec2(0,px.y)),b=vp(u-vec2(0,px.y));
- vec3 dx=abs(r.z-p.z)<abs(p.z-l.z)?r-p:p-l,dy=abs(t.z-p.z)<abs(p.z-b.z)?t-p:p-b;vec3 n=normalize(cross(dx,dy));
- float R=1.3,a0=ign(gl_FragCoord.xy)*6.283,o=0.,rr=min(R/(d*vw.y*2.),.12);
- for(int i=0;i<${AOT};i++){float k=(float(i)+.5)/${AOT}.,a=a0+float(i)*2.4;vec3 v=vp(u+vec2(cos(a)*vw.y/vw.x,sin(a))*rr*k)-p;float vv=dot(v,v),f=max(1.-vv/(R*R),0.);o+=f*f*max(dot(v,n)-.0025*d,0.)/sqrt(vv+.01);}
- gl_FragColor=vec4(clamp(1.-o/${AOT}.*3.6,0.,1.),d,0.,1.);}`);
-const pBl = pass(
-  `void main(){vec4 c=texture2D(tA,u);float s=0.,w=0.;for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){vec4 q=texture2D(tA,u+(vec2(x,y)+.5)*px);float k=max(0.,1.-abs(q.g-c.g)*1.2)+.001;s+=q.r*k;w+=k;}gl_FragColor=vec4(s/w,c.g,0.,1.);}`,
-);
-const pRes = pass(
-  NOISE +
-    `uniform mat4 cm;uniform vec2 fog;uniform vec3 s,sc,hor,top;uniform float uT,ng,ink,line;
- // 1/depth is linear across a flat surface, so its second difference is zero there and jumps at folds and outlines
- // samples sit on exact pixels, otherwise the difference picks up rounding noise
- float iv(vec2 q,vec2 o){return 1./lin(q+o*px);}
- // the line is drawn on the near side of an edge only, so it is one step wide; inner corners get a faint one
- float edge(vec2 q,float r){q=(floor(q/px)+.5)*px;float w=2.*iv(q,vec2(0.)),a=w-iv(q,vec2(r,0.))-iv(q,vec2(-r,0.)),b=w-iv(q,vec2(0.,r))-iv(q,vec2(0.,-r)),c=w-iv(q,vec2(r))-iv(q,vec2(-r)),f=w-iv(q,vec2(r,-r))-iv(q,vec2(-r,r));
-  return max(max(max(a,b),max(c,f)*.7),-.2*min(min(a,b),min(c,f)*.7))/w*2.;}
- void main(){vec4 q=texture2D(tA,u);vec3 c=q.rgb,v=vp(u);float d=-v.z;vec3 w=(cm*vec4(v,1.)).xyz,o=cm[3].xyz,ray=normalize(w-o);
- if(d<1200.){float a=pow(texture2D(tB,u).r,1.+fA.x);c*=mix(vec3(1.),mix(vec3(.10,.09,.15),vec3(1.),a),min(1.,fA.x*1.4)*clamp(q.a,0.,1.));
-  float cl=smoothstep(.4,.66,vn(w.xz*.05+vec2(uT*.016,uT*.007))*.7+vn(w.xz*.13+vec2(uT*.03,4.))*.3);c*=1.-.3*cl*(1.-ng*ng);
-  float b=.5,dy=o.y-w.y;float m=(abs(dy)<.05?exp(-b*max(o.y,0.)):(exp(-b*max(w.y,0.))-exp(-b*max(o.y,0.)))/(b*dy))*min(length(w-o),130.);m*=(.45+1.1*vn(w.xz*.11+vec2(uT*.05,0.)))*fA.w*mix(.09,.17,min(1.,ng*1.6));
-  float sn=max(dot(ray,s),0.);
-  if(ink>.01){float bl=vn(w.xz*1.1+w.y*.9)*.6+vn(w.xz*3.7-w.y*2.)*.4;c*=mix(1.,.86+.28*bl,ink);}
-  if(ink*line>.01){float R=max(1.,floor(.0014*line/px.y+.5)),pa=2.*vw.y*px.y*R;vec2 wob=(vec2(vn(u*vec2(vw.x/vw.y,1.)*70.),vn(u*vec2(vw.x/vw.y,1.)*70.+9.))-.5)*px*R;
-   float l=edge(u+wob,R),t0=pa*1.3+.0011;l=smoothstep(t0,t0*2.6,l)*(1.-smoothstep(25.,140.,d)*.75);
-   c=mix(c,c*vec3(.20,.13,.09)+vec3(.012,.007,.004),l*ink*min(.92,.45+.6*line));}
-  // aerial perspective: far things lose their red light least and gain blue sky light, warmer towards the sun
-  float air=max(0.,d-45.-(fog.x-350.)*.85);vec3 left=exp(-air*vec3(.0011,.0017,.0027));
-  vec3 veil=mix(mix(hor,top,.6)*.95+sc*.22*pow(sn,4.),hor,smoothstep(350.,900.,air));c=c*left+veil*(1.-left);
-  c=mix(c,hor*1.05+sc*(.06+.5*pow(sn,5.)),min(.8,1.-exp(-m)));}
- float focus=texture2D(tF,vec2(.5)).r,k=(d-focus)/d;k=sign(k)*max(abs(k)-.08,0.);gl_FragColor=vec4(min(c,vec3(12.)),clamp(k*.055*mix(.3,1.,smoothstep(5.,28.,focus))*fA.y,-.016*fA.y-.0001,.016*fA.y+.0001)/(px.y));}`,
-  {
-    cm: X.cm,
-    s: U.sun,
-    sc: U.sunC,
-    hor: U.hor,
-    top: U.top,
-    fog: U.fog,
-    uT: U.t,
-    ng: U.night,
-    ink: U.ink,
-    line: X.line,
-  },
-);
-// coc in alpha is signed, in full-resolution pixels: negative is nearer than the focus
-const pDof = pass(`void main(){vec4 c=texture2D(tA,u);float cs=abs(c.a),t=1.,mx=cs,R=.016*fA.y/px.y;
- if(cs<.6){vec2 e=px*R*.7;float nb=min(min(texture2D(tA,u+e).a,texture2D(tA,u-e).a),min(texture2D(tA,u+vec2(e.x,-e.y)).a,texture2D(tA,u+vec2(-e.x,e.y)).a));if(nb>-1.){gl_FragColor=c;gl_FragColor.a=0.;return;}}
- vec3 col=c.rgb;float a0=ign(gl_FragCoord.xy)*6.283;
- for(int i=1;i<=${TAPS};i++){float k=sqrt(float(i)/${TAPS}.)*R,a=a0+float(i)*2.39996;vec4 q=texture2D(tA,u+vec2(cos(a),sin(a))*k*px);float z=abs(q.a);if(q.a>c.a)z=min(z,cs*2.);float m=smoothstep(k-1.,k+1.,z);col+=mix(col/t,q.rgb,m);if(q.a<-1.)mx=max(mx,z*m);t+=1.;}
- gl_FragColor=vec4(col/t,mx);}`);
-const pDn = pass(
-  `uniform float first;void main(){vec3 c=vec3(0);for(int i=0;i<4;i++){vec2 o=vec2(i&1,i>>1)*2.-1.;vec3 q=texture2D(tA,u+o*px*.5).rgb;if(first>.5){float l=max(q.r,max(q.g,q.b));q*=smoothstep(.75,1.7,l);q=min(q,vec3(6.));q/=1.+.15*l;}c+=q;}gl_FragColor=vec4(c*.25,1.);}`,
-  { first: { value: 0 } },
-);
-const pUp = pass(
-  `void main(){vec3 c=vec3(0);for(int y=-1;y<2;y++)for(int x=-1;x<2;x++)c+=texture2D(tA,u+vec2(x,y)*px).rgb*float((2-x*x)*(2-y*y));gl_FragColor=vec4(c/16.+texture2D(tB,u).rgb,1.);}`,
-);
-const pFin = pass(
-  NOISE +
-    `uniform float uT,ng,ink;
- vec3 g(vec2 q){vec4 a=texture2D(tA,q);if(fA.y<.01)return a.rgb;vec4 b=texture2D(tB,q);return mix(a.rgb,b.rgb,smoothstep(.6,2.2,max(abs(a.a),b.a)));}
- void main(){vec2 q=u-.5;float r=dot(q,q);vec3 c;if(lens>.01){vec2 o=q*r*.022*lens;c=vec3(g(u+o).r,g(u).g,g(u-o).b);}else c=g(u);
- c+=texture2D(tC,u).rgb*fA.z*.55;float l=dot(c,vec3(.21,.72,.07));c=mix(vec3(l),c,1.1);c*=mix(vec3(.96,.98,1.07),vec3(1.05,1.,.94),smoothstep(.05,.7,l));c*=1.1*(1.-r*.75);
- gl_FragColor=vec4(max(c,0.),1.);
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
- vec3 e=gl_FragColor.rgb;e=mix(e,e*e*(3.-2.*e),.22);
- if(ink>.01){vec2 f=gl_FragCoord.xy*px.y*900.;float y=dot(e,vec3(.3,.59,.11));vec3 k=mix(vec3(y),e,.9);k=mix(k,pow(k,vec3(.9)),.8);k=k*vec3(1.0,.965,.86)+vec3(.03,.024,.018);
-  k*=.965+.05*vn(f*.55)+.03*vn(f*.13);e=mix(e,mix(k,e*vec3(1.05,1.,.95),ng*ng*.6),ink);}
- gl_FragColor.rgb=e+(ign(gl_FragCoord.xy+mod(uT*60.,64.)*5.6)-.5)*.018;}`,
-  { uT: U.t, ng: U.night, ink: U.ink },
-);
-type RT = T.WebGLRenderTarget | null;
-function blit(m: T.ShaderMaterial, out: RT, a: RT, b: RT, c: RT, w: number, h: number) {
-  m.uniforms.tA!.value = a?.texture || null;
-  m.uniforms.tB!.value = b?.texture || null;
-  m.uniforms.tC!.value = c?.texture || null;
-  X.px.value.set(1 / w, 1 / h);
-  qm.material = m;
-  R3.setRenderTarget(out);
-  R3.render(qs, qc);
+
+/** The place at the middle of the nearest point. Depth is only known there, and this is worked out at half the size. */
+const at = (q: Bit, d?: Bit): Bit => vp(floor(q.mul(whole)).add(0.5).mul(px).toVar(), d);
+const pAO = pass(rA, (u) => {
+  const d = lin(u).toVar(),
+    dark = float(1).toVar();
+  If(d.lessThan(150), () => {
+    const p = at(u, d).toVar(),
+      r = at(u.add(vec2(px.x.mul(2), 0))).toVar(),
+      l = at(u.sub(vec2(px.x.mul(2), 0))).toVar(),
+      t = at(u.sub(vec2(0, px.y.mul(2)))).toVar(),
+      b = at(u.add(vec2(0, px.y.mul(2)))).toVar(),
+      dx = select(abs(r.z.sub(p.z)).lessThan(abs(p.z.sub(l.z))), r.sub(p), p.sub(l)),
+      dy = select(abs(t.z.sub(p.z)).lessThan(abs(p.z.sub(b.z))), t.sub(p), p.sub(b)),
+      n = normalize(cross(dx, dy)).toVar(),
+      R = 1.3,
+      a0 = around(),
+      o = float(0).toVar(),
+      reach = min(float(R).div(d.mul(vw.y).mul(2)), 0.12).toVar();
+    Loop(AOT, ({ i }: Bit) => {
+      const k = float(i).add(0.5).div(AOT),
+        a = a0.add(float(i).mul(2.4)).toVar(),
+        v = at(u.add(vec2(cos(a).mul(vw.y).div(vw.x), sin(a)).mul(reach).mul(k)))
+          .sub(p)
+          .toVar(),
+        vv = dot(v, v).toVar(),
+        f = max(vv.div(R * R).oneMinus(), 0).toVar();
+      o.addAssign(
+        f
+          .mul(f)
+          .mul(max(dot(v, n).sub(d.mul(0.0025)), 0))
+          .div(sqrt(vv.add(0.01))),
+      );
+    });
+    dark.assign(clamp(o.mul(-3.6 / AOT).add(1), 0, 1));
+  });
+  return vec4(dark, d, 0, 1);
+});
+const pSoft = pass(rA2, (u) => {
+  const c = see(rA, u).toVar(),
+    s = float(0).toVar(),
+    w = float(0).toVar();
+  for (let y = -2; y < 2; y++)
+    for (let x = -2; x < 2; x++) {
+      // the picture is half as large as the whole
+      const q = see(
+          rA,
+          u.add(
+            vec2(x + 0.5, y + 0.5)
+              .mul(px)
+              .mul(2),
+          ),
+        ).toVar(),
+        k = max(0, abs(q.g.sub(c.g)).mul(-1.2).add(1))
+          .add(0.001)
+          .toVar();
+      s.addAssign(q.r.mul(k));
+      w.addAssign(k);
+    }
+  return vec4(s.div(w), c.g, 0, 1);
+});
+/** How far off the lens is, in points: negative is nearer than what is in focus */
+const near = texture(focus[0]!.texture);
+
+/**
+ * Where to draw ink. 1/depth is linear across a flat surface, so its second difference is zero there and jumps at folds and
+ * outlines. The line is drawn on the near side of an edge only, so it is one step wide; inner corners get a faint one.
+ */
+function edge(at: Bit, r: Bit): Bit {
+  // exact points, otherwise the difference picks up rounding noise
+  const q = floor(at.div(px)).add(0.5).mul(px).toVar(),
+    iv = (x: number, y: number) => float(1).div(lin(q.add(vec2(x, y).mul(r).mul(px)))),
+    w = iv(0, 0).mul(2).toVar(),
+    bend = (x: number, y: number) => w.sub(iv(x, y)).sub(iv(-x, -y)).toVar(),
+    [a, b, c, f] = [bend(1, 0), bend(0, 1), bend(1, 1), bend(1, -1)];
+  return max(max(max(a, b), max(c, f).mul(0.7)), min(min(a, b), min(c, f).mul(0.7)).mul(-0.2))
+    .div(w)
+    .mul(2);
 }
-// What the middle of the screen shows is in focus. One pixel holds that distance and eases to each new one.
-const foc = [0, 1].map(() => rt({ minFilter: T.NearestFilter, magFilter: T.NearestFilter }));
-const pFoc = pass(
-  `uniform float ease;void main(){float s=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++)s+=1./lin(vec2(.5)+vec2(x,y)*.012);
- float to=9./s,was=texture2D(tA,vec2(.5)).r;gl_FragColor=vec4(was>.4?exp(mix(log(was),log(to),ease)):to,0.,0.,1.);}`,
-  { ease: { value: 1 } },
+const pAir = pass(rC, (u) => {
+  const q = see(rS, u).toVar(),
+    c = q.rgb.toVar(),
+    d = lin(u).toVar(),
+    v = vp(u, d),
+    w = cm.mul(vec4(v, 1)).xyz.toVar(),
+    o = cm.element(3).xyz.toVar(),
+    ray = normalize(w.sub(o)).toVar(),
+    { sun, sunC, hor, top, ink, night: ng, t } = U;
+  If(d.lessThan(1200), () => {
+    const a = pow(see(rA2, u).r.max(1e-4), ao.add(1));
+    c.mulAssign(mix(vec3(1), mix(vec3(0.1, 0.09, 0.15), vec3(1), a), min(1, ao.mul(1.4)).mul(clamp(q.a, 0, 1))));
+    // shadows of clouds
+    const cl = ss(
+      0.4,
+      0.66,
+      vn(w.xz.mul(0.05).add(vec2(t.mul(0.016), t.mul(0.007))))
+        .mul(0.7)
+        .add(vn(w.xz.mul(0.13).add(vec2(t.mul(0.03), 4))).mul(0.3)),
+    );
+    c.mulAssign(cl.mul(ng.mul(ng).oneMinus()).mul(-0.3).add(1));
+    // mist lies low
+    const B = 0.5,
+      dy = o.y.sub(w.y).toVar(),
+      high = exp(max(o.y, 0).mul(-B)).toVar(),
+      m = select(abs(dy).lessThan(0.05), high, exp(max(w.y, 0).mul(-B)).sub(high).div(dy.mul(B)))
+        .mul(min(length(w.sub(o)), 130))
+        .mul(
+          vn(w.xz.mul(0.11).add(vec2(t.mul(0.05), 0)))
+            .mul(1.1)
+            .add(0.45),
+        )
+        .mul(mist)
+        .mul(mix(0.09, 0.17, min(1, ng.mul(1.6))))
+        .toVar();
+    const sn = max(dot(ray, sun), 1e-4).toVar();
+    If(ink.greaterThan(0.01), () => {
+      const wash = vn(w.xz.mul(1.1).add(w.y.mul(0.9)))
+        .mul(0.6)
+        .add(vn(w.xz.mul(3.7).sub(w.y.mul(2))).mul(0.4));
+      c.mulAssign(mix(1, wash.mul(0.28).add(0.86), ink));
+    });
+    If(ink.mul(line).greaterThan(0.01), () => {
+      const R = max(1, floor(line.mul(0.0014).div(px.y).add(0.5))).toVar(),
+        pa = vw.y.mul(2).mul(px.y).mul(R),
+        paper = u
+          .mul(vec2(vw.x.div(vw.y), 1))
+          .mul(70)
+          .toVar(),
+        wob = vec2(vn(paper), vn(paper.add(9)))
+          .sub(0.5)
+          .mul(px)
+          .mul(R),
+        t0 = pa.mul(1.3).add(0.0011).toVar(),
+        l = smoothstep(t0, t0.mul(2.6), edge(u.add(wob), R)).mul(ss(25, 140, d).mul(-0.75).add(1));
+      c.assign(
+        mix(
+          c,
+          c.mul(vec3(0.2, 0.13, 0.09)).add(vec3(0.012, 0.007, 0.004)),
+          l.mul(ink).mul(min(0.92, line.mul(0.6).add(0.45))),
+        ),
+      );
+    });
+    // aerial perspective: far things lose their red light least and gain blue sky light, warmer towards the sun
+    const air = max(0, d.sub(45).sub(U.fog.x.sub(350).mul(0.85))).toVar(),
+      left = exp(air.negate().mul(vec3(0.0011, 0.0017, 0.0027))).toVar(),
+      veil = mix(
+        mix(hor, top, 0.6)
+          .mul(0.95)
+          .add(sunC.mul(pow(sn, 4)).mul(0.22)),
+        hor,
+        ss(350, 900, air),
+      );
+    c.assign(c.mul(left).add(veil.mul(left.oneMinus())));
+    c.assign(mix(c, hor.mul(1.05).add(sunC.mul(pow(sn, 5).mul(0.5).add(0.06))), min(0.8, exp(m.negate()).oneMinus())));
+  });
+  const sharp = textureLoad(near, ivec2(0)).r.toVar(),
+    off = d.sub(sharp).div(d).toVar(),
+    k = sign(off).mul(max(abs(off).sub(0.08), 0)),
+    most = dof.mul(0.016).add(0.0001).toVar();
+  return vec4(
+    min(c, vec3(12)),
+    clamp(
+      k
+        .mul(0.055)
+        .mul(mix(0.3, 1, ss(5, 28, sharp)))
+        .mul(dof),
+      most.negate(),
+      most,
+    ).div(px.y),
+  );
+});
+// alpha is how unsharp a point is, signed, in points of the whole picture: negative is nearer than the focus
+const pDof = pass(rD, (u) => {
+  const c = see(rC, u).toVar(),
+    R = dof.mul(0.016).div(px.y).toVar(),
+    cs = abs(c.a).toVar(),
+    e = px.mul(R).mul(0.7).toVar(),
+    beside = min(
+      min(see(rC, u.add(e)).a, see(rC, u.sub(e)).a),
+      min(see(rC, u.add(vec2(e.x, e.y.negate()))).a, see(rC, u.add(vec2(e.x.negate(), e.y))).a),
+    ),
+    col = c.rgb.toVar(),
+    t = float(1).toVar(),
+    most = cs.toVar();
+  If(cs.greaterThanEqual(0.6).or(beside.lessThanEqual(-1)), () => {
+    const a0 = around();
+    Loop(TAPS, ({ i }: Bit) => {
+      const k = sqrt(float(i).add(1).div(TAPS)).mul(R).toVar(),
+        a = a0.add(float(i).add(1).mul(2.39996)).toVar(),
+        q = see(rC, u.add(vec2(cos(a), sin(a)).mul(k).mul(px))).toVar(),
+        z = abs(q.a).toVar();
+      z.assign(select(q.a.greaterThan(c.a), min(z, cs.mul(2)), z));
+      const m = smoothstep(k.sub(1), k.add(1), z).toVar();
+      col.addAssign(mix(col.div(t), q.rgb, m));
+      most.assign(select(q.a.lessThan(-1), max(most, z.mul(m)), most));
+      t.addAssign(1);
+    });
+  }).Else(() => most.assign(0));
+  return vec4(col.div(t), most);
+});
+/** Points of a smaller picture */
+const point = (t: T.RenderTarget) => {
+  const p = shared(new T.Vector2());
+  points.push([p, t]);
+  return p;
+};
+const points: [Bit, T.RenderTarget][] = [];
+const pDown = down.map((out, i) => {
+  const from = i ? down[i - 1]! : rC,
+    p = i ? point(from) : px.mul(2);
+  return pass(out, (u) => {
+    const c = vec3(0).toVar();
+    for (const [x, y] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ] as const) {
+      const q = see(from, u.add(vec2(x, y).mul(p).mul(0.5))).rgb.toVar();
+      if (!i) {
+        // only what is bright glows
+        const l = max(q.r, max(q.g, q.b)).toVar();
+        q.assign(min(q.mul(ss(0.75, 1.7, l)), vec3(6)).div(l.mul(0.15).add(1)));
+      }
+      c.addAssign(q);
+    }
+    return vec4(c.mul(0.25), 1);
+  });
+});
+const pUp = up
+  .map((out, i) => {
+    const from = up[i + 1] ?? down[4]!,
+      p = point(from);
+    return pass(out, (u) => {
+      const c = vec3(0).toVar();
+      for (let y = -1; y < 2; y++)
+        for (let x = -1; x < 2; x++)
+          c.addAssign(see(from, u.add(vec2(x, y).mul(p))).rgb.mul((2 - x * x) * (2 - y * y)));
+      return vec4(c.div(16).add(see(down[i]!, u).rgb), 1);
+    });
+  })
+  .reverse();
+const pLast = pass(null, (u) => {
+  const g = (q: Bit) => {
+      const a = see(rC, q).toVar(),
+        b = see(rD, q).toVar();
+      return select(dof.lessThan(0.01), a.rgb, mix(a.rgb, b.rgb, ss(0.6, 2.2, max(abs(a.a), b.a))));
+    },
+    { ink, night: ng, t } = U,
+    q = u.sub(0.5).toVar(),
+    r = dot(q, q).toVar(),
+    c = g(u).toVar();
+  If(lens.greaterThan(0.01), () => {
+    const o = q.mul(r).mul(0.022).mul(lens).toVar();
+    c.r.assign(g(u.add(o)).r);
+    c.b.assign(g(u.sub(o)).b);
+  });
+  c.addAssign(see(up[0]!, u).rgb.mul(bloom).mul(0.55));
+  const l = dot(c, vec3(0.21, 0.72, 0.07)).toVar();
+  c.assign(mix(vec3(l), c, 1.1));
+  c.mulAssign(mix(vec3(0.96, 0.98, 1.07), vec3(1.05, 1, 0.94), ss(0.05, 0.7, l)));
+  c.mulAssign(r.mul(-0.75).add(1).mul(1.1));
+  const e = sRGBTransferOETF(acesFilmicToneMapping(max(c, 0), 1))
+    .clamp()
+    .toVar();
+  e.assign(mix(e, e.mul(e).mul(e.mul(-2).add(3)), 0.22));
+  If(ink.greaterThan(0.01), () => {
+    // warm paper
+    const f = screenCoordinate.xy.mul(px.y).mul(900).toVar(),
+      k = mix(vec3(dot(e, vec3(0.3, 0.59, 0.11))), e, 0.9).toVar();
+    k.assign(mix(k, pow(k.max(1e-4), vec3(0.9)), 0.8));
+    k.assign(k.mul(vec3(1, 0.965, 0.86)).add(vec3(0.03, 0.024, 0.018)));
+    k.mulAssign(
+      vn(f.mul(0.55))
+        .mul(0.05)
+        .add(vn(f.mul(0.13)).mul(0.03))
+        .add(0.965),
+    );
+    e.assign(mix(e, mix(k, e.mul(vec3(1.05, 1, 0.95)), ng.mul(ng).mul(0.6)), ink));
+  });
+  const grain = ign(screenCoordinate.xy.add(t.mul(60).mod(64).mul(5.6)))
+    .sub(0.5)
+    .mul(0.018);
+  return vec4(e.add(grain), 1);
+});
+const pFocus = [0, 1].map((i) =>
+  pass(focus[i]!, () => {
+    const s = float(0).toVar();
+    for (let y = -1; y < 2; y++)
+      for (let x = -1; x < 2; x++) s.addAssign(float(1).div(lin(vec2(0.5 + x * 0.012, 0.5 + y * 0.012))));
+    const to = float(9).div(s).toVar(),
+      was = textureLoad(focus[1 - i]!.texture, ivec2(0)).r.toVar();
+    return vec4(select(was.greaterThan(0.4), exp(mix(log(was.max(0.01)), log(to), ease)), to), 0, 0, 1);
+  }),
 );
-foc.forEach((t) => t.setSize(1, 1));
+let turn = 0;
 export let PW = 4,
   PH = 4;
 export function sizePost() {
   const v = R3.getDrawingBufferSize(new T.Vector2());
   PW = v.x;
   PH = v.y;
-  const z = (t: T.WebGLRenderTarget, k: number) =>
-    t.setSize(Math.max(2, Math.ceil(PW / k)), Math.max(2, Math.ceil(PH / k)));
+  const z = (t: T.RenderTarget, k: number) => t.setSize(Math.max(2, Math.ceil(PW / k)), Math.max(2, Math.ceil(PH / k)));
   z(rS, 1);
   z(rC, 1);
   z(rA, 2);
   z(rA2, 2);
   z(rD, 2);
-  bl.forEach((t, i) => z(t, 4 << i));
-  bu.forEach((t, i) => z(t, 4 << i));
+  down.forEach((t, i) => z(t, 4 << i));
+  up.forEach((t, i) => z(t, 4 << i));
+  whole.value.set(PW, PH);
+  for (const [p, t] of points) p.value.set(1 / t.width, 1 / t.height);
   U.px.value = PH / (2 * Math.tan((cam.fov * Math.PI) / 360));
-  R3.shadowMap.needsUpdate = true;
+  redrawShadows();
 }
 /** Render one frame, `dt` seconds after the last. */
 export function draw(dt: number) {
   const t = Math.tan((cam.fov * Math.PI) / 360);
-  X.vw.value.set(t * cam.aspect, t, 0, 0);
+  vw.value.set(t * cam.aspect, t);
   // a drawing has little lens to it: less blur, haze and glow the more ink there is
   const k = (U.ink.value = FX.ink);
   balance();
-  X.fA.value.set(FX.ao * (1 - 0.1 * k), FX.dof * (1 - 0.35 * k), FX.glow * (1 - 0.55 * k), FX.mist * (1 - 0.6 * k));
-  X.lens.value = FX.lens * (1 - k);
-  X.line.value = FX.line;
-  X.cm.value.copy(cam.matrixWorld);
+  ao.value = FX.ao * (1 - 0.1 * k);
+  dof.value = FX.dof * (1 - 0.35 * k);
+  bloom.value = FX.glow * (1 - 0.55 * k);
+  mist.value = FX.mist * (1 - 0.6 * k);
+  lens.value = FX.lens * (1 - k);
+  line.value = FX.line;
+  cm.value.copy(cam.matrixWorld);
+  ease.value = 1 - Math.exp(-dt * 5);
   R3.setRenderTarget(rS);
   R3.render(scene, cam);
-  pFoc.uniforms.ease!.value = 1 - Math.exp(-dt * 5);
-  foc.reverse();
-  blit(pFoc, foc[0]!, foc[1]!, null, null, 1, 1);
-  X.tF.value = foc[0]!.texture;
+  turn = 1 - turn;
+  pFocus[turn]!();
+  near.value = focus[turn]!.texture;
   if (FX.ao > 0.01) {
-    blit(pAO, rA, null, null, null, rA.width, rA.height);
-    blit(pBl, rA2, rA, null, null, rA.width, rA.height);
+    pAO();
+    pSoft();
   }
-  blit(pRes, rC, rS, rA2, null, PW, PH);
-  if (FX.dof > 0.01) blit(pDof, rD, rC, null, null, PW, PH);
-  if (FX.glow > 0.01) {
-    for (let i = 0; i < 5; i++) {
-      const a = i ? bl[i - 1]! : rC;
-      pDn.uniforms.first!.value = i ? 0 : 1;
-      blit(pDn, bl[i]!, a, null, null, i ? a.width : PW / 2, i ? a.height : PH / 2);
-    }
-    let q = bl[4]!;
-    for (let i = 3; i >= 0; i--) {
-      blit(pUp, bu[i]!, q, bl[i]!, null, q.width, q.height);
-      q = bu[i]!;
-    }
-  }
-  blit(pFin, null, rC, rD, bu[0]!, PW, PH);
+  pAir();
+  if (FX.dof > 0.01) pDof();
+  if (FX.glow > 0.01) for (const p of [...pDown, ...pUp]) p();
+  pLast();
 }
 
-const painted = new T.WebGLRenderTarget(touch ? 768 : 1024, touch ? 768 : 1024, { depthBuffer: false }),
-  pGrass = pass(NOISE + `void main(){vec2 p=(u-.5)*${TILE}.+uGc;gl_FragColor=vec4(sqrt(grassC(p)),fb(p*1.3));}`, {
-    uGc: U.gc,
+const painting = new T.RenderTarget(touch ? 768 : 1024, touch ? 768 : 1024, { depthBuffer: false }),
+  pGrass = pass(painting, (u) => {
+    const p = u.sub(0.5).mul(TILE).add(U.gc).toVar();
+    return vec4(sqrt(grassC(p)), fb(p.mul(1.3)));
   });
 /** Paint the grass colours around the camera once, so each frame only has to look them up. */
 export function paintGrass() {
-  qm.material = pGrass;
-  R3.setRenderTarget(painted);
-  R3.render(qs, qc);
+  pGrass();
   R3.setRenderTarget(null);
-  U.G.value = painted.texture;
+  U.G.value = painting.texture;
 }

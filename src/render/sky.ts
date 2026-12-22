@@ -1,33 +1,114 @@
-import * as T from 'three';
-import { NOISE } from './glsl';
+import * as T from 'three/webgpu';
+import { h21, vn } from './glsl';
 import { U, scene } from './stage';
+import {
+  type Bit,
+  Fn,
+  If,
+  atan,
+  dot,
+  floor,
+  float,
+  length,
+  max,
+  mix,
+  normalize,
+  positionGeometry,
+  pow,
+  smoothstep,
+  ss,
+  step,
+  vec2,
+  vec3,
+  vec4,
+} from './tsl';
 
+/** Round heaps of cloud, in three sizes */
+const puff = Fn(([p]: Bit[]) => {
+  const a = float(0).toVar(),
+    lump = vn(p.mul(0.7).add(3)).mul(0.55).toVar();
+  for (let i = 0; i < 3; i++) {
+    const q = p
+        .mul(2 ** i)
+        .add(i * 7)
+        .toVar(),
+      g = floor(q).toVar();
+    for (let y = -1; y < 2; y++)
+      for (let x = -1; x < 2; x++) {
+        const e = g.add(vec2(x, y)).toVar(),
+          o = vec2(h21(e), h21(e.add(9)))
+            .mul(0.7)
+            .add(0.15),
+          d = length(q.sub(e).sub(o)).toVar();
+        a.assign(
+          max(
+            a,
+            d
+              .div(h21(e.add(4)).mul(0.4).add(0.55))
+              .oneMinus()
+              .div(1 + i * 0.7)
+              .add(lump.mul(step(d, 1))),
+          ),
+        );
+      }
+  }
+  return a;
+});
 /** Gradient sky. In the drawn style it also gets painted clouds and layers of distant hills. */
-const sky = new T.Mesh(
-  new T.SphereGeometry(1300, 32, 24),
-  new T.ShaderMaterial({
-    side: T.BackSide,
-    depthWrite: false,
-    uniforms: { h: U.hor, t: U.top, s: U.sun, c: U.sunC, ink: U.ink, ng: U.night, uT: U.t },
-    vertexShader:
-      'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:
-      NOISE +
-      `varying vec3 d;uniform vec3 h,t,s,c;uniform float ink,ng,uT;
-float puff(vec2 p){float a=0.;for(int i=0;i<3;i++){float f=exp2(float(i))*1.0;vec2 q=p*f+float(i)*7.,g=floor(q);for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 e=g+vec2(x,y),o=vec2(h21(e),h21(e+9.))*.7+.15;a=max(a,(1.-length(q-e-o)/(.55+.4*h21(e+4.)))/(1.+float(i)*.7)+vn(p*.7+3.)*.55*step(0.,1.-length(q-e-o)));}}return a;}
-void main(){vec3 n=normalize(d);vec3 k=mix(h,t,smoothstep(0.,.55,n.y));k+=c*.35*pow(max(dot(n,s),0.),24.)*(1.-.6*ink);
- if(ink>.01){float az=atan(n.x,n.z);vec3 p=mix(h,vec3(1.,.93,.76),.35*(1.-ng));p=mix(p,mix(t,vec3(.55,.75,.82),.35*(1.-ng)),smoothstep(.04,.42,n.y));
-  vec2 q=vec2(az*3.1+uT*.004,n.y*7.5);float band=smoothstep(.04,.13,n.y)*(1.-smoothstep(.34,.6,n.y));
-  float cover=vn(vec2(az*1.6+2.,n.y*3.));float a=puff(q)*band*smoothstep(.2,.48,cover),b=puff(q+vec2(s.x*.0-.1,.22))*band*smoothstep(.2,.48,cover);
-  float m=smoothstep(.34,.385,a);vec3 cl=mix(mix(h,vec3(.78,.74,.8),.4)*.92,mix(vec3(1.,.96,.86),h,ng*.8),smoothstep(-.10,.16,a-b+.03));p=mix(p,cl,m*.93);
-  for(int i=0;i<4;i++){float f=float(i),z=vn(vec2(az*(3.+f*2.2)+f*11.,f))*.7+vn(vec2(az*(9.+f*5.)+f*5.,f))*.3;float y=.062-.0165*f+z*(.05-.006*f);
-   vec3 g=mix(vec3(.42,.56,.62),vec3(.36,.46,.17),f/3.);g=mix(g,h,.55-.13*f)*mix(1.,.45,ng*ng);g*=.93+.14*vn(vec2(az*60.,n.y*190.));p=mix(p,g,smoothstep(y+.0012,y-.0012,n.y));}
-  k=mix(k,p,ink);}
- gl_FragColor=vec4(k,1.);
-#include <colorspace_fragment>
-}`,
-  }),
-);
+const look = Fn(() => {
+  const n = normalize(positionGeometry).toVar(),
+    { hor: h, top: t, night: ng } = U,
+    day = ng.oneMinus(),
+    k = mix(h, t, ss(0, 0.55, n.y)).toVar();
+  k.addAssign(
+    U.sunC
+      .mul(pow(max(dot(n, U.sun), 1e-4), 24))
+      .mul(U.ink.mul(-0.6).add(1))
+      .mul(0.35),
+  );
+  If(U.ink.greaterThan(0.01), () => {
+    const az = atan(n.x, n.z).toVar(),
+      p = mix(h, vec3(1, 0.93, 0.76), day.mul(0.35)).toVar();
+    p.assign(mix(p, mix(t, vec3(0.55, 0.75, 0.82), day.mul(0.35)), ss(0.04, 0.42, n.y)));
+    const q = vec2(az.mul(3.1).add(U.t.mul(0.004)), n.y.mul(7.5)).toVar(),
+      band = ss(0.04, 0.13, n.y)
+        .mul(ss(0.6, 0.34, n.y))
+        .mul(ss(0.2, 0.48, vn(vec2(az.mul(1.6).add(2), n.y.mul(3)))))
+        .toVar();
+    If(band.greaterThan(0), () => {
+      const a = puff(q).mul(band).toVar(),
+        b = puff(q.add(vec2(-0.1, 0.22))).mul(band),
+        cl = mix(
+          mix(h, vec3(0.78, 0.74, 0.8), 0.4).mul(0.92),
+          mix(vec3(1, 0.96, 0.86), h, ng.mul(0.8)),
+          ss(-0.1, 0.16, a.sub(b).add(0.03)),
+        );
+      p.assign(mix(p, cl, ss(0.34, 0.385, a).mul(0.93)));
+    });
+    for (let i = 0; i < 4; i++) {
+      const z = vn(vec2(az.mul(3 + i * 2.2).add(i * 11), i))
+          .mul(0.7)
+          .add(vn(vec2(az.mul(9 + i * 5).add(i * 5), i)).mul(0.3)),
+        y = z
+          .mul(0.05 - 0.006 * i)
+          .add(0.062 - 0.0165 * i)
+          .toVar(),
+        g = mix(mix(vec3(0.42, 0.56, 0.62), vec3(0.36, 0.46, 0.17), i / 3), h, 0.55 - 0.13 * i)
+          .mul(mix(1, 0.45, ng.mul(ng)))
+          .mul(
+            vn(vec2(az.mul(60), n.y.mul(190)))
+              .mul(0.14)
+              .add(0.93),
+          );
+      p.assign(mix(p, g, smoothstep(y.sub(0.0012), y.add(0.0012), n.y).oneMinus()));
+    }
+    k.assign(mix(k, p, U.ink));
+  });
+  return vec4(k, 1);
+});
+const m = new T.NodeMaterial();
+Object.assign(m, { side: T.BackSide, depthWrite: false, fog: false, lights: false, fragmentNode: look() });
+const sky = new T.Mesh(new T.SphereGeometry(1300, 32, 24), m);
 sky.frustumCulled = false;
 sky.renderOrder = -1;
 sky.onBeforeRender = (_r, _s, camera) => {

@@ -14,7 +14,7 @@ import { drawCreatures } from './render/creatures';
 import { stepLife } from './life/life';
 import { detailGround } from './render/ground';
 import { FX, PH, PW, draw, paintGrass } from './render/post';
-import { R3, U, haze, scene, setLight, shade, turnLight, turning } from './render/stage';
+import { R3, U, haze, redrawShadows, scene, setLight, shade, turnLight, turning } from './render/stage';
 import { pickDetail } from './lod';
 import { farCrowns } from './render/parts';
 import { explore } from './explore';
@@ -82,7 +82,7 @@ export function step(now: number) {
   drawCreatures();
   if (run.shadow > 0) {
     run.shadow -= dt;
-    if (frame % (touch ? 3 : 2) === 0 || run.shadow <= 0) R3.shadowMap.needsUpdate = true;
+    if (frame % (touch ? 3 : 2) === 0 || run.shadow <= 0) redrawShadows();
   }
   pickDetail();
   farCrowns(cs.d > (touch ? 40 : 70));
@@ -90,7 +90,8 @@ export function step(now: number) {
   draw(dt);
 }
 
-function start() {
+async function start() {
+  await R3.init();
   buildBackdrop();
   const saved = readSave();
   if (saved) {
@@ -111,7 +112,7 @@ function start() {
   step(0);
   document.getElementById('load')?.remove();
 
-  const debug = import.meta.env.DEV && location.hash === '#test';
+  const debug = import.meta.env.DEV && location.hash.startsWith('#test');
   if (debug) Object.assign(globalThis, { game: { st, ct, cs, U, step, batches, FX, R3, scene } });
   else R3.setAnimationLoop(step);
 }
@@ -120,7 +121,7 @@ let started = false;
 function go() {
   if (started) return;
   started = true;
-  start();
+  void start();
 }
 requestAnimationFrame(() => setTimeout(go, 30));
 // a hidden page draws no frames

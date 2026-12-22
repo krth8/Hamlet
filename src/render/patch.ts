@@ -1,67 +1,132 @@
-import * as T from 'three';
-import { CELLS, H, N, SIDE, TILES, mask, opened } from '../core/grid';
-import { touch } from '../state';
-import { LAMPS, LIT } from './lamps';
+import * as T from 'three/webgpu';
+import './fields';
+import { lamps } from './lamps';
 import { U } from './stage';
+import {
+  type Bit,
+  Fn,
+  If,
+  diffuseColor,
+  dot,
+  mix,
+  normalView,
+  normalWorld,
+  normalize,
+  output,
+  positionViewDirection,
+  positionWorld,
+  pow,
+  property,
+  ss,
+  vec3,
+  vec4,
+} from './tsl';
 
-/** Ground heights and wear for the shaders, one layer per tile. Edges are repeated so every tile blends into the next. */
-const L = CELLS + 1,
-  heights = new Float32Array(L * L * TILES),
-  wear = new Uint8Array(L * L * TILES * 4),
-  known = new Uint8Array(TILES);
-const texH = new T.DataArrayTexture(heights, L, L, TILES),
-  texM = new T.DataArrayTexture(wear, L, L, TILES),
-  texO = new T.DataTexture(known, SIDE, SIDE, T.RedFormat);
-texH.format = T.RedFormat;
-texH.type = T.FloatType;
-texM.magFilter = texM.minFilter = T.LinearFilter;
-U.H.value = texH;
-U.M.value = texM;
-U.O.value = texO;
-// the first upload must be the whole texture, later ones only the layers that changed
-const sent = new Set<T.Texture>();
-for (const t of [texH, texM]) {
-  t.onUpdate = () => void sent.add(t);
-  t.needsUpdate = true;
-}
-export function sendTile(t: number) {
-  known[t] = opened[t]! * 255;
-  texO.needsUpdate = true;
-  if (!opened[t]) return;
-  const from = Math.floor(t / SIDE) * CELLS * N + (t % SIDE) * CELLS;
-  for (let j = 0; j < L; j++) {
-    const a = from + j * N,
-      b = (t * L + j) * L;
-    heights.set(H.subarray(a, a + L), b);
-    wear.set(mask.subarray(a * 4, (a + L) * 4), b * 4);
-  }
-  for (const x of [texH, texM]) {
-    if (sent.has(x)) x.addLayerUpdate(t);
-    x.needsUpdate = true;
-  }
-}
-
-/** Phones use a single shadow tap on small parts */
-export const ONE = touch ? '#undef SHADOWMAP_TYPE_PCF_SOFT\n' : '';
-
-/** Uniforms of the terrain lookups in NOISE */
-export const LAND = { uH: U.H, uM: U.M, uO: U.O, uW: U.W, uG: U.G, uGc: U.gc };
 /** How much a material glints in sun and moonlight, how narrow the glint is, and how much of its own colour it has */
 export type Gloss = [strength: number, shine: number, own?: number];
-export function patch<Mat extends T.Material>(
-  m: Mat,
-  f: (s: T.WebGLProgramParametersWithUniforms) => void,
-  [strength, shine, own = 0]: Gloss = [0, 20],
-): Mat {
-  m.defines = { ...m.defines, GLOSS: strength.toFixed(3), SHINE: shine.toFixed(1), OWN: own.toFixed(2) };
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, LAND, { uT: U.t, uInk: U.ink });
-    Object.assign(s.uniforms, { uLamp: U.lamp, uCell: U.cell, uCam: U.cam, uNight: U.night });
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <lights_lambert_pars_fragment>', '#include <lights_lambert_pars_fragment>\n' + LAMPS)
-      .replace('#include <lights_fragment_end>', LIT);
-    f(s);
-  };
-  m.customProgramCacheKey = () => f.toString();
+/** The same for a single pixel, and how far its glints are tilted. The colour of a material may change them. */
+export const gloss: Bit = property('float', 'gloss'),
+  shine: Bit = property('float', 'shine'),
+  own: Bit = property('float', 'own'),
+  tilt: Bit = property('vec3', 'tilt');
+const GREY = vec3(0.21, 0.72, 0.07);
+
+/** Sunlight falls in soft steps instead of a smooth ramp, like two washes of paint */
+class Paint extends (T as Bit).PhongLightingModel {
+  constructor() {
+    super(false);
+  }
+  direct({ lightDirection: l, lightColor, reflectedLight: r }: Bit) {
+    const flat = dot(normalView, l).clamp().toVar(),
+      steps = ss(0.1, 0.2, flat)
+        .mul(0.62)
+        .add(ss(0.5, 0.62, flat).mul(0.3));
+    r.directDiffuse.addAssign(
+      lightColor
+        .mul(mix(flat, steps, U.ink))
+        .mul(diffuseColor.rgb)
+        .mul(1 / Math.PI),
+    );
+    // met here first, or it would be a stranger outside the branch below
+    r.directSpecular.addAssign(vec3(0));
+    // sun and moon glint. The light already has the shadow in it, so nothing shines in the shade.
+    If(gloss.greaterThan(0), () => {
+      const v = positionViewDirection,
+        h = normalize(l.add(v)).toVar(),
+        s = pow(
+          dot(normalize(normalView.add(tilt)), h)
+            .clamp()
+            .max(1e-4),
+          shine,
+        ).toVar(),
+        f = pow(dot(v, h).clamp().oneMinus().max(1e-4), 4);
+      s.assign(mix(s, s.mul(0.45).add(ss(0.3, 0.62, s).mul(0.55)), U.ink));
+      r.directSpecular.addAssign(
+        lightColor
+          .mul(mix(vec3(1), diffuseColor.rgb.mul(2.2), own))
+          .mul(s)
+          .mul(gloss)
+          .mul(f.mul(1.6).add(0.75))
+          .mul(ss(0, 0.15, dot(normalView, l))),
+      );
+    });
+  }
+  /** Comes after sun and sky: drain the colour from moonlight, then add the warm lamps. */
+  indirect(b: Bit) {
+    super.indirect(b);
+    const r = b.context.reflectedLight;
+    If(U.night.greaterThan(0.3), () => {
+      const moon = ss(0.6, 1, U.night).mul(0.7).toVar(),
+        blue = vec3(0.24, 0.48, 1.3);
+      for (const l of [r.directDiffuse, r.indirectDiffuse]) l.assign(mix(l, dot(l, GREY).mul(blue), moon));
+      r.directDiffuse.addAssign(
+        lamps(positionWorld, normalWorld)
+          .mul(diffuseColor.rgb)
+          .mul(13 / Math.PI)
+          .mul(ss(0.3, 0.9, U.night)),
+      );
+    });
+    // the moon is bright so that its light carries; its glints need less
+    r.directDiffuse.addAssign(r.directSpecular.mul(mix(1.35, 0.75, U.night)));
+    r.directSpecular.assign(vec3(0));
+  }
+}
+class Lambert extends T.MeshLambertNodeMaterial {
+  override setupLightingModel() {
+    return new Paint() as Bit;
+  }
+}
+export interface Look {
+  gloss?: Gloss;
+  /** colour, on top of that of the instance. May set `gloss` and the like. */
+  color?: () => Bit;
+  /** place of a corner in the world. Has to do the instancing itself, see `place` in tsl.ts */
+  at?: () => Bit;
+  /** normal as the camera sees it */
+  normal?: () => Bit;
+  /** light of its own */
+  shines?: () => Bit;
+  /** takes no corner shadow. Alpha tells how much of it a surface takes; thin things look dirty with it. */
+  thin?: boolean;
+  side?: T.Side;
+  vertexColors?: boolean;
+}
+/** Give a material its looks */
+export function dress<M extends T.NodeMaterial>(m: M, o: Look): M {
+  const [strength, narrow, tinted = 0] = o.gloss ?? [0, 20];
+  m.colorNode = Fn(() => {
+    gloss.assign(strength);
+    shine.assign(narrow);
+    own.assign(tinted);
+    tilt.assign(vec3(0));
+    return vec4(vec3(o.color ? o.color() : 1), 1);
+  })();
+  if (o.at) m.positionNode = Fn(o.at)();
+  if (o.normal) m.normalNode = Fn(o.normal)();
+  if (o.shines) (m as Bit).emissiveNode = Fn(o.shines)();
+  if (o.thin) m.outputNode = vec4(output.rgb, 0);
+  if (o.side !== undefined) m.side = o.side;
+  m.vertexColors = !!o.vertexColors;
   return m;
 }
+export const patch = (o: Look) => dress(new Lambert(), o);

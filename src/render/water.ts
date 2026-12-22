@@ -1,56 +1,113 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { CELLS, N, SIDE, TILES, W, at, flow, opened } from '../core/grid';
-import { NOISE } from './glsl';
-import { LAND } from './patch';
+import './fields';
+import { hAt, mAt, open, vn, wAt } from './glsl';
 import { U, scene } from './stage';
-const wMat = new T.ShaderMaterial({
-  transparent: true,
-  uniforms: {
-    ...LAND,
-    uT: U.t,
-    s: U.sun,
-    sc: U.sunC,
-    hor: U.hor,
-    top: U.top,
-    ng: U.night,
-    fog: U.fog,
-  },
-  vertexShader:
-    'attribute vec2 aF;varying vec2 vF;varying vec3 vW;void main(){vF=aF;vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}',
-  fragmentShader:
-    NOISE +
-    `uniform float uT,ng;uniform vec2 fog;uniform vec3 s,sc,hor,top;varying vec2 vF;varying vec3 vW;
- float wv(vec2 p){float l=length(vF);if(l<.05)return vn(p*1.1+uT*.22)*.6+vn(p*2.3-uT*.3)*.4;
-  float a=fract(uT*.45),b=fract(uT*.45+.5);vec2 f=vF*2.4;return mix(vn((p-f*a)*3.),vn((p-f*b)*3.+17.),abs(a*2.-1.));}
- void main(){vec2 p=vW.xz;
-  #ifndef CREEK
-  if(open(p)&&mAt(p).a<.5)discard;
-  #endif
-  float cr=step(.05,length(vF));float mr=max(abs(p.x),abs(p.y));float d=open(p)?vW.y-hAt(p):mix(vW.y-wAt(p),1.8,smoothstep(700.,750.,mr));
-  #ifdef CREEK
-  if(vW.y<.02)discard;
-  #endif
-  float e=.12,w=wv(p);vec3 g=cross(dFdy(vW),dFdx(vW));g=dot(g,g)>1e-12?normalize(g):vec3(0.,1.,0.);if(g.y<0.)g=-g;
-  vec3 n=normalize(vec3((w-wv(p+vec2(e,0)))*.55,1.,(w-wv(p+vec2(0,e)))*.55));vec3 v=normalize(cameraPosition-vW);
-  float fr=pow(1.-max(dot(n,v),0.),4.);vec3 c=mix(vec3(.16,.42,.38),vec3(.03,.17,.22),smoothstep(0.,2.2,d))*mix(1.,.35,ng*ng);
-  c=mix(c,mix(hor,top,.35),clamp(.12+fr*.8,0.,.8));c+=sc*pow(max(dot(reflect(-s,n),v),0.),140.)*.9;
-  float edge=smoothstep(.16,.02,d+(w-.5)*.16);float fall=smoothstep(.96,.8,g.y)*smoothstep(.4,.7,w);
-  float ring=smoothstep(.06,0.,abs(d-.32-.1*sin(uT*.8+vn(p*.4)*6.))-.015)*smoothstep(.5,.7,vn(p*1.6+uT*.1))*(1.-cr);
-  float foam=clamp(edge*.75+fall+ring*.5+cr*smoothstep(.7,.86,w)*.45,0.,1.);c=mix(c,vec3(.88,.93,.9)*mix(1.,.45,ng*ng),foam);
-  float al=mix(.62,.95,smoothstep(0.,1.6,d));al=max(al,foam);
-  float fg=smoothstep(fog.x,fog.y,length(cameraPosition-vW));gl_FragColor=vec4(mix(c,hor,fg),max(al,fg));
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
- }`,
+import {
+  type Bit,
+  Discard,
+  Fn,
+  If,
+  abs,
+  attribute,
+  cameraPosition,
+  clamp,
+  cross,
+  dFdx,
+  dFdy,
+  dot,
+  float,
+  fract,
+  length,
+  max,
+  mix,
+  normalize,
+  positionWorld,
+  pow,
+  reflect,
+  select,
+  sin,
+  smoothstep,
+  ss,
+  step,
+  vec2,
+  vec3,
+  vec4,
+} from './tsl';
+/** Waves: drifting noise on still water, and noise carried along by a stream */
+const wv = Fn(([p, f]: Bit[]) => {
+  const l = length(f).toVar(),
+    w = float(0).toVar();
+  If(l.lessThan(0.05), () => {
+    w.assign(
+      vn(p.mul(1.1).add(U.t.mul(0.22)))
+        .mul(0.6)
+        .add(vn(p.mul(2.3).sub(U.t.mul(0.3))).mul(0.4)),
+    );
+  }).Else(() => {
+    const a = fract(U.t.mul(0.45)).toVar(),
+      b = fract(U.t.mul(0.45).add(0.5)),
+      g = f.mul(2.4).toVar();
+    w.assign(mix(vn(p.sub(g.mul(a)).mul(3)), vn(p.sub(g.mul(b)).mul(3).add(17)), abs(a.mul(2).sub(1))));
+  });
+  return w;
 });
+function water(creek: boolean) {
+  const m = new T.NodeMaterial();
+  Object.assign(m, { transparent: true, fog: false, lights: false });
+  m.fragmentNode = Fn(() => {
+    const at = positionWorld,
+      p = at.xz.toVar(),
+      f: Bit = attribute('aF', 'vec2'),
+      { hor, top, night: ng } = U,
+      dark = mix(1, 0.45, ng.mul(ng)),
+      fine = open(p).toVar(),
+      g = cross(dFdy(at), dFdx(at)).toVar();
+    if (creek) If(at.y.lessThan(0.02), () => void Discard());
+    else If(fine.and(mAt(p).a.lessThan(0.5)), () => void Discard());
+    const cr = step(0.05, length(f)).toVar(),
+      far = ss(700, 750, max(abs(p.x), abs(p.y))),
+      d = select(fine, at.y.sub(hAt(p)), mix(at.y.sub(wAt(p)), 1.8, far)).toVar(),
+      e = 0.12,
+      w = wv(p, f).toVar();
+    g.assign(select(dot(g, g).greaterThan(1e-12), normalize(g), vec3(0, 1, 0)));
+    const n = normalize(
+        vec3(w.sub(wv(p.add(vec2(e, 0)), f)).mul(0.55), 1, w.sub(wv(p.add(vec2(0, e)), f)).mul(0.55)),
+      ).toVar(),
+      v = normalize(cameraPosition.sub(at)).toVar(),
+      fr = pow(max(dot(n, v), 0).oneMinus().max(1e-4), 4),
+      c = mix(vec3(0.16, 0.42, 0.38), vec3(0.03, 0.17, 0.22), ss(0, 2.2, d))
+        .mul(mix(1, 0.35, ng.mul(ng)))
+        .toVar();
+    c.assign(mix(c, mix(hor, top, 0.35), clamp(fr.mul(0.8).add(0.12), 0, 0.8)));
+    c.addAssign(U.sunC.mul(pow(max(dot(reflect(U.sun.negate(), n), v), 1e-4), 140)).mul(0.9));
+    const edge = ss(0.16, 0.02, d.add(w.sub(0.5).mul(0.16))),
+      fall = ss(0.96, 0.8, abs(g.y)).mul(ss(0.4, 0.7, w)),
+      ring = ss(0.06, 0, abs(d.sub(0.32).sub(sin(U.t.mul(0.8).add(vn(p.mul(0.4)).mul(6))).mul(0.1))).sub(0.015))
+        .mul(ss(0.5, 0.7, vn(p.mul(1.6).add(U.t.mul(0.1)))))
+        .mul(cr.oneMinus()),
+      foam = clamp(
+        edge
+          .mul(0.75)
+          .add(fall)
+          .add(ring.mul(0.5))
+          .add(cr.mul(ss(0.7, 0.86, w)).mul(0.45)),
+        0,
+        1,
+      ).toVar();
+    c.assign(mix(c, vec3(0.88, 0.93, 0.9).mul(dark), foam));
+    const al = max(mix(0.62, 0.95, ss(0, 1.6, d)), foam),
+      fg = smoothstep(U.fog.x, U.fog.y, length(cameraPosition.sub(at))).toVar();
+    return vec4(mix(c, hor, fg), max(al, fg));
+  })();
+  return m;
+}
 const sG = new T.PlaneGeometry(2600, 2600);
 sG.rotateX(-Math.PI / 2);
 sG.setAttribute('aF', new T.BufferAttribute(new Float32Array(8), 2));
-const sea = new T.Mesh(sG, wMat);
+const sea = new T.Mesh(sG, water(false));
 scene.add(sea);
-const cM = wMat.clone();
-cM.uniforms = wMat.uniforms;
-cM.defines = { CREEK: 1 };
+const cM = water(true);
 const L = CELLS + 1,
   creeks: (T.Mesh | undefined)[] = Array(TILES);
 /** The surface of the streams in one tile, only where there is water */

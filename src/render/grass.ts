@@ -1,9 +1,27 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { C, H, N, SIDE, TILE, band, gx, mask, opened } from '../core/grid';
 import { clamp, noise, rng, ss } from '../core/math';
 import { touch } from '../state';
-import { ONE, patch } from './patch';
+import { painted } from './glsl';
+import { gloss, patch } from './patch';
 import { U, scene } from './stage';
+import {
+  type Bit,
+  attribute,
+  cos,
+  max,
+  mix,
+  normalLocal,
+  normalViewGeometry,
+  positionGeometry,
+  select,
+  shared,
+  sin,
+  sqrt,
+  step,
+  varyingProperty,
+  vec3,
+} from './tsl';
 let grass: T.Mesh<T.InstancedBufferGeometry>,
   blades = 0;
 export const quality = { grass: 1 };
@@ -11,9 +29,9 @@ const GN = touch ? 30000 : 60000,
   gO = new Float32Array(GN * 4),
   gA = new Float32Array(GN * 4),
   gB = new Float32Array(GN * 3),
-  gWide = { value: 1 };
+  gWide = shared(1);
 {
-  const g = new T.InstancedBufferGeometry(),
+  const g = Object.assign(new T.InstancedBufferGeometry(), { instanceCount: 0 }),
     p: number[] = [];
   for (let b = 0; b < 3; b++) {
     const a = b * 2.1,
@@ -49,42 +67,55 @@ const GN = touch ? 30000 : 60000,
   }
   g.setAttribute('aA', new T.InstancedBufferAttribute(gA, 4));
   g.setAttribute('aN', new T.InstancedBufferAttribute(gB, 3));
+  const tone: Bit = varyingProperty('vec3', 'vTone'),
+    tip: Bit = varyingProperty('float', 'vTip');
   const m = new T.Mesh(
     g,
-    patch(
-      new T.MeshLambertMaterial({ side: T.DoubleSide }),
-      (s) => {
-        s.uniforms.uWide = gWide;
-        s.vertexShader = s.vertexShader
-          .replace(
-            '#include <common>',
-            `#include <common>\nattribute vec4 aA;attribute vec3 aN;varying vec3 vG;varying float vTip;uniform float uT,uWide;uniform sampler2D uG;uniform vec2 uGc;`,
-          )
-          .replace(
-            '#include <beginnormal_vertex>',
-            'vec3 objectNormal=vec3(aN.x,sqrt(max(.01,1.-aN.x*aN.x-aN.y*aN.y)),aN.y);',
-          )
-          .replace(
-            '#include <begin_vertex>',
-            `vTip=step(.01,position.y);float a=aN.z*40.,ca=cos(a),sa=sin(a);vec3 q=position*aA.w;q.xz*=mix(1.,uWide,step(position.y,.01));q.xz=mat2(ca,sa,-sa,ca)*q.xz;
-   float ws=.5+.25*sin(aA.x*.5+uT*1.1)+.25*sin(aA.z*.6-aA.x*.25+uT*.7);q.xz+=vec2(.8,.35)*(ws-.4)*q.y*.9;
-   vec3 gc=texture2D(uG,(aA.xz-uGc)/${TILE}.+.5).rgb;vG=gc*gc*(position.y>.01?1.55:.95);if(aN.z>.993&&position.y>.01)vG=vec3(.62,.6,.3);vec3 transformed=q+aA.xyz;`,
-          );
-        s.fragmentShader =
-          ONE +
-          s.fragmentShader
-            .replace('#include <common>', '#include <common>\nvarying vec3 vG;varying float vTip;')
-            .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=0.;')
-            .replace('#include <color_fragment>', 'diffuseColor.rgb=vG;gloss*=vTip*vTip;')
-            .replace(
-              '#include <normal_fragment_begin>',
-              'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;',
-            );
+    patch({
+      gloss: [0.2, 14, 1],
+      side: T.DoubleSide,
+      thin: true,
+      at() {
+        const foot = attribute('aA', 'vec4'),
+          lie = attribute('aN', 'vec3'),
+          p = positionGeometry,
+          a = lie.z.mul(40).toVar(),
+          up = step(0.01, p.y).toVar();
+        tip.assign(up);
+        const q = p.mul(foot.w).toVar(),
+          b = q.xz.mul(mix(gWide, 1, up)).toVar(),
+          [c, s] = [cos(a).toVar(), sin(a).toVar()],
+          wind = sin(foot.x.mul(0.5).add(U.t.mul(1.1)))
+            .mul(0.25)
+            .add(
+              sin(foot.z.mul(0.6).sub(foot.x.mul(0.25)).add(U.t.mul(0.7)))
+                .mul(0.25)
+                .add(0.5),
+            )
+            .sub(0.4),
+          lean = wind.mul(q.y).mul(0.9).toVar(),
+          root = painted(foot.xz).rgb;
+        tone.assign(
+          select(
+            lie.z.greaterThan(0.993).and(up.greaterThan(0.5)),
+            vec3(0.62, 0.6, 0.3),
+            root.mul(root).mul(mix(0.95, 1.55, up)),
+          ),
+        );
+        normalLocal.assign(vec3(lie.x, sqrt(max(0.01, lie.xy.dot(lie.xy).oneMinus())), lie.y));
+        return vec3(
+          b.x.mul(c).sub(b.y.mul(s)).add(lean.mul(0.8)),
+          q.y,
+          b.x.mul(s).add(b.y.mul(c)).add(lean.mul(0.35)),
+        ).add(foot.xyz);
       },
-      [0.2, 14, 1],
-    ),
+      color() {
+        gloss.mulAssign(tip.mul(tip));
+        return tone;
+      },
+      normal: () => normalViewGeometry,
+    }),
   );
-  // Alpha tells how much corner shadow a surface takes: tufts none, or they look dirty.
   // tufts are brush marks: they stay out of the depth that ink lines and corner shadows are found in
   m.material.depthWrite = false;
   m.frustumCulled = false;

@@ -1,11 +1,42 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { W, groundAt, samp } from '../core/grid';
 import { ACTS, SAYS, busyWith, type Look } from '../life/being';
 import { floorAt } from '../world/roads';
 import { beings } from '../life/life';
 import { touch } from '../state';
+import { spots } from './air';
 import { patch } from './patch';
-import { U as uniforms, cam, scene } from './stage';
+import { U, cam, scene } from './stage';
+import {
+  type Bit,
+  Discard,
+  Fn,
+  If,
+  abs,
+  attribute,
+  cameraViewMatrix,
+  cos,
+  float,
+  floor,
+  fract,
+  int,
+  length,
+  min,
+  mix,
+  normalGeometry,
+  place,
+  positionGeometry,
+  select,
+  sin,
+  spot,
+  sqrt,
+  ss,
+  texture,
+  varyingProperty,
+  vec2,
+  vec3,
+  vec4,
+} from './tsl';
 
 /** Which part of the body something belongs to, and so how it moves. Known to the shader below. */
 const BODY = 0,
@@ -20,7 +51,7 @@ const BODY = 0,
   /** 8 is the top of the lantern */
   WING = 9,
   OTHER_WING = 10;
-interface Bit {
+interface Piece {
   g: T.BufferGeometry;
   color: string;
   /** 1 to 3: coloured by the tints of the one it belongs to instead */
@@ -36,8 +67,8 @@ const leg = (x: number, z: number, y: number, w: number) =>
   new T.CylinderGeometry(w * 0.55, w * 0.45, y, 7).translate(x, y / 2, z);
 
 /** One shape out of many bits, with everything the shader needs to move them */
-function assemble(bits: Bit[]) {
-  const data: Record<string, number[]> = { position: [], normal: [], aColor: [], aTint: [], aLimb: [] },
+function assemble(bits: Piece[]) {
+  const data: Record<string, number[]> = { position: [], normal: [], aColor: [], aLimb: [] },
     c = new T.Color();
   for (const b of bits) {
     const g = b.g.index ? b.g.toNonIndexed() : b.g,
@@ -47,19 +78,18 @@ function assemble(bits: Bit[]) {
     data.normal!.push(...g.attributes.normal!.array);
     for (let i = 0; i < n; i++) {
       data.aColor!.push(c.r, c.g, c.b);
-      data.aTint!.push(b.tint ?? 0);
-      data.aLimb!.push(b.y ?? 0, b.z ?? 0, b.limb ?? BODY);
+      data.aLimb!.push(b.y ?? 0, b.z ?? 0, b.limb ?? BODY, b.tint ?? 0);
     }
   }
   const out = new T.BufferGeometry();
   for (const [k, v] of Object.entries(data))
-    out.setAttribute(k, new T.Float32BufferAttribute(v, k === 'aTint' ? 1 : 3));
+    out.setAttribute(k, new T.Float32BufferAttribute(v, k === 'aLimb' ? 4 : 3));
   return out;
 }
 const tube = (x: number, y: number, z: number, top: number, low: number, h: number, n = 12) =>
   new T.CylinderGeometry(top, low, h, n).translate(x, y, z);
 /** Everything above the hips. `up` is how high they sit. */
-function torso(kind: 'cap' | 'dress' | 'hat' | 'helm', up = 0): Bit[] {
+function torso(kind: 'cap' | 'dress' | 'hat' | 'helm', up = 0): Piece[] {
   const head = { limb: HEAD, y: 0.8 + up, z: 0 },
     arm = { y: 0.71 + up, z: 0 },
     x = 0.185;
@@ -70,7 +100,7 @@ function torso(kind: 'cap' | 'dress' | 'hat' | 'helm', up = 0): Bit[] {
     ...(kind === 'dress' ? [{ g: ball(0, 0.56 + up, 0.09, 0.2, 0.3, 0.16), color: '#f4ecdc' }] : []),
     { g: ball(0, 0.94 + up, 0, 0.3, 0.31, 0.29), color: '#fff', tint: 3, ...head },
     { g: ball(0, 0.92 + up, 0.15, 0.06, 0.05, 0.06, 1), color: '#fff', tint: 3, ...head },
-    ...[-1, 1].map((e): Bit => ({
+    ...[-1, 1].map((e): Piece => ({
       g: ball(e * 0.065, 0.96 + up, 0.136, 0.032, 0.045, 0.02, 1),
       color: '#2b2118',
       ...head,
@@ -97,19 +127,19 @@ function torso(kind: 'cap' | 'dress' | 'hat' | 'helm', up = 0): Bit[] {
           },
           { g: ball(-x - 0.06, 0.55 + up, 0.05, 0.07, 0.36, 0.28), color: '#fff', tint: 1, limb: OTHER_ARM, ...arm },
           { g: ball(-x - 0.09, 0.56 + up, 0.05, 0.04, 0.1, 0.1, 1), color: '#f3e8cf', limb: OTHER_ARM, ...arm },
-        ] as Bit[])
+        ] as Piece[])
       : kind === 'hat'
         ? ([
             { g: tube(0, 1.05 + up, 0, 0.29, 0.31, 0.03, 16), color: '#fff', tint: 2, ...head },
             { g: tube(0, 1.11 + up, 0, 0.1, 0.16, 0.12), color: '#fff', tint: 2, ...head },
-          ] as Bit[])
+          ] as Piece[])
         : kind === 'cap'
           ? ([
               { g: ball(0, 1.05 + up, -0.02, 0.35, 0.17, 0.35), color: '#fff', tint: 2, ...head },
               { g: ball(0.02, 1.13 + up, -0.08, 0.16, 0.12, 0.2), color: '#fff', tint: 2, ...head },
-            ] as Bit[])
-          : ([{ g: ball(0, 0.83 + up, -0.12, 0.2, 0.12, 0.14), color: '#fff', tint: 2, ...head }] as Bit[])),
-    ...[1, -1].flatMap((e): Bit[] => {
+            ] as Piece[])
+          : ([{ g: ball(0, 0.83 + up, -0.12, 0.2, 0.12, 0.14), color: '#fff', tint: 2, ...head }] as Piece[])),
+    ...[1, -1].flatMap((e): Piece[] => {
       const limb = e > 0 ? ARM : OTHER_ARM;
       return [
         { g: tube(e * x, 0.6 + up, 0, 0.055, 0.05, 0.25, 8), color: '#fff', tint: 1, limb, ...arm },
@@ -123,7 +153,7 @@ function torso(kind: 'cap' | 'dress' | 'hat' | 'helm', up = 0): Bit[] {
         color: '#a98a68',
       },
       { g: new T.BoxGeometry(0.13, 0.16, 0.03).translate(x, 0.38 + up, 0.66), color: '#6f757a' },
-    ].map((b) => ({ ...b, limb: TOOL, ...arm })) as Bit[]),
+    ].map((b) => ({ ...b, limb: TOOL, ...arm })) as Piece[]),
     { g: new T.BoxGeometry(0.11, 0.14, 0.11).translate(-x, 0.32 + up, 0.02), color: '#ffd27a', limb: LANTERN, ...arm },
     {
       g: new T.ConeGeometry(0.09, 0.08, 4).rotateY(Math.PI / 4).translate(-x, 0.43 + up, 0.02),
@@ -136,14 +166,14 @@ function torso(kind: 'cap' | 'dress' | 'hat' | 'helm', up = 0): Bit[] {
 const person = (kind: 'cap' | 'dress' | 'hat' | 'helm') => () =>
   assemble([
     ...torso(kind),
-    ...[1, -1].flatMap((e): Bit[] => {
+    ...[1, -1].flatMap((e): Piece[] => {
       const limb = { limb: e > 0 ? LEG : OTHER, y: 0.4, z: 0 };
       return [
         { g: tube(e * 0.075, 0.22, 0, 0.065, 0.055, 0.36, 8), color: '#7a6552', ...limb },
         { g: ball(e * 0.075, 0.05, 0.03, 0.11, 0.1, 0.18, 1), color: '#4f3d30', ...limb },
       ];
     }),
-    ...(kind === 'dress' ? [{ g: tube(0, 0.29, 0, 0.15, 0.25, 0.4, 16), color: '#fff', tint: 1 } as Bit] : []),
+    ...(kind === 'dress' ? [{ g: tube(0, 0.29, 0, 0.15, 0.25, 0.4, 16), color: '#fff', tint: 1 } as Piece] : []),
   ]);
 /** Horse and rider in one */
 function horseman() {
@@ -152,7 +182,7 @@ function horseman() {
     neck = { limb: HEAD, y: 0.8, z: 0.4 };
   return assemble([
     ...torso('cap', 0.52),
-    ...[1, -1].map((e): Bit => ({
+    ...[1, -1].map((e): Piece => ({
       g: tube(0, 0, 0, 0.07, 0.055, 0.42, 8)
         .rotateZ(e * 0.35)
         .rotateX(-0.5)
@@ -167,10 +197,10 @@ function horseman() {
     { g: ball(0, 1.17, 0.95, 0.17, 0.16, 0.16), color: '#c79a76', ...neck },
     { g: new T.BoxGeometry(0.06, 0.6, 0.14).rotateX(0.65).translate(0, 1.09, 0.45), color: mane, ...neck },
     { g: ball(0, 0.64, -0.6, 0.12, 0.5, 0.14), color: mane },
-    ...[1, -1].flatMap((e): Bit[] => [
+    ...[1, -1].flatMap((e): Piece[] => [
       { g: new T.ConeGeometry(0.045, 0.13, 6).translate(e * 0.07, 1.36, 0.66), color: coat, ...neck },
       { g: ball(e * 0.095, 1.25, 0.8, 0.03, 0.05, 0.05, 1), color: '#2b2118', ...neck },
-      ...[0.34, -0.36].flatMap((z): Bit[] => {
+      ...[0.34, -0.36].flatMap((z): Piece[] => {
         const limb = { limb: e * z > 0 ? LEG : OTHER, y: 0.56, z };
         return [
           { g: tube(e * 0.13, 0.32, z, 0.085, 0.05, 0.5, 8), color: coat, ...limb },
@@ -199,7 +229,7 @@ function deer(horns: boolean) {
     { g: ball(0, 1.05, 0.52, 0.15, 0.16, 0.28), color: '#fff', tint: 1, ...neck },
     { g: ball(0, 1.02, 0.64, 0.09, 0.09, 0.1, 1), color: '#fff', tint: 2, ...neck },
     { g: ball(0, 1.035, 0.69, 0.04, 0.035, 0.03, 1), color: '#2b2118', ...neck },
-    ...[1, -1].flatMap((e): Bit[] => [
+    ...[1, -1].flatMap((e): Piece[] => [
       {
         g: ball(0, 0, 0, 0.16, 0.05, 0.08, 1)
           .rotateZ(e * 0.35)
@@ -215,14 +245,14 @@ function deer(horns: boolean) {
             [0.17, 1.42, 0.4, 0.22, 0.1],
             [0.2, 1.32, 0.46, 0.16, 1.1],
             [0.13, 1.36, 0.36, 0.16, -0.5],
-          ].map(([x, y, z, h, lean]): Bit => ({
+          ].map(([x, y, z, h, lean]): Piece => ({
             g: new T.CylinderGeometry(0.012, 0.02, h!, 5).rotateZ(-e * lean!).translate(e * x!, y!, z!),
             color: '#fff',
             tint: 3,
             ...neck,
           }))
         : []),
-      ...[0.26, -0.27].flatMap((z): Bit[] => {
+      ...[0.26, -0.27].flatMap((z): Piece[] => {
         const limb = { limb: e * z > 0 ? LEG : OTHER, y: 0.52, z };
         return [
           { g: tube(e * 0.09, 0.3, z, 0.055, 0.028, 0.5, 7), color: '#fff', tint: 1, ...limb },
@@ -234,7 +264,7 @@ function deer(horns: boolean) {
 }
 const SHAPES: Record<Look, () => T.BufferGeometry> = {
   sheep() {
-    const wool: Bit[] = [
+    const wool: Piece[] = [
       ball(0, 0.46, -0.02, 0.5, 0.46, 0.7),
       ball(0.1, 0.52, 0.14, 0.34, 0.36, 0.36, 1),
       ball(-0.1, 0.53, 0.02, 0.36, 0.36, 0.36, 1),
@@ -247,7 +277,7 @@ const SHAPES: Record<Look, () => T.BufferGeometry> = {
       ...wool,
       { g: ball(0, 0.6, 0.42, 0.21, 0.24, 0.3), color: '#fff', tint: 2, ...head },
       { g: ball(0, 0.7, 0.34, 0.24, 0.17, 0.22, 1), color: '#fff', tint: 1, ...head },
-      ...[-1, 1].flatMap((e): Bit[] => [
+      ...[-1, 1].flatMap((e): Piece[] => [
         {
           g: ball(0, 0, 0, 0.15, 0.05, 0.08, 1)
             .rotateZ(e * -0.35)
@@ -276,7 +306,7 @@ const SHAPES: Record<Look, () => T.BufferGeometry> = {
         tint: 3,
         ...head,
       },
-      ...[1, -1].flatMap((e): Bit[] => [
+      ...[1, -1].flatMap((e): Piece[] => [
         { g: ball(e * 0.1, 0.21, -0.02, 0.06, 0.14, 0.2, 1), color: '#fff', tint: 1 },
         { g: ball(e * 0.055, 0.36, 0.17, 0.02, 0.025, 0.02, 1), color: '#2b2118', ...head },
         {
@@ -297,7 +327,7 @@ const SHAPES: Record<Look, () => T.BufferGeometry> = {
       { g: ball(0, 0.18, 0.16, 0.11, 0.24, 0.11), color: '#fff', tint: 2, ...head },
       { g: ball(0, 0.3, 0.18, 0.15, 0.15, 0.17), color: '#fff', tint: 2, ...head },
       { g: ball(0, 0.28, 0.29, 0.09, 0.035, 0.12, 1), color: '#fff', tint: 3, ...head },
-      ...[1, -1].flatMap((e): Bit[] => [
+      ...[1, -1].flatMap((e): Piece[] => [
         { g: ball(e * 0.11, 0.1, -0.04, 0.07, 0.14, 0.29, 1), color: '#fff', tint: 1 },
         { g: ball(e * 0.065, 0.32, 0.22, 0.02, 0.03, 0.02, 1), color: '#2b2118', ...head },
       ]),
@@ -312,7 +342,7 @@ const SHAPES: Record<Look, () => T.BufferGeometry> = {
       { g: ball(0, 0.15, -0.18, 0.09, 0.09, 0.08, 1), color: '#fff', tint: 2 },
       { g: ball(0, 0.22, 0.13, 0.14, 0.14, 0.17), color: '#fff', tint: 1, ...head },
       { g: ball(0, 0.2, 0.2, 0.07, 0.06, 0.06, 1), color: '#fff', tint: 2, ...head },
-      ...[1, -1].flatMap((e): Bit[] => [
+      ...[1, -1].flatMap((e): Piece[] => [
         {
           g: ball(0, 0.09, 0, 0.045, 0.2, 0.03, 1)
             .rotateX(-0.35)
@@ -344,7 +374,7 @@ const SHAPES: Record<Look, () => T.BufferGeometry> = {
         tint: 3,
         ...head,
       },
-      ...[1, -1].flatMap((e): Bit[] => [
+      ...[1, -1].flatMap((e): Piece[] => [
         { g: ball(e * 0.045, 0.2, 0.14, 0.015, 0.02, 0.02, 1), color: '#2b2118', ...head },
         {
           g: tube(e * 0.03, 0.03, 0, 0.007, 0.007, 0.07, 4),
@@ -367,7 +397,7 @@ const SHAPES: Record<Look, () => T.BufferGeometry> = {
   moth: () =>
     assemble([
       { g: ball(0, 0.02, 0, 0.02, 0.02, 0.12, 1), color: '#fff', tint: 2 },
-      ...[1, -1].flatMap((e): Bit[] => [
+      ...[1, -1].flatMap((e): Piece[] => [
         { g: wing(e, 0.13, 0.12, 0.02, 0.025), color: '#fff', tint: 1, limb: e > 0 ? WING : OTHER_WING, y: 0.02, z: 0 },
         { g: wing(e, 0.1, 0.09, 0.02, -0.045), color: '#fff', tint: 1, limb: e > 0 ? WING : OTHER_WING, y: 0.02, z: 0 },
       ]),
@@ -381,91 +411,199 @@ const SHAPES: Record<Look, () => T.BufferGeometry> = {
 /** How far each sinks when it lies down */
 const LOW: Partial<Record<Look, number>> = { sheep: 0.22, hen: 0.08, stag: 0.4, doe: 0.4, rabbit: 0.03 };
 
-const MOVE = `
-attribute vec3 aColor,aLimb,iTa,iTb,iTc;attribute float aTint;attribute vec4 iM;varying vec3 vTone;varying float vLit;uniform float uNight;
-// iM: stride, how fast, how settled, what they are busy with (the order of ACTS)
-float bend(){float swing=sin(iM.x)*min(iM.y*.55,.75),busy=iM.z,t=uT+fract(iM.w)*9.;int act=int(iM.w),limb=int(aLimb.z+.5);
- if(limb==1||limb==2)return act==6?-1.35*busy:limb==1?swing:-swing;
- if(limb==3)return act==1?busy*(EAT+.12*sin(uT*7.+iM.x)):act==2?busy*.45:act==3?busy*.09*sin(t*4.):.06*sin(iM.x*2.)*min(iM.y,1.);
- if(limb>3&&limb<9){bool right=limb==4||limb==6;float a=right?-swing:swing;
-  if(limb>6)a*=.3;
-  if(act==3)a-=busy*(right?.8+.45*sin(t*5.):.35+.3*sin(t*3.1));
-  if(act==4)a-=busy*(right?1.+.6*sin(t*4.):1.1+.6*sin(t*4.));
-  if(act==5&&right)a-=busy*(2.6+.4*sin(t*12.));
-  // now and then a sip
-  if(act==6)a-=busy*(right?.75+1.35*smoothstep(.75,.95,sin(t*.9)):.7);
-  if(act==7)a-=busy*(right?1.35+.75*pow(abs(sin(t*3.2)),.5):.9);
-  if(act==8)a-=busy*(right?.8+.06*sin(t*1.3):.75);
-  return a;}
- return 0.;}
-// leaning over the work, from the hips up
-float lean(){return int(iM.w)==4&&(aLimb.z<.5||aLimb.z>2.5)&&position.y>.42?iM.z*(.4+.12*sin((uT+fract(iM.w)*9.)*4.)):0.;}
-// wings beat in the air and lie along the back on the ground
-float beat(){int l=int(aLimb.z+.5);if(l<9)return 0.;float e=l==9?1.:-1.;
-#ifdef MOTH
- return e*(.35+1.05*sin(uT*17.+iM.w*60.));
-#else
- return e*mix(-1.35,.15+.85*sin(uT*13.+iM.w*60.)*smoothstep(-.6,.2,sin(uT*.9+iM.w*90.)),smoothstep(.3,1.2,iM.y));
-#endif
-}
-vec2 turned(vec2 p,float a){float c=cos(a),s=sin(a);return vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
-`;
-const LAY = `if(int(iM.w)==2){float k=iM.z;bool l=aLimb.z>.5&&aLimb.z<2.5;if(l)transformed.y*=1.-.8*k;else transformed.y-=LOW*k;}
-if(int(iM.w)==6)transformed.y-=.1*iM.z;
-int lb=int(aLimb.z+.5),ac=int(iM.w);if(lb>8){}else if(lb==6&&((ac!=4&&ac<7)||iM.z<.3))transformed=vec3(0.,.6,0.);if(lb>6&&lb<9&&(uNight<.55||ac==4||ac>5))transformed=vec3(0.,.6,0.);vLit=lb==7?1.:0.;`;
+const tone: Bit = varyingProperty('vec3', 'vTone'),
+  lit: Bit = varyingProperty('float', 'vLit'),
+  PIVOT = 0.42;
+const turned = (p: Bit, a: Bit): Bit => {
+  const c = cos(a).toVar(),
+    s = sin(a).toVar();
+  return vec2(c.mul(p.x).sub(s.mul(p.y)), s.mul(p.x).add(c.mul(p.y)));
+};
+/** Colours travel three to an attribute, since a mesh can only have so many of those */
+const pack = (c: T.Color) => {
+  const n = (v: number) => Math.round(Math.sqrt(Math.min(1, v)) * 255);
+  return n(c.r) * 65536 + n(c.g) * 256 + n(c.b);
+};
+const unpack = (v: Bit): Bit => {
+  const r = floor(v.div(65536)).toVar(),
+    g = floor(v.sub(r.mul(65536)).div(256)).toVar(),
+    c = vec3(r, g, v.sub(r.mul(65536)).sub(g.mul(256)))
+      .div(255)
+      .toVar();
+  return c.mul(c);
+};
+/** Limbs and all else that moves. Knows the parts of the body above, and what people do by the order of ACTS. */
+const moving = (look: Look) => () => {
+  const M = attribute('iM', 'vec4'),
+    [stride, speed, busy] = [M.x, M.y, M.z],
+    act = int(M.w).toVar(),
+    limbs = attribute('aLimb', 'vec4'),
+    limb = int(limbs.z.add(0.5)).toVar(),
+    hinge = limbs.yx,
+    p = positionGeometry,
+    T0 = U.t,
+    t = T0.add(fract(M.w).mul(9)).toVar(),
+    swing = sin(stride)
+      .mul(min(speed.mul(0.55), 0.75))
+      .toVar(),
+    winged = look === 'bird' || look === 'moth' || look === 'hen' || look === 'duck';
+  // how far a limb is bent
+  const be = float(0).toVar();
+  const doing = (n: number, a: Bit) => If(act.equal(n), () => be.subAssign(busy.mul(a)));
+  If(limb.equal(LEG).or(limb.equal(OTHER)), () => {
+    be.assign(select(act.equal(6), busy.mul(-1.35), select(limb.equal(LEG), swing, swing.negate())));
+  })
+    .ElseIf(limb.equal(HEAD), () => {
+      be.assign(
+        select(
+          act.equal(1),
+          busy.mul(
+            sin(T0.mul(7).add(stride))
+              .mul(0.12)
+              .add(EAT[look] ?? 1.05),
+          ),
+          select(
+            act.equal(2),
+            busy.mul(0.45),
+            select(act.equal(3), busy.mul(sin(t.mul(4))).mul(0.09), sin(stride.mul(2)).mul(min(speed, 1)).mul(0.06)),
+          ),
+        ),
+      );
+    })
+    .ElseIf(limb.greaterThan(3).and(limb.lessThan(WING)), () => {
+      const right = limb.equal(ARM).or(limb.equal(TOOL)).toVar();
+      be.assign(select(right, swing.negate(), swing));
+      If(limb.greaterThan(TOOL), () => be.mulAssign(0.3));
+      doing(3, select(right, sin(t.mul(5)).mul(0.45).add(0.8), sin(t.mul(3.1)).mul(0.3).add(0.35)));
+      doing(
+        4,
+        sin(t.mul(4))
+          .mul(0.6)
+          .add(select(right, 1, 1.1)),
+      );
+      doing(5, select(right, sin(t.mul(12)).mul(0.4).add(2.6), 0));
+      // now and then a sip
+      doing(
+        6,
+        select(
+          right,
+          ss(0.75, 0.95, sin(t.mul(0.9)))
+            .mul(1.35)
+            .add(0.75),
+          0.7,
+        ),
+      );
+      doing(
+        7,
+        select(
+          right,
+          sqrt(abs(sin(t.mul(3.2))))
+            .mul(0.75)
+            .add(1.35),
+          0.9,
+        ),
+      );
+      doing(8, select(right, sin(t.mul(1.3)).mul(0.06).add(0.8), 0.75));
+    });
+  // leaning over the work, from the hips up
+  const le = select(
+    act
+      .equal(4)
+      .and(limb.equal(BODY).or(limb.greaterThan(OTHER)))
+      .and(p.y.greaterThan(PIVOT)),
+    busy.mul(sin(t.mul(4)).mul(0.12).add(0.4)),
+    0,
+  ).toVar();
+  const n = vec3(normalGeometry).toVar(),
+    own = vec3(p).toVar();
+  // the hoe is also a hammer when short, and a rod when long
+  If(limb.equal(TOOL).and(act.equal(7)), () => own.z.mulAssign(0.55)).ElseIf(limb.equal(TOOL).and(act.equal(8)), () => {
+    own.z.mulAssign(2.2);
+    own.xy.assign(mix(own.xy, vec2(0.185, 0.45), 0.75));
+  });
+  // wings beat in the air and lie along the back on the ground
+  if (winged)
+    If(limb.greaterThanEqual(WING), () => {
+      const beat =
+          look === 'moth'
+            ? sin(T0.mul(17).add(M.w.mul(60)))
+                .mul(1.05)
+                .add(0.35)
+            : mix(
+                -1.35,
+                sin(T0.mul(13).add(M.w.mul(60)))
+                  .mul(0.85)
+                  .mul(ss(-0.6, 0.2, sin(T0.mul(0.9).add(M.w.mul(90)))))
+                  .add(0.15),
+                ss(0.3, 1.2, speed),
+              ),
+        a = beat.mul(select(limb.equal(WING), 1, -1)).toVar();
+      n.xy.assign(turned(n.xy, a));
+      own.xy.assign(turned(own.xy.sub(hinge), a).add(hinge));
+    });
+  n.zy.assign(turned(n.zy, be.add(le).negate()));
+  const q = vec3(own).toVar();
+  q.zy.assign(turned(own.zy.sub(hinge), be.negate()).add(hinge));
+  q.zy.assign(turned(q.zy.sub(vec2(0, PIVOT)), le.negate()).add(vec2(0, PIVOT)));
+  q.y.addAssign(
+    abs(sin(stride))
+      .mul(HOP[look] ?? 0.035)
+      .mul(min(speed, 1.5)),
+  );
+  // lying down, and sitting
+  If(act.equal(2), () => {
+    If(limb.equal(LEG).or(limb.equal(OTHER)), () => q.y.mulAssign(busy.mul(-0.8).add(1))).Else(() =>
+      q.y.subAssign(busy.mul(LOW[look] ?? 0)),
+    );
+  });
+  If(act.equal(6), () => q.y.subAssign(busy.mul(0.1)));
+  // put away: the tool when not at work, the lantern by day and when hands are full
+  const idle = act.notEqual(4).and(act.lessThan(7)).or(busy.lessThan(0.3)),
+    held = U.night.lessThan(0.55).or(act.equal(4)).or(act.greaterThan(5));
+  If(
+    limb
+      .equal(TOOL)
+      .and(idle)
+      .or(limb.equal(LANTERN).or(limb.equal(8)).and(held)),
+    () => q.assign(vec3(0, 0.6, 0)),
+  );
+  lit.assign(select(limb.equal(LANTERN), 1, 0));
+  const tints = attribute('iT', 'vec3'),
+    k = limbs.w;
+  tone.assign(
+    select(
+      k.greaterThan(0.5),
+      unpack(select(k.greaterThan(2.5), tints.z, select(k.greaterThan(1.5), tints.y, tints.x))),
+      attribute('aColor', 'vec3'),
+    ).mul(ss(0, 0.75, p.y).mul(0.3).add(0.8)),
+  );
+  return place(q, spot(), n);
+};
+const HOP: Partial<Record<Look, number>> = { rabbit: 0.11, bird: 0, moth: 0 },
+  EAT: Partial<Record<Look, number>> = { hen: 1.5, duck: 1.2, stag: 1.55, doe: 1.55 };
 
 const CAP = touch ? 90 : 240;
 interface Crowd {
   mesh: T.InstancedMesh;
   move: T.InstancedBufferAttribute;
-  tints: T.InstancedBufferAttribute[];
+  tints: T.InstancedBufferAttribute;
 }
 function crowd(look: Look): Crowd {
   const g = SHAPES[look](),
-    attribute = (name: string, n: number) => {
+    add = (name: string, n: number) => {
       const a = new T.InstancedBufferAttribute(new Float32Array(CAP * n), n);
       a.setUsage(T.DynamicDrawUsage);
       g.setAttribute(name, a);
       return a;
     },
-    move = attribute('iM', 4),
-    tints = [attribute('iTa', 3), attribute('iTb', 3), attribute('iTc', 3)];
-  const material = new T.MeshLambertMaterial();
-  material.defines = {
-    LOW: (LOW[look] ?? 0).toFixed(2),
-    HOP: look === 'rabbit' ? '.11' : look === 'bird' || look === 'moth' ? '.0' : '.035',
-    ...(look === 'moth' ? { MOTH: 1 } : {}),
-    EAT: look === 'hen' ? '1.5' : look === 'duck' ? '1.2' : look === 'stag' || look === 'doe' ? '1.55' : '1.05',
-  };
-  const m = patch(
-    material,
-    (s) => {
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uT;' + MOVE)
-        .replace(
-          '#include <beginnormal_vertex>',
-          '#include <beginnormal_vertex>\nfloat be=bend(),le=lean(),fl=beat();objectNormal.xy=turned(objectNormal.xy,fl);objectNormal.zy=turned(objectNormal.zy,-be-le);',
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-vTone=aTint>2.5?iTc:aTint>1.5?iTb:aTint>.5?iTa:aColor;vTone*=.8+.3*smoothstep(0.,.75,position.y);
-vec3 own=position;
-// the hoe is also a hammer when short, and a rod when long
-if(int(aLimb.z+.5)==6){int ac=int(iM.w);if(ac==7)own.z*=.55;if(ac==8){own.z*=2.2;own.xy=mix(own.xy,vec2(.185,.45),.75);}}
-if(aLimb.z>8.5)own.xy=turned(own.xy-aLimb.yx,fl)+aLimb.yx;
-transformed.zy=turned(own.zy-aLimb.yx,-be)+aLimb.yx;
-transformed.x=own.x;
-transformed.zy=turned(transformed.zy-vec2(0.,.42),-le)+vec2(0.,.42);
-transformed.y+=abs(sin(iM.x))*HOP*min(iM.y,1.5);${LAY}`,
-        );
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vTone;varying float vLit;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=vTone;')
-        .replace('#include <opaque_fragment>', 'outgoingLight+=vec3(2.4,1.5,.55)*vLit;\n#include <opaque_fragment>');
-    },
-    [0.1, 12, 1],
-  );
+    move = add('iM', 4),
+    tints = add('iT', 3);
+  const m = patch({
+    gloss: [0.1, 12, 1],
+    at: moving(look),
+    color: () => tone,
+    shines: () => vec3(2.4, 1.5, 0.55).mul(lit),
+  });
   const mesh = new T.InstancedMesh(g, m, CAP);
   mesh.count = 0;
   mesh.frustumCulled = false;
@@ -476,20 +614,18 @@ transformed.y+=abs(sin(iM.x))*HOP*min(iM.y,1.5);${LAY}`,
 const crowds = {} as Partial<Record<Look, Crowd>>;
 
 /** The real shadows are only redrawn when the village changes, so those who move have a soft one of their own */
-const shade = new T.InstancedMesh(
-  new T.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2),
-  new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -4,
-    vertexShader:
-      'varying vec2 vP;void main(){vP=position.xz*2.;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}',
-    fragmentShader: 'varying vec2 vP;void main(){gl_FragColor=vec4(.06,.07,.05,.42*smoothstep(1.,.25,length(vP)));}',
-  }),
-  CAP * 2,
-);
+const shade = new T.InstancedMesh(new T.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2), new T.NodeMaterial(), CAP * 2);
+Object.assign(shade.material, {
+  transparent: true,
+  depthWrite: false,
+  fog: false,
+  lights: false,
+  polygonOffset: true,
+  polygonOffsetFactor: -4,
+  polygonOffsetUnits: -4,
+  positionNode: Fn(() => place(positionGeometry))(),
+  fragmentNode: vec4(0.06, 0.07, 0.05, ss(1, 0.25, length(positionGeometry.xz.mul(2))).mul(0.42)),
+});
 shade.frustumCulled = false;
 shade.renderOrder = 1;
 scene.add(shade);
@@ -540,29 +676,42 @@ function signs() {
   t.colorSpace = T.SRGBColorSpace;
   return t;
 }
-const say = new T.Points(
-  new T.BufferGeometry()
-    .setAttribute('position', new T.BufferAttribute(new Float32Array(TALK * 3), 3))
-    .setAttribute('aSay', new T.BufferAttribute(new Float32Array(TALK * 2), 2)),
-  new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { tS: { value: signs() }, uPx: uniforms.px },
-    vertexShader:
-      'attribute vec2 aSay;uniform float uPx;varying float vS;void main(){vS=aSay.x;vec4 v=viewMatrix*vec4(position,1.);float o=min(1.,aSay.y*5.);gl_Position=projectionMatrix*v;gl_PointSize=clamp(.5*o*uPx/-v.z,0.,120.);}',
-    fragmentShader: `uniform sampler2D tS;varying float vS;void main(){vec4 c=texture2D(tS,vec2((gl_PointCoord.x+floor(vS+.5))/${SAYS.length}.,1.-gl_PointCoord.y));if(c.a<.05)discard;gl_FragColor=vec4(c.rgb*.9,c.a);}`,
-  }),
-);
-say.frustumCulled = false;
-say.renderOrder = 4;
-scene.add(say);
+const painting = signs(),
+  say = spots(
+    TALK,
+    { aSay: 2 },
+    (p) => {
+      const what = attribute('aSay', 'vec2'),
+        far = cameraViewMatrix.mul(vec4(p, 1)).z.negate();
+      // at most 120 pixels high
+      return { at: p, size: min(min(1, what.y.mul(5)).mul(0.5), far.mul(120).div(U.px)), pass: what.x };
+    },
+    (what, q) => {
+      const c = texture(
+        painting,
+        vec2(
+          q.x
+            .mul(0.5)
+            .add(0.5)
+            .add(floor(what.add(0.5)))
+            .div(SAYS.length),
+          q.y.mul(0.5).add(0.5),
+        ),
+      )
+        .level(0)
+        .toVar();
+      If(c.a.lessThan(0.05), () => void Discard());
+      return vec4(c.rgb.mul(0.9), c.a);
+    },
+  );
+say.mesh.renderOrder = 4;
 
 const M = new T.Matrix4(),
   Q = new T.Quaternion(),
   L = new T.Quaternion(),
   E = new T.Euler(),
   V = new T.Vector3(),
-  U = new T.Vector3(),
+  N = new T.Vector3(),
   Z = new T.Vector3(),
   UP = new T.Vector3(0, 1, 0),
   col = new T.Color();
@@ -598,45 +747,44 @@ export function drawCreatures() {
       // pops up a little too big before it settles, like the buildings do
       q = b.here - 1,
       size = b.size * Math.max(0.001, 1 + 2.7 * q * q * q + 1.7 * q * q);
-    if (swims || y > groundAt(b.x, b.z) + 0.05) U.copy(UP);
+    if (swims || y > groundAt(b.x, b.z) + 0.05) N.copy(UP);
     else
-      U.set(
+      N.set(
         groundAt(b.x - e, b.z) - groundAt(b.x + e, b.z),
         2 * e,
         groundAt(b.x, b.z - e) - groundAt(b.x, b.z + e),
       ).normalize();
     // people stand upright, animals along the slope
-    L.setFromUnitVectors(UP, SMALL.has(b.look) ? U : UP);
+    L.setFromUnitVectors(UP, SMALL.has(b.look) ? N : UP);
     const up = b.up ?? 0;
     V.y += up;
     M.compose(V, Q.setFromEuler(E.set(0, b.a, 0)).premultiply(L), Z.setScalar(size));
     V.y -= up;
     c.mesh.setMatrixAt(i, M);
     c.move.setXYZW(i, b.step, b.v / b.size, b.settled, ACTS.indexOf(busyWith(b)) + (b.s % 97) / 100);
-    b.tints.forEach((t, k) => col.set(t).toArray(c.tints[k]!.array, i * 3));
+    const [t1 = 0, t2 = 0, t3 = 0] = b.tints.map((t) => pack(col.set(t)));
+    c.tints.setXYZ(i, t1, t2, t3);
     if (b.say && bubbles < TALK) {
-      const p = say.geometry.attributes.position!,
-        k = say.geometry.attributes.aSay!;
-      p.setXYZ(bubbles, b.x, y + (b.look === 'rider' ? 2.05 : 1.5) * size, b.z);
-      k.setXY(bubbles++, SAYS.indexOf(b.say.what), b.say.time);
+      say.at.setXYZ(bubbles, b.x, y + (b.look === 'rider' ? 2.05 : 1.5) * size, b.z);
+      say.rest.aSay!.setXY(bubbles++, SAYS.indexOf(b.say.what), b.say.time);
     }
     if (shadows >= shade.instanceMatrix.count) continue;
-    L.setFromUnitVectors(UP, U);
+    L.setFromUnitVectors(UP, N);
     const [wide, long] = WIDE[b.look] ?? [0.5, 0.5];
     M.compose(
-      V.addScaledVector(U, 0.03),
+      V.addScaledVector(N, 0.03),
       Q.setFromEuler(E.set(0, b.a, 0)).premultiply(L),
       Z.set(size * wide, size, size * long),
     );
     shade.setMatrixAt(shadows++, M);
   }
-  say.geometry.setDrawRange(0, bubbles);
-  say.visible = bubbles > 0;
-  for (const k of ['position', 'aSay']) say.geometry.attributes[k]!.needsUpdate = true;
+  say.geometry.instanceCount = bubbles;
+  say.mesh.visible = bubbles > 0;
+  say.at.needsUpdate = say.rest.aSay!.needsUpdate = true;
   shade.count = shadows;
   if (shadows) shade.instanceMatrix.needsUpdate = true;
   for (const [k, c] of Object.entries(crowds) as [Look, Crowd][]) {
     c.mesh.count = n[k] ?? 0;
-    if (c.mesh.count) for (const a of [c.mesh.instanceMatrix, c.move, ...c.tints]) a.needsUpdate = true;
+    if (c.mesh.count) for (const a of [c.mesh.instanceMatrix, c.move, c.tints]) a.needsUpdate = true;
   }
 }

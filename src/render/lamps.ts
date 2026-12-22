@@ -1,10 +1,11 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { H, S, samp } from '../core/grid';
 import { clamp } from '../core/math';
 import { st } from '../core/village';
 import { flame } from '../generators/lamp';
 import { calm } from '../state';
 import { U } from './stage';
+import { type Bit, Break, If, Loop, dot, float, func, int, ivec2, max, min, sqrt, textureLoad, vec3 } from './tsl';
 
 /**
  * Many lights at little cost: the land is split into square cells seen from above, and each cell lists the lamps that
@@ -19,8 +20,7 @@ const at = new Float32Array(MAX * 4),
   cells = new Float32Array(SIDE * SIDE * EACH);
 const tAt = new T.DataTexture(at, MAX, 1, T.RGBAFormat, T.FloatType),
   tCells = new T.DataTexture(cells, (SIDE * EACH) / 4, SIDE, T.RGBAFormat, T.FloatType);
-U.lamp.value = tAt;
-U.cell.value = tCells;
+tAt.needsUpdate = tCells.needsUpdate = true;
 
 /** How far each lamp has come up, by seed. The fourth number in `at` */
 let bright = new Map<number, number>();
@@ -72,19 +72,33 @@ export function placeLamps() {
   tAt.needsUpdate = tCells.needsUpdate = true;
 }
 
-export const LAMPS = `uniform highp sampler2D uLamp,uCell;uniform mat4 uCam;uniform float uNight;
-vec3 lamps(vec3 w,vec3 n){vec2 c=w.xz/${CELL}.+${SIDE / 2}.;if(min(c.x,c.y)<0.||max(c.x,c.y)>=${SIDE}.)return vec3(0.);
- ivec2 i=ivec2(c);float s=0.;
- for(int k=0;k<${EACH};k++){float id=texelFetch(uCell,ivec2(i.x*${EACH / 4}+k/4,i.y),0)[k%4];if(id<0.)break;
-  vec4 l=texelFetch(uLamp,ivec2(int(id),0),0);vec3 d=l.xyz-w;float q=dot(d,d),a=max(0.,1.-q/${RADIUS * RADIUS}.);
-  s+=l.w*a*a/(.5+.35*q)*max(0.,.25+.75*dot(n,d)/sqrt(q));}
- return vec3(1.,.52,.19)*s;}
-`;
-/** After sun and sky: drain the colour from moonlight, then add the warm lamps. */
-export const LIT = `#include <lights_fragment_end>
- if(uNight>.3){float moon=smoothstep(.6,1.,uNight)*.7;vec3 blue=vec3(.24,.48,1.3);
-  reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,dot(reflectedLight.directDiffuse,vec3(.21,.72,.07))*blue,moon);
-  reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,dot(reflectedLight.indirectDiffuse,vec3(.21,.72,.07))*blue,moon);
-  reflectedLight.directDiffuse+=lamps((uCam*vec4(-vViewPosition,1.)).xyz,inverseTransformDirection(normal,viewMatrix))*BRDF_Lambert(diffuseColor.rgb)*13.*smoothstep(.3,.9,uNight);}
- // the moon is bright so that its light carries; its glints need less
- reflectedLight.directDiffuse+=reflectedLight.directSpecular*mix(1.35,.75,uNight);`;
+/** Light of the lamps near a place `w` with the normal `n` */
+export const lamps: Bit = func('lamps', 'vec3', { w: 'vec3', n: 'vec3' }, (w, n) => {
+  const c = w.xz
+      .div(CELL)
+      .add(SIDE / 2)
+      .toVar(),
+    s = float(0).toVar();
+  If(min(c.x, c.y).greaterThanEqual(0).and(max(c.x, c.y).lessThan(SIDE)), () => {
+    const i = ivec2(c).toVar();
+    Loop(EACH, ({ i: k }: Bit) => {
+      const id = textureLoad(tCells, ivec2(i.x.mul(EACH / 4).add(k.div(4)), i.y))
+        .toVar()
+        .element(k.mod(4))
+        .toVar();
+      If(id.lessThan(0), () => void Break());
+      const l = textureLoad(tAt, ivec2(int(id), 0)).toVar(),
+        d = l.xyz.sub(w).toVar(),
+        q = dot(d, d).toVar(),
+        a = max(0, q.div(RADIUS * RADIUS).oneMinus()).toVar();
+      s.addAssign(
+        l.w
+          .mul(a)
+          .mul(a)
+          .div(q.mul(0.35).add(0.5))
+          .mul(max(0, dot(n, d).div(sqrt(q)).mul(0.75).add(0.25))),
+      );
+    });
+  });
+  return vec3(1, 0.52, 0.19).mul(s);
+});

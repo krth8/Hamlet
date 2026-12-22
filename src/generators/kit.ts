@@ -1,4 +1,4 @@
-import { Matrix4 } from 'three';
+import { Matrix4 } from 'three/webgpu';
 import { H, samp } from '../core/grid';
 import { rng } from '../core/math';
 import type { House, Rand } from '../core/types';

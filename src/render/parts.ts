@@ -1,10 +1,47 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { noise } from '../core/math';
 import { changedFrom } from '../generators/build';
 import { batches, partNames, type PartName } from '../generators/parts';
-import { ONE, patch, type Gloss } from './patch';
-import { U, glassMat, scene } from './stage';
-type Shader = T.WebGLProgramParametersWithUniforms;
+import { dress, patch, type Gloss, type Look } from './patch';
+import { U, glassMat, glow, scene } from './stage';
+import {
+  type Bit,
+  abs,
+  atan,
+  attribute,
+  cameraPosition,
+  cameraViewMatrix,
+  clamp,
+  cos,
+  cross,
+  dFdx,
+  dFdy,
+  dot,
+  float,
+  floor,
+  fract,
+  fwidth,
+  length,
+  max,
+  min,
+  mix,
+  normalGeometry,
+  normalize,
+  place,
+  positionGeometry,
+  positionWorld,
+  pow,
+  reflect,
+  select,
+  sign,
+  sin,
+  spot,
+  ss,
+  varyingProperty,
+  vec2,
+  vec3,
+  vec4,
+} from './tsl';
 function blob(detail = 2) {
   const g = new T.IcosahedronGeometry(0.5, detail),
     p = g.attributes.position;
@@ -47,26 +84,55 @@ const gable = new T.BufferGeometry().setFromPoints(
   ].map((a) => new T.Vector3(a[0], a[1], a[2])),
 );
 gable.computeVertexNormals();
-// Bricks and tiles are plain 12-triangle boxes; the rounded edge is shaded per pixel instead of modelled.
-function bevel(s: Shader) {
-  pop(s);
-  s.vertexShader = s.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vL,vO;flat varying vec3 vZ;flat varying mat3 vB;')
-    .replace(
-      '/*sway*/',
-      'vL=position;vO=normal;mat3 iB=mat3(instanceMatrix);vZ=vec3(length(iB[0]),length(iB[1]),length(iB[2]));vB=normalMatrix*mat3(iB[0]/vZ.x,iB[1]/vZ.y,iB[2]/vZ.z);',
-    );
-  s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vL,vO;flat varying vec3 vZ;flat varying mat3 vB;')
-    .replace(
-      '#include <normal_fragment_begin>',
-      '#include <normal_fragment_begin>\nvec3 be=(1.-smoothstep(vec3(0.),vec3(.045),(.5-abs(vL))*vZ))*(1.-abs(vO));normal=normalize(vB*(vO+sign(vL)*be*.9));',
-    )
-    .replace(
-      '#include <color_fragment>',
-      '#include <color_fragment>\nvec3 ed=(1.-smoothstep(vec3(0.),vec3(.022),(.5-abs(vL))*vZ))*(1.-abs(vO));diffuseColor.rgb*=1.-.3*max(ed.x,max(ed.y,ed.z));',
-    );
+const part: Bit = varyingProperty('vec3', 'vPart'),
+  face: Bit = varyingProperty('vec3', 'vFace'),
+  size: Bit = varyingProperty('vec3', 'vSize'),
+  axes: Bit[] = [0, 1, 2].map((i) => varyingProperty('vec3', 'vAxis' + i)),
+  shadeOf: Bit = varyingProperty('float', 'vShade');
+
+/** New parts pop up: from nothing to a little too big, and back */
+function grown(p: Bit) {
+  const k = clamp(U.t.sub(attribute('aB', 'float')).div(0.45), 0, 1)
+    .sub(1)
+    .toVar();
+  return p.mul(max(0, k.mul(k).mul(k).mul(2.7).add(k.mul(k).mul(1.7)).add(1)));
 }
+/** Places a part. `move` may bend it, turn its normal, and return how light it is. */
+const stand =
+  (move: (p: Bit, I: Bit, n: Bit) => Bit = () => 1, faces = false) =>
+  () => {
+    const I = spot(),
+      p = grown(positionGeometry).toVar(),
+      n = vec3(normalGeometry).toVar();
+    shadeOf.assign(move(p, I, n));
+    if (faces) {
+      part.assign(positionGeometry);
+      face.assign(normalGeometry);
+      const long = vec3(length(I.element(0).xyz), length(I.element(1).xyz), length(I.element(2).xyz)).toVar();
+      size.assign(long);
+      [long.x, long.y, long.z].forEach((l, i) =>
+        axes[i].assign(cameraViewMatrix.mul(vec4(I.element(i).xyz.div(l), 0)).xyz),
+      );
+    }
+    return place(p, I, n);
+  };
+/** From the space of the part to that of the camera */
+const seen = (n: Bit): Bit => normalize(axes[0].mul(n.x).add(axes[1].mul(n.y)).add(axes[2].mul(n.z)));
+const rims = (wide: number): Bit =>
+  ss(0, wide, float(0.5).sub(abs(part)).mul(size))
+    .oneMinus()
+    .mul(abs(face).oneMinus());
+
+const pop: Look = { at: stand(), color: () => shadeOf },
+  /** Bricks are plain 12-triangle boxes; the rounded edge is shaded per pixel instead of modelled. */
+  bevel: Look = {
+    at: stand(undefined, true),
+    normal: () => seen(face.add(sign(part).mul(rims(0.045)).mul(0.9))),
+    color() {
+      const e = rims(0.022).toVar();
+      return shadeOf.mul(max(e.x, max(e.y, e.z)).mul(-0.3).add(1));
+    },
+  };
 /** Where the straight sides of a tile end and its rounded foot begins, and how long the foot is */
 const FOOT = 0.18,
   TOE = 0.5 - FOOT;
@@ -104,51 +170,35 @@ function shingle() {
   return g;
 }
 /** Soft and a little domed, like baked clay, with an edge that catches the light */
-function clay(s: Shader) {
-  pop(s);
-  s.vertexShader = s.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vL,vO;flat varying vec3 vZ;flat varying mat3 vB;')
-    .replace(
-      '/*sway*/',
-      'vL=position;vO=normal;mat3 iB=mat3(instanceMatrix);vZ=vec3(length(iB[0]),length(iB[1]),length(iB[2]));vB=normalMatrix*mat3(iB[0]/vZ.x,iB[1]/vZ.y,iB[2]/vZ.z);',
-    );
-  s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vL,vO;flat varying vec3 vZ;flat varying mat3 vB;')
-    .replace(
-      '#include <color_fragment>',
-      `#include <color_fragment>
- float low=max(0.,vL.z-${FOOT})/${TOE},side=vL.x*2.,rim=max(0.,1.-length(vec2(side,low)))*.5*vZ.x;
- vec2 out2=normalize(vec2(side,low)+vec2(1e-4,0.));
- // the course above shades the top of the tile
- diffuseColor.rgb*=mix(.78,1.04,smoothstep(-.45,.25,vL.z))*(1.-.2*(1.-smoothstep(0.,.02,rim))*vO.y);`,
-    )
-    .replace(
-      '#include <normal_fragment_begin>',
-      `#include <normal_fragment_begin>
- normal=normalize(vB*(vO+vO.y*vec3(side*.22+out2.x*.8*(1.-smoothstep(0.,.05,rim)),0.,low*.2+out2.y*.8*(1.-smoothstep(0.,.05,rim)))));`,
-    );
-}
-function pop(s: Shader) {
-  s.vertexShader = s.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float aB;uniform float uT;varying float vS;')
-    .replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
- vS=1.;float ag=clamp((uT-aB)/.45,0.,1.),bk=ag-1.;transformed*=max(0.,1.+2.7*bk*bk*bk+1.7*bk*bk);/*sway*/`,
-    );
-  s.fragmentShader =
-    ONE +
-    s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vS;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb*=vS;');
-}
-function leaf(s: Shader) {
-  pop(s);
-  s.vertexShader = s.vertexShader.replace(
-    '/*sway*/',
-    'transformed.xz+=.03*sin(uT*1.3+instanceMatrix[3].x+position.y*4.);vS=.62+.75*smoothstep(-.5,.5,position.y);',
-  );
-}
+const clay: Look = (() => {
+  const foot = () => {
+    const low = max(0, part.z.sub(FOOT)).div(TOE).toVar(),
+      side = part.x.mul(2).toVar(),
+      v = vec2(side, low).toVar();
+    return { low, side, v, rim: max(0, length(v).oneMinus()).mul(size.x).mul(0.5) };
+  };
+  return {
+    at: stand(undefined, true),
+    // the course above shades the top of the tile
+    color: () =>
+      shadeOf
+        .mul(mix(0.78, 1.04, ss(-0.45, 0.25, part.z)))
+        .mul(ss(0, 0.02, foot().rim).oneMinus().mul(face.y).mul(-0.2).add(1)),
+    normal() {
+      const { low, side, v, rim } = foot(),
+        out = normalize(v.add(vec2(1e-4, 0))).mul(ss(0, 0.05, rim).oneMinus().mul(0.8));
+      return seen(face.add(vec3(side.mul(0.22).add(out.x), 0, low.mul(0.2).add(out.y)).mul(face.y)));
+    },
+  };
+})();
+const leaf: Look = {
+  color: () => shadeOf,
+  at: stand((p, I) => {
+    const y = positionGeometry.y;
+    p.xz.addAssign(sin(U.t.mul(1.3).add(I.element(3).x).add(y.mul(4))).mul(0.03));
+    return ss(-0.5, 0.5, y).mul(0.75).add(0.62);
+  }),
+};
 /** A tuft of thin blades, each ending in an ear */
 function tuft() {
   const p: number[] = [],
@@ -184,30 +234,29 @@ function tuft() {
   g.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
   return g;
 }
-/** Waves of wind go over the corn */
-function corn(s: Shader) {
-  pop(s);
-  s.vertexShader = s.vertexShader.replace(
-    '/*sway*/',
-    `vec3 ip=instanceMatrix[3].xyz;transformed.xz+=(.05+.09*sin(uT*1.2+ip.x*.5+ip.z*.3)+.03*sin(uT*2.9+ip.x*3.))*position.y*position.y;vS=mix(.62,1.2,smoothstep(0.,.8,position.y));`,
-  );
-  // brush marks, like the tufts of grass: no ink and no corner shadow
-  s.fragmentShader = s.fragmentShader.replace(
-    '#include <opaque_fragment>',
-    '#include <opaque_fragment>\ngl_FragColor.a=0.;',
-  );
-}
-/** Turns about its own axle */
-function turning(s: Shader) {
-  pop(s);
-  const turn = 'float tw=-uT*.7;mat2 tm=mat2(cos(tw),sin(tw),-sin(tw),cos(tw));';
-  s.vertexShader = s.vertexShader
-    .replace(
-      '#include <beginnormal_vertex>',
-      `#include <beginnormal_vertex>\n${turn}objectNormal.xy=tm*objectNormal.xy;`,
-    )
-    .replace('/*sway*/', 'transformed.xy=tm*transformed.xy;');
-}
+/** Waves of wind go over the corn. Brush marks, like the tufts of grass: no ink and no corner shadow. */
+const corn: Look = {
+    thin: true,
+    color: () => shadeOf,
+    at: stand((p, I) => {
+      const o = I.element(3).xyz.toVar(),
+        y = positionGeometry.y,
+        gust = sin(U.t.mul(1.2).add(o.x.mul(0.5)).add(o.z.mul(0.3))).mul(0.09),
+        flutter = sin(U.t.mul(2.9).add(o.x.mul(3))).mul(0.03);
+      p.xz.addAssign(gust.add(flutter).add(0.05).mul(y).mul(y));
+      return mix(0.62, 1.2, ss(0, 0.8, y));
+    }),
+  },
+  /** Turns about its own axle */
+  turning: Look = {
+    color: () => shadeOf,
+    at: stand((p, _, n) => {
+      const a = U.t.mul(-0.7).toVar(),
+        [c, s] = [cos(a).toVar(), sin(a).toVar()];
+      for (const v of [p, n]) v.xy.assign(vec2(v.x.mul(c).sub(v.y.mul(s)), v.x.mul(s).add(v.y.mul(c))));
+      return 1;
+    }),
+  };
 /** A water wheel of radius 1 and width 1, facing z */
 function wheel() {
   const parts: T.BufferGeometry[] = [],
@@ -249,66 +298,74 @@ function sails(cloth: boolean) {
   return join(parts);
 }
 /** Window panes mirror a little sky, and flash when the sun or moon stands right */
-function pane(s: Shader) {
-  pop(s);
-  Object.assign(s.uniforms, { uSun: U.sun, uSunC: U.sunC, uHor: U.hor });
-  s.vertexShader = s.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vP;')
-    .replace(
-      '#include <project_vertex>',
-      '#include <project_vertex>\nvP=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;',
-    );
-  s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vP;uniform vec3 uSun,uSunC,uHor;')
-    .replace(
-      '#include <opaque_fragment>',
-      `vec3 pn=normalize(cross(dFdx(vP),dFdy(vP))),pv=normalize(cameraPosition-vP);
- // old glass is never quite flat
- pn=normalize(pn+.05*sin(vP.yzx*7.+vP.zxy*4.));
- vec3 pr=reflect(-pv,pn);float pf=pow(1.-saturate(dot(pn,pv)),3.);
- outgoingLight+=uHor*(.06+.5*pf)*smoothstep(-.1,.5,pr.y)+uSunC*(1.4*pow(saturate(dot(pr,uSun)),60.)+.22*pow(saturate(dot(pr,uSun)),8.));
-#include <opaque_fragment>`,
-    );
-}
-/** Bricks and tiles painted on one flat surface. The define picks how the pattern wraps. */
-function clad(s: Shader) {
-  pop(s);
-  s.vertexShader = s.vertexShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vL,vO;flat varying vec3 vZ;')
-    .replace(
-      '/*sway*/',
-      'vL=position;vO=normal;mat3 iB=mat3(instanceMatrix);vZ=vec3(length(iB[0]),length(iB[1]),length(iB[2]));',
-    );
-  s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vL,vO;flat varying vec3 vZ;')
-    .replace(
-      '#include <color_fragment>',
-      `#include <color_fragment>
- vec2 q,z=vec2(.47,.245);float up=(vL.y+.5)*vZ.y,turn=atan(vL.x,vL.z);
- #ifdef WALL
- q=vec2(abs(vO.x)>.5?vL.z*vZ.z:vL.x*vZ.x,up);
- #endif
- #ifdef DRUM
- q=vec2(turn*vZ.x*.5,up);
- #endif
- #ifdef SLAB
- z=vec2(.31,.33);q=vec2(vL.x*vZ.x,vL.z*vZ.z+9.);
- #endif
- #ifdef SPIRE
- z=vec2(.33,.3);q=vec2(turn*(floor((vZ.y-up)/z.y)+.5)*z.y*vZ.x*.5/vZ.y,vZ.y-up);
- #endif
- q/=z;q.x+=.5*mod(floor(q.y),2.);vec2 id=floor(q),f=.5-abs(fract(q)-.5);
- #ifdef SLAB
- // rounded feet, like the tiles seen up close
- f.y=min(f.y,max(0.,1.-fract(q.y)-.4*pow(abs(fract(q.x)*2.-1.),3.)));
- #endif
- float gap=1.-smoothstep(.02,.05,min(f.x*z.x,f.y*z.y)),far=smoothstep(.25,.9,fwidth(q.y));
- diffuseColor.rgb*=mix((.84+.3*fract(sin(dot(id,vec2(12.99,78.23)))*43758.5))*(1.-.38*gap),.92,far);`,
-    );
-}
+const pane: Look = {
+  at: stand(),
+  color: () => glow.mul(shadeOf),
+  shines() {
+    const p = positionWorld,
+      flat = normalize(cross(dFdx(p), dFdy(p))),
+      // old glass is never quite flat
+      n = normalize(flat.add(sin(p.yzx.mul(7).add(p.zxy.mul(4))).mul(0.05))).toVar(),
+      v = normalize(cameraPosition.sub(p)).toVar(),
+      r = reflect(v.negate(), n).toVar(),
+      f = pow(dot(n, v).clamp().oneMinus().max(1e-4), 3),
+      s = dot(r, U.sun).clamp().max(1e-4).toVar();
+    return U.hor
+      .mul(f.mul(0.5).add(0.06))
+      .mul(ss(-0.1, 0.5, r.y))
+      .add(U.sunC.mul(pow(s, 60).mul(1.4).add(pow(s, 8).mul(0.22))));
+  },
+};
+/** Bricks and tiles painted on one flat surface. The kind says how the pattern wraps. */
+const clad = (kind: 'wall' | 'slab' | 'drum' | 'spire'): Look => ({
+  at: stand(undefined, true),
+  color() {
+    const up = part.y.add(0.5).mul(size.y),
+      turn = atan(part.x, part.z),
+      [zx, zy] = kind === 'slab' ? [0.31, 0.33] : kind === 'spire' ? [0.33, 0.3] : [0.47, 0.245];
+    let q: Bit;
+    if (kind === 'wall') q = vec2(select(abs(face.x).greaterThan(0.5), part.z.mul(size.z), part.x.mul(size.x)), up);
+    else if (kind === 'drum') q = vec2(turn.mul(size.x).mul(0.5), up);
+    else if (kind === 'slab') q = vec2(part.x.mul(size.x), part.z.mul(size.z).add(9));
+    else {
+      const down = size.y.sub(up).toVar();
+      q = vec2(
+        turn
+          .mul(floor(down.div(zy)).add(0.5))
+          .mul(zy)
+          .mul(size.x)
+          .mul(0.5)
+          .div(size.y),
+        down,
+      );
+    }
+    q = q.div(vec2(zx, zy)).toVar();
+    const far = ss(0.25, 0.9, fwidth(q.y)).toVar();
+    q.x.addAssign(floor(q.y).mod(2).mul(0.5));
+    const f = float(0.5)
+      .sub(abs(fract(q).sub(0.5)))
+      .toVar();
+    // rounded feet, like the tiles seen up close
+    if (kind === 'slab')
+      f.y.assign(
+        min(
+          f.y,
+          max(
+            0,
+            fract(q.y)
+              .oneMinus()
+              .sub(pow(abs(fract(q.x).mul(2).sub(1)).max(1e-4), 3).mul(0.4)),
+          ),
+        ),
+      );
+    const gap = ss(0.02, 0.05, min(f.x.mul(zx), f.y.mul(zy))).oneMinus(),
+      own = fract(sin(dot(floor(q), vec2(12.99, 78.23))).mul(43758.5));
+    return shadeOf.mul(mix(own.mul(0.3).add(0.84).mul(gap.mul(-0.38).add(1)), 0.92, far));
+  },
+});
 const box = () => new T.BoxGeometry(1, 1, 1);
 /** Shape, shader and how it glints */
-const shapes: Record<PartName, [T.BufferGeometry, (s: Shader) => void, Gloss?]> = {
+const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
   stone: [box(), bevel, [0.1, 18]],
   tile: [shingle(), clay, [0.2, 22]],
   box: [box(), pop, [0.08, 16]],
@@ -320,10 +377,10 @@ const shapes: Record<PartName, [T.BufferGeometry, (s: Shader) => void, Gloss?]> 
   leaf: [blob(), leaf, [0.13, 12, 1]],
   bud: [blob(0), leaf, [0.13, 12, 1]],
   straw: [tuft(), corn, [0.12, 12, 1]],
-  wall: [box(), clad, [0.12, 16]],
-  slab: [box(), clad, [0.26, 24]],
-  drum: [new T.CylinderGeometry(0.5, 0.5, 1, 16), clad, [0.12, 16]],
-  spire: [new T.ConeGeometry(0.5, 1, 16), clad, [0.26, 24]],
+  wall: [box(), clad('wall'), [0.12, 16]],
+  slab: [box(), clad('slab'), [0.26, 24]],
+  drum: [new T.CylinderGeometry(0.5, 0.5, 1, 16), clad('drum'), [0.12, 16]],
+  spire: [new T.ConeGeometry(0.5, 1, 16), clad('spire'), [0.26, 24]],
   wheel: [wheel(), turning],
   sail: [sails(true), turning],
   spar: [sails(false), turning],
@@ -334,9 +391,8 @@ for (const k of partNames) {
     [g, f, gloss] = shapes[k],
     lit = k !== 'glass';
   g.setAttribute('aB', new T.InstancedBufferAttribute(b.birth, 1));
-  const material = lit ? new T.MeshLambertMaterial() : glassMat;
-  if (f === clad) material.defines = { [k.toUpperCase()]: 1 };
-  const m = new T.InstancedMesh(g, patch<T.Material>(material, f, gloss), 0);
+  const material: T.Material = lit ? patch({ ...f, gloss }) : dress(glassMat, f),
+    m = new T.InstancedMesh(g, material, 0);
   m.instanceMatrix = new T.InstancedBufferAttribute(b.matrix, 16);
   m.instanceColor = new T.InstancedBufferAttribute(b.color, 3);
   m.frustumCulled = false;

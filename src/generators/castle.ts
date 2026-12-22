@@ -1,4 +1,4 @@
-import type { Matrix4 } from 'three';
+import type { Matrix4 } from 'three/webgpu';
 import type { House } from '../core/types';
 import { GATE, TOWER, type Corner, type Fort, type Stretch } from '../world/fort';
 import * as D from './details';

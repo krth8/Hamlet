@@ -1,55 +1,139 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { H, samp } from '../core/grid';
 import { hash } from '../core/math';
 import { plans } from '../generators/build';
 import { world } from '../generators/plan';
 import { st } from '../core/village';
 import { U, scene } from './stage';
-const puffs = (n: number, vs: string, fs: string) => {
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3));
+import {
+  type Bit,
+  Fn,
+  attribute,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  cos,
+  float,
+  fract,
+  instanceIndex,
+  length,
+  mix,
+  positionGeometry,
+  pow,
+  sin,
+  ss,
+  step,
+  varyingProperty,
+  vec3,
+  vec4,
+} from './tsl';
+/** Soft round spots that always face the camera. `size` is in metres. */
+export function spots(
+  n: number,
+  extra: Record<string, number>,
+  corner: (at: Bit) => { at: Bit; size: Bit; pass: Bit },
+  color: (pass: Bit, uv: Bit) => Bit,
+) {
+  const g = Object.assign(new T.InstancedBufferGeometry(), { instanceCount: n }),
+    add = (name: string, size: number) => {
+      const a = new T.InstancedBufferAttribute(new Float32Array(n * size), size);
+      g.setAttribute(name, a);
+      return a;
+    };
   g.setAttribute(
-    'aS',
-    new T.BufferAttribute(
-      new Float32Array(n).map((_, i) => hash(i, 7)),
-      1,
-    ),
+    'position',
+    new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0], 3),
   );
-  const m = new T.Points(
-    g,
-    new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: { uT: U.t, ng: U.night, hor: U.hor, sc: U.sunC, uPx: U.px },
-      vertexShader:
-        'attribute float aS;uniform float uT,uPx,ng;varying float vA;void main(){vec3 p=position;float sz;' +
-        vs +
-        'vec4 v=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;gl_PointSize=sz*uPx/-v.z;}',
-      fragmentShader:
-        'uniform vec3 hor,sc;uniform float ng;varying float vA;void main(){float d=length(gl_PointCoord-.5)*2.;' +
-        fs +
-        '}',
-    }),
-  );
-  m.frustumCulled = false;
-  m.renderOrder = 3;
-  scene.add(m);
-  return m;
+  const at = add('aAt', 3),
+    rest = Object.fromEntries(Object.entries(extra).map(([k, size]) => [k, add(k, size)])),
+    m = new T.NodeMaterial(),
+    pass: Bit = varyingProperty('float', 'vPass');
+  Object.assign(m, { transparent: true, depthWrite: false, fog: false, lights: false });
+  m.vertexNode = Fn(() => {
+    const c = corner(attribute('aAt', 'vec3'));
+    pass.assign(c.pass);
+    const v = cameraViewMatrix.mul(vec4(c.at, 1)).toVar();
+    return cameraProjectionMatrix.mul(vec4(v.xy.add(positionGeometry.xy.mul(c.size).mul(0.5)), v.zw));
+  })();
+  m.fragmentNode = Fn(() => color(pass, positionGeometry.xy))();
+  const mesh = new T.Mesh(g, m);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  return { mesh, geometry: g, at, rest };
+}
+const seeds = (a: T.BufferAttribute) => {
+  for (let i = 0; i < a.count; i++) a.setX(i, hash(i, 7));
 };
 const PUFF = 16,
-  smoke = puffs(
+  smoke = spots(
     60 * PUFF,
-    'float a=fract(uT*.11+aS+float(gl_VertexID%16)/16.);p+=vec3(1.5*a*a+.18*sin(a*9.+aS*30.)*a,2.6*a,.6*a*a);sz=.3+1.25*a;vA=smoothstep(0.,.12,a)*(1.-a)*(1.-a)*.42;',
-    'gl_FragColor=vec4(mix(hor,vec3(.9),.35)*mix(.95,.5,ng*ng)+sc*.1,vA*smoothstep(1.,.1,d));',
+    { aS: 1 },
+    (p) => {
+      const s = attribute('aS', 'float'),
+        a = fract(
+          U.t
+            .mul(0.11)
+            .add(s)
+            .add(float(instanceIndex.mod(16)).div(16)),
+        ).toVar();
+      return {
+        at: p.add(
+          vec3(
+            a
+              .mul(a)
+              .mul(1.5)
+              .add(
+                sin(a.mul(9).add(s.mul(30)))
+                  .mul(a)
+                  .mul(0.18),
+              ),
+            a.mul(2.6),
+            a.mul(a).mul(0.6),
+          ),
+        ),
+        size: a.mul(1.25).add(0.3),
+        pass: ss(0, 0.12, a).mul(a.oneMinus()).mul(a.oneMinus()).mul(0.42),
+      };
+    },
+    (a, q) =>
+      vec4(
+        mix(U.hor, vec3(0.9), 0.35)
+          .mul(mix(0.95, 0.5, U.night.mul(U.night)))
+          .add(U.sunC.mul(0.1)),
+        a.mul(ss(1, 0.1, length(q))),
+      ),
+  ),
+  flies = spots(
+    70,
+    { aS: 1 },
+    (p) => {
+      const s = attribute('aS', 'float'),
+        t = U.t;
+      return {
+        at: p.add(
+          vec3(sin(t.mul(0.5).add(s.mul(40))), sin(t.mul(0.8).add(s.mul(90))).mul(0.4), cos(t.mul(0.4).add(s.mul(70)))),
+        ),
+        // out of sight by day
+        size: step(0.5, U.night).mul(0.16),
+        pass: ss(0.5, 1, U.night).mul(
+          pow(
+            sin(t.mul(2).add(s.mul(200)))
+              .mul(0.5)
+              .add(0.5)
+              .max(1e-4),
+            3,
+          ),
+        ),
+      };
+    },
+    (a, q) => vec4(3.2, 2.6, 0.7, a.mul(ss(1, 0, length(q)))),
   );
-const flies = puffs(
-  70,
-  'p+=vec3(sin(uT*.5+aS*40.),.4*sin(uT*.8+aS*90.),cos(uT*.4+aS*70.));sz=.16;vA=smoothstep(.5,1.,ng)*pow(.5+.5*sin(uT*2.+aS*200.),3.);',
-  'if(vA<.01)discard;gl_FragColor=vec4(vec3(3.2,2.6,.7),vA*smoothstep(1.,.0,d));',
-);
+for (const p of [smoke, flies]) {
+  seeds(p.rest.aS!);
+  p.mesh.renderOrder = 3;
+}
 
 export function air() {
-  const a = smoke.geometry.attributes.position!;
+  const a = smoke.at;
   let n = 0;
   for (const h of st.houses) {
     const top = plans.get(h.s)?.chimney;
@@ -58,9 +142,10 @@ export function air() {
     for (let i = 0; i < PUFF; i++) a.setXYZ(n * PUFF + i, x, h.y + top[2] + 0.45, z);
     n++;
   }
-  smoke.geometry.setDrawRange(0, n * PUFF);
+  smoke.geometry.instanceCount = n * PUFF;
+  smoke.mesh.visible = n > 0;
   a.needsUpdate = true;
-  const f = flies.geometry.attributes.position!;
+  const f = flies.at;
   for (let i = 0; i < 70; i++) {
     const x = U.gc.value.x + (hash(i, 1) - 0.5) * 34,
       z = U.gc.value.y + (hash(i, 2) - 0.5) * 34;

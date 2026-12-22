@@ -1,15 +1,31 @@
-import * as T from 'three';
+import * as T from 'three/webgpu';
 import { TILE } from '../core/grid';
 import { clamp, noise } from '../core/math';
 import { touch } from '../state';
 import { SPROUTS, chartWoods, sprouts, type SproutKind } from '../world/nature';
 import { patch } from './patch';
 import { U, scene } from './stage';
+import {
+  type Bit,
+  attribute,
+  cos,
+  mix,
+  normalGeometry,
+  normalViewGeometry,
+  place,
+  positionGeometry,
+  sin,
+  spot,
+  ss,
+  varyingProperty,
+  vec2,
+  vec3,
+} from './tsl';
 
 /** Everything small and wild around the camera: reeds, water lilies, ferns, flowers, mushrooms and bushes */
-type Bit = [g: T.BufferGeometry, color: string, own?: boolean];
+type Piece = [g: T.BufferGeometry, color: string, own?: boolean];
 /** Bits in one shape. `own` bits take the colour of the instance, the rest keep theirs. */
-function shape(bits: Bit[]) {
+function shape(bits: Piece[]) {
   const data: Record<string, number[]> = { position: [], normal: [], aColor: [], aOwn: [] },
     c = new T.Color();
   for (const [b, color, own] of bits) {
@@ -61,7 +77,7 @@ const around = <V>(n: number, f: (a: number, i: number) => V) =>
 const SHAPES: Record<SproutKind, () => T.BufferGeometry> = {
   reed: () =>
     shape([
-      ...around(5, (a, i): Bit => [
+      ...around(5, (a, i): Piece => [
         blade(a + i, 0.035, [
           [0.03, 0],
           [0.09, 0.5 + (i % 3) * 0.14],
@@ -79,7 +95,7 @@ const SHAPES: Record<SproutKind, () => T.BufferGeometry> = {
     shape([
       [new T.CircleGeometry(0.3, 13, 0.35, 5.6).rotateX(-Math.PI / 2), '#fff', true],
       [new T.CircleGeometry(0.19, 11, 2.2, 5.5).rotateX(-Math.PI / 2).translate(0.42, 0.004, 0.16), '#fff', true],
-      ...around(6, (a): Bit => [
+      ...around(6, (a): Piece => [
         ball(Math.cos(a) * 0.07 - 0.02, 0.07, Math.sin(a) * 0.07, 0.09, 0.1, 0.09, 0),
         '#f6dfe2',
       ]),
@@ -87,7 +103,7 @@ const SHAPES: Record<SproutKind, () => T.BufferGeometry> = {
     ]),
   fern: () =>
     shape(
-      around(8, (a, i): Bit => [
+      around(8, (a, i): Piece => [
         blade(a + (i % 2) * 0.2, 0.085, [
           [0.02, 0.02],
           [0.2, 0.32 + (i % 2) * 0.1],
@@ -105,9 +121,9 @@ const SHAPES: Record<SproutKind, () => T.BufferGeometry> = {
         [0, 0, 0.36],
         [0.16, 0.1, 0.27],
         [-0.12, 0.14, 0.31],
-      ].flatMap(([x, z, h], i): Bit[] => [
+      ].flatMap(([x, z, h], i): Piece[] => [
         [new T.CylinderGeometry(0.009, 0.012, h, 3, 1, true).translate(x!, h! / 2, z!), '#9ab365'],
-        ...around(5, (a): Bit => [
+        ...around(5, (a): Piece => [
           new T.CircleGeometry(0.046, 5)
             .rotateX(-Math.PI / 2 + 0.3)
             .translate(0, h!, 0.052)
@@ -131,7 +147,10 @@ const SHAPES: Record<SproutKind, () => T.BufferGeometry> = {
     shape([
       [stem(0, 0, 0.17, 0.045), '#f1e6cf'],
       [new T.SphereGeometry(0.13, 10, 5, 0, 6.3, 0, 1.6).scale(1, 0.85, 1).translate(0, 0.14, 0), '#fff', true],
-      ...around(3, (a): Bit => [ball(Math.cos(a) * 0.08, 0.215, Math.sin(a) * 0.08, 0.035, 0.02, 0.035, 0), '#fbf4e4']),
+      ...around(3, (a): Piece => [
+        ball(Math.cos(a) * 0.08, 0.215, Math.sin(a) * 0.08, 0.035, 0.02, 0.035, 0),
+        '#fbf4e4',
+      ]),
       [ball(0, 0.25, 0, 0.04, 0.02, 0.04, 0), '#fbf4e4'],
     ]),
   bush: () =>
@@ -139,7 +158,7 @@ const SHAPES: Record<SproutKind, () => T.BufferGeometry> = {
       [ball(0, 0.26, 0, 0.8, 0.62, 0.74, 1), '#fff', true],
       [ball(0.32, 0.18, 0.12, 0.52, 0.42, 0.5, 1), '#e9ecd8', true],
       [ball(-0.28, 0.2, -0.14, 0.56, 0.46, 0.52, 1), '#dfe6cc', true],
-      ...around(6, (a, i): Bit => [
+      ...around(6, (a, i): Piece => [
         ball(Math.cos(a) * 0.33, 0.3 + (i % 3) * 0.09, Math.sin(a) * 0.31, 0.08, 0.08, 0.08, 0),
         '#d9705f',
       ]),
@@ -160,47 +179,41 @@ const SWAY: Record<SproutKind, number> = { reed: 0.12, lily: 0, fern: 0.07, flow
 
 if (touch) for (const k of SPROUTS) ROOM[k] = Math.round(ROOM[k] * 0.6);
 
+const tone: Bit = varyingProperty('vec3', 'vTone');
+const mine = (m: T.InstancedMesh) => m.geometry.attributes.aMine as T.InstancedBufferAttribute;
 const beds = Object.fromEntries(
   SPROUTS.map((kind) => {
-    const material = patch(
-      Object.assign(new T.MeshLambertMaterial({ side: T.DoubleSide }), { defines: { SWAY: SWAY[kind].toFixed(3) } }),
-      (s) => {
-        s.vertexShader = s.vertexShader
-          .replace(
-            '#include <common>',
-            '#include <common>\nattribute vec3 aColor;attribute float aOwn;varying vec3 vTone;uniform float uT;',
-          )
-          .replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-vTone=aColor*mix(vec3(1.),instanceColor,aOwn)*(.72+.42*smoothstep(0.,.45,position.y));
-vec2 o=instanceMatrix[3].xz;float lift=position.y*position.y*1.5;
-transformed.xz+=SWAY*lift*vec2(sin(uT*1.3+o.x*.6+o.y*.3),cos(uT*1.05+o.y*.7));`,
-          )
-          .replace('#include <color_vertex>', '');
-        s.fragmentShader = s.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vTone;')
-          .replace('#include <color_fragment>', 'diffuseColor.rgb=vTone;')
-          // leaves are seen from both sides but always lit from above
-          .replace(
-            '#include <normal_fragment_begin>',
-            'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;',
+    const material = patch({
+      gloss: [0.08, 14, 1],
+      side: T.DoubleSide,
+      // no corner shadow on thin leaves, like the grass
+      thin: kind !== 'bush',
+      color: () => tone,
+      // leaves are seen from both sides but always lit from above
+      normal: () => normalViewGeometry,
+      at() {
+        const I = spot(),
+          p = vec3(positionGeometry).toVar(),
+          o = I.element(3).xz.toVar();
+        tone.assign(
+          attribute('aColor', 'vec3')
+            .mul(mix(vec3(1), attribute('aMine', 'vec3'), attribute('aOwn', 'float')))
+            .mul(ss(0, 0.45, p.y).mul(0.42).add(0.72)),
+        );
+        if (SWAY[kind])
+          p.xz.addAssign(
+            vec2(sin(U.t.mul(1.3).add(o.x.mul(0.6)).add(o.y.mul(0.3))), cos(U.t.mul(1.05).add(o.y.mul(0.7))))
+              .mul(p.y.mul(p.y))
+              .mul(1.5 * SWAY[kind]),
           );
-        // no corner shadow on thin leaves, like the grass
-        if (kind !== 'bush')
-          s.fragmentShader = s.fragmentShader.replace(
-            '#include <opaque_fragment>',
-            '#include <opaque_fragment>\ngl_FragColor.a=0.;',
-          );
+        return place(p, I, normalGeometry);
       },
-      [0.08, 14, 1],
-    );
+    });
     // and no ink around something as small as a flower
     material.depthWrite = kind !== 'flower';
-    // told apart here because the function above reads the same for all
-    material.customProgramCacheKey = () => 'flora' + kind;
-    const m = new T.InstancedMesh(SHAPES[kind](), material, ROOM[kind]);
-    m.setColorAt(0, new T.Color());
+    const g = SHAPES[kind](),
+      m = new T.InstancedMesh(g, material, ROOM[kind]);
+    g.setAttribute('aMine', new T.InstancedBufferAttribute(new Float32Array(ROOM[kind] * 3), 3));
     m.count = 0;
     m.frustumCulled = false;
     m.receiveShadow = true;
@@ -234,11 +247,12 @@ export function growFlora() {
     const l = TINTS[s.kind],
       // flowers of a meadow keep to a few colours
       t = s.kind === 'flower' ? noise(s.x * 0.16 + 3, s.z * 0.16) * 1.6 + s.tint * 0.3 : s.tint;
-    m.setColorAt(i, C.set(l[Math.floor((t % 1) * l.length)]!).multiplyScalar(0.9 + s.tint * 0.2));
+    C.set(l[Math.floor((t % 1) * l.length)]!).multiplyScalar(0.9 + s.tint * 0.2);
+    mine(m).setXYZ(i, C.r, C.g, C.b);
   }
   for (const k of SPROUTS) {
     beds[k].count = n[k];
-    for (const a of [beds[k].instanceMatrix, beds[k].instanceColor!]) {
+    for (const a of [beds[k].instanceMatrix, mine(beds[k])]) {
       a.clearUpdateRanges();
       a.addUpdateRange(0, n[k] * a.itemSize);
       a.needsUpdate = true;
