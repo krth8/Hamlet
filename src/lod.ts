@@ -1,3 +1,4 @@
+import { groundAt } from './core/grid';
 import { st } from './core/village';
 import { lods } from './generators/build';
 import { cam, U } from './render/stage';
@@ -16,7 +17,11 @@ export function pickDetail(most = 3) {
   const used = Math.max(...(['stone', 'box', 'tile'] as const).map((k) => batches[k].count / batches[k].cap));
   if (used > 0.8) squeeze = Math.max(0.3, squeeze * 0.97);
   else if (used < 0.45) squeeze = Math.min(1, squeeze * 1.01);
-  for (const h of st.houses) {
+  const walls = st.walls.map((w) => {
+    const [x, z] = w.p[w.p.length >> 1]!;
+    return { s: w.s, x, y: groundAt(x, z), z, born: w.born };
+  });
+  for (const h of [...st.houses, ...walls]) {
     const old = lods.get(h.s) ?? 0,
       d = Math.hypot(h.x - cam.position.x, h.y - cam.position.y, h.z - cam.position.z);
     let lod = 0;

@@ -6,7 +6,7 @@ import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
 import type { House, Lamp, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
-import { BARN } from '../core/uses';
+import { BARN, KEEP } from '../core/uses';
 import { grown, outline, within } from '../core/yards';
 import { MAX } from '../render/lamps';
 import { U } from '../render/stage';
@@ -17,10 +17,13 @@ import type { Hit } from './pick';
 export type ToolName =
   'look' | 'land' | 'stream' | 'bridge' | 'path' | 'house' | 'tower' | 'farm' | 'tree' | 'lamp' | 'erase';
 export const tool = { name: 'land' as ToolName, mode: 'up' as SculptMode, size: 3.2 };
-/** The kind each builder makes, an index in KINDS. For houses and towers 0 follows the neighbours and the styles come after. */
+/** The kind each builder makes, an index in KINDS. For houses 0 follows the neighbours and the styles come after. */
 export const kinds: Partial<Record<ToolName, number>> = {};
 /** The barn among the houses in KINDS */
 const BARNS = 4;
+/** Among the kinds of castle building in KINDS, after the two walls */
+const ROUND = 2,
+  GREAT = 3;
 const kind = () => kinds[tool.name] ?? 0;
 /** Left out when it is the ordinary one, to keep saves small */
 const chosen = () => (kind() ? { k: kind() } : {});
@@ -69,9 +72,11 @@ function neighbour(x: number, z: number, reach: number) {
 }
 /** New houses are built like the ones around them, so that styles gather in clumps */
 const styleAt = (x: number, z: number) =>
-  (kind() && kind() !== BARNS ? kind() - 1 : undefined) ?? neighbour(x, z, 12)?.k ?? localStyle(x, z);
+  (tool.name === 'house' && kind() && kind() !== BARNS ? kind() - 1 : undefined) ??
+  neighbour(x, z, 12)?.k ??
+  localStyle(x, z);
 
-function drawHouse(q0: Hit): Action {
+function drawHouse(q0: Hit, great = false): Action {
   // close to another house, line up with it so the two can grow together
   const next = neighbour(q0.x, q0.z, 2.5),
     square = Math.PI / 2,
@@ -90,12 +95,13 @@ function drawHouse(q0: Hit): Action {
     n: 1,
     s: seed(),
     c: color(),
-    k: styleAt(q0.x, q0.z),
-    ...(kind() === BARNS ? { u: BARN } : {}),
+    k: great ? 1 : styleAt(q0.x, q0.z),
+    ...(great ? { u: KEEP } : kind() === BARNS ? { u: BARN } : {}),
     y: 0,
   };
   // a barn is bigger than a cottage
-  if (h.u) [h.w, h.d] = [6.4, 4];
+  if (h.u) [h.w, h.d] = great ? [5.4, 5] : [6.4, 4];
+  if (great) h.n = 3;
   let placed = false;
   return {
     move(q) {
@@ -106,8 +112,9 @@ function drawHouse(q0: Hit): Action {
       if (!placed && Math.hypot(u, v) < 0.8) return;
       if (!placed) st.houses.push(h);
       placed = true;
-      const w = clamp(Math.abs(u), 2.2, 9),
-        d = clamp(Math.abs(v), 2.2, 9);
+      const least = great ? 3.6 : 2.2,
+        w = clamp(Math.abs(u), least, 9),
+        d = clamp(Math.abs(v), least, 9);
       const mu = (Math.sign(u || 1) * w) / 2,
         mv = (Math.sign(v || 1) * d) / 2;
       h.x = q0.x + c * mu + s * mv;
@@ -250,7 +257,8 @@ function erase(q0: Hit): Action {
     st.streams.length +
     st.paths.length +
     st.bridges.length +
-    st.yards.length;
+    st.yards.length +
+    st.walls.length;
   const wipe = (q: Hit) => {
     const before = total();
     const far = (r: number) => (f: Stroke) => !curve(f.p, 0.3).some((p) => Math.hypot(p[0] - q.x, p[1] - q.z) < r);
@@ -267,6 +275,7 @@ function erase(q0: Hit): Action {
       );
       st.lamps = st.lamps.filter((l) => Math.hypot(l.x - q.x, l.z - q.z) > 0.9);
       st.bridges = st.bridges.filter(far(0.8));
+      if (total() === before) st.walls = st.walls.filter(far(1.3));
       if (total() === before) st.yards = st.yards.filter(far(0.7));
       if (total() === before) st.yards = st.yards.filter((y) => !(grown(y) && within(outline(y) ?? [], q.x, q.z)));
       if (total() === before) st.paths = st.paths.filter(far(0.6));
@@ -309,6 +318,9 @@ function draw(q0: Hit, list: Stroke[], ui: Feedback, isBridge: boolean): Action 
   };
 }
 
+/** Does this tool take hold of a house that is there already? A wall may well start at one. */
+export const grabs = () => tool.name === 'house' || (tool.name === 'tower' && kind() >= ROUND);
+
 /** Start the current tool at a point. Null means the press should turn the camera instead. */
 export function begin(q: Hit, ui: Feedback): Action | null {
   const t = tool.name;
@@ -317,7 +329,7 @@ export function begin(q: Hit, ui: Feedback): Action | null {
     // a tap chooses the house, a drag turns the camera
     return null;
   }
-  const onHouse = (t === 'house' || t === 'tower') && q.h;
+  const onHouse = grabs() && q.h;
   if (!onHouse) ui.select(null);
   if (!onHouse && !q.ok) return null;
   mark();
@@ -328,7 +340,7 @@ export function begin(q: Hit, ui: Feedback): Action | null {
     case 'house':
       return drawHouse(q);
     case 'tower':
-      return drawTower(q);
+      return kind() === ROUND ? drawTower(q) : kind() === GREAT ? drawHouse(q, true) : draw(q, st.walls, ui, false);
     case 'tree':
       return plant(q);
     case 'lamp':

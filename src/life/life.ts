@@ -3,6 +3,7 @@ import { st } from '../core/village';
 import { plans, world } from '../generators/build';
 import { scatter, wary, wildlife } from './wildlife';
 import { chart } from '../world/roads';
+import { guards } from './guards';
 import { live, type Being } from './being';
 import { fowl, shoo } from './fowl';
 import { folk, greet, meet } from './people';
@@ -26,8 +27,14 @@ export function settle() {
   const { place, herds, things } = world,
     old = new Map(beings.filter((b) => !b.leaving).map((b) => [b.id, b]));
   forgetFlocks();
-  chart(plans);
-  const now = [...folk(place, things, old), ...sheep(herds, things, old), ...fowl(old), ...wildlife(old)],
+  chart(plans, place.forts);
+  const now = [
+      ...folk(place, things, old),
+      ...sheep(herds, things, old),
+      ...fowl(old),
+      ...wildlife(old),
+      ...guards(place.forts, things, old),
+    ],
     ids = new Set(now.map((b) => b.id)),
     gone = beings.filter((b) => b.leaving || !ids.has(b.id));
   for (const b of gone) b.leaving = true;

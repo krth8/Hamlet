@@ -23,6 +23,7 @@ import { mix, noise, rng, ss } from './math';
 import { curve } from './curves';
 import { st } from './village';
 import type { House, Pt, Stroke, Yard } from './types';
+import { bones, stretches } from './walls';
 import { dug, edge, outline, within } from './yards';
 
 const D = new Float32Array(N * N),
@@ -298,6 +299,25 @@ function till(y: Yard) {
     }
 }
 
+/** Nothing grows where a wall stands */
+function clearFor(w: Stroke) {
+  near(footing(w), 1.5, (c, d) => {
+    if (H[c]! < Math.max(0.2, W[c]!)) return;
+    mask[c * 4] = Math.max(mask[c * 4]!, 150 * (1 - ss(0.8, 1.45, d)));
+  });
+}
+const footing = (w: Stroke): Pt[] => {
+  const b = bones(w);
+  return stretches(b).flatMap(([i, j]) => {
+    const [p, q] = [b.p[i]!, b.p[j]!],
+      n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.3);
+    return Array.from({ length: n + 1 }, (_, k): Pt => [
+      p[0] + ((q[0] - p[0]) * k) / n,
+      p[1] + ((q[1] - p[1]) * k) / n,
+    ]);
+  });
+};
+
 const done: string[] = Array(TILES).fill('');
 /** Nothing is built or sculpted in the tile, so it can be closed without losing anything. */
 export const idle = (t: number) => done[t]!.endsWith('|');
@@ -342,6 +362,12 @@ export function rebuildGround(): number[] {
       (y, add) => outline(y)?.forEach((p) => tilesNear(p[0], p[1], C, add)),
       (y) => 'f' + y.k + y.p.join(),
       false,
+    ),
+    walls = list(
+      st.walls,
+      (w, add) => footing(w).forEach((p) => tilesNear(p[0], p[1], 1.5 + C, add)),
+      (w) => 'w' + w.p.join(),
+      false,
     );
 
   const changed: number[] = [];
@@ -377,6 +403,7 @@ export function rebuildGround(): number[] {
   banks = [...rivers.values()].flatMap((r) => r.banks);
   for (const h of houses) if (affected(h)) pad(h.item);
   for (const f of fields) if (affected(f)) till(f.item);
+  for (const w of walls) if (affected(w)) clearFor(w.item);
   for (const p of paths) if (affected(p)) tread(p.item);
   return changed;
 }

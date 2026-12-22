@@ -23,7 +23,13 @@ export function rebuild() {
   tendRocks(changed);
   if (changed.size) growGrass();
   // what grows wild minds the trees and houses too
-  const now = JSON.stringify([st.trees.length, st.cut.length, st.houses, st.yards.map((y) => [y.s, y.k, y.p.length])]);
+  const now = JSON.stringify([
+    st.trees.length,
+    st.cut.length,
+    st.houses,
+    st.walls.length,
+    st.yards.map((y) => [y.s, y.k, y.p.length]),
+  ]);
   if (changed.size || now !== wild) growFlora();
   wild = now;
   buildParts();

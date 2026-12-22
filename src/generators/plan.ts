@@ -5,7 +5,7 @@ import { joined, local, outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
 import { grown } from '../core/yards';
-import { BARN, CHAPEL, HOME, MILL, TRADES } from '../core/uses';
+import { BARN, CHAPEL, HOME, KEEP, MILL, TRADES } from '../core/uses';
 import { FH, STYLES } from './style';
 
 /** Sides are numbered 0 +z, 1 +x, 2 -z, 3 -x. On a side, u runs to the right as seen from outside. */
@@ -199,9 +199,9 @@ export function plan(h: House, all: House[] = st.houses, suited = 0): Plan {
       }));
   const at = (q: Side, u: number, out: number) => world(h, ...offSide(q, u, half(q) + out)),
     floor = (q: Side, u: number, out: number) => samp(H, ...at(q, u, out)) - h.y;
-  const fences = st.yards
-    .filter((y) => !grown(y))
-    .flatMap((y) => curve(y.p, 0.5).filter((p) => Math.abs(p[0] - h.x) < long + 4 && Math.abs(p[1] - h.z) < long + 4));
+  const fences = [...st.yards.filter((y) => !grown(y)), ...st.walls].flatMap((y) =>
+    curve(y.p, 0.5).filter((p) => Math.abs(p[0] - h.x) < long + 4 && Math.abs(p[1] - h.z) < long + 4),
+  );
   /** nothing in the way for an extension on this side */
   const clear = (q: Side, u: number, wide: number, out: number, water = false) =>
     [-0.5, 0, 0.5].every((k) =>
@@ -240,7 +240,7 @@ export function plan(h: House, all: House[] = st.houses, suited = 0): Plan {
     }
     if (count > 2 && !others.some((x) => outside(x, ...at(q, 0, 1)) < 0.6)) wetSides.push(q);
   }
-  const stilts = soaked >= 5 && !pass,
+  const stilts = soaked >= 5 && !pass && use !== KEEP,
     onLake = (q: Side) => samp(W, ...at(q, 0, 1)) < 0.05,
     decks = stilts || h.y < 1.3 ? wetSides.filter((q) => onLake(q) && (!pass || pass.axis !== q % 2)) : [];
 
@@ -263,7 +263,7 @@ export function plan(h: House, all: House[] = st.houses, suited = 0): Plan {
   // in a crowd, houses that are nearly square turn their gables to the street
   const square = long / span < 1.3,
     ridge: 0 | 1 = square && (busy ? v[2]! < 0.8 : v[2]! < 0.3) ? (front % 2 ? 0 : 1) : w >= d ? 0 : 1,
-    rise = riseOf(h, v),
+    rise = use === KEEP ? 0.6 : riseOf(h, v),
     along = ridge ? d : w,
     eaves: Side[] = ridge ? [1, 3] : [0, 2],
     ends: Side[] = ridge ? [0, 2] : [1, 3],
@@ -314,7 +314,7 @@ export function plan(h: House, all: House[] = st.houses, suited = 0): Plan {
     }
   }
   let chimney: Plan['chimney'] = null;
-  if (!r && use !== CHAPEL && kind !== 'barn' && kind !== 'shed') {
+  if (!r && use !== CHAPEL && use !== KEEP && kind !== 'barn' && kind !== 'shed') {
     const e = v[14]! < 0.5 ? 1 : -1,
       gable = s.name === 'stone' && !hip,
       x = gable ? e * (along / 2 - 0.36) : e * along * (hip ? 0.12 : 0.27),
@@ -348,7 +348,7 @@ export function plan(h: House, all: House[] = st.houses, suited = 0): Plan {
             ? 1
             : -1;
   let garden: Side = -1;
-  if (alone && !trade && !r && !stilts)
+  if (alone && !trade && use !== KEEP && !r && !stilts)
     for (const q of [1, 3, 2, 0].map((k) => (k + front) % 4))
       if (garden < 0 && q !== lean && q !== wing?.s && !doors.some((o) => o[0] === q) && !(wheel?.s === q))
         if (clear(q, 0, length(q) * 0.9, 3)) garden = q;

@@ -59,7 +59,7 @@ function assemble(bits: Bit[]) {
 const tube = (x: number, y: number, z: number, top: number, low: number, h: number, n = 12) =>
   new T.CylinderGeometry(top, low, h, n).translate(x, y, z);
 /** Everything above the hips. `up` is how high they sit. */
-function torso(kind: 'cap' | 'dress' | 'hat', up = 0): Bit[] {
+function torso(kind: 'cap' | 'dress' | 'hat' | 'helm', up = 0): Bit[] {
   const head = { limb: HEAD, y: 0.8 + up, z: 0 },
     arm = { y: 0.71 + up, z: 0 },
     x = 0.185;
@@ -81,17 +81,34 @@ function torso(kind: 'cap' | 'dress' | 'hat', up = 0): Bit[] {
       tint: kind === 'dress' ? 2 : undefined,
       ...head,
     },
-    ...(kind === 'hat'
+    ...(kind === 'helm'
       ? ([
-          { g: tube(0, 1.05 + up, 0, 0.29, 0.31, 0.03, 16), color: '#fff', tint: 2, ...head },
-          { g: tube(0, 1.11 + up, 0, 0.1, 0.16, 0.12), color: '#fff', tint: 2, ...head },
+          { g: ball(0, 1.0 + up, -0.01, 0.35, 0.3, 0.35), color: '#fff', tint: 2, ...head },
+          { g: tube(0, 0.985 + up, 0, 0.18, 0.185, 0.05, 16), color: '#7f8a92', ...head },
+          { g: new T.ConeGeometry(0.05, 0.14, 8).translate(0, 1.2 + up, -0.01), color: '#fff', tint: 2, ...head },
+          { g: new T.BoxGeometry(0.035, 0.13, 0.03).translate(0, 0.95 + up, 0.175), color: '#7f8a92', ...head },
+          // a spear, held upright
+          { g: tube(x + 0.04, 0.78 + up, 0.09, 0.016, 0.016, 1.56, 6), color: '#a98a68', limb: ARM, ...arm },
+          {
+            g: new T.ConeGeometry(0.045, 0.2, 6).translate(x + 0.04, 1.65 + up, 0.09),
+            color: '#c9d1d6',
+            limb: ARM,
+            ...arm,
+          },
+          { g: ball(-x - 0.06, 0.55 + up, 0.05, 0.07, 0.36, 0.28), color: '#fff', tint: 1, limb: OTHER_ARM, ...arm },
+          { g: ball(-x - 0.09, 0.56 + up, 0.05, 0.04, 0.1, 0.1, 1), color: '#f3e8cf', limb: OTHER_ARM, ...arm },
         ] as Bit[])
-      : kind === 'cap'
+      : kind === 'hat'
         ? ([
-            { g: ball(0, 1.05 + up, -0.02, 0.35, 0.17, 0.35), color: '#fff', tint: 2, ...head },
-            { g: ball(0.02, 1.13 + up, -0.08, 0.16, 0.12, 0.2), color: '#fff', tint: 2, ...head },
+            { g: tube(0, 1.05 + up, 0, 0.29, 0.31, 0.03, 16), color: '#fff', tint: 2, ...head },
+            { g: tube(0, 1.11 + up, 0, 0.1, 0.16, 0.12), color: '#fff', tint: 2, ...head },
           ] as Bit[])
-        : ([{ g: ball(0, 0.83 + up, -0.12, 0.2, 0.12, 0.14), color: '#fff', tint: 2, ...head }] as Bit[])),
+        : kind === 'cap'
+          ? ([
+              { g: ball(0, 1.05 + up, -0.02, 0.35, 0.17, 0.35), color: '#fff', tint: 2, ...head },
+              { g: ball(0.02, 1.13 + up, -0.08, 0.16, 0.12, 0.2), color: '#fff', tint: 2, ...head },
+            ] as Bit[])
+          : ([{ g: ball(0, 0.83 + up, -0.12, 0.2, 0.12, 0.14), color: '#fff', tint: 2, ...head }] as Bit[])),
     ...[1, -1].flatMap((e): Bit[] => {
       const limb = e > 0 ? ARM : OTHER_ARM;
       return [
@@ -116,7 +133,7 @@ function torso(kind: 'cap' | 'dress' | 'hat', up = 0): Bit[] {
     },
   ];
 }
-const person = (kind: 'cap' | 'dress' | 'hat') => () =>
+const person = (kind: 'cap' | 'dress' | 'hat' | 'helm') => () =>
   assemble([
     ...torso(kind),
     ...[1, -1].flatMap((e): Bit[] => {
@@ -359,6 +376,7 @@ const SHAPES: Record<Look, () => T.BufferGeometry> = {
   dress: person('dress'),
   hat: person('hat'),
   rider: horseman,
+  guard: person('helm'),
 };
 /** How far each sinks when it lies down */
 const LOW: Partial<Record<Look, number>> = { sheep: 0.22, hen: 0.08, stag: 0.4, doe: 0.4, rabbit: 0.03 };
@@ -570,7 +588,7 @@ export function drawCreatures() {
   for (const b of beings) {
     if (b.here < 0.02) continue;
     const swims = b.look === 'duck',
-      y = swims ? Math.max(groundAt(b.x, b.z), samp(W, b.x, b.z), 0) : floorAt(b.x, b.z);
+      y = swims ? Math.max(groundAt(b.x, b.z), samp(W, b.x, b.z), 0) : (b.level?.(b.x, b.z) ?? floorAt(b.x, b.z));
     if (V.set(b.x, y, b.z).distanceToSquared(cam.position) > FAR * FAR) continue;
     const c = (crowds[b.look] ??= crowd(b.look)),
       i = n[b.look] ?? 0;

@@ -43,7 +43,7 @@ const SCENES: Record<ToolName, string> = {
       hand('across'),
   ),
   house: scene(thing(icon('house'), 38, 4, 72, 'grow') + hand('drag')),
-  tower: scene(thing(icon('tower'), 43, 4, 64) + hand('tap')),
+  tower: scene(line('#b9ad97', 10) + thing(icon('tower'), 54, 20, 44, 'pop c') + hand('trace')),
   farm: scene(
     `<svg class="line" viewBox="0 0 150 90"><path pathLength="160" d="M75 12C30 8 14 40 34 64s82 20 92-10S112 14 78 12" style="stroke-width:12"/><path pathLength="160" d="M75 12C30 8 14 40 34 64s82 20 92-10S112 14 78 12" style="stroke:#f7edd3;stroke-width:8"/></svg>` +
       thing(icon('farm'), 54, 20, 44, 'pop c'),

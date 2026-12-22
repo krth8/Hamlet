@@ -5,7 +5,7 @@ import type { Pt } from '../core/types';
 export const ACTS = ['stand', 'eat', 'rest', 'talk', 'work', 'wave', 'sit', 'craft', 'fish'] as const;
 export type Act = (typeof ACTS)[number];
 export type Look =
-  'sheep' | 'hen' | 'duck' | 'stag' | 'doe' | 'rabbit' | 'bird' | 'moth' | 'cap' | 'dress' | 'hat' | 'rider';
+  'sheep' | 'hen' | 'duck' | 'stag' | 'doe' | 'rabbit' | 'bird' | 'moth' | 'guard' | 'cap' | 'dress' | 'hat' | 'rider';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
 export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
 export type Say = (typeof SAYS)[number];
@@ -45,6 +45,8 @@ export interface Being {
   /** height over the ground now, and where it is going */
   up?: number;
   rise?: number;
+  /** walks on top of something, at this height */
+  level?(x: number, z: number): number;
   route: Pt[];
   pace: number;
   act: Act;
@@ -141,7 +143,7 @@ export function live(all: Being[], dt: number): Being[] {
 function apart(all: Being[], dt: number) {
   const cells = new Map<number, Being[]>();
   for (const b of all) {
-    if (b.here < 0.5 || b.up) continue;
+    if (b.here < 0.5 || b.up || b.level) continue;
     const i = Math.floor(b.x),
       j = Math.floor(b.z);
     for (let p = -1; p < 2; p++)

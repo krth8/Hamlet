@@ -25,6 +25,7 @@ const empty = (): Village => ({
   paths: [],
   bridges: [],
   yards: [],
+  walls: [],
   trees: [],
   lamps: [],
   cut: [],

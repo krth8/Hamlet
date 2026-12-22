@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { H, W, pathAt, samp } from '../src/core/grid';
+import { H, W, pathAt, samp, trodden } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
 import { outside, rebuildGround } from '../src/core/terrain';
 import type { House, Pt } from '../src/core/types';
 import { clearVillage, pack, st, unpack } from '../src/core/village';
-import { BARN, BAKERY, CHAPEL, FISHER, HOME, MILL, PUB, SHOP, SMITHY } from '../src/core/uses';
-import { FIELD, within } from '../src/core/yards';
+import { BARN, BAKERY, CHAPEL, FISHER, HOME, KEEP, MILL, PUB, SHOP, SMITHY } from '../src/core/uses';
+import { sculpt } from '../src/core/sculpt';
+import { FIELD, edge, within } from '../src/core/yards';
 import { buildParts, forgetChunks, plans, world } from '../src/generators/build';
 import { batches } from '../src/generators/parts';
 import { out } from '../src/life/being';
 import { beings, poke, settle, stepLife } from '../src/life/life';
 import { chartWoods, sprouts } from '../src/world/nature';
-import { fenced } from '../src/world/roads';
+import { beside, fort } from '../src/world/fort';
+import { clear, fenced } from '../src/world/roads';
 import { run } from '../src/state';
 
 const build = () => {
@@ -345,5 +347,107 @@ describe('nature', () => {
     const from = [one.x, one.z];
     pass(2);
     expect(Math.hypot(one.x - from[0]!, one.z - from[1]!)).toBeGreaterThan(1.5);
+  });
+});
+
+describe('castles', () => {
+  const castle = (k?: number) => {
+    st.walls.push({ p: ring.map(([x, z]): Pt => [x * 1.7, z * 1.7]), s: 5, ...(k ? { k } : {}) });
+    st.paths.push({
+      p: [
+        [0, 24],
+        [0, 14],
+        [0, 3],
+      ],
+      s: 7,
+    });
+    build();
+    return world.place.forts[0]!;
+  };
+  it('stand straight between towers, with one gate where the path comes in', () => {
+    for (const k of [0, 1]) {
+      clearVillage();
+      forgetChunks();
+      const f = castle(k);
+      expect(f.closed).toBe(true);
+      expect(f.corners.filter((c) => c.tower).length).toBeGreaterThanOrEqual(4);
+      expect(f.sides.flatMap((s) => s.gates)).toHaveLength(1);
+      // outside is outside
+      for (const s of f.sides) {
+        expect(within(f.p, ...beside(s, s.len / 2, 0.5))).toBe(false);
+        expect(within(f.p, ...beside(s, s.len / 2, -0.5))).toBe(true);
+      }
+      for (const b of Object.values(batches))
+        for (let i = 0; i < b.count * 16; i++) if (!Number.isFinite(b.matrix[i])) throw new Error('broken part');
+    }
+  });
+  it('always have the gate where the path is, whatever the shape', () => {
+    for (let q = 0; q < 40; q++) {
+      clearVillage();
+      startLand(false);
+      const R = 8 + (q % 5),
+        a = q * 0.41;
+      st.walls.push({
+        s: q + 1,
+        p: Array.from({ length: 41 }, (_, i): Pt => {
+          const [c, s] = [Math.cos(i * 0.157), Math.sin(i * 0.157)],
+            k = q % 3 ? R / Math.max(Math.abs(c), Math.abs(s)) : R;
+          return [c * k, s * k * (q % 3 === 2 ? 0.7 : 1)];
+        }),
+      });
+      st.paths.push({ s: 3, p: [2.3, 1.7, 1.2, 0.6, 0].map((k): Pt => [Math.cos(a) * R * k, Math.sin(a) * R * k]) });
+      rebuildGround();
+      const gates = fort(st.walls[0]!).sides.flatMap((s) => s.gates.map((g) => beside(s, g.at, 0)));
+      expect(gates).toHaveLength(1);
+      expect(trodden(...gates[0]!)).toBeGreaterThan(70);
+    }
+  });
+  it('can only be entered through the gate', () => {
+    castle();
+    expect(clear([0, 14], [0, 4])).toBe(true);
+    for (const [x, z] of [
+      [5, 14],
+      [-5, 14],
+      [14, 0],
+      [-14, 2],
+    ] as Pt[])
+      expect(clear([x, z], [x * 0.3, z * 0.3])).toBe(false);
+  });
+  it('keep their walk above the ground, on a hillside too', () => {
+    for (let i = 0; i < 20; i++) sculpt(-6, -6, 6, 'up', 0, 0.2);
+    const f = castle();
+    for (const s of f.sides)
+      for (let t = 0; t <= s.len; t += 0.5)
+        expect(s.ya + ((s.yb - s.ya) * t) / s.len - samp(H, ...beside(s, t, 0))).toBeGreaterThan(1.9);
+  });
+  it('have guards at the gate and up on the wall, who stay there', () => {
+    const f = castle();
+    const all = kind('guard'),
+      up = all.filter((b) => b.level);
+    expect(all.filter((b) => b.id.includes('gate'))).toHaveLength(2);
+    expect(up.length).toBeGreaterThan(0);
+    pass(120, () => {
+      for (const b of up) expect(Math.min(...f.sides.map((s) => edge([s.a, s.b], b.x, b.z)))).toBeLessThan(0.6);
+    });
+  });
+  it('are saved, can be undone, and old villages open without them', () => {
+    castle();
+    const saved = JSON.parse(JSON.stringify(pack(0)));
+    clearVillage();
+    unpack(saved);
+    expect(st.walls).toHaveLength(1);
+    delete saved.s.walls;
+    unpack(saved);
+    build();
+    expect(st.walls).toHaveLength(0);
+  });
+  it('build a great tower of any size', () => {
+    [3.6, 5, 9].forEach((w, i) =>
+      st.houses.push(house(-20 + i * 14, 0, { w, d: 9 - w * 0.6, n: 1 + i * 2, u: KEEP, k: i })),
+    );
+    build();
+    for (const h of st.houses) expect(plans.get(h.s)!.use).toBe(KEEP);
+    for (const b of Object.values(batches))
+      for (let i = 0; i < b.count * 16; i++) if (!Number.isFinite(b.matrix[i])) throw new Error('broken part');
   });
 });

@@ -16,6 +16,9 @@ import { F, batches, partNames, put, setBorn, type PartName } from './parts';
 import { STONE } from './style';
 import { tower } from './tower';
 import { thing } from './things';
+import { fortify, keep } from './castle';
+import { fort } from '../world/fort';
+import { KEEP } from '../core/uses';
 import { trees } from './trees';
 import { yard } from './yard';
 
@@ -111,7 +114,7 @@ function styleBy(s: Stroke, reach: number) {
   return best?.k ?? localStyle(...s.p[0]!);
 }
 /** What the rules made of the village the last time */
-export let world: Answer & { place: Place } = { place: { areas: [], crossings: [] }, things: [], herds: [] };
+export let world: Answer & { place: Place } = { place: { areas: [], crossings: [], forts: [] }, things: [], herds: [] };
 /** Bridges are made of what the houses around them are: wood among log houses, stone elsewhere */
 function wooden(s: Stroke) {
   if (s.k) return s.k === 2;
@@ -186,16 +189,28 @@ export function buildParts() {
     const p = plan(h, st.houses, suits.get(h));
     plans.set(h.s, p);
     chunk('h' + h.s, [lod, h.x, h.z, h.a, h.born, h.y.toFixed(3), JSON.stringify(p)].join(), () =>
-      h.r ? tower(h, p, lod) : house(h, p, lod),
+      h.r ? tower(h, p, lod) : p.use === KEEP ? keep(h, p, lod) : house(h, p, lod),
     );
   }
   for (const y of st.yards) {
     const style = y.k ? 0 : styleBy(y, 14);
     chunk('y' + y.s, [y.p, y.k, y.born, style, under(y)].join(), () => yard(y, style));
   }
+  const forts = st.walls.filter((w) => w.p.length > 1).map(fort);
+  for (const f of forts) {
+    const lod = lods.get(f.wall.s) ?? 0,
+      // log houses have no stone to lend
+      style = f.wood ? 2 : styleBy(f.wall, 10) === 0 ? 0 : 1;
+    chunk(
+      'w' + f.wall.s,
+      [lod, style, f.wall.born, JSON.stringify([f.corners, f.sides])].join() + '|' + along(f.p, 0.8),
+      () => fortify(f, style, lod),
+    );
+  }
   const place = survey(
     st.houses.filter((h) => plans.get(h.s)?.kind === 'barn'),
     crossings,
+    forts,
   );
   world = { place, ...answer(place) };
   const cells = new Map<string, Thing[]>();

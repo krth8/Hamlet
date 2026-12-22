@@ -40,6 +40,8 @@ export interface Village {
   paths: Stroke[];
   bridges: Stroke[];
   yards: Yard[];
+  /** walls around castles. Their kind is in core/walls */
+  walls: Stroke[];
   trees: Tree[];
   lamps: Lamp[];
   /** wild trees that were felled */

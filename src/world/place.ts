@@ -3,6 +3,7 @@ import { rng } from '../core/math';
 import { outside } from '../core/terrain';
 import type { House, Pt, Rand, Yard } from '../core/types';
 import { st } from '../core/village';
+import type { Fort } from './fort';
 import { areaOf, edge, outline, within } from '../core/yards';
 
 /** Land closed in by a fence, or grown on */
@@ -22,11 +23,12 @@ export interface Crossing {
 export interface Place {
   areas: Area[];
   crossings: Crossing[];
+  forts: Fort[];
 }
 /** How near a barn must stand to the land it belongs to */
 const REACH = 9;
 
-export function survey(barns: House[], crossings: Crossing[]): Place {
+export function survey(barns: House[], crossings: Crossing[], forts: Fort[]): Place {
   const areas: Area[] = [];
   for (const yard of st.yards) {
     const p = outline(yard, (a, b) => st.houses.some((h) => outside(h, ...a) < 1.5 && outside(h, ...b) < 1.5));
@@ -39,7 +41,7 @@ export function survey(barns: House[], crossings: Crossing[]): Place {
     }
     areas.push({ yard, p, size: areaOf(p), barn });
   }
-  return { areas, crossings };
+  return { areas, crossings, forts };
 }
 
 export function meetings(): Crossing[] {

@@ -5,7 +5,7 @@ import { poke } from '../life/life';
 import type { House } from '../core/types';
 import { aim, type Hit } from './pick';
 import { ring, showRing } from './ring';
-import { begin, finish, tool, type Action, type Feedback } from './tools';
+import { begin, finish, tool, type Action, type Feedback, grabs } from './tools';
 
 type Drag = { kind: 'tool'; act: Action; x: number; y: number } | { kind: 'orbit'; tap?: Hit } | { kind: 'pan' };
 interface Pinch {
@@ -58,7 +58,7 @@ const radius = (q: Hit) => {
   if (!q.ok || tool.name === 'look') return 0;
   if (tool.name === 'land') return tool.size;
   if (tool.name === 'tree' || tool.name === 'erase') return 1.2;
-  return q.h && (tool.name === 'house' || tool.name === 'tower') ? 0 : 0.6;
+  return q.h && grabs() ? 0 : 0.6;
 };
 const hover = (q: Hit) => showRing(q.x, q.z, radius(q));
 

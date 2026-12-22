@@ -13,7 +13,13 @@ const angle = ([s, u]: Plan['doors'][number], R: number) =>
   (s * Math.PI) / 2 + Math.asin(Math.max(-0.95, Math.min(0.95, u / R)));
 const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-function drum(m: Matrix4, R: number, y0: number, y1: number, open: [a: number, y: number, w: number, h: number][]) {
+export function drum(
+  m: Matrix4,
+  R: number,
+  y0: number,
+  y1: number,
+  open: [a: number, y: number, w: number, h: number][],
+) {
   const { style, lod } = now;
   if (lod) return P(m, 'drum', 0, (y0 + y1) / 2, 0, R * 2 + 0.14, y1 - y0, R * 2 + 0.14, style.far);
   P(m, 'cyl', 0, (y0 + y1) / 2, 0, R * 2 - 0.1, y1 - y0, R * 2 - 0.1, '#8d806c');
@@ -51,7 +57,7 @@ function drum(m: Matrix4, R: number, y0: number, y1: number, open: [a: number, y
   }
 }
 /** A pointed roof that bends out at the bottom */
-function spire(m: Matrix4, R: number, y0: number, rise: number) {
+export function spire(m: Matrix4, R: number, y0: number, rise: number) {
   const { style, lod } = now,
     f = style.flare,
     y = (t: number) => y0 + rise - (rise * (t * (1 + f) - f * t * t)) / 1;
@@ -144,7 +150,7 @@ export function tower(h: House, p: Plan, lod = 0) {
   flag(m, top + p.rise);
 }
 
-function flag(m: Matrix4, y: number) {
+export function flag(m: Matrix4, y: number) {
   P(m, 'trunk', 0, y + 0.6, 0, 0.08, 1.5, 0.08, now.style.wood);
   P(m, 'box', 0.32, y + 1.12, 0, 0.6, 0.32, 0.03, now.door);
 }

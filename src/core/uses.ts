@@ -7,6 +7,8 @@ export const BARN = 1,
   MILL = 6,
   FISHER = 7,
   CHAPEL = 8,
-  HOME = 9;
+  HOME = 9,
+  /** the great tower of a castle */
+  KEEP = 10;
 /** Those with something standing outside for people to gather at */
 export const TRADES = [PUB, SHOP, BAKERY, SMITHY, MILL, FISHER];

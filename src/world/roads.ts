@@ -1,3 +1,4 @@
+import { TOWER, beside, type Fort } from './fort';
 import { curve } from '../core/curves';
 import { H, W, groundAt, samp, trodden } from '../core/grid';
 import { outside } from '../core/terrain';
@@ -81,7 +82,7 @@ export function clear([a, b]: Pt, [c, d]: Pt) {
   return true;
 }
 
-export function chart(plans: Map<number, Plan>) {
+export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
   nodes = [];
   close = new Squares(2);
   raised = new Squares(1);
@@ -111,6 +112,26 @@ export function chart(plans: Map<number, Plan>) {
           z = a[1] + ((b[1] - a[1]) * t) / gap;
         if (trodden(x, z) < 70) fences.add({ x, z });
       }
+  }
+
+  // walls are thick, and only gates lead through
+  for (const f of forts) {
+    for (const s of f.sides)
+      for (let t = 0; t <= s.len; t += 0.25)
+        if (!s.gates.some((g) => Math.abs(g.at - t) < (f.wood ? 1.15 : 1)))
+          for (const o of f.wood ? [0] : [-0.35, 0, 0.35]) {
+            const [x, z] = beside(s, t, o);
+            fences.add({ x, z });
+          }
+    for (const c of f.corners)
+      if (c.tower)
+        for (let k = 0; k < 24; k++) {
+          const q = k < 16 ? TOWER : TOWER * 0.5;
+          fences.add({
+            x: c.x + Math.cos(k * 0.785 + (k > 7 ? 0.39 : 0)) * q,
+            z: c.z + Math.sin(k * 0.785 + (k > 7 ? 0.39 : 0)) * q,
+          });
+        }
   }
 
   const link = (a: number, b: number) => {
