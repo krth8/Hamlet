@@ -4,7 +4,7 @@ import { touch } from '../state';
 import { NOISE } from './glsl';
 import { R3, U, balance, cam, scene } from './stage';
 
-export const FX = { ao: 0.7, dof: 0.55, glow: 0.5, mist: 0.5, lens: 0.25, ink: 1 };
+export const FX = { ao: 0.7, dof: 0.55, glow: 0.5, mist: 0.5, lens: 0.25, ink: 1, line: 0.5 };
 try {
   Object.assign(FX, JSON.parse(localStorage.getItem('lysningen-fx') ?? '{}'));
 } catch {}
@@ -28,6 +28,7 @@ const X = {
   px: { value: new T.Vector2() },
   fA: { value: new T.Vector4() },
   lens: { value: 0 },
+  line: { value: 0 },
   cm: { value: new T.Matrix4() },
   focus: { value: 40 },
 };
@@ -64,24 +65,25 @@ const pBl = pass(
 );
 const pRes = pass(
   NOISE +
-    `uniform mat4 cm;uniform vec3 s,sc,hor;uniform float uT,ng,ink;
+    `uniform mat4 cm;uniform vec3 s,sc,hor;uniform float uT,ng,ink,line;
  // 1/depth is linear across a flat surface, so its second difference is zero there and jumps at folds and outlines
  // samples sit on exact pixels, otherwise the difference picks up rounding noise
  float iv(vec2 q,vec2 o){return 1./lin(q+o*px);}
+ // the line is drawn on the near side of an edge only, so it is one step wide; inner corners get a faint one
  float edge(vec2 q,float r){q=(floor(q/px)+.5)*px;float w=2.*iv(q,vec2(0.)),a=w-iv(q,vec2(r,0.))-iv(q,vec2(-r,0.)),b=w-iv(q,vec2(0.,r))-iv(q,vec2(0.,-r)),c=w-iv(q,vec2(r))-iv(q,vec2(-r)),f=w-iv(q,vec2(r,-r))-iv(q,vec2(-r,r));
-  return max(max(max(a,b),max(c,f)*.7),-.45*min(min(a,b),min(c,f)*.7))/w*2.;}
+  return max(max(max(a,b),max(c,f)*.7),-.2*min(min(a,b),min(c,f)*.7))/w*2.;}
  void main(){vec3 c=texture2D(tA,u).rgb;vec3 v=vp(u);float d=-v.z;vec3 w=(cm*vec4(v,1.)).xyz,o=cm[3].xyz,ray=normalize(w-o);
  if(d<1200.){float a=pow(texture2D(tB,u).r,1.+fA.x);c*=mix(vec3(1.),mix(vec3(.10,.09,.15),vec3(1.),a),min(1.,fA.x*1.4));
   float cl=smoothstep(.4,.66,vn(w.xz*.05+vec2(uT*.016,uT*.007))*.7+vn(w.xz*.13+vec2(uT*.03,4.))*.3);c*=1.-.3*cl*(1.-ng*ng);
   float b=.5,dy=o.y-w.y;float m=(abs(dy)<.05?exp(-b*max(o.y,0.)):(exp(-b*max(w.y,0.))-exp(-b*max(o.y,0.)))/(b*dy))*min(length(w-o),130.);m*=(.45+1.1*vn(w.xz*.11+vec2(uT*.05,0.)))*fA.w*mix(.09,.17,min(1.,ng*1.6));
   float sn=max(dot(ray,s),0.);
-  if(ink>.01){float bl=vn(w.xz*1.1+w.y*.9)*.6+vn(w.xz*3.7-w.y*2.)*.4;c*=mix(1.,.86+.28*bl,ink);
-   float R=max(1.,floor(.0014/px.y+.5)),pa=2.*vw.y*px.y*R;vec2 wob=(vec2(vn(u*vec2(vw.x/vw.y,1.)*70.),vn(u*vec2(vw.x/vw.y,1.)*70.+9.))-.5)*px*R*1.6;
-   float l=edge(u+wob,R),t0=pa*1.3+.0011;l=smoothstep(t0,t0*2.6,l)*(1.-smoothstep(80.,260.,d)*.85);
-   c=mix(c,c*vec3(.20,.13,.09)+vec3(.012,.007,.004),l*ink*.92);}
+  if(ink>.01){float bl=vn(w.xz*1.1+w.y*.9)*.6+vn(w.xz*3.7-w.y*2.)*.4;c*=mix(1.,.86+.28*bl,ink);}
+  if(ink*line>.01){float R=max(1.,floor(.0014*line/px.y+.5)),pa=2.*vw.y*px.y*R;vec2 wob=(vec2(vn(u*vec2(vw.x/vw.y,1.)*70.),vn(u*vec2(vw.x/vw.y,1.)*70.+9.))-.5)*px*R;
+   float l=edge(u+wob,R),t0=pa*1.3+.0011;l=smoothstep(t0,t0*2.6,l)*(1.-smoothstep(25.,140.,d)*.75);
+   c=mix(c,c*vec3(.20,.13,.09)+vec3(.012,.007,.004),l*ink*min(.92,.45+.6*line));}
   c=mix(c,hor*1.05+sc*(.06+.5*pow(sn,5.)),min(.8,1.-exp(-m)));}
  float k=(d-focus)/d;k=sign(k)*max(abs(k)-.08,0.);gl_FragColor=vec4(min(c,vec3(12.)),clamp(k*.055*mix(.3,1.,smoothstep(5.,28.,focus))*fA.y,-.016*fA.y-.0001,.016*fA.y+.0001)/(px.y));}`,
-  { cm: X.cm, s: U.sun, sc: U.sunC, hor: U.hor, uT: U.t, ng: U.night, ink: U.ink },
+  { cm: X.cm, s: U.sun, sc: U.sunC, hor: U.hor, uT: U.t, ng: U.night, ink: U.ink, line: X.line },
 );
 // coc in alpha is signed, in full-resolution pixels: negative is nearer than the focus
 const pDof = pass(`void main(){vec4 c=texture2D(tA,u);float cs=abs(c.a),t=1.,mx=cs,R=.016*fA.y/px.y;
@@ -148,6 +150,7 @@ export function draw(focus: number) {
   balance();
   X.fA.value.set(FX.ao * (1 - 0.35 * k), FX.dof * (1 - 0.8 * k), FX.glow * (1 - 0.55 * k), FX.mist * (1 - 0.6 * k));
   X.lens.value = FX.lens * (1 - k);
+  X.line.value = FX.line;
   X.cm.value.copy(cam.matrixWorld);
   X.focus.value = focus;
   R3.setRenderTarget(rS);
