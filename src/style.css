@@ -152,11 +152,6 @@ svg {
 #look input {
   width: 138px;
 }
-#fresh {
-  margin-top: 8px;
-  width: 100%;
-  border: 2px solid var(--ink);
-}
 #fps {
   padding-top: 8px;
   font:
@@ -198,6 +193,135 @@ input::-moz-range-thumb {
   transform: rotate(45deg);
 }
 
+/* the shelf of hamlets, and land to begin another on */
+#menu {
+  position: fixed;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+  background: #2b211855;
+  animation: appear 0.25s;
+}
+#menu > .p {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: 100%;
+  padding: 18px;
+  animation: unroll 0.35s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes unroll {
+  from {
+    transform: translateY(18px) scale(0.97);
+  }
+}
+#shelf,
+#lands {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+#shelf {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* room for the ring around the one being played */
+  margin: -6px;
+  padding: 6px;
+}
+#lands {
+  flex: none;
+  margin-top: 16px;
+  padding-top: 18px;
+  border-top: 1px solid var(--hair);
+}
+.card {
+  position: relative;
+}
+.card > button:first-child,
+.doomed,
+#lands button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #cfe0dc;
+}
+.card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.card [aria-current] {
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 0 0 5px var(--gold);
+}
+.card .toss {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 40px;
+  height: 40px;
+}
+.toss svg {
+  padding: 3px;
+  width: 24px;
+  height: 24px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.doomed {
+  overflow: hidden;
+}
+.doomed img {
+  opacity: 0.35;
+}
+.sure {
+  position: relative;
+  display: flex;
+  gap: 6px;
+}
+.sure button {
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.sure [data-gone] {
+  background: var(--red);
+  color: #fff6e0;
+}
+#lands .view {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  stroke-width: 1.6;
+}
+#lands i {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  padding: 4px;
+  background: var(--gold);
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+
 #dock {
   position: fixed;
   left: 0;
@@ -217,8 +341,7 @@ input::-moz-range-thumb {
 #sub,
 #kinds,
 #brush,
-#sel,
-#ask {
+#sel {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -228,9 +351,6 @@ input::-moz-range-thumb {
 #sel button {
   width: 46px;
   height: 44px;
-}
-#ask button {
-  width: 52px;
 }
 
 /* details unfold from the chosen tool */
@@ -362,14 +482,6 @@ input::-moz-range-thumb {
   box-shadow:
     0 0 0 3px var(--paper),
     0 0 0 5px var(--ink);
-}
-#ask {
-  gap: 0 10px;
-  padding: 8px 12px;
-}
-#yes {
-  background: var(--red);
-  color: #fff6e0;
 }
 
 /* one row that can be panned when it does not fit */
@@ -704,7 +816,7 @@ input::-moz-range-thumb {
 /* a house that builds itself while the landscape is made */
 #load {
   position: fixed;
-  z-index: 3;
+  z-index: 4;
   inset: 0;
   display: grid;
   place-items: center;

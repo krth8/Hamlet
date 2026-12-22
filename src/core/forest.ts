@@ -1,6 +1,6 @@
 import { SIDE, TILE, TILES, middle } from './grid';
 import { hash, rng } from './math';
-import { wild, wooded } from './wild';
+import { era, wild, wooded } from './wild';
 
 export interface WildTree {
   x: number;
@@ -38,9 +38,13 @@ const HALF = (SIDE - 1) / 2;
 /** 0 in the middle, 1 for the eight tiles around it, and so on */
 export const ringOf = (t: number) => Math.max(Math.abs((t % SIDE) - HALF), Math.abs(Math.floor(t / SIDE) - HALF));
 const woods: WildTree[][] = Array(TILES);
+let grown = 0;
 /** Wild trees of a tile. The one in the middle is a meadow. */
-export const woodsOf = (t: number) =>
-  (woods[t] ??=
+export function woodsOf(t: number) {
+  if (grown !== era) woods.fill(undefined!);
+  grown = era;
+  return (woods[t] ??=
     ringOf(t) === 0 ? [] : grow(...middle(t), TILE, ringOf(t) === 1 ? 2.8 : 4.6, ringOf(t) === 1 ? 1.3 : 1.45));
+}
 /** Name of one wild tree, for remembering that it was felled */
 export const treeId = (t: number, k: number) => t * 1000 + k;

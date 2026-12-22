@@ -117,6 +117,8 @@ const leaves = patch({ vertexColors: true, gloss: [0.1, 12, 1] });
 const PINE = ['#56753a', '#637f3e', '#4c6b3c'],
   LEAF = ['#7c9a3f', '#8aa648', '#6b8c42', '#94a94c'];
 
+/** Every mesh with trees in it */
+const trees: T.InstancedMesh[] = [];
 /** Woods that swap to detailed trees when the camera comes close */
 interface Wood {
   near: T.InstancedMesh;
@@ -155,6 +157,7 @@ function forest(shape: string, list: WildTree[]) {
   m.computeBoundingSphere();
   m.castShadow = m.receiveShadow = true;
   scene.add(m);
+  trees.push(m);
   return m;
 }
 function plant(t: number) {
@@ -171,6 +174,7 @@ function plant(t: number) {
     far.boundingSphere!.radius += 6;
     near.castShadow = near.receiveShadow = true;
     scene.add(near);
+    trees.push(near);
     const wood = { near, far };
     if (list.length) woods.push(wood);
     else near.visible = far.visible = false;
@@ -212,17 +216,34 @@ export function tendWoods(changed: Iterable<number>) {
   }
 }
 
-const still: (T.Mesh | undefined)[] = [];
+const still: (T.Mesh | undefined)[] = [],
+  far: T.Mesh[] = [],
+  heights = new T.DataTexture();
+/** Another landscape: make it all again */
+export function renewBackdrop() {
+  for (const m of far) {
+    scene.remove(m);
+    m.geometry.dispose();
+  }
+  for (const m of trees) {
+    scene.remove(m);
+    m.dispose();
+  }
+  still.length = far.length = trees.length = woods.length = planted.length = 0;
+  felled = new Set();
+  buildBackdrop();
+}
+const wildLand = groundMaterial('wild'),
+  farLand = groundMaterial('far');
 export function buildBackdrop() {
   performance.mark('backdrop');
   const land = (x: number, z: number, size: number, cells: number, m: T.Material) => {
     const mesh = new T.Mesh(tile(x, z, size, cells), m);
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
+    far.push(mesh);
     return mesh;
   };
-  const wildLand = groundMaterial('wild'),
-    farLand = groundMaterial('far');
   for (let t = 0; t < TILES; t++) {
     if (t === HOME) continue;
     const near = ringOf(t) === 1;
@@ -243,8 +264,10 @@ export function buildBackdrop() {
   const n = NEAR * 2 + 1,
     h = new Float32Array(n * n * 3);
   [1, COARSE, 9].forEach((step, k) => h.set(wildGrid(0, 0, NEAR * 2 * step, NEAR * 2), k * n * n));
-  const t = new T.DataTexture(h, n, n * 3, T.RedFormat, T.FloatType);
-  t.needsUpdate = true;
-  U.W.value = t;
+  heights.image = { data: h, width: n, height: n * 3 };
+  heights.format = T.RedFormat;
+  heights.type = T.FloatType;
+  heights.needsUpdate = true;
+  U.W.value = heights;
   performance.measure('backdrop', 'backdrop');
 }

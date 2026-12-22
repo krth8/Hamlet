@@ -5,7 +5,7 @@ import { demo, startLand } from '../src/core/scenes';
 import { sculpt } from '../src/core/sculpt';
 import { rocksOf } from '../src/core/rocks';
 import { outside, rebuildGround } from '../src/core/terrain';
-import { clearVillage, ground, mark, pack, st, undo, unpack, wipe } from '../src/core/village';
+import { clearVillage, ground, mark, pack, st, undo, unpack } from '../src/core/village';
 import { wild } from '../src/core/wild';
 import type { House } from '../src/core/types';
 import { plan, onSide, offSide } from '../src/generators/plan';
@@ -366,15 +366,6 @@ describe('village data', () => {
     expect(undo()).toBe(true);
     expect(st.houses).toHaveLength(0);
     expect(ground(HOME)).toEqual(before);
-  });
-  it('undoes starting over, also far out', () => {
-    sculpt(120, -90, 4, 'up', 0, 1);
-    const height = samp(B, 120, -90);
-    mark();
-    wipe();
-    expect(samp(B, 120, -90)).toBeCloseTo(wild(120, -90), 3);
-    undo();
-    expect(samp(B, 120, -90)).toBe(height);
   });
   it('saves sculpted tiles small and exact', () => {
     for (let i = 0; i < 30; i++) sculpt(100 + (i % 6) * 5, -60 + i, 5, i % 3 ? 'up' : 'down', 0, 0.6);

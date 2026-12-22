@@ -22,6 +22,7 @@ import { explore } from './explore';
 import { rebuild } from './rebuild';
 import { readSave } from './save';
 import { run, touch } from './state';
+import { overlook } from './travel';
 import { placeKnobs } from './ui/knobs';
 import { changed, panelOpen, showSpeed, startUi, ui } from './ui/ui';
 
@@ -94,25 +95,22 @@ export function step(now: number) {
 
 async function start() {
   await R3.init();
-  buildBackdrop();
   const saved = readSave();
   if (saved) {
     unpack(saved);
     run.light = saved.l ?? 0;
   } else demo();
+  buildBackdrop();
   U.t.value = 5;
   setLight(true);
   fit();
-  if (innerWidth < innerHeight) {
-    cs.d = ct.d = 80;
-    cs.pit = ct.pit = 0.72;
-  }
+  overlook();
   startUi();
   listen(ui, changed);
   camera(1);
   pickDetail(Infinity);
   step(0);
-  document.getElementById('load')?.remove();
+  document.getElementById('load')!.hidden = true;
 
   const debug = import.meta.env.DEV && location.hash.startsWith('#test');
   if (debug) Object.assign(globalThis, { game: { st, ct, cs, U, step, batches, FX, R3, scene } });

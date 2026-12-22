@@ -14,13 +14,19 @@
     <canvas id="c" tabindex="0" aria-label="3D landscape"></canvas>
     <div id="knobs" role="group" aria-label="Size of the house" hidden></div>
     <div id="top">
+      <button id="home" class="p" aria-label="Hamlets" title="Hamlets" aria-expanded="false"></button>
       <div id="light" role="group" aria-label="Light"></div>
       <button id="undo" class="p" aria-label="Undo" title="Undo"></button>
       <button id="fx" class="p" aria-label="Settings" title="Settings" aria-expanded="false"></button>
     </div>
     <div id="look" class="p" hidden></div>
+    <div id="menu" role="dialog" aria-modal="true" aria-label="Hamlets" hidden>
+      <div class="p">
+        <div id="shelf" role="group" aria-label="Your hamlets"></div>
+        <div id="lands" role="group" aria-label="New hamlet"></div>
+      </div>
+    </div>
     <div id="dock">
-      <div id="ask" class="p" role="group" aria-label="Start over on untouched land?" hidden></div>
       <div id="pop" class="p" hidden>
         <div id="lesson" aria-hidden="true" hidden></div>
         <div id="sel" role="group" aria-label="House" hidden></div>

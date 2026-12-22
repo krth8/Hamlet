@@ -2,25 +2,88 @@ import { pack, readable } from './core/village';
 import type { Saved } from './core/types';
 import { run } from './state';
 
-const KEY = 'lysningen1';
-let timer: ReturnType<typeof setTimeout> | undefined;
-
-/** Save shortly after the last change. */
-export function save() {
-  clearTimeout(timer);
-  timer = setTimeout(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(pack(run.light)));
-    } catch {
-      /* private mode or full storage: play on without saving */
-    }
-  }, 600);
+/** Every village has its own place on the shelf. The first is where the only one used to be. */
+export interface Slot {
+  id: number;
+  /** a small picture of it */
+  pic?: string;
 }
-export function readSave(): Saved | null {
+interface Shelf {
+  /** the one being played */
+  at: number;
+  list: Slot[];
+}
+const SHELF = 'lysningen-shelf',
+  key = (id: number) => 'lysningen' + id;
+/** Private mode or full storage: play on, and remember it for as long as the page is open */
+const spare = new Map<string, string>();
+function put(k: string, v: string) {
   try {
-    const o = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Saved | null;
-    return readable(o) ? o : null;
+    localStorage.setItem(k, v);
+    spare.delete(k);
+  } catch {
+    spare.set(k, v);
+  }
+}
+function get<V>(k: string): V | null {
+  try {
+    return JSON.parse(spare.get(k) ?? localStorage.getItem(k) ?? 'null') as V | null;
   } catch {
     return null;
   }
+}
+function drop(k: string) {
+  spare.delete(k);
+  try {
+    localStorage.removeItem(k);
+  } catch {
+    /* nothing there to remove */
+  }
+}
+
+const shelf: Shelf = get<Shelf>(SHELF) ?? { at: 1, list: [{ id: 1 }] };
+const file = () => put(SHELF, JSON.stringify(shelf));
+export const slots = (): readonly Slot[] => shelf.list;
+export const current = () => shelf.at;
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+export function saveNow() {
+  clearTimeout(timer);
+  put(key(shelf.at), JSON.stringify(pack(run.light)));
+}
+/** Save shortly after the last change. */
+export function save() {
+  clearTimeout(timer);
+  timer = setTimeout(saveNow, 600);
+}
+/** The village at a place on the shelf, or the one last played */
+export function readSave(id = shelf.at): Saved | null {
+  const o = get<Saved>(key(id));
+  return readable(o) ? o : null;
+}
+/** From now on, what is saved goes here */
+export function turnTo(id: number) {
+  clearTimeout(timer);
+  shelf.at = id;
+  file();
+}
+/** Room for one more, first on the shelf */
+export function newSlot(): number {
+  const id = Math.max(0, ...shelf.list.map((s) => s.id)) + 1;
+  shelf.list.unshift({ id });
+  turnTo(id);
+  return id;
+}
+export function picture(pic: string) {
+  const s = shelf.list.find((s) => s.id === shelf.at);
+  if (!s) return;
+  s.pic = pic;
+  file();
+}
+/** Throw away a village that is not being played */
+export function discard(id: number) {
+  if (id === shelf.at) return;
+  shelf.list = shelf.list.filter((s) => s.id !== id);
+  drop(key(id));
+  file();
 }

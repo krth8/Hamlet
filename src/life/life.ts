@@ -41,6 +41,11 @@ export function settle() {
   for (const b of gone) b.leaving = true;
   beings = [...now, ...gone];
 }
+/** Everyone is gone at once, as when we go to another village */
+export function forgetBeings() {
+  beings = [];
+  known = '';
+}
 export function stepLife(dt: number) {
   if ((wait -= dt) <= 0) settle();
   beings = live(beings, dt);

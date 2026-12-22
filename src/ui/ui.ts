@@ -1,4 +1,4 @@
-import { mark, canUndo, st, undo, wipe } from '../core/village';
+import { mark, canUndo, st, undo } from '../core/village';
 import type { SculptMode } from '../core/sculpt';
 import type { House } from '../core/types';
 import { BARN, HOME } from '../core/uses';
@@ -17,7 +17,6 @@ import {
   EFFECTS,
   HOUSE,
   MODES,
-  NEW,
   NO,
   SETTINGS,
   SHIELD,
@@ -33,6 +32,7 @@ import { openHouse, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
 import { holdHouse, startKnobs } from './knobs';
 import { endLesson, teach, teaching, watch } from './lesson';
+import { startMenu } from './menu';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
 const button = (e: Event) => (e.target as Element).closest('button');
@@ -117,6 +117,7 @@ export const ui: Feedback = {
     if (h && h === opened()) h = null;
     pick(h, !!h);
     if (!h) return;
+    endLesson();
     // step up to the window
     ct.x = h.x;
     ct.z = h.z;
@@ -203,9 +204,6 @@ export function startUi() {
       .map(([k, [n, i]]) => `<button data-a="${k}" ${named(n)}>${svg(i)}</button>`)
       .join('') +
     `<div id="roofs">${[0, 1, 2, 3].map((k) => `<button data-c="${k}" ${named('Roof ' + (k + 1))}><i></i></button>`).join('')}</div>`;
-  $('ask').innerHTML =
-    svg(NEW, 40) +
-    `<button id="yes" ${named('Yes')}>${svg(YES, 28)}</button><button id="no" ${named('No')}>${svg(NO, 28)}</button>`;
   const effects = Object.entries(EFFECTS) as [keyof typeof EFFECTS, [string, string]][];
   $('look').innerHTML =
     effects
@@ -213,7 +211,7 @@ export function startUi() {
         ([k, [n, i]]) =>
           `<label title="${n}">${svg(i, 32)}<input id="fx-${k}" aria-label="${n}" type="range" min="0" max="1" step=".01"></label>`,
       )
-      .join('') + `<button id="fresh" ${named('New land')}>${svg(NEW, 36)}</button><div id="fps" hidden></div>`;
+      .join('') + '<div id="fps" hidden></div>';
 
   $('tools').onclick = (e) => {
     const name = button(e)?.dataset.t as ToolName | undefined;
@@ -275,20 +273,17 @@ export function startUi() {
 
   startKnobs(changed);
   $('undo').onclick = stepBack;
-  $('fresh').onclick = () => {
-    openPanel(false);
-    endLesson();
-    $('ask').hidden = false;
-  };
-  $('no').onclick = () => ($('ask').hidden = true);
-  $('yes').onclick = () => {
-    $('ask').hidden = true;
-    mark();
-    wipe();
-    run.dirty = true;
-    ui.select(null);
-    changed();
-  };
+  startMenu(
+    () => {
+      openPanel(false);
+      endLesson();
+      ui.select(null);
+    },
+    () => {
+      changed();
+      refresh();
+    },
+  );
   $('sel').onclick = (e) => {
     const { a, c, k, u } = button(e)?.dataset ?? {},
       h = selected;

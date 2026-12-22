@@ -103,6 +103,13 @@ export function tendRocks(changed: Iterable<number>) {
     if (fields[t]?.visible) lay(t);
     else stale.add(t);
 }
+/** None of them lie where they did */
+export function forgetRocks() {
+  fields.forEach((m, t) => {
+    if (m) m.count = 0;
+    stale.add(t);
+  });
+}
 /** Show the rocks around the camera. Tiles are worked out as they come near, at most one a frame. */
 export function detailRocks() {
   let next = -1,

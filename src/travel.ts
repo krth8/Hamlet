@@ -1,0 +1,70 @@
+import { newLand } from './core/scenes';
+import { st, unpack } from './core/village';
+import { VALLEY, outlook } from './core/wild';
+import { forgetChunks } from './generators/build';
+import { cs, ct, lim } from './input/camera';
+import { forgetBeings } from './life/life';
+import { renewBackdrop } from './render/backdrop';
+import { draw } from './render/post';
+import { forgetRocks } from './render/rocks';
+import { cv, setLight } from './render/stage';
+import { newSlot, picture, readSave, saveNow, turnTo } from './save';
+import { calm, run } from './state';
+
+/** A small picture of what is in view, for the menu */
+export function photo() {
+  const c = document.createElement('canvas'),
+    [w, h] = [264, 176];
+  c.width = w;
+  c.height = h;
+  // the picture is gone from the canvas once the browser has shown it, so draw it again
+  draw(0);
+  const k = Math.min(cv.width / w, cv.height / h);
+  c.getContext('2d')!.drawImage(cv, (cv.width - w * k) / 2, (cv.height - h * k) / 2, w * k, h * k, 0, 0, w, h);
+  picture(c.toDataURL('image/jpeg', 0.75));
+}
+
+/** Where to stand for a first look */
+export function overlook() {
+  const { houses } = st,
+    mid = (k: 'x' | 'z') => (houses.length ? houses.reduce((s, h) => s + h[k], 0) / houses.length : 0),
+    tall = innerWidth < innerHeight;
+  Object.assign(ct, { x: mid('x'), z: mid('z') + 1, yaw: 0.55, pit: tall ? 0.72 : 0.62, d: tall ? 80 : 46 });
+  if (!houses.length) Object.assign(ct, { yaw: outlook(), pit: tall ? 0.24 : 0.2, d: tall ? 92 : 74 });
+  lim();
+  Object.assign(cs, ct);
+}
+
+/** Everything that was worked out from the old landscape is done over. */
+function arrive() {
+  renewBackdrop();
+  forgetRocks();
+  forgetChunks();
+  forgetBeings();
+  overlook();
+  // glide the last bit in
+  if (!calm) cs.d *= 1.35;
+  setLight(true);
+  run.dirty = true;
+  run.shadow = 3;
+}
+/** Leave this village on the shelf and go to another */
+export function visit(id: number): boolean {
+  const saved = readSave(id);
+  if (!saved) return false;
+  saveNow();
+  turnTo(id);
+  unpack(saved);
+  run.light = saved.l ?? 0;
+  arrive();
+  return true;
+}
+/** Leave this village on the shelf and start on empty land. No two are quite alike. */
+export function settle(kind: number = VALLEY) {
+  saveNow();
+  newSlot();
+  newLand([kind, 1 + Math.floor(Math.random() * 1e5)]);
+  run.light = 0;
+  arrive();
+  saveNow();
+}

@@ -1,9 +1,19 @@
 import { B, CELLS, HOME, N, SIDE, at, edited, rim, samp, touched } from './grid';
 import { noise, rng } from './math';
-import { clearVillage, reset, st } from './village';
+import { clearVillage, reset, st, unpack } from './village';
+import { type Land, brooks, setLand } from './wild';
+
+/** Land where nobody has been yet, with its brooks */
+export function newLand(w: Land) {
+  setLand(w);
+  const streams = brooks().map((p, i) => ({ p, s: w[1] * 7 + i }));
+  clearVillage();
+  unpack({ t: [], s: { ...st, streams }, w });
+}
 
 /** Untouched land, or with a hill and a pond in the middle to build around. */
 export function startLand(hills: boolean) {
+  setLand([0, 0]);
   reset();
   if (!hills) return;
   const from = ((SIDE - 1) / 2) * CELLS;

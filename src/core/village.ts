@@ -18,6 +18,7 @@ import {
 import { mix, noise } from './math';
 import { pack as shrink, unpack as grow } from './pack';
 import type { Saved, Village } from './types';
+import { land, setLand } from './wild';
 
 const empty = (): Village => ({
   houses: [],
@@ -77,13 +78,15 @@ export function pack(light: number): Saved {
     }
     tiles.push([t, packed[t].text]);
   }
-  return { t: tiles, s: JSON.parse(freeze(['born', 'y'])), l: light, v: 3 };
+  return { t: tiles, s: JSON.parse(freeze(['born', 'y'])), w: land[0] ? land : undefined, l: light, v: 3 };
 }
 /** Can this be opened as a village? */
 export const readable = (o: Partial<Saved> | null): o is Saved =>
   !!o?.s && (Array.isArray(o.t) || o.b?.length === (CELLS + 1) ** 2);
 
 export function unpack(o: Saved) {
+  setLand(o.w ?? [0, 0]);
+  past.length = 0;
   reset();
   for (const [t, text] of o.t ?? []) {
     openTile(t);
@@ -133,10 +136,4 @@ export function undo(): boolean {
   }
   adopt(JSON.parse(o.s));
   return true;
-}
-/** Start over on untouched land. Can be undone. */
-export function wipe() {
-  for (let t = 0; t < TILES; t++) if (edited[t]) keep(t);
-  reset();
-  clearVillage();
 }
