@@ -7,9 +7,9 @@ import { tool, type Feedback, type ToolName } from '../input/tools';
 import { FX } from '../render/post';
 import { U, setLight } from '../render/stage';
 import { save } from '../save';
-import { run } from '../state';
+import { calm, run } from '../state';
 import { EFFECTS, HOUSE, MODES, NEW, NO, SETTINGS, SHIELD, SKIES, TOOLS, UNDO, YES, svg } from './icons';
-import { endLesson, teach } from './lesson';
+import { endLesson, teach, teaching, watch } from './lesson';
 
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
 const button = (e: Event) => (e.target as Element).closest('button');
@@ -17,24 +17,55 @@ const press = (b: Element, on: boolean) => b.setAttribute('aria-pressed', String
 /** Icons have no visible words, only a name for screen readers and the mouse pointer. */
 const named = (name: string) => `aria-label="${name}" title="${name}"`;
 
-let selected: House | null = null;
+let selected: House | null = null,
+  expanded = false;
 
-function showHouse() {
+/** The sheet above the toolbar, pointing at the tool it belongs to */
+function placePopup() {
+  const pop = $('pop'),
+    from = document.querySelector('#tools [aria-pressed=true]');
+  if (pop.hidden || !from) return;
+  const b = from.getBoundingClientRect(),
+    x = b.left + b.width / 2,
+    w = pop.offsetWidth,
+    left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2));
+  // the dock has 8 pixels of space at its sides
+  pop.style.setProperty('--left', left - 8 + 'px');
+  pop.style.setProperty('--tip', Math.max(20, Math.min(w - 20, x - left)) - 2 + 'px');
+}
+function showPopup() {
   const h = selected;
   $('sel').hidden = !h;
-  if (h) $('sub').hidden = true;
-  else $('sub').hidden = tool.name !== 'land';
-  if (!h) return;
-  $('sel')
-    .querySelectorAll<HTMLElement>('[data-c]')
-    .forEach((b) => press(b, +b.dataset.c! === h.c % 4));
-  $('sel').querySelector<HTMLButtonElement>('[data-a=up]')!.disabled = h.n >= 5;
-  $('sel').querySelector<HTMLButtonElement>('[data-a=down]')!.disabled = h.n <= 1;
+  $('sub').hidden = !!h || !expanded || tool.name !== 'land';
+  $('pop').hidden = $('sel').hidden && $('sub').hidden && !teaching();
+  document.querySelector('[data-t=land]')?.setAttribute('aria-expanded', String(!$('sub').hidden));
+  if (h) {
+    $('sel')
+      .querySelectorAll<HTMLElement>('[data-c]')
+      .forEach((b) => press(b, +b.dataset.c! === h.c % 4));
+    $('sel').querySelector<HTMLButtonElement>('[data-a=up]')!.disabled = h.n >= 5;
+    $('sel').querySelector<HTMLButtonElement>('[data-a=down]')!.disabled = h.n <= 1;
+  }
+  placePopup();
 }
+function pick(h: House | null) {
+  selected = h;
+  showPopup();
+}
+/** Fade the ends of the toolbar where there is more to see */
+function fadeBar() {
+  const t = $('tools'),
+    rest = t.scrollWidth - t.clientWidth - t.scrollLeft;
+  t.style.setProperty('--before', Math.min(28, Math.max(0, t.scrollLeft)) + 'px');
+  t.style.setProperty('--after', Math.min(28, Math.max(0, rest)) + 'px');
+  placePopup();
+}
+
 export const ui: Feedback = {
+  // also called when something is begun in the landscape, so the brush folds away
   select(h) {
-    selected = h;
-    showHouse();
+    expanded = false;
+    pick(h);
   },
   no(reason) {
     $('say').textContent = reason;
@@ -59,12 +90,15 @@ function refresh() {
   document.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => press(b, +b.dataset.l! === run.light));
   $('light').dataset.at = String(run.light);
   $('light').style.setProperty('--at', String(run.light));
-  showHouse();
+  const shaping = tool.name === 'land',
+    old = document.querySelector('[data-t=land] svg + svg');
+  if (old) old.outerHTML = svg(shaping ? MODES[tool.mode][1] : TOOLS.land[1], 40, shaping ? 'class="mode"' : '');
+  showPopup();
 }
 function stepBack() {
   if (!undo()) return;
   run.dirty = true;
-  ui.select(null);
+  pick(null);
   changed();
 }
 function openPanel(open: boolean) {
@@ -106,12 +140,23 @@ export function startUi() {
     const name = button(e)?.dataset.t as ToolName | undefined;
     if (!name) return;
     const again = name === tool.name;
+    expanded = name === 'land' && !(again && expanded);
     tool.name = name;
-    ui.select(null);
+    pick(null);
     ring.visible = false;
     refresh();
-    teach(name, again);
+    $('tools')
+      .querySelector('[aria-pressed=true]')!
+      .scrollIntoView({ behavior: calm ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
+    teach(name, again && name !== 'land');
   };
+  const bar = $('tools');
+  bar.onscroll = fadeBar;
+  // a mouse wheel pans the row too
+  bar.addEventListener('wheel', (e) => void (bar.scrollLeft += e.deltaX || e.deltaY), { passive: true });
+  new ResizeObserver(fadeBar).observe(bar);
+  new ResizeObserver(placePopup).observe($('pop'));
+  watch.change = showPopup;
   $('sub').onclick = (e) => {
     const m = button(e)?.dataset.m as SculptMode | undefined;
     if (m) tool.mode = m;
@@ -177,7 +222,7 @@ export function startUi() {
       st.houses = st.houses.filter((x) => x !== h);
       selected = null;
     } else if (c) h.c = +c;
-    showHouse();
+    showPopup();
     run.dirty = true;
     run.shadow = 2;
     changed();
@@ -188,6 +233,7 @@ export function startUi() {
       stepBack();
     } else if (/^[0-9]$/.test(e.key)) document.querySelectorAll<HTMLElement>('[data-t]')[(+e.key + 9) % 10]?.click();
   });
+  expanded = true;
   changed();
   refresh();
   teach(tool.name);

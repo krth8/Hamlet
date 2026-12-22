@@ -69,11 +69,15 @@ try {
 let timer: ReturnType<typeof setTimeout> | undefined;
 const box = () => document.getElementById('lesson')!;
 /** Shown the first time a tool is chosen, or when it is pressed again. */
+/** Called when the lesson comes or goes */
+export const watch = { change: () => {} };
+export const teaching = () => !box().hidden;
 export function teach(t: ToolName, again = false) {
   endLesson();
   if (!again && learned.includes(t)) return;
   box().innerHTML = SCENES[t];
   box().hidden = false;
+  watch.change();
   timer = setTimeout(endLesson, 9000);
   if (learned.includes(t)) return;
   learned.push(t);
@@ -87,4 +91,5 @@ export function endLesson() {
   clearTimeout(timer);
   box().hidden = true;
   box().innerHTML = '';
+  watch.change();
 }
