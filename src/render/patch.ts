@@ -41,12 +41,22 @@ export function sendTile(t: number) {
   }
 }
 
+/** Alpha of the drawn scene tells how much corner shadow a surface takes. Grass hardly any, or it looks dirty. */
+export const GRASS_AO = '.15';
+
 /** Phones use a single shadow tap on small parts */
 export const ONE = touch ? '#undef SHADOWMAP_TYPE_PCF_SOFT\n' : '';
 
 /** Uniforms of the terrain lookups in NOISE */
 export const LAND = { uH: U.H, uM: U.M, uO: U.O, uW: U.W, uG: U.G, uGc: U.gc };
-export function patch<Mat extends T.Material>(m: Mat, f: (s: T.WebGLProgramParametersWithUniforms) => void): Mat {
+/** How much a material glints in sun and moonlight, how narrow the glint is, and how much of its own colour it has */
+export type Gloss = [strength: number, shine: number, own?: number];
+export function patch<Mat extends T.Material>(
+  m: Mat,
+  f: (s: T.WebGLProgramParametersWithUniforms) => void,
+  [strength, shine, own = 0]: Gloss = [0, 20],
+): Mat {
+  m.defines = { ...m.defines, GLOSS: strength.toFixed(3), SHINE: shine.toFixed(1), OWN: own.toFixed(2) };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, LAND, { uT: U.t, uInk: U.ink });
     Object.assign(s.uniforms, { uLamp: U.lamp, uCell: U.cell, uCam: U.cam, uNight: U.night });

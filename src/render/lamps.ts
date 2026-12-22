@@ -85,4 +85,6 @@ export const LIT = `#include <lights_fragment_end>
  if(uNight>.3){float moon=smoothstep(.6,1.,uNight)*.7;vec3 blue=vec3(.24,.48,1.3);
   reflectedLight.directDiffuse=mix(reflectedLight.directDiffuse,dot(reflectedLight.directDiffuse,vec3(.21,.72,.07))*blue,moon);
   reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,dot(reflectedLight.indirectDiffuse,vec3(.21,.72,.07))*blue,moon);
-  reflectedLight.directDiffuse+=lamps((uCam*vec4(-vViewPosition,1.)).xyz,inverseTransformDirection(normal,viewMatrix))*BRDF_Lambert(diffuseColor.rgb)*13.*smoothstep(.3,.9,uNight);}`;
+  reflectedLight.directDiffuse+=lamps((uCam*vec4(-vViewPosition,1.)).xyz,inverseTransformDirection(normal,viewMatrix))*BRDF_Lambert(diffuseColor.rgb)*13.*smoothstep(.3,.9,uNight);}
+ // the moon is bright so that its light carries; its glints need less
+ reflectedLight.directDiffuse+=reflectedLight.directSpecular*mix(1.35,.75,uNight);`;

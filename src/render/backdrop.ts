@@ -113,7 +113,7 @@ shapes.pineFar = tree([
 ]);
 shapes.leafFar = tree([[ball(0), 0, 1.3, 0, 2.2, 2.3, '#fff']]);
 
-const leaves = patch(new T.MeshLambertMaterial({ vertexColors: true }), () => {});
+const leaves = patch(new T.MeshLambertMaterial({ vertexColors: true }), () => {}, [0.1, 12, 1]);
 const PINE = ['#56753a', '#637f3e', '#4c6b3c'],
   LEAF = ['#7c9a3f', '#8aa648', '#6b8c42', '#94a94c'];
 

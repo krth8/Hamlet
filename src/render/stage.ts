@@ -15,10 +15,19 @@ const fog = new T.Fog(0xffffff, 350, 950);
 scene.fog = fog;
 // Sunlight falls in soft steps instead of a smooth ramp, like two washes of paint
 T.ShaderChunk.lights_lambert_pars_fragment = T.ShaderChunk.lights_lambert_pars_fragment
-  .replace('varying vec3 vViewPosition;', 'varying vec3 vViewPosition;\nuniform float uInk;')
+  .replace(
+    'varying vec3 vViewPosition;',
+    'varying vec3 vViewPosition;\nuniform float uInk;\n#ifndef GLOSS\n#define GLOSS 0.\n#define SHINE 20.\n#define OWN 0.\n#endif\nfloat gloss=GLOSS,shine=SHINE,own=OWN;vec3 tilt=vec3(0.);',
+  )
   .replace(
     'vec3 irradiance = dotNL',
-    'dotNL = mix( dotNL, .62 * smoothstep( .10, .2, dotNL ) + .3 * smoothstep( .5, .62, dotNL ), uInk );\n\tvec3 irradiance = dotNL',
+    `dotNL = mix( dotNL, .62 * smoothstep( .10, .2, dotNL ) + .3 * smoothstep( .5, .62, dotNL ), uInk );
+  // sun and moon glint. The colour already has the shadow in it, so nothing shines in the shade.
+  if(gloss>0.){vec3 gn=normalize(geometryNormal+tilt),gh=normalize(directLight.direction+geometryViewDir);
+   float gs=pow(saturate(dot(gn,gh)),shine),gf=pow(1.-saturate(dot(geometryViewDir,gh)),4.);
+   gs=mix(gs,gs*.45+.55*smoothstep(.3,.62,gs),uInk);
+   reflectedLight.directSpecular+=directLight.color*mix(vec3(1.),material.diffuseColor*2.2,own)*gs*gloss*(.75+1.6*gf)*smoothstep(0.,.15,dot(geometryNormal,directLight.direction));}
+	vec3 irradiance = dotNL`,
   );
 const hemi = new T.HemisphereLight(0xffffff, 0x6d7a4a, 1.4),
   sun = new T.DirectionalLight(0xffffff, 3);

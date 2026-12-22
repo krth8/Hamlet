@@ -3,7 +3,7 @@ import { C, CELLS, H, N, SIDE, TILES, at, band, mask, middle, opened } from '../
 import { wild } from '../core/wild';
 import { touch } from '../state';
 import { NOISE } from './glsl';
-import { patch, sendTile } from './patch';
+import { GRASS_AO, patch, sendTile } from './patch';
 import { cam, scene } from './stage';
 
 /**
@@ -13,24 +13,27 @@ import { cam, scene } from './stage';
 export function groundMaterial(kind: 'start' | 'wild' | 'far') {
   const m = new T.MeshLambertMaterial();
   m.defines = { [kind.toUpperCase()]: 1 };
-  return patch(m, (s) => {
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vW,vN;varying vec4 vC;\n' + NOISE)
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvW=position;vN=normal;\n#ifdef FAR\nvC=vec4(sqrt(grassC(position.xz)),vn(position.xz*.6));\n#endif\n',
-      );
-    s.fragmentShader = s.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying vec3 vW,vN;varying vec4 vC;\n' +
-          NOISE +
-          `
+  return patch(
+    m,
+    (s) => {
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vW,vN;varying vec4 vC;\n' + NOISE)
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvW=position;vN=normal;\n#ifdef FAR\nvC=vec4(sqrt(grassC(position.xz)),vn(position.xz*.6));\n#endif\n',
+        );
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=takes;')
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying vec3 vW,vN;varying vec4 vC;float takes=1.;\n' +
+            NOISE +
+            `
   vec3 cob(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),o=vec2(h21(i+g),h21(i+g+31.))*.8+.1;float d=length(g+o-f);if(d<a){b=a;a=d;id=h21(i+g+5.);}else if(d<b)b=d;}return vec3(a,b-a,id);}`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `
+        )
+        .replace(
+          '#include <color_fragment>',
+          `
   vec2 p=vW.xz;vec3 n=normalize(vN);
   #ifdef START
   vec4 m=mAt(p);vec2 g=abs(p-uGc);
@@ -60,9 +63,24 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
   vec3 dirt=mix(vec3(.3,.22,.13),vec3(.45,.35,.21),q);
   col=mix(col,mix(dirt,vec3(.5,.45,.37)*(.75+.5*cb.z),smoothstep(.05,.16,cb.y)*step(.3,cb.z)),pa);
   col*=1.-.45*m.g; col*=mix(1.,.45,smoothstep(0.,-1.6,vW.y));
-  diffuseColor.rgb=col;`,
-      );
-  });
+  diffuseColor.rgb=col;
+  // grass has a faint sheen. Wet sand, banks and rock glisten, each paving stone lies at its own angle, and snow glitters.
+  float stone=pa*smoothstep(.05,.16,cb.y)*step(.3,cb.z),wetness=max(smoothstep(.42,.12,vW.y+(q-.5)*.3),smoothstep(.6,.95,m.b)*.8)*step(-.05,vW.y);
+  float snow=smoothstep(44.,54.,vW.y)*smoothstep(.45,.7,n.y);
+  float bare=max(max(rk,pa),max(smoothstep(.55,.2,vW.y+(q-.5)*.5),max(smoothstep(.55,.9,m.b),hi)));
+  takes=mix(${GRASS_AO},1.,bare);
+  gloss=.06+.06*q;shine=10.;own=1.-bare;
+  gloss=mix(gloss,.13*(.4+fine),rk);shine=mix(shine,16.,rk);
+  gloss=mix(gloss,.2+.12*cb.z,stone);shine=mix(shine,26.,stone);
+  gloss=mix(gloss,.42*(.45+fine),wetness);shine=mix(shine,42.,wetness);
+  gloss=mix(gloss,.12+.9*step(.985,h21(floor(p*7.))),snow);shine=mix(shine,18.,snow);
+  gloss*=1.-fl;
+  vec2 lie=(vec2(vn(p*3.1),vn(p*3.1+40.))-.5)*mix(.22,.1,wetness)+(vec2(h21(vec2(cb.z,1.)),h21(vec2(cb.z,2.)))-.5)*.3*stone;
+  tilt=(viewMatrix*vec4(lie.x,0.,lie.y,0.)).xyz;`,
+        );
+    },
+    [0.05, 10],
+  );
 }
 const L = CELLS + 1,
   material = groundMaterial('start'),

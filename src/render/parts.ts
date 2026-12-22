@@ -2,8 +2,8 @@ import * as T from 'three';
 import { noise } from '../core/math';
 import { changedFrom } from '../generators/build';
 import { batches, partNames, type PartName } from '../generators/parts';
-import { ONE, patch } from './patch';
-import { glassMat, scene } from './stage';
+import { ONE, patch, type Gloss } from './patch';
+import { U, glassMat, scene } from './stage';
 type Shader = T.WebGLProgramParametersWithUniforms;
 function blob(detail = 2) {
   const g = new T.IcosahedronGeometry(0.5, detail),
@@ -120,6 +120,28 @@ function wheel() {
   }
   return g;
 }
+/** Window panes mirror a little sky, and flash when the sun or moon stands right */
+function pane(s: Shader) {
+  pop(s);
+  Object.assign(s.uniforms, { uSun: U.sun, uSunC: U.sunC, uHor: U.hor });
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vP;')
+    .replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nvP=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;',
+    );
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vP;uniform vec3 uSun,uSunC,uHor;')
+    .replace(
+      '#include <opaque_fragment>',
+      `vec3 pn=normalize(cross(dFdx(vP),dFdy(vP))),pv=normalize(cameraPosition-vP);
+ // old glass is never quite flat
+ pn=normalize(pn+.05*sin(vP.yzx*7.+vP.zxy*4.));
+ vec3 pr=reflect(-pv,pn);float pf=pow(1.-saturate(dot(pn,pv)),3.);
+ outgoingLight+=uHor*(.06+.5*pf)*smoothstep(-.1,.5,pr.y)+uSunC*(1.4*pow(saturate(dot(pr,uSun)),60.)+.22*pow(saturate(dot(pr,uSun)),8.));
+#include <opaque_fragment>`,
+    );
+}
 /** Bricks and tiles painted on one flat surface. The define picks how the pattern wraps. */
 function clad(s: Shader) {
   pop(s);
@@ -153,32 +175,33 @@ function clad(s: Shader) {
     );
 }
 const box = () => new T.BoxGeometry(1, 1, 1);
-const shapes: Record<PartName, [T.BufferGeometry, (s: Shader) => void]> = {
-  stone: [box(), bevel],
-  tile: [box(), bevel],
-  box: [box(), pop],
-  glass: [box(), pop],
+/** Shape, shader and how it glints */
+const shapes: Record<PartName, [T.BufferGeometry, (s: Shader) => void, Gloss?]> = {
+  stone: [box(), bevel, [0.1, 18]],
+  tile: [box(), bevel, [0.3, 26]],
+  box: [box(), pop, [0.08, 16]],
+  glass: [box(), pane],
   gable: [gable, pop],
-  cyl: [new T.CylinderGeometry(0.5, 0.5, 1, 24), pop],
-  cone: [new T.ConeGeometry(0.5, 1, 18), pop],
+  cyl: [new T.CylinderGeometry(0.5, 0.5, 1, 24), pop, [0.12, 20]],
+  cone: [new T.ConeGeometry(0.5, 1, 18), pop, [0.1, 12, 1]],
   trunk: [new T.CylinderGeometry(0.32, 0.5, 1, 7), pop],
-  leaf: [blob(), leaf],
-  bud: [blob(0), leaf],
-  wall: [box(), clad],
-  slab: [box(), clad],
-  drum: [new T.CylinderGeometry(0.5, 0.5, 1, 16), clad],
-  spire: [new T.ConeGeometry(0.5, 1, 16), clad],
+  leaf: [blob(), leaf, [0.13, 12, 1]],
+  bud: [blob(0), leaf, [0.13, 12, 1]],
+  wall: [box(), clad, [0.12, 16]],
+  slab: [box(), clad, [0.26, 24]],
+  drum: [new T.CylinderGeometry(0.5, 0.5, 1, 16), clad, [0.12, 16]],
+  spire: [new T.ConeGeometry(0.5, 1, 16), clad, [0.26, 24]],
   wheel: [wheel(), turning],
 };
 const meshes = {} as Record<PartName, T.InstancedMesh>;
 for (const k of partNames) {
   const b = batches[k],
-    [g, f] = shapes[k],
+    [g, f, gloss] = shapes[k],
     lit = k !== 'glass';
   g.setAttribute('aB', new T.InstancedBufferAttribute(b.birth, 1));
   const material = lit ? new T.MeshLambertMaterial() : glassMat;
   if (f === clad) material.defines = { [k.toUpperCase()]: 1 };
-  const m = new T.InstancedMesh(g, patch<T.Material>(material, f), 0);
+  const m = new T.InstancedMesh(g, patch<T.Material>(material, f, gloss), 0);
   m.instanceMatrix = new T.InstancedBufferAttribute(b.matrix, 16);
   m.instanceColor = new T.InstancedBufferAttribute(b.color, 3);
   m.frustumCulled = false;
