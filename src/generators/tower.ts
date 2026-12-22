@@ -4,7 +4,7 @@ import * as D from './details';
 import { P, RX, RY, T, any, begin, clear, faces, ground, mul, now, spot } from './kit';
 import { setBorn } from './parts';
 import type { Plan } from './plan';
-import { roof } from './roof';
+import { LAP, roof } from './roof';
 import { FH } from './style';
 import { storey } from './walls';
 
@@ -72,19 +72,19 @@ function spire(m: Matrix4, R: number, y0: number, rise: number) {
       r = spot(520, i);
     for (let k = 0; k < n; k++)
       P(
-        mul(m, RY(((k + (i % 2) * 0.5) / n) * 6.283), T(0, y(t), q), RX(a + 0.1)),
+        mul(m, RY(((k + (i % 2) * 0.5) / n) * 6.283), T(0, y(t), q), RX(a - LAP + (r() - 0.5) * 0.07)),
         'tile',
         0,
-        0.05,
-        0,
-        (6.283 * q) / n + 0.01,
-        0.065,
-        len * 1.4,
+        0.08 + r() * 0.02,
+        (r() - 0.5) * 0.05,
+        ((6.283 * q) / n) * (0.94 + r() * 0.1),
+        0.075,
+        len * (1.42 + r() * 0.14),
         any(now.roof, r),
         0,
-        (r() - 0.5) * 0.06,
+        (r() - 0.5) * 0.12,
         0,
-        0.88 + r() * 0.24,
+        0.92 + r() * 0.16,
       );
   }
 }

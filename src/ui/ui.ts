@@ -4,12 +4,12 @@ import type { House } from '../core/types';
 import { styleOf } from '../generators/plan';
 import { STYLES } from '../generators/style';
 import { ring } from '../input/ring';
-import { tool, type Feedback, type ToolName } from '../input/tools';
+import { tool, type Feedback, type ToolName, kinds } from '../input/tools';
 import { FX } from '../render/post';
 import { U, setLight } from '../render/stage';
 import { save } from '../save';
 import { calm, run } from '../state';
-import { BUILDS, EFFECTS, HOUSE, MODES, NEW, NO, SETTINGS, SHIELD, SKIES, TOOLS, UNDO, YES, svg } from './icons';
+import { BUILDS, EFFECTS, HOUSE, MODES, NEW, NO, SETTINGS, SHIELD, SKIES, TOOLS, UNDO, YES, svg, KINDS } from './icons';
 import { holdHouse, startKnobs } from './knobs';
 import { endLesson, teach, teaching, watch } from './lesson';
 
@@ -21,6 +21,9 @@ const named = (name: string) => `aria-label="${name}" title="${name}"`;
 
 let selected: House | null = null,
   expanded = false;
+
+/** Builders with several kinds to choose from, and the brush for the land */
+const hasPanel = (t: ToolName) => t === 'land' || !!KINDS[t];
 
 /** The sheet above the toolbar, pointing at the tool it belongs to */
 function placePopup() {
@@ -38,9 +41,15 @@ function placePopup() {
 function showPopup() {
   const h = selected;
   $('sel').hidden = !h;
-  $('sub').hidden = !!h || !expanded || tool.name !== 'land';
+  $('sub').hidden = !!h || !expanded || !hasPanel(tool.name);
   $('pop').hidden = $('sel').hidden && $('sub').hidden && !teaching();
-  document.querySelector('[data-t=land]')?.setAttribute('aria-expanded', String(!$('sub').hidden));
+  document
+    .querySelectorAll<HTMLElement>('[data-t]')
+    .forEach(
+      (b) =>
+        hasPanel(b.dataset.t as ToolName) &&
+        b.setAttribute('aria-expanded', String(b.dataset.t === tool.name && !$('sub').hidden)),
+    );
   if (h) {
     const style = styleOf(h);
     $('sel')
@@ -98,9 +107,27 @@ function refresh() {
   document.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => press(b, +b.dataset.l! === run.light));
   $('light').dataset.at = String(run.light);
   $('light').style.setProperty('--at', String(run.light));
-  const shaping = tool.name === 'land',
-    old = document.querySelector('[data-t=land] svg + svg');
-  if (old) old.outerHTML = svg(shaping ? MODES[tool.mode][1] : TOOLS.land[1], 30, shaping ? 'class="mode"' : '');
+  const t = tool.name,
+    list = KINDS[t],
+    shaping = t === 'land';
+  if (list)
+    $('kinds').innerHTML = list
+      .map(
+        ([n, i], k) =>
+          `<button data-kind="${k}" aria-pressed="${k === (kinds[t] ?? 0)}" ${named(n)}>${svg(i)}</button>`,
+      )
+      .join('');
+  $('kinds').hidden = !list;
+  $('brush').hidden = !shaping;
+  // each tool wears the picture of what it will make
+  for (const b of document.querySelectorAll<HTMLElement>('[data-t]')) {
+    const name = b.dataset.t as ToolName,
+      k = kinds[name],
+      icon = name === 'land' && shaping ? MODES[tool.mode][1] : k ? KINDS[name]![k]![1] : TOOLS[name][1];
+    if (b.dataset.shows === icon) continue;
+    b.dataset.shows = icon;
+    b.lastElementChild!.outerHTML = svg(icon, 30, name === 'land' && shaping ? 'class="mode"' : '');
+  }
   showPopup();
 }
 function stepBack() {
@@ -123,10 +150,11 @@ export function startUi() {
     .join('');
   const dot = (d: number) => `<i class="dot" style="width:${d}px;height:${d}px"></i>`;
   $('sub').innerHTML =
+    '<div id="kinds" role="group" aria-label="Kind"></div><div id="brush">' +
     Object.entries(MODES)
       .map(([k, [n, i]]) => `<button data-m="${k}" ${named(n)}>${svg(i)}</button>`)
       .join('') +
-    `<label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label>`;
+    `<label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label></div>`;
   $('sel').innerHTML =
     BUILDS.map(([n, i], k) => `<button data-k="${k}" ${named(n)}>${svg(i)}</button>`).join('') +
     '<hr>' +
@@ -150,7 +178,7 @@ export function startUi() {
     const name = button(e)?.dataset.t as ToolName | undefined;
     if (!name) return;
     const again = name === tool.name;
-    expanded = name === 'land' && !(again && expanded);
+    expanded = hasPanel(name) && !(again && expanded);
     tool.name = name;
     pick(null);
     ring.visible = false;
@@ -158,7 +186,7 @@ export function startUi() {
     $('tools')
       .querySelector('[aria-pressed=true]')!
       .scrollIntoView({ behavior: calm ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
-    teach(name, again && name !== 'land');
+    teach(name, again && !hasPanel(name));
   };
   const bar = $('tools');
   bar.onscroll = fadeBar;
@@ -168,8 +196,9 @@ export function startUi() {
   new ResizeObserver(placePopup).observe($('pop'));
   watch.change = showPopup;
   $('sub').onclick = (e) => {
-    const m = button(e)?.dataset.m as SculptMode | undefined;
-    if (m) tool.mode = m;
+    const { m, kind } = button(e)?.dataset ?? {};
+    if (m) tool.mode = m as SculptMode;
+    if (kind) kinds[tool.name] = +kind;
     refresh();
   };
   const size = $<HTMLInputElement>('size');

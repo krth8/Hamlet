@@ -19,14 +19,16 @@ export interface House {
 export interface Stroke {
   p: Pt[];
   s: number;
+  /** kind, an index in KINDS. Missing or 0: whatever suits the place */ k?: number;
   born?: number;
 }
-/** x, z, scale, kind (0-1), born */
+/** x, z, scale, kind (0-1, or above 1 for trees in blossom), born */
 export type Tree = [number, number, number, number, number?];
 export interface Lamp {
   x: number;
   z: number;
   s: number;
+  /** kind, an index in KINDS */ k?: number;
   born?: number;
 }
 export interface Village {

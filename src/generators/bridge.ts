@@ -1,11 +1,11 @@
 import { curve } from '../core/curves';
 import { H, W, samp } from '../core/grid';
 import { clamp, mix, pick, rng } from '../core/math';
-import type { Pt, Stroke } from '../core/types';
+import type { Pt, Rand, Stroke } from '../core/types';
 import { frame, put, setBorn } from './parts';
 import { STONE } from './style';
 
-export function bridge(pts: Pt[], seed: number, b?: number) {
+export function bridge(pts: Pt[], seed: number, b?: number, wood = false) {
   pts = curve(pts, 0.34);
   const n = pts.length;
   if (n < 4) return;
@@ -28,6 +28,7 @@ export function bridge(pts: Pt[], seed: number, b?: number) {
   const lift = (t: number) => Math.sin(Math.PI * t);
   const dk = (t: number) =>
     Math.max(mix(y0, y1, t) + rise * lift(t), Math.min(wl + 0.75, mix(y0, y1, t) + 3 * lift(t) + 0.0)) + 0.06;
+  if (wood) return timber(pts, r, dk);
   const na = Math.max(1, Math.round(L / 4.2)),
     sp = L / na;
   for (let i = 0; i < n; i++) {
@@ -139,7 +140,52 @@ export function bridge(pts: Pt[], seed: number, b?: number) {
   }
 }
 
-export function autoBridges(f: Stroke) {
+/** A bridge of planks on trestles, with a rail of round poles */
+function timber(pts: Pt[], r: Rand, dk: (t: number) => number) {
+  const n = pts.length,
+    wid = 0.74,
+    WOOD = ['#a98a68', '#9c7e5e', '#b89a77', '#8f7458'];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1),
+      a = pts[Math.max(0, i - 1)]!,
+      c = pts[Math.min(n - 1, i + 1)]!,
+      ry = Math.atan2(c[0] - a[0], c[1] - a[1]),
+      y = dk(t),
+      tilt = -Math.atan2(dk(Math.min(1, t + 1 / n)) - dk(Math.max(0, t - 1 / n)), 0.68),
+      dl = t * 1.1;
+    frame(pts[i]![0], y, pts[i]![1], ry);
+    for (const e of [-0.085, 0.085])
+      put(
+        'stone',
+        (r() - 0.5) * 0.08,
+        0,
+        e,
+        wid * 2 + r() * 0.12,
+        0.08,
+        0.16,
+        pick(WOOD, r),
+        dl,
+        tilt,
+        (r() - 0.5) * 0.05,
+        0,
+        0.92 + r() * 0.16,
+      );
+    for (const e of [-1, 1]) {
+      put('box', e * (wid - 0.16), -0.13, 0, 0.14, 0.18, 0.37, '#6d5440', dl, tilt);
+      for (const h of [0.36, 0.68])
+        put('box', e * wid, h, 0, 0.075, 0.075, 0.37, h > 0.5 ? '#a98a68' : '#8f7458', dl + 0.3, tilt);
+    }
+    if (i % 4 && i !== n - 1) continue;
+    for (const e of [-1, 1]) {
+      const g = samp(H, pts[i]![0] + Math.cos(ry) * e * wid, pts[i]![1] - Math.sin(ry) * e * wid) - y - 0.25;
+      put('trunk', e * wid, (g + 0.86) / 2, 0, 0.17, 0.86 - g, 0.17, '#7d624a', dl + 0.15);
+      if (g < -0.9)
+        put('box', 0, g * 0.55, 0, wid * 1.9, 0.09, 0.09, '#6d5440', dl + 0.15, 0, 0, e * Math.min(0.5, -g * 0.3));
+    }
+  }
+}
+
+export function autoBridges(f: Stroke, wood = false) {
   const p = curve(f.p, 0.3),
     wet = p.map((q) => samp(W, ...q) - samp(H, ...q) > 0.04);
   let a = -1;
@@ -157,6 +203,7 @@ export function autoBridges(f: Stroke) {
           p.slice(s, z + 1).filter((_, k, l) => k % 4 == 0 || k == l.length - 1),
           f.s + a,
           f.born,
+          wood,
         );
       a = -1;
     }

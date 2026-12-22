@@ -1,18 +1,80 @@
 import { H, samp } from '../core/grid';
+import { pick, rng } from '../core/math';
 import type { Lamp } from '../core/types';
 import { frame, put, setBorn } from './parts';
 import { STONE } from './style';
 
-/** Height of the flame above the ground */
-export const FLAME = 2.05;
+/** Height of the flame above the ground, for each kind */
+const FLAMES = [2.05, 0.62, 1.02];
+export const flame = (l: Lamp) => FLAMES[l.k ?? 0]!;
 const IRON = '#39424a';
 export function lamp(l: Lamp) {
+  const y = flame(l),
+    r = rng(l.s),
+    any = () => pick(STONE, r);
   setBorn(l.born);
   frame(l.x, samp(H, l.x, l.z), l.z, l.s % 7);
+  if (l.k === 1) {
+    // a low stone lantern
+    put('stone', 0, 0.05, 0, 0.5, 0.2, 0.5, any());
+    put('stone', 0, 0.26, 0, 0.26, 0.3, 0.26, any(), 0.1);
+    put('stone', 0, 0.43, 0, 0.44, 0.1, 0.44, any(), 0.15);
+    put('glass', 0, y, 0, 0.2, 0.26, 0.2, 0, 0.2, 0, 0, 0, 0.5);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) put('stone', a * 0.14, y, b * 0.14, 0.07, 0.28, 0.07, any(), 0.2);
+    put('stone', 0, 0.8, 0, 0.52, 0.1, 0.52, any(), 0.25);
+    put('stone', 0, 0.89, 0, 0.3, 0.1, 0.3, any(), 0.3);
+    return;
+  }
+  if (l.k === 2) {
+    // an iron basket with fire in it
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * 6.283;
+      put(
+        'box',
+        Math.sin(a) * 0.15,
+        0.42,
+        Math.cos(a) * 0.15,
+        0.05,
+        0.9,
+        0.05,
+        IRON,
+        0.05,
+        Math.cos(a) * -0.18,
+        0,
+        Math.sin(a) * 0.18,
+      );
+    }
+    put('cyl', 0, 0.84, 0, 0.44, 0.06, 0.44, IRON, 0.15);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * 6.283;
+      put(
+        'box',
+        Math.sin(a) * 0.23,
+        0.97,
+        Math.cos(a) * 0.23,
+        0.035,
+        0.28,
+        0.035,
+        IRON,
+        0.2,
+        Math.cos(a) * 0.2,
+        0,
+        Math.sin(a) * -0.2,
+      );
+    }
+    for (let k = 0; k < 3; k++) put('trunk', 0, 0.94, 0, 0.09, 0.42, 0.09, '#6d5440', 0.2, 1.3, k * 1.05, 0);
+    for (const [x, z, h] of [
+      [0, 0, 0.34],
+      [0.08, 0.05, 0.24],
+      [-0.07, 0.04, 0.2],
+    ] as const)
+      put('glass', x, 0.92 + h / 2, z, 0.13, h, 0.13, 0, 0.3, 0, x * 9 + 0.6, 0, 0.6);
+    return;
+  }
   put('stone', 0, 0.06, 0, 0.36, 0.26, 0.36, STONE[l.s % 5]!);
   put('box', 0, 1, 0, 0.09, 1.75, 0.09, IRON, 0.1);
-  put('box', 0, FLAME - 0.18, 0, 0.32, 0.06, 0.32, IRON, 0.2);
-  put('glass', 0, FLAME, 0, 0.2, 0.3, 0.2, 0, 0.25, 0, 0, 0, 0.5);
-  for (const a of [-1, 1]) for (const b of [-1, 1]) put('box', a * 0.12, FLAME, b * 0.12, 0.03, 0.34, 0.03, IRON, 0.25);
-  put('cone', 0, FLAME + 0.27, 0, 0.5, 0.24, 0.5, IRON, 0.3);
+  put('box', 0, y - 0.18, 0, 0.32, 0.06, 0.32, IRON, 0.2);
+  put('glass', 0, y, 0, 0.2, 0.3, 0.2, 0, 0.25, 0, 0, 0, 0.5);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) put('box', a * 0.12, y, b * 0.12, 0.03, 0.34, 0.03, IRON, 0.25);
+  put('cone', 0, y + 0.27, 0, 0.5, 0.24, 0.5, IRON, 0.3);
 }

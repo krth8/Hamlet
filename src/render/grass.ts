@@ -2,7 +2,7 @@ import * as T from 'three';
 import { C, H, N, SIDE, TILE, band, gx, mask, opened } from '../core/grid';
 import { clamp, noise, rng, ss } from '../core/math';
 import { touch } from '../state';
-import { GRASS_AO, ONE, patch } from './patch';
+import { ONE, patch } from './patch';
 import { U, scene } from './stage';
 let grass: T.Mesh<T.InstancedBufferGeometry>,
   blades = 0;
@@ -74,7 +74,7 @@ const GN = touch ? 30000 : 60000,
           ONE +
           s.fragmentShader
             .replace('#include <common>', '#include <common>\nvarying vec3 vG;varying float vTip;')
-            .replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a=${GRASS_AO};`)
+            .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=0.;')
             .replace('#include <color_fragment>', 'diffuseColor.rgb=vG;gloss*=vTip*vTip;')
             .replace(
               '#include <normal_fragment_begin>',
@@ -84,6 +84,7 @@ const GN = touch ? 30000 : 60000,
       [0.2, 14, 1],
     ),
   );
+  // Alpha tells how much corner shadow a surface takes: tufts none, or they look dirty.
   // tufts are brush marks: they stay out of the depth that ink lines and corner shadows are found in
   m.material.depthWrite = false;
   m.frustumCulled = false;

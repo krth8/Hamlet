@@ -131,8 +131,10 @@ interface River {
   banks: Bank[];
 }
 let rivers = new Map<Stroke, River>();
-const width = (s: Stroke, k: number) => (0.85 + 0.35 * noise(k * 0.09, s.s % 97)) * Math.min(1, 0.55 + k * 0.03);
-const REACH = 3.6;
+const width = (s: Stroke, k: number) =>
+  (0.85 + 0.35 * noise(k * 0.09, s.s % 97)) * Math.min(1, 0.55 + k * 0.03) * [1, 0.6, 2][s.k ?? 0]!;
+/** How far beside its middle a stream shapes the land */
+const reachOf = (s: Stroke) => (s.k === 2 ? 5.6 : 3.6);
 
 function river(s: Stroke): River {
   const none = { p: [], level: [], banks: [] };
@@ -164,6 +166,7 @@ function river(s: Stroke): River {
 }
 
 function carve(s: Stroke, { p, level }: River) {
+  const REACH = reachOf(s);
   near(p, REACH, (c, d, k) => {
     const r = width(s, k),
       L = level[k]!;
@@ -229,6 +232,54 @@ function pad(g: House[]) {
   }
 }
 
+/** How far beside its middle a path levels the land */
+const VERGE = 1.8;
+/** Houses close enough to a path to have it paved */
+const TOWN = 5;
+const beside = (s: Stroke) => {
+  const p = curve(s.p, 0.2);
+  return st.houses.filter((h) => p.some((q, i) => i % 4 === 0 && outside(h, ...q) < TOWN + 0.5));
+};
+/** Wear a path into the ground. On a hillside it is cut in, so that it climbs evenly and is level across. */
+function tread(s: Stroke) {
+  const p = curve(s.p, 0.2),
+    n = p.length,
+    houses = beside(s),
+    away = p.map((q) => distance(houses, ...q));
+  let y = p.map((q) => samp(B, ...q));
+  const raw = y;
+  const even = (v: number[], times: number) => {
+    for (let k = 0; k < times; k++)
+      v = v.map((c, i) => (v[Math.max(0, i - 1)]! + c * 2 + v[Math.min(n - 1, i + 1)]!) / 4);
+    return v;
+  };
+  y = even(y, 60);
+  // the ends stay where they are
+  y = y.map((v, i) => mix(raw[i]!, v, ss(0, 8, Math.min(i, n - 1 - i))));
+  const cut = even(
+    p.map((q, i) => {
+      const a = p[Math.max(0, i - 3)]!,
+        b = p[Math.min(n - 1, i + 3)]!,
+        l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+        u = (b[0] - a[0]) / l,
+        v = (b[1] - a[1]) / l,
+        along = Math.abs(samp(B, ...b) - samp(B, ...a)) / l,
+        across = Math.abs(samp(B, q[0] - v * 0.8, q[1] + u * 0.8) - samp(B, q[0] + v * 0.8, q[1] - u * 0.8)) / 1.6;
+      return s.k === 3 ? 0 : ss(0.15, 0.45, Math.max(along, across)) * ss(0.2, 0.6, raw[i]!) * ss(1.2, 2.8, away[i]!);
+    }),
+    8,
+  );
+  near(p, VERGE, (c, d, k) => {
+    if (H[c]! <= W[c]! + 0.03) return;
+    H[c] = Math.max(W[c]! + 0.04, mix(H[c]!, y[k]!, cut[k]! * (1 - ss(0.75, VERGE, d)) * (1 - mask[c * 4 + 2]! / 255)));
+    if (d > 1.2) return;
+    mask[c * 4] = Math.max(mask[c * 4]!, 255 * (1 - ss(0.35, 0.95, d)));
+    // how much of it is paved shares a channel with the streams, which use the lower half
+    const paved = s.k === 1 || s.k === 3 ? 0 : s.k === 2 ? 1 : 1 - ss(2.2, TOWN, away[k]!);
+    if (mask[c * 4 + 3]! > 150) mask[c * 4 + 3] = Math.min(mask[c * 4 + 3]!, 255 - 94 * paved);
+  });
+}
+
 const done: string[] = Array(TILES).fill('');
 /** Nothing is built or sculpted in the tile, so it can be closed without losing anything. */
 export const idle = (t: number) => done[t]!.endsWith('|');
@@ -253,16 +304,21 @@ export function rebuildGround(): number[] {
       for (const t of tiles) why[t] += sig + ';';
       return { item, tiles };
     });
-  const along = (step: number, R: number) => (s: Stroke, add: (t: number) => void) =>
-    curve(s.p, step).forEach((p) => tilesNear(p[0], p[1], R + C, add));
-  const streams = list(st.streams, along(0.25, REACH), (s) => 's' + s.s + s.p.join(), true),
+  const along = (step: number, R: (s: Stroke) => number) => (s: Stroke, add: (t: number) => void) =>
+    curve(s.p, step).forEach((p) => tilesNear(p[0], p[1], R(s) + C, add));
+  const streams = list(st.streams, along(0.25, reachOf), (s) => 's' + s.s + (s.k ?? '') + s.p.join(), true),
     houses = list(
       clusters(),
       (g, add) => g.forEach((h) => tilesNear(h.x, h.z, footprint(h) + C, add)),
       (g) => 'h' + g.map((h) => [h.x, h.z, h.w, h.d, h.r, h.a]),
       true,
     ),
-    paths = list(st.paths, along(0.2, 1.2), (s) => 'p' + s.p.join(), false);
+    paths = list(
+      st.paths,
+      along(0.2, () => VERGE),
+      (s) => 'p' + (s.k ?? '') + s.p.join() + beside(s).map((h) => [h.x, h.z, h.w, h.d, h.r, h.a]),
+      true,
+    );
 
   const changed: number[] = [];
   for (let t = 0; t < TILES; t++) {
@@ -295,10 +351,6 @@ export function rebuildGround(): number[] {
   rivers = next;
   banks = [...rivers.values()].flatMap((r) => r.banks);
   for (const h of houses) if (affected(h)) pad(h.item);
-  for (const p of paths)
-    if (affected(p))
-      near(curve(p.item.p, 0.2), 1.2, (c, d) => {
-        if (H[c]! > W[c]! + 0.03) mask[c * 4] = Math.max(mask[c * 4]!, 255 * (1 - ss(0.35, 0.95, d)));
-      });
+  for (const p of paths) if (affected(p)) tread(p.item);
   return changed;
 }

@@ -41,9 +41,6 @@ export function sendTile(t: number) {
   }
 }
 
-/** Alpha of the drawn scene tells how much corner shadow a surface takes. Grass hardly any, or it looks dirty. */
-export const GRASS_AO = '.15';
-
 /** Phones use a single shadow tap on small parts */
 export const ONE = touch ? '#undef SHADOWMAP_TYPE_PCF_SOFT\n' : '';
 

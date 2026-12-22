@@ -8,6 +8,7 @@ import { camera, cs, ct, fit } from './input/camera';
 import { busy, listen, tick } from './input/pointer';
 import { growGrass, moveGrass, quality, thin } from './render/grass';
 import { lightLamps } from './render/lamps';
+import { detailRocks } from './render/rocks';
 import { detailGround } from './render/ground';
 import { FX, PH, PW, draw, paintGrass } from './render/post';
 import { R3, U, haze, scene, setLight, shade, turnLight, turning } from './render/stage';
@@ -70,6 +71,7 @@ export function step(now: number) {
   lightLamps(dt);
   shade(cs.x, cs.z, cs.d);
   detailWoods();
+  detailRocks();
   detailGround();
   if (run.shadow > 0) {
     run.shadow -= dt;

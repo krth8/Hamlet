@@ -104,6 +104,82 @@ export const BUILDS: Item[] = [
       p('m13 3 6 7M19 3l-6 7', 'none'),
   ],
 ];
+const AUTO = (body: string) =>
+    body + p('m25 1 1.6 4.4L31 7l-4.4 1.6L25 13l-1.6-4.4L19 7l4.4-1.6Z', GOLD, 'stroke-width="1.4"'),
+  pine = (x: number, y: number, k: number, fill = '#5f8a4a') =>
+    p(`M${x - 1.5 * k} ${y + 9 * k}h${3 * k}v${3 * k}h${-3 * k}Z`, WOOD) +
+    p(
+      `M${x} ${y - 9 * k}l${6 * k} ${8 * k}h${-3 * k}l${5 * k} ${10 * k}h${-16 * k}l${5 * k} ${-10 * k}h${-3 * k}Z`,
+      fill,
+    ),
+  crown = (fill: string) =>
+    p('M14 21h4v8h-4Z', WOOD) + p('M16 3c5 0 8 4 7 7 4 2 4 10-3 11h-8C5 20 5 12 9 10 8 7 11 3 16 3Z', fill),
+  way = (fill: string, more: string) => p('M13 4c5 6-9 9-5 15 1 3-3 6-5 9h20c2-5 4-7 1-11-5-5 1-8-3-13Z', fill) + more,
+  towers = (roof: string, body: string, more = '') => p('M10 14h12v14H10Z', body) + p('m7 14 9-11 9 11Z', roof) + more;
+/** What each builder can make. The first one suits itself to the place. */
+export const KINDS: Partial<Record<ToolName, Item[]>> = {
+  stream: [
+    ['Stream', TOOLS.stream[1]],
+    ['Brook', p('M14 4c4 4-4 8-1 13 3 4-2 7-4 11h7c2-6 4-9 1-14-3-4 3-6 1-10Z', BLUE)],
+    [
+      'River',
+      p('M6 4c6 4-6 8-2 13 3 4-1 7-2 11h26c2-6 4-9 1-14-4-4 3-6-1-10Z', BLUE) +
+        p('M13 9c2 3-3 5 0 8M20 17c1 3-2 4-2 7'),
+    ],
+  ],
+  bridge: [
+    ['Bridge that suits the place', AUTO(TOOLS.bridge[1])],
+    ['Stone bridge', TOOLS.bridge[1]],
+    [
+      'Wooden bridge',
+      p('M2 17h28v4H2Z', '#b08a62') +
+        p('M7 21v7M16 21v7M25 21v7M5 17V9M16 17V9M27 17V9M3 11h26M9 17v4M13 17v4M19 17v4M23 17v4'),
+    ],
+  ],
+  path: [
+    ['Path that suits the place', AUTO(TOOLS.path[1])],
+    [
+      'Gravel',
+      way('#cfae7c', p('M15 9h.1M12 15h.1M16 20h.1M11 24h.1M19 25h.1M17 15h.1', 'none', 'stroke-width="2.6"')),
+    ],
+    [
+      'Cobbles',
+      way(
+        '#c3b8a4',
+        p('M10 12.5l5 1.5 1-5M8 19.5l7 .5 7-3M15 20l-1 8M14 14l1 6M5 25l9 0 9-1', 'none', 'stroke-width="1.5"'),
+      ),
+    ],
+    ['Boardwalk', p('M8 3h16v5H8ZM7 9.5h16v5H7ZM8 16h17v5H8ZM7 22.5h16v5H7Z', '#b08a62')],
+  ],
+  house: [['Like the neighbours', AUTO(TOOLS.house[1])], ...BUILDS],
+  tower: [
+    ['Like the neighbours', AUTO(TOOLS.tower[1])],
+    ['Timbered tower', towers(RED, PALE, p('M10 21h12M13 14v7M19 14v7', 'none', 'stroke-width="1.5"'))],
+    [
+      'Stone tower',
+      p('M9 11h14v17H9Z', '#dcc897') + p('M7 5h4v3h3V5h4v3h3V5h4v7H7Z', '#dcc897') + p('M14.5 17h3v5h-3Z', BLUE),
+    ],
+    ['Stave tower', p('M11 11h10v6H11ZM9 21h14v7H9Z', '#8f4a34') + p('m9 11 7-9 7 9ZM5 21l5-5h12l5 5Z', '#7d6d63')],
+  ],
+  tree: [
+    ['Mixed trees', AUTO(pine(9, 15, 0.8) + p('M20 22h3v7h-3Z', WOOD) + disc(21.5, 18, 6, GREEN))],
+    ['Pines', pine(16, 14, 1.1)],
+    ['Leafy trees', crown(GREEN)],
+    ['Autumn trees', crown('#e0a05c')],
+    ['Trees in blossom', crown('#f0b9c4')],
+    ['Bushes', p('M3 27c-1-7 4-9 7-8 1-5 9-6 11 0 5-2 9 3 8 8Z', GREEN)],
+  ],
+  lamp: [
+    ['Lantern', TOOLS.lamp[1]],
+    ['Stone lantern', p('M10 13h12v8H10Z', GOLD) + p('m5 13 11-8 11 8ZM9 21h14v3H9ZM12 24h8v5h-8Z', STONE)],
+    [
+      'Fire basket',
+      p('M16 3c1 4 6 5 5 11H11c-1-4 3-5 5-11Z', '#e8954a') +
+        p('M7 13h18l-3 7H10Z', '#6f757a') +
+        p('m11 20-3 9M21 20l3 9M16 20v8'),
+    ],
+  ],
+};
 /** On the handles around a chosen house */
 export const HANDLES = {
   side: ['Move this wall', p('M16 4v24M10 10l6-6 6 6M10 22l6 6 6-6', 'none', 'stroke-width="3"')],

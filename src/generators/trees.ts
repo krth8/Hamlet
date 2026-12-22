@@ -40,8 +40,13 @@ export function trees(list: Tree[]) {
           (r() - 0.5) * 0.08,
           0.85 + i * 0.1,
         );
-    } else if (k < 0.88) {
-      const g = k > 0.8 ? pick(['#d9913f', '#cf7a3c'], r) : pick(['#7c9a3f', '#8aa648', '#6b8c42'], r);
+    } else if (k < 0.88 || k >= 1) {
+      const g =
+        k >= 1
+          ? pick(['#f0b9c4', '#f6d3d6', '#e9a7b8'], r)
+          : k > 0.8
+            ? pick(['#e6b06c', '#df9b6c'], r)
+            : pick(['#7c9a3f', '#8aa648', '#6b8c42'], r);
       put('trunk', x, y + 0.6 * s, z, 0.3 * s, 1.5 * s, 0.3 * s, '#6f5038', 0, (r() - 0.5) * 0.1);
       put('leaf', x, y + 1.9 * s, z, 1.9 * s, 1.6 * s, 1.9 * s, g, 0.12, 0, r() * 6);
       for (let i = 0; i < 3; i++) {

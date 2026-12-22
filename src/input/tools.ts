@@ -14,6 +14,11 @@ import type { Hit } from './pick';
 
 export type ToolName = 'look' | 'land' | 'stream' | 'bridge' | 'path' | 'house' | 'tower' | 'tree' | 'lamp' | 'erase';
 export const tool = { name: 'land' as ToolName, mode: 'up' as SculptMode, size: 3.2 };
+/** The kind each builder makes, an index in KINDS. For houses and towers 0 follows the neighbours and the styles come after. */
+export const kinds: Partial<Record<ToolName, number>> = {};
+const kind = () => kinds[tool.name] ?? 0;
+/** Left out when it is the ordinary one, to keep saves small */
+const chosen = () => (kind() ? { k: kind() } : {});
 
 /** One press-drag-release. `end` returns false when nothing was changed, and then the undo mark is dropped. */
 export interface Action {
@@ -58,7 +63,8 @@ function neighbour(x: number, z: number, reach: number) {
   return best;
 }
 /** New houses are built like the ones around them, so that styles gather in clumps */
-const styleAt = (x: number, z: number) => neighbour(x, z, 12)?.k ?? localStyle(x, z);
+const styleAt = (x: number, z: number) =>
+  (kind() ? kind() - 1 : undefined) ?? neighbour(x, z, 12)?.k ?? localStyle(x, z);
 
 function drawHouse(q0: Hit): Action {
   // close to another house, line up with it so the two can grow together
@@ -157,6 +163,15 @@ function grab(h: House, q0: Hit, ui: Feedback): Action {
   };
 }
 
+/** The number that says what sort of tree it is, for each kind */
+const TREES = [
+  () => Math.random(),
+  () => Math.random() * 0.39,
+  () => 0.41 + Math.random() * 0.38,
+  () => 0.81 + Math.random() * 0.06,
+  () => 1 + Math.random() * 0.5,
+  () => 0.89 + Math.random() * 0.1,
+];
 function plant(q: Hit): Action {
   let last = q;
   const add = () => {
@@ -166,7 +181,7 @@ function plant(q: Hit): Action {
       const x = last.x + Math.cos(a) * r,
         z = last.z + Math.sin(a) * r;
       if (st.trees.length < 3000 && !st.trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 0.8))
-        st.trees.push([x, z, 0.7 + Math.random() * 0.6, Math.random(), now()]);
+        st.trees.push([x, z, 0.7 + Math.random() * 0.6, TREES[kind()]!(), now()]);
     }
     change();
   };
@@ -187,7 +202,7 @@ function hang(q0: Hit, ui: Feedback): Action | null {
     ui.no(st.lamps.length >= MAX ? 'There is no room for more lanterns.' : 'Lanterns need dry land.');
     return { end: () => false };
   }
-  const l: Lamp = { x: q0.x, z: q0.z, s: seed(), born: now() };
+  const l: Lamp = { x: q0.x, z: q0.z, s: seed(), ...chosen(), born: now() };
   st.lamps.push(l);
   change();
   return {
@@ -240,7 +255,7 @@ function erase(q0: Hit): Action {
 }
 
 function draw(q0: Hit, list: Stroke[], ui: Feedback, isBridge: boolean): Action {
-  const f: Stroke = { p: [(list === st.paths && q0.wall) || [q0.x, q0.z]], s: seed(), born: -99 };
+  const f: Stroke = { p: [(list === st.paths && q0.wall) || [q0.x, q0.z]], s: seed(), ...chosen(), born: -99 };
   let placed = false;
   return {
     move(q) {

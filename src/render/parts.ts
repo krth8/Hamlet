@@ -64,7 +64,68 @@ function bevel(s: Shader) {
     )
     .replace(
       '#include <color_fragment>',
-      '#include <color_fragment>\nvec3 ed=(1.-smoothstep(vec3(0.),vec3(.022),(.5-abs(vL))*vZ))*(1.-abs(vO));diffuseColor.rgb*=1.-.4*max(ed.x,max(ed.y,ed.z));',
+      '#include <color_fragment>\nvec3 ed=(1.-smoothstep(vec3(0.),vec3(.022),(.5-abs(vL))*vZ))*(1.-abs(vO));diffuseColor.rgb*=1.-.3*max(ed.x,max(ed.y,ed.z));',
+    );
+}
+/** Where the straight sides of a tile end and its rounded foot begins, and how long the foot is */
+const FOOT = 0.18,
+  TOE = 0.5 - FOOT;
+/** A roof tile with a rounded foot at +z. The underside and the hidden end are left out. */
+function shingle() {
+  const line: [number, number][] = [[0.5, -0.5]];
+  for (let i = 0; i <= 6; i++) line.push([Math.cos((i / 6) * Math.PI) * 0.5, FOOT + Math.sin((i / 6) * Math.PI) * TOE]);
+  line.push([-0.5, -0.5]);
+  const p: number[] = [],
+    n: number[] = [];
+  for (let i = 1; i < line.length - 1; i++)
+    for (const [x, z] of [line[0]!, line[i + 1]!, line[i]!]) {
+      p.push(x, 0.5, z);
+      n.push(0, 1, 0);
+    }
+  for (let i = 0; i < line.length - 1; i++) {
+    const [a, b] = line[i]!,
+      [c, d] = line[i + 1]!;
+    for (const [x, y, z] of [
+      [a, -0.5, b],
+      [a, 0.5, b],
+      [c, 0.5, d],
+      [a, -0.5, b],
+      [c, 0.5, d],
+      [c, -0.5, d],
+    ] as const) {
+      p.push(x, y, z);
+      const l = Math.hypot(d - b, a - c);
+      n.push((d - b) / l, 0, (a - c) / l);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
+  return g;
+}
+/** Soft and a little domed, like baked clay, with an edge that catches the light */
+function clay(s: Shader) {
+  pop(s);
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vL,vO;flat varying vec3 vZ;flat varying mat3 vB;')
+    .replace(
+      '/*sway*/',
+      'vL=position;vO=normal;mat3 iB=mat3(instanceMatrix);vZ=vec3(length(iB[0]),length(iB[1]),length(iB[2]));vB=normalMatrix*mat3(iB[0]/vZ.x,iB[1]/vZ.y,iB[2]/vZ.z);',
+    );
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vL,vO;flat varying vec3 vZ;flat varying mat3 vB;')
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+ float low=max(0.,vL.z-${FOOT})/${TOE},side=vL.x*2.,rim=max(0.,1.-length(vec2(side,low)))*.5*vZ.x;
+ vec2 out2=normalize(vec2(side,low)+vec2(1e-4,0.));
+ // the course above shades the top of the tile
+ diffuseColor.rgb*=mix(.78,1.04,smoothstep(-.45,.25,vL.z))*(1.-.2*(1.-smoothstep(0.,.02,rim))*vO.y);`,
+    )
+    .replace(
+      '#include <normal_fragment_begin>',
+      `#include <normal_fragment_begin>
+ normal=normalize(vB*(vO+vO.y*vec3(side*.22+out2.x*.8*(1.-smoothstep(0.,.05,rim)),0.,low*.2+out2.y*.8*(1.-smoothstep(0.,.05,rim)))));`,
     );
 }
 function pop(s: Shader) {
@@ -170,6 +231,10 @@ function clad(s: Shader) {
  z=vec2(.33,.3);q=vec2(turn*(floor((vZ.y-up)/z.y)+.5)*z.y*vZ.x*.5/vZ.y,vZ.y-up);
  #endif
  q/=z;q.x+=.5*mod(floor(q.y),2.);vec2 id=floor(q),f=.5-abs(fract(q)-.5);
+ #ifdef SLAB
+ // rounded feet, like the tiles seen up close
+ f.y=min(f.y,max(0.,1.-fract(q.y)-.4*pow(abs(fract(q.x)*2.-1.),3.)));
+ #endif
  float gap=1.-smoothstep(.02,.05,min(f.x*z.x,f.y*z.y)),far=smoothstep(.25,.9,fwidth(q.y));
  diffuseColor.rgb*=mix((.84+.3*fract(sin(dot(id,vec2(12.99,78.23)))*43758.5))*(1.-.38*gap),.92,far);`,
     );
@@ -178,7 +243,7 @@ const box = () => new T.BoxGeometry(1, 1, 1);
 /** Shape, shader and how it glints */
 const shapes: Record<PartName, [T.BufferGeometry, (s: Shader) => void, Gloss?]> = {
   stone: [box(), bevel, [0.1, 18]],
-  tile: [box(), bevel, [0.3, 26]],
+  tile: [shingle(), clay, [0.2, 22]],
   box: [box(), pop, [0.08, 16]],
   glass: [box(), pane],
   gable: [gable, pop],

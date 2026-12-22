@@ -2,6 +2,7 @@ import { rebuildGround } from './core/terrain';
 import { buildParts } from './generators/build';
 import { air } from './render/air';
 import { tendWoods } from './render/backdrop';
+import { tendRocks } from './render/rocks';
 import { growGrass } from './render/grass';
 import { syncGround } from './render/ground';
 import { placeLamps } from './render/lamps';
@@ -15,6 +16,7 @@ export function rebuild() {
     changed = syncGround(rebuildGround());
   for (const t of changed) shapeCreek(t);
   tendWoods(changed);
+  tendRocks(changed);
   if (changed.size) growGrass();
   buildParts();
   uploadParts();

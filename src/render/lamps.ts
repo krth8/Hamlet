@@ -2,7 +2,7 @@ import * as T from 'three';
 import { H, S, samp } from '../core/grid';
 import { clamp } from '../core/math';
 import { st } from '../core/village';
-import { FLAME } from '../generators/lamp';
+import { flame } from '../generators/lamp';
 import { calm } from '../state';
 import { U } from './stage';
 
@@ -45,7 +45,7 @@ export function lightLamps(dt: number) {
 let last = '';
 export function placeLamps() {
   if (bright.size > st.lamps.length) bright = new Map(st.lamps.map((l) => [l.s, bright.get(l.s) ?? 0]));
-  const lit = st.lamps.map((l) => [l.x, samp(H, l.x, l.z) + FLAME, l.z] as const),
+  const lit = st.lamps.map((l) => [l.x, samp(H, l.x, l.z) + flame(l), l.z] as const),
     now = lit.join();
   if (now === last) return;
   last = now;

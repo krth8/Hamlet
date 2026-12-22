@@ -1,4 +1,5 @@
 import type { Matrix4 } from 'three';
+import { clamp } from '../core/math';
 import { P, RX, RY, T, any, mul, now, spot } from './kit';
 
 export interface RoofShape {
@@ -15,6 +16,9 @@ export interface RoofShape {
   /** only the gable end at +x needs filling */
   one?: boolean;
 }
+
+/** Tiles lie a little flatter than the roof, so that the low end of each rests on the course below */
+export const LAP = 0.16;
 
 /** A pitched roof with its ridge along x, over a box of w by d whose walls end at `top` */
 export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape) {
@@ -139,16 +143,18 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
         sx ? ((sag * 8 * x) / L / L) * (1 - t * 0.9) : 0,
       );
     }
-    for (let q = 0; q <= n; q++) {
-      // every other course is shifted by half a tile and cut at the ends
-      const from = Math.max(0, (q - (i % 2) * 0.5) * k),
-        to = Math.min(long, (q + 1 - (i % 2) * 0.5) * k),
-        size = to - from,
-        x = (from + to) / 2 - long / 2;
+    /** where one tile ends and the next begins, never quite where it should */
+    const seam = (q: number) => clamp((q - (i % 2) * 0.5) * k + (turf ? 0 : (r() - 0.5) * k * 0.26), 0, long);
+    for (let q = 0, from = 0; q <= n; q++) {
+      const start = from,
+        to = q === n ? long : seam(q + 1),
+        size = to - start,
+        x = (start + to) / 2 - long / 2;
+      from = to;
       if (size < 0.05) continue;
       const low = sx ? dip(sx * x, t) : 0,
         lean = sx ? ((sag * 8 * x) / L / L) * (1 - t * 0.9) : 0,
-        shade = 0.88 + r() * 0.24;
+        shade = 0.92 + r() * 0.16;
       if (turf) {
         P(
           g,
@@ -184,15 +190,16 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
           g,
           'tile',
           x,
-          h + low + 0.075 + r() * 0.02,
-          z,
-          size - 0.012 - (stone ? r() * 0.05 : 0),
-          stone ? 0.075 : 0.06,
-          len * 1.36,
-          moss ? any(['#6f7448', '#7c7d4e'], r) : any(colors, r),
-          a + 0.1,
-          (r() - 0.5) * 0.08,
-          lean,
+          h + low + 0.1 + r() * 0.025,
+          // now and then one has slipped
+          z + (r() < 0.05 ? 0.09 : (r() - 0.5) * 0.05),
+          size - 0.008,
+          stone ? 0.085 : 0.075,
+          len * (1.42 + r() * 0.14),
+          moss ? any(['#a3ab7c', '#b0b083'], r) : any(colors, r),
+          a - LAP + (r() - 0.5) * 0.07,
+          (r() - 0.5) * 0.12,
+          lean + (r() - 0.5) * 0.06,
           shade,
         );
       }
@@ -244,7 +251,7 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
       const x = ((k + 0.5) / n - 0.5) * ridge;
       P(
         m,
-        norse ? 'stone' : 'tile',
+        'stone',
         x,
         y(0) + dip(x) + 0.12,
         0,
@@ -295,16 +302,16 @@ export function leanRoof(m: Matrix4, w: number, out: number, high: number, low: 
         g,
         turf ? 'stone' : 'tile',
         x,
-        turf ? 0.1 : 0.085,
+        turf ? 0.1 : 0.11 + r() * 0.02,
         ((i + 0.5) * len) / rows,
         w / n - (turf ? -0.03 : 0.012),
-        turf ? 0.14 : 0.06,
-        (len / rows) * (turf ? 1.05 : 1.33),
+        turf ? 0.14 : 0.075,
+        (len / rows) * (turf ? 1.05 : 1.42),
         any(now.roof, r),
-        turf ? 0 : 0.1,
+        turf ? 0 : -LAP,
+        turf ? 0 : (r() - 0.5) * 0.12,
         0,
-        0,
-        0.88 + r() * 0.24,
+        0.92 + r() * 0.16,
       );
     }
   }

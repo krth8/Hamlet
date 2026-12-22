@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { curve } from '../src/core/curves';
-import { B, H, HOME, W, edited, opened, samp } from '../src/core/grid';
+import { B, H, HOME, N, W, edited, gx, mask, opened, samp } from '../src/core/grid';
 import { demo, startLand } from '../src/core/scenes';
 import { sculpt } from '../src/core/sculpt';
-import { rebuildGround } from '../src/core/terrain';
+import { rocksOf } from '../src/core/rocks';
+import { outside, rebuildGround } from '../src/core/terrain';
 import { clearVillage, ground, mark, pack, st, undo, unpack, wipe } from '../src/core/village';
 import { wild } from '../src/core/wild';
 import type { House } from '../src/core/types';
@@ -98,7 +99,111 @@ describe('wild landscape', () => {
   });
 });
 
+describe('paths and rocks', () => {
+  const cliff = () => {
+    for (let i = 0; i < 4; i++) sculpt(0, 0, 5, 'up', 0, 0.6);
+  };
+  it('turns a path into stairs where it is steep, and cuts it in level across', () => {
+    st.paths.push({
+      p: [
+        [-14, 0],
+        [-7, 0],
+        [0, 0],
+      ],
+      s: 1,
+    });
+    build();
+    expect(batches.stone.count).toBe(0);
+    cliff();
+    const before = samp(B, -3, 0.5) - samp(B, -3, -0.5);
+    build();
+    expect(batches.stone.count).toBeGreaterThan(12);
+    expect(Math.abs(samp(H, -3, 0.5) - samp(H, -3, -0.5))).toBeLessThanOrEqual(Math.abs(before) + 0.05);
+    const once = H.slice();
+    st.houses.push({ ...cottage(-14, 5), s: 9 });
+    build();
+    expect(samp(H, -3, 0)).toBeCloseTo(samp(once, -3, 0), 3);
+  });
+  it('paves a path near a house, and never lets that pass for a stream', () => {
+    st.paths.push({
+      p: [
+        [-16, 0],
+        [0, 0],
+        [16, 0],
+      ],
+      s: 1,
+    });
+    st.houses.push(cottage(0, -4));
+    build();
+    const paved = (x: number) => 255 - mask[(Math.round(gx(0)) * N + Math.round(gx(x))) * 4 + 3]!;
+    expect(paved(0)).toBeGreaterThan(80);
+    expect(paved(14)).toBe(0);
+    expect(paved(0)).toBeLessThan(128);
+  });
+  it('lays boulders on a cliff but not on a meadow, on a path or in a house', () => {
+    build();
+    const near = () => rocksOf(HOME).filter((k) => Math.hypot(k.x, k.z) < 9);
+    expect(near()).toEqual([]);
+    cliff();
+    st.paths.push({
+      p: [
+        [-9, 0],
+        [0, 0],
+        [9, 0],
+      ],
+      s: 1,
+    });
+    st.houses.push(cottage(0, 6));
+    build();
+    expect(near().length).toBeGreaterThan(5);
+    for (const k of near()) {
+      expect(Math.abs(k.z)).toBeGreaterThan(0.5);
+      expect(outside(st.houses[0]!, k.x, k.z)).toBeGreaterThan(0.9);
+    }
+  });
+});
+
 describe('generators', () => {
+  it('builds every kind of path, bridge, stream, lantern and tree without broken parts', () => {
+    for (const k of [0, 1, 2, 3])
+      st.paths.push({
+        p: [
+          [-14, k * 3],
+          [0, k * 3 + 1],
+          [14, k * 3],
+        ],
+        s: k + 1,
+        k,
+      });
+    for (const k of [0, 1, 2]) {
+      st.bridges.push({
+        p: [
+          [-12 + k * 8, -9],
+          [-7 + k * 8, -9],
+        ],
+        s: k + 20,
+        k,
+      });
+      st.streams.push({
+        p: [
+          [-10 + k * 8, -14],
+          [-10 + k * 8, -4],
+        ],
+        s: k + 30,
+        k,
+      });
+      st.lamps.push({ x: k * 2, z: -2, s: k + 40, k });
+    }
+    st.trees.push([-15, -15, 1, 0.2], [-15, -12, 1, 0.6], [-15, -9, 1, 1.3], [-15, -6, 1, 0.95]);
+    build();
+    for (const k of partNames)
+      for (const v of batches[k].matrix.subarray(0, batches[k].count * 16)) expect(v).not.toBeNaN();
+    expect(batches.glass.count).toBeGreaterThan(2);
+    const first = snapshot();
+    unpack(JSON.parse(JSON.stringify(pack(0))));
+    build();
+    expect(snapshot()).toEqual(first);
+  });
   it('builds the same house from the same seed', () => {
     st.houses.push(cottage());
     build();

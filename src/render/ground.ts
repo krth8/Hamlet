@@ -3,7 +3,7 @@ import { C, CELLS, H, N, SIDE, TILES, at, band, mask, middle, opened } from '../
 import { wild } from '../core/wild';
 import { touch } from '../state';
 import { NOISE } from './glsl';
-import { GRASS_AO, patch, sendTile } from './patch';
+import { patch, sendTile } from './patch';
 import { cam, scene } from './stage';
 
 /**
@@ -23,13 +23,12 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
           '#include <begin_vertex>\nvW=position;vN=normal;\n#ifdef FAR\nvC=vec4(sqrt(grassC(position.xz)),vn(position.xz*.6));\n#endif\n',
         );
       s.fragmentShader = s.fragmentShader
-        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=takes;')
         .replace(
           '#include <common>',
-          '#include <common>\nvarying vec3 vW,vN;varying vec4 vC;float takes=1.;\n' +
+          '#include <common>\nvarying vec3 vW,vN;varying vec4 vC;vec3 dome=vec3(0.);vec2 away;\n' +
             NOISE +
             `
-  vec3 cob(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),o=vec2(h21(i+g),h21(i+g+31.))*.8+.1;float d=length(g+o-f);if(d<a){b=a;a=d;id=h21(i+g+5.);}else if(d<b)b=d;}return vec3(a,b-a,id);}`,
+  vec3 cob(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),o=vec2(h21(i+g),h21(i+g+31.))*.8+.1;float d=length(g+o-f);if(d<a){b=a;a=d;id=h21(i+g+5.);away=f-g-o;}else if(d<b)b=d;}return vec3(a,b-a,id);}`,
         )
         .replace(
           '#include <color_fragment>',
@@ -59,16 +58,24 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
   vec3 sand=mix(vec3(.52,.42,.26),vec3(.68,.58,.39),fine*.5+q*.5);
   col=mix(col,sand,smoothstep(.55,.2,vW.y+(q-.5)*.5));
   col=mix(col,mix(vec3(.17,.14,.09),vec3(.33,.29,.2),fine),smoothstep(.55,.9,m.b+(q-.5)*.4));
-  float pa=smoothstep(.35,.6,m.r+(q-.5)*.45);vec3 cb=pa>.01?cob(p*2.7):vec3(0.);
-  vec3 dirt=mix(vec3(.3,.22,.13),vec3(.45,.35,.21),q);
-  col=mix(col,mix(dirt,vec3(.5,.45,.37)*(.75+.5*cb.z),smoothstep(.05,.16,cb.y)*step(.3,cb.z)),pa);
+  float pa=smoothstep(.35,.6,m.r+(q-.5)*.45);
+  // a path is earth and pebbles out in the grass, and the closer to a house the more of it is paved
+  vec3 cb=vec3(0.);float laid=0.,stone=0.;
+  if(pa>.01){laid=clamp((1.-m.a)*2.7,0.,1.);
+   vec3 dirt=mix(vec3(.36,.27,.17),vec3(.52,.42,.27),q*.7+fine*.3);
+   vec3 pb=cob(p*6.5);vec2 pebble=away;float small=smoothstep(.06,.16,pb.y)*step(.66,pb.z)*smoothstep(.42,.3,pb.x);
+   dirt=mix(dirt,mix(vec3(.50,.45,.37),vec3(.66,.61,.52),fract(pb.z*7.)),small*.85);
+   cb=cob(p*2.5);stone=smoothstep(.05,.13,cb.y)*step(cb.z,laid*1.25-.12);
+   vec3 slab=mix(vec3(.47,.45,.42),vec3(.66,.59,.48),fract(cb.z*9.))*(.86+.28*fract(cb.z*23.));
+   vec3 joint=mix(dirt*.8,vec3(.2,.27,.1),smoothstep(.45,.65,q)*.6);
+   col=mix(col,mix(mix(dirt,joint,laid),slab*(.93+.14*fine),stone),pa);
+   vec2 up=mix(pebble*small*1.1,away*.75*smoothstep(.2,.5,length(away)),stone)*pa;dome=vec3(up.x,0.,up.y);}
   col*=1.-.45*m.g; col*=mix(1.,.45,smoothstep(0.,-1.6,vW.y));
   diffuseColor.rgb=col;
   // grass has a faint sheen. Wet sand, banks and rock glisten, each paving stone lies at its own angle, and snow glitters.
-  float stone=pa*smoothstep(.05,.16,cb.y)*step(.3,cb.z),wetness=max(smoothstep(.42,.12,vW.y+(q-.5)*.3),smoothstep(.6,.95,m.b)*.8)*step(-.05,vW.y);
+  stone*=pa;float wetness=max(smoothstep(.42,.12,vW.y+(q-.5)*.3),smoothstep(.6,.95,m.b)*.8)*step(-.05,vW.y);
   float snow=smoothstep(44.,54.,vW.y)*smoothstep(.45,.7,n.y);
   float bare=max(max(rk,pa),max(smoothstep(.55,.2,vW.y+(q-.5)*.5),max(smoothstep(.55,.9,m.b),hi)));
-  takes=mix(${GRASS_AO},1.,bare);
   gloss=.06+.06*q;shine=10.;own=1.-bare;
   gloss=mix(gloss,.13*(.4+fine),rk);shine=mix(shine,16.,rk);
   gloss=mix(gloss,.2+.12*cb.z,stone);shine=mix(shine,26.,stone);
@@ -77,6 +84,10 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
   gloss*=1.-fl;
   vec2 lie=(vec2(vn(p*3.1),vn(p*3.1+40.))-.5)*mix(.22,.1,wetness)+(vec2(h21(vec2(cb.z,1.)),h21(vec2(cb.z,2.)))-.5)*.3*stone;
   tilt=(viewMatrix*vec4(lie.x,0.,lie.y,0.)).xyz;`,
+        )
+        .replace(
+          '#include <normal_fragment_begin>',
+          '#include <normal_fragment_begin>\nnormal=normalize(normal+(viewMatrix*vec4(dome,0.)).xyz);',
         );
     },
     [0.05, 10],

@@ -2,10 +2,11 @@ import { curve } from '../core/curves';
 import { H, W, pathAt, samp } from '../core/grid';
 import { banks, outside } from '../core/terrain';
 import { st } from '../core/village';
-import type { Pt, Tree } from '../core/types';
+import type { Pt, Stroke, Tree } from '../core/types';
 import { autoBridges, bridge } from './bridge';
 import { house } from './house';
 import { lamp } from './lamp';
+import { path } from './path';
 import { plan, type Plan } from './plan';
 import { F, batches, partNames, put, setBorn, type PartName } from './parts';
 import { STONE } from './style';
@@ -66,6 +67,18 @@ const along = (p: Pt[], step: number) => {
     h = (Math.imul(h, 31) + Math.round(samp(H, ...q) * 50) * 7 + Math.round(samp(W, ...q) * 50)) | 0;
   return h;
 };
+/** Bridges are made of what the houses around them are: wood among log houses, stone elsewhere */
+function wooden(s: Stroke) {
+  if (s.k) return s.k === 2;
+  const [x, z] = s.p[s.p.length >> 1]!;
+  let near = 14,
+    style = 0;
+  for (const h of st.houses) {
+    const d = outside(h, x, z);
+    if (d < near) [near, style] = [d, h.k ?? 0];
+  }
+  return style === 2;
+}
 /** Village data in, building parts out. */
 export function buildParts() {
   next = new Map();
@@ -110,10 +123,16 @@ export function buildParts() {
     });
   }
   for (const b of st.bridges)
-    chunk('b' + b.s, b.p.join() + b.born + '|' + along(b.p, 0.34), () => bridge(b.p, b.s, b.born));
-  for (const p of st.paths) chunk('p' + p.s, p.p.join() + p.born + '|' + along(p.p, 0.3), () => autoBridges(p));
+    chunk('b' + b.s, [b.p, b.born, wooden(b)].join() + '|' + along(b.p, 0.34), () =>
+      bridge(b.p, b.s, b.born, wooden(b)),
+    );
+  for (const p of st.paths)
+    chunk('p' + p.s, [p.p, p.born, p.k, wooden(p)].join() + '|' + along(p.p, 0.3), () => {
+      if (p.k !== 3) autoBridges(p, wooden(p));
+      path(p);
+    });
   for (const l of st.lamps)
-    chunk('l' + l.s, [l.x, l.z, l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
+    chunk('l' + l.s, [l.x, l.z, l.k, l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
   plans.clear();
   for (const h of st.houses) {
     const lod = lods.get(h.s) ?? 0;
