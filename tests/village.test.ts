@@ -8,7 +8,7 @@ import { ss } from '../src/core/math';
 import { falls, outside, rebuildGround } from '../src/core/terrain';
 import { clearVillage, ground, mark, pack, st, undo, unpack } from '../src/core/village';
 import { wild } from '../src/core/wild';
-import type { House } from '../src/core/types';
+import type { House, Pt } from '../src/core/types';
 import { plan, onSide, offSide } from '../src/generators/plan';
 import { STYLES } from '../src/generators/style';
 import { buildParts, forgetChunks, lods } from '../src/generators/build';
@@ -261,6 +261,28 @@ describe('generators', () => {
     forgetChunks();
     build();
     expect(cached).toEqual(snapshot());
+  });
+  it('melts streams together where they meet, without a step or a ridge', () => {
+    const line = (x0: number, z0: number, x1: number, z1: number): Pt[] =>
+      Array.from({ length: 9 }, (_, i): Pt => [x0 + ((x1 - x0) * i) / 8, z0 + ((z1 - z0) * i) / 8]);
+    // drawn towards the other: short of it, into it, a bit too far, and out from it
+    for (const p of [line(-9, 1, -1.6, 0), line(-9, 1, 0, 0), line(-9, 1, 1.6, 0), line(0, 0, -9, 1)]) {
+      clearVillage();
+      startLand(false);
+      st.streams.push({ p: line(0, -12, 0, 12), s: 3 }, { p, s: 8 });
+      rebuildGround();
+      let last = samp(W, -6, 0.6);
+      expect(last).toBeGreaterThan(0.05);
+      for (let x = -6; x <= 0; x += 0.15) {
+        const z = -x * 0.11,
+          w = samp(W, x, z);
+        expect(samp(H, x, z)).toBeLessThan(w - 0.05);
+        expect(Math.abs(w - last)).toBeLessThan(0.12);
+        last = w;
+      }
+      // and the other runs on past the mouth
+      for (let z = -5; z <= 5; z += 0.25) expect(samp(H, 0, z)).toBeLessThan(samp(W, 0, z) - 0.05);
+    }
   });
   it('puts a bridge where a path crosses a stream', () => {
     st.paths.push({

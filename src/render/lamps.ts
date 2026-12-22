@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { H, S, samp } from '../core/grid';
+import { S } from '../core/grid';
 import { clamp } from '../core/math';
 import { st } from '../core/village';
 import { flame } from '../generators/lamp';
@@ -45,7 +45,7 @@ export function lightLamps(dt: number) {
 let last = '';
 export function placeLamps() {
   if (bright.size > st.lamps.length) bright = new Map(st.lamps.map((l) => [l.s, bright.get(l.s) ?? 0]));
-  const lit = st.lamps.map((l) => [l.x, samp(H, l.x, l.z) + flame(l), l.z] as const),
+  const lit = st.lamps.map((l) => flame(l)),
     now = lit.join();
   if (now === last) return;
   last = now;

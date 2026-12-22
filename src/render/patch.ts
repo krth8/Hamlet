@@ -90,7 +90,7 @@ class Paint extends (T as Bit).PhongLightingModel {
       r.directDiffuse.addAssign(
         lamps(positionWorld, normalWorld)
           .mul(diffuseColor.rgb)
-          .mul(13 / Math.PI)
+          .mul(6.5 / Math.PI)
           .mul(ss(0.3, 0.9, U.night)),
       );
     });

@@ -153,14 +153,82 @@ const width = (s: Stroke, k: number) =>
 /** How far beside its middle a stream shapes the land */
 const reachOf = (s: Stroke) => [3.6, 3.2, 5.6][s.k ?? 0]! * Math.max(1, s.w ?? 1);
 
-function river(s: Stroke): River {
-  const none = { p: [], level: [], rush: [], banks: [], falls: [] };
+/** The nearest point of a course */
+function closest(p: Pt[], x: number, z: number): [d: number, k: number] {
+  let best = 1e9,
+    k = 0;
+  for (let i = 0; i < p.length; i++) {
+    const d = (p[i]![0] - x) ** 2 + (p[i]![1] - z) ** 2;
+    if (d < best) [best, k] = [d, i];
+  }
+  return [Math.sqrt(best), k];
+}
+const box = (p: Pt[]) =>
+  [Math.min, Math.max].flatMap((f) => [0, 1].map((k) => p.reduce((v, q) => f(v, q[k]!), f === Math.min ? 1e9 : -1e9)));
+/** Do two strokes come close enough to run together? */
+function meets(a: Stroke, b: Stroke) {
+  const [p, q] = [curve(a.p, 0.25), curve(b.p, 0.25)],
+    gap = width(a, 40) + width(b, 40) + 0.8,
+    [m, n] = [box(p), box(q)];
+  if (m[0]! > n[2]! + gap || n[0]! > m[2]! + gap || m[1]! > n[3]! + gap || n[1]! > m[3]! + gap) return false;
+  return p.some((v) => closest(q, ...v)[0] < gap);
+}
+/** Streams that run together are one water, and are worked out as one */
+function waters(): Stroke[][] {
+  const left = new Set(st.streams),
+    out: Stroke[][] = [];
+  for (const s of left) {
+    const g = [s];
+    left.delete(s);
+    for (const a of g)
+      for (const b of left)
+        if (meets(a, b)) {
+          left.delete(b);
+          g.push(b);
+        }
+    out.push(g);
+  }
+  return out;
+}
+
+/** The way a stream takes, downhill. An end that comes near another stream goes all the way into it, and no further. */
+function course(s: Stroke, others: Stroke[]): Pt[] {
   let p = curve(s.p, 0.25).slice();
-  if (p.length < 3) return none;
-  if (samp(B, ...p[0]!) < samp(B, ...p[p.length - 1]!)) p.reverse();
+  if (p.length < 3) return [];
+  const joins = [0, 1].map((end) => {
+    let hit: Pt | null = null;
+    for (const o of others) {
+      const q = curve(o.p, 0.25),
+        wide = width(o, 40),
+        line = end ? [...p].reverse() : p;
+      // drawn a bit too far, across the other
+      let over = -1;
+      line.slice(0, 14).forEach((v, i) => {
+        if (closest(q, ...v)[0] < wide * 0.6) over = i;
+      });
+      if (over > 0 && line.length - over > 6) p = end ? p.slice(0, p.length - over) : p.slice(over);
+      const tip = (end ? p[p.length - 1] : p[0])!,
+        [d, k] = closest(q, ...tip);
+      if (d < wide + width(s, 40) + 0.8) hit = q[k]!;
+    }
+    if (!hit) return false;
+    const tip = (end ? p[p.length - 1] : p[0])!,
+      n = Math.floor(Math.hypot(hit[0] - tip[0], hit[1] - tip[1]) / 0.25),
+      more = Array.from({ length: n }, (_, i): Pt => {
+        const t = (i + 1) / n;
+        return [mix(tip[0], hit![0], t), mix(tip[1], hit![1], t)];
+      });
+    p = end ? [...p, ...more] : [...more.reverse(), ...p];
+    return true;
+  });
+  // on flat land it runs into the one it meets, not out of it
+  const lift = joins[0] === joins[1] ? 0 : joins[1] ? 0.5 : -0.5;
+  if (samp(B, ...p[0]!) + lift < samp(B, ...p[p.length - 1]!)) p.reverse();
   const mouth = p.findIndex((q) => samp(B, ...q) < -0.35);
   if (mouth >= 0) p = p.slice(0, mouth + 1);
-  if (p.length < 3) return none;
+  return p.length < 3 ? [] : p;
+}
+function levels(p: Pt[]): number[] {
   let l: number[] = [],
     m = 1e9;
   for (const q of p) {
@@ -170,6 +238,52 @@ function river(s: Stroke): River {
   // only the roughness goes. A cliff stays a cliff, and the water falls over it.
   for (let n = 0; n < 2; n++)
     l = l.map((v, i) => (l[Math.max(0, i - 1)]! + v * 2 + l[Math.min(l.length - 1, i + 1)]!) / 4);
+  return l;
+}
+/** Bring the water down to `to` from the `k`-th point on. Above it, the stream drops a little faster to get there. */
+function lower(l: number[], k: number, to: number) {
+  const by = l[k]! - to;
+  if (by < 1e-4) return;
+  const run = 5 + by * 9;
+  for (let i = Math.max(0, Math.ceil(k - run)); i < k; i++) l[i]! -= by * ss(run, 0, k - i);
+  for (let i = k; i < l.length; i++) l[i] = Math.min(l[i]!, to);
+}
+/** All streams of one water. Where two of them touch, the surface is equally high in both. */
+function gather(g: Stroke[]): River[] {
+  const all = g.map((s) => {
+    const p = course(
+      s,
+      g.filter((o) => o !== s),
+    );
+    return { s, p, l: levels(p) };
+  });
+  const ties: [a: number[], i: number, b: number[], k: number][] = [];
+  all.forEach((a, n) =>
+    all.slice(n + 1).forEach((b) => {
+      if (!a.p.length || !b.p.length) return;
+      a.p.forEach((q, i) => {
+        const [d, k] = closest(b.p, ...q);
+        if (d < 0.5 * Math.max(width(a.s, i), width(b.s, k))) ties.push([a.l, i, b.l, k]);
+      });
+    }),
+  );
+  for (let n = 0; n < 4; n++)
+    for (const [a, i, b, k] of ties) {
+      const to = Math.min(a[i]!, b[k]!);
+      lower(a, i, to);
+      lower(b, k, to);
+    }
+  return all.map((a) =>
+    finish(
+      a.s,
+      a.p,
+      a.l,
+      all.filter((b) => b !== a && b.p.length),
+    ),
+  );
+}
+function finish(s: Stroke, p: Pt[], l: number[], others: { s: Stroke; p: Pt[] }[]): River {
+  if (!p.length) return { p: [], level: [], rush: [], banks: [], falls: [] };
   const slope = l.map((_, i) => l[Math.max(0, i - 2)]! - l[Math.min(l.length - 1, i + 2)]!),
     rush = slope.map((v) => ss(0.1, 0.75, v));
   for (let i = 1; i < rush.length; i++) rush[i] = Math.max(rush[i]!, rush[i - 1]! * 0.93);
@@ -205,35 +319,76 @@ function river(s: Stroke): River {
       a = R() * 6;
     stones.push([p[k]![0] + Math.cos(a) * e, p[k]![1] + Math.sin(a) * e, 0.4 + R() * 0.4, a]);
   }
-  return { p, level: l, rush, banks: stones, falls: drops };
+  // no stones in the mouth of another stream
+  const free = ([x, z]: Bank) =>
+    others.every((o) => {
+      const [d, k] = closest(o.p, x, z);
+      return d > width(o.s, k) + 0.1;
+    });
+  return { p, level: l, rush, banks: stones.filter(free), falls: drops };
 }
 
-function carve(s: Stroke, { p, level, rush }: River) {
-  const REACH = reachOf(s);
-  near(p, REACH, (c, d, k) => {
-    const r = width(s, k),
-      L = level[k]!;
+/** What the streams near a cell come to together: total weight, then sums of level, width, reach, flow and speed */
+const PARTS = 7,
+  slot = new Int32Array(N * N);
+/** How softly streams melt together. Lower is softer. */
+const MELT = 2.2;
+/** Dig the beds of all streams at once. Each counts for more the closer it is, so there is no line where two meet. */
+function carve(list: [Stroke, River][]) {
+  const cells: number[] = [],
+    sums: number[] = [];
+  for (const [s, { p, level, rush }] of list) {
+    const REACH = reachOf(s);
+    near(p, REACH, (c, d, k) => {
+      const r = width(s, k),
+        w = Math.exp(-MELT * (d - r)) * ss(REACH, REACH - 0.5, d),
+        a = p[Math.max(0, k - 2)]!,
+        b = p[Math.min(p.length - 1, k + 2)]!,
+        q = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      if (w <= 0) return;
+      if (!slot[c]) {
+        slot[c] = cells.push(c);
+        for (let i = 0; i < PARTS; i++) sums.push(0);
+      }
+      const o = (slot[c]! - 1) * PARTS;
+      [1, level[k]!, r, REACH, (b[0] - a[0]) / q, (b[1] - a[1]) / q, rush[k]!].forEach(
+        (v, i) => (sums[o + i]! += v * w),
+      );
+    });
+  }
+  cells.forEach((c, n) => {
+    slot[c] = 0;
+    const o = n * PARTS,
+      w = sums[o]!,
+      [L, r, REACH, fx, fz, fast] = [1, 2, 3, 4, 5, 6].map((i) => sums[o + i]! / w) as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ],
+      // how far from the edge of the water, below 0 in it
+      e = -Math.log(w) / MELT;
     let h: number;
-    if (d < r) h = Math.min(H[c]!, L - 0.5 * (1 - (d / r) ** 2));
+    if (e < 0) h = Math.min(H[c]!, L - 0.5 * (1 - Math.max(0, 1 + e / r) ** 2));
     else {
       // the land is left as it is, except close by. A deep cut needs sides that lean out, and a bank over a dip a foot.
       const up = H[c]! - L;
-      h = mix(L, H[c]!, ss(0, 1, (d - r) / Math.min(REACH - r, up > 0 ? 1 + 0.8 * up : 1.3 - 2 * up)));
+      h = mix(L, H[c]!, ss(0, 1, e / Math.min(REACH - r, up > 0 ? 1 + 0.8 * up : 1.3 - 2 * up)));
       // a low rim that keeps the water in, and slopes away from it
-      const rim = ss(0.05, 0.4, B[c]!) * ss(0, 0.03, L) * (1 - ss(0.4, 1.7, d - r));
-      h = mix(h, Math.max(h, L + 0.22 * ss(0, 0.4, d - r)), rim);
+      const rim = ss(0.05, 0.4, B[c]!) * ss(0, 0.03, L) * (1 - ss(0.4, 1.7, e));
+      h = mix(h, Math.max(h, L + 0.22 * ss(0, 0.4, e)), rim);
     }
     H[c] = h;
-    if (d < r + 0.5 && L > 0.015 && H[c]! < L + 0.6) {
+    if (e < 0.5 && L > 0.015 && H[c]! < L + 0.6) {
       W[c] = L;
       if (L > 0.06) mask[c * 4 + 3] = 0;
-      const a = p[Math.max(0, k - 2)]!,
-        b = p[Math.min(p.length - 1, k + 2)]!,
-        q = (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) / (1 + rush[k]!);
-      flow[c * 2] = (b[0] - a[0]) / q;
-      flow[c * 2 + 1] = (b[1] - a[1]) / q;
+      const q = (Math.hypot(fx, fz) || 1) / (1 + fast);
+      flow[c * 2] = fx / q;
+      flow[c * 2 + 1] = fz / q;
     }
-    mask[c * 4 + 2] = Math.max(mask[c * 4 + 2]!, 255 * (1 - ss(r, r + 1.3, d)));
+    mask[c * 4 + 2] = Math.max(mask[c * 4 + 2]!, 255 * (1 - ss(0, 1.3, e)));
   });
 }
 
@@ -389,9 +544,10 @@ export function rebuildGround(): number[] {
   const along = (step: number, R: (s: Stroke) => number) => (s: Stroke, add: (t: number) => void) =>
     curve(s.p, step).forEach((p) => tilesNear(p[0], p[1], R(s) + C, add));
   const streams = list(
-      st.streams,
-      along(0.25, reachOf),
-      (s) => 's' + s.s + (s.k ?? '') + (s.w ?? '') + ':' + s.p.join(),
+      waters(),
+      // two that meet dig a little wider
+      (g, add) => g.forEach((s) => along(0.25, (v) => reachOf(v) + 1)(s, add)),
+      (g) => 's' + g.map((s) => [s.s, s.k, s.w, s.p].join()),
       true,
     ),
     houses = list(
@@ -442,12 +598,17 @@ export function rebuildGround(): number[] {
   }
   const affected = ({ tiles }: { tiles: Set<number> }) => [...tiles].some((t) => redo[t]);
   const next = new Map<Stroke, River>();
-  for (const s of streams) {
-    const again = affected(s),
-      r = (!again && rivers.get(s.item)) || river(s.item);
-    next.set(s.item, r);
-    if (again) carve(s.item, r);
+  const dig: [Stroke, River][] = [];
+  for (const w of streams) {
+    const again = affected(w),
+      old = w.item.map((s) => rivers.get(s)),
+      all = !again && old.every(Boolean) ? (old as River[]) : gather(w.item);
+    w.item.forEach((s, i) => {
+      next.set(s, all[i]!);
+      if (again) dig.push([s, all[i]!]);
+    });
   }
+  if (dig.length) carve(dig);
   rivers = next;
   banks = [...rivers.values()].flatMap((r) => r.banks);
   falls = [...rivers.values()].flatMap((r) => r.falls);
