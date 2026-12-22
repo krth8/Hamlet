@@ -6,7 +6,7 @@ import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
 import type { House, Lamp, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
-import { BARN } from '../generators/plan';
+import { BARN } from '../core/uses';
 import { grown, outline, within } from '../core/yards';
 import { MAX } from '../render/lamps';
 import { U } from '../render/stage';
@@ -19,6 +19,8 @@ export type ToolName =
 export const tool = { name: 'land' as ToolName, mode: 'up' as SculptMode, size: 3.2 };
 /** The kind each builder makes, an index in KINDS. For houses and towers 0 follows the neighbours and the styles come after. */
 export const kinds: Partial<Record<ToolName, number>> = {};
+/** The barn among the houses in KINDS */
+const BARNS = 4;
 const kind = () => kinds[tool.name] ?? 0;
 /** Left out when it is the ordinary one, to keep saves small */
 const chosen = () => (kind() ? { k: kind() } : {});
@@ -67,7 +69,7 @@ function neighbour(x: number, z: number, reach: number) {
 }
 /** New houses are built like the ones around them, so that styles gather in clumps */
 const styleAt = (x: number, z: number) =>
-  (kind() && kind() !== BARN ? kind() - 1 : undefined) ?? neighbour(x, z, 12)?.k ?? localStyle(x, z);
+  (kind() && kind() !== BARNS ? kind() - 1 : undefined) ?? neighbour(x, z, 12)?.k ?? localStyle(x, z);
 
 function drawHouse(q0: Hit): Action {
   // close to another house, line up with it so the two can grow together
@@ -89,7 +91,7 @@ function drawHouse(q0: Hit): Action {
     s: seed(),
     c: color(),
     k: styleAt(q0.x, q0.z),
-    ...(kind() === BARN ? { u: 1 } : {}),
+    ...(kind() === BARNS ? { u: BARN } : {}),
     y: 0,
   };
   // a barn is bigger than a cottage

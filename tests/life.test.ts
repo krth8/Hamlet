@@ -4,6 +4,7 @@ import { startLand } from '../src/core/scenes';
 import { outside, rebuildGround } from '../src/core/terrain';
 import type { House, Pt } from '../src/core/types';
 import { clearVillage, pack, st, unpack } from '../src/core/village';
+import { BARN, BAKERY, CHAPEL, FISHER, HOME, MILL, PUB, SHOP, SMITHY } from '../src/core/uses';
 import { FIELD, within } from '../src/core/yards';
 import { buildParts, forgetChunks, plans, world } from '../src/generators/build';
 import { batches } from '../src/generators/parts';
@@ -221,6 +222,69 @@ describe('people', () => {
       about += people().filter(out).length;
       all += people().length;
     });
-    expect(about / all).toBeLessThan(0.45);
+    expect(about / all).toBeLessThan(0.3);
+  });
+});
+
+describe('places of trade', () => {
+  const street = (uses: (number | undefined)[]) => {
+    uses.forEach((u, i) => st.houses.push(house(-14 + i * 7, -2.6, { w: 4.2, d: 3.4, ...(u ? { u } : {}) })));
+    st.paths.push({ p: [-20, -10, 0, 10, 20, 30].map((x): Pt => [x, 0.6]), s: 5 });
+    build();
+  };
+  const of = (i: number) => plans.get(st.houses[i]!.s)!;
+
+  it('are what the player says, with their things outside', () => {
+    street([PUB, SHOP, BAKERY, SMITHY, MILL, FISHER]);
+    st.houses.forEach((h, i) => {
+      expect(of(i).use).toBe(h.u);
+      expect(of(i).stall).not.toBeNull();
+    });
+    expect(batches.sail.count).toBe(1);
+    expect(batches.spar.count).toBe(1);
+  });
+  it('build in every style, size and use without broken parts', () => {
+    for (let k = 0; k < 3; k++) {
+      clearVillage();
+      forgetChunks();
+      [BARN, PUB, SHOP, BAKERY, SMITHY, MILL, FISHER, CHAPEL, HOME].forEach((u, i) =>
+        st.houses.push(house(-32 + i * 8, 0, { k, u, w: 2.4 + i * 0.5, d: 5 - i * 0.3, n: 1 + (i % 3), a: i * 0.4 })),
+      );
+      build();
+      for (const b of Object.values(batches))
+        for (let i = 0; i < b.count * 16; i++) if (!Number.isFinite(b.matrix[i])) throw new Error('broken part');
+    }
+  });
+  it('come by themselves around a crossing with houses, and give way to what the player wants', () => {
+    street(Array(5).fill(undefined));
+    st.houses.push(...[-6, 0, 6].map((x) => house(x, 4.2)));
+    st.paths.push({
+      p: [
+        [-3, -12],
+        [-3, 0.6],
+        [-3, 12],
+      ],
+      s: 6,
+    });
+    build();
+    const uses = () => [...plans.values()].map((p) => p.use);
+    expect(uses().filter((u) => u === PUB)).toHaveLength(1);
+    expect(uses().filter((u) => u === SHOP)).toHaveLength(1);
+    const pub = st.houses.find((h) => plans.get(h.s)!.use === PUB)!;
+    pub.u = HOME;
+    build();
+    expect(plans.get(pub.s)!.use).toBe(0);
+  });
+  it('have someone at work and guests who sit down, each in their own seat', () => {
+    street([PUB, undefined, undefined, SMITHY, SHOP, undefined]);
+    const seen = new Set<string>();
+    let crowded = 0;
+    pass(600, () => {
+      const seated = people().filter((b) => !b.route.length && b.act === 'sit');
+      for (const b of people()) if (!b.route.length && !b.inside) seen.add(b.act);
+      for (const a of seated) for (const b of seated) if (a !== b && Math.hypot(a.x - b.x, a.z - b.z) < 0.3) crowded++;
+    });
+    expect([...seen]).toEqual(expect.arrayContaining(['sit', 'craft', 'talk']));
+    expect(crowded).toBe(0);
   });
 });

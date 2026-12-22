@@ -243,13 +243,17 @@ const MOVE = `
 attribute vec3 aColor,aLimb,iTa,iTb,iTc;attribute float aTint;attribute vec4 iM;varying vec3 vTone;varying float vLit;uniform float uNight;
 // iM: stride, how fast, how settled, what they are busy with (the order of ACTS)
 float bend(){float swing=sin(iM.x)*min(iM.y*.55,.75),busy=iM.z,t=uT+fract(iM.w)*9.;int act=int(iM.w),limb=int(aLimb.z+.5);
- if(limb==1||limb==2)return limb==1?swing:-swing;
+ if(limb==1||limb==2)return act==6?-1.35*busy:limb==1?swing:-swing;
  if(limb==3)return act==1?busy*(EAT+.12*sin(uT*7.+iM.x)):act==2?busy*.45:act==3?busy*.09*sin(t*4.):.06*sin(iM.x*2.)*min(iM.y,1.);
  if(limb>3){bool right=limb==4||limb==6;float a=right?-swing:swing;
   if(limb>6)a*=.3;
   if(act==3)a-=busy*(right?.8+.45*sin(t*5.):.35+.3*sin(t*3.1));
   if(act==4)a-=busy*(right?1.+.6*sin(t*4.):1.1+.6*sin(t*4.));
   if(act==5&&right)a-=busy*(2.6+.4*sin(t*12.));
+  // now and then a sip
+  if(act==6)a-=busy*(right?.75+1.35*smoothstep(.75,.95,sin(t*.9)):.7);
+  if(act==7)a-=busy*(right?1.35+.75*pow(abs(sin(t*3.2)),.5):.9);
+  if(act==8)a-=busy*(right?.8+.06*sin(t*1.3):.75);
   return a;}
  return 0.;}
 // leaning over the work, from the hips up
@@ -257,7 +261,8 @@ float lean(){return int(iM.w)==4&&(aLimb.z<.5||aLimb.z>2.5)&&position.y>.42?iM.z
 vec2 turned(vec2 p,float a){float c=cos(a),s=sin(a);return vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
 `;
 const LAY = `if(int(iM.w)==2){float k=iM.z;bool l=aLimb.z>.5&&aLimb.z<2.5;if(l)transformed.y*=1.-.8*k;else transformed.y-=LOW*k;}
-int lb=int(aLimb.z+.5);if(lb==6&&(int(iM.w)!=4||iM.z<.3))transformed=vec3(0.,.6,0.);if(lb>6&&(uNight<.55||(int(iM.w)==4)))transformed=vec3(0.,.6,0.);vLit=lb==7?1.:0.;`;
+if(int(iM.w)==6)transformed.y-=.1*iM.z;
+int lb=int(aLimb.z+.5),ac=int(iM.w);if(lb==6&&((ac!=4&&ac<7)||iM.z<.3))transformed=vec3(0.,.6,0.);if(lb>6&&(uNight<.55||ac==4||ac>5))transformed=vec3(0.,.6,0.);vLit=lb==7?1.:0.;`;
 
 const CAP = touch ? 90 : 240;
 interface Crowd {
@@ -293,7 +298,11 @@ function crowd(look: Look): Crowd {
           '#include <begin_vertex>',
           `#include <begin_vertex>
 vTone=aTint>2.5?iTc:aTint>1.5?iTb:aTint>.5?iTa:aColor;vTone*=.8+.3*smoothstep(0.,.75,position.y);
-transformed.zy=turned(position.zy-aLimb.yx,-be)+aLimb.yx;
+vec3 own=position;
+// the hoe is also a hammer when short, and a rod when long
+if(int(aLimb.z+.5)==6){int ac=int(iM.w);if(ac==7)own.z*=.55;if(ac==8){own.z*=2.2;own.xy=mix(own.xy,vec2(.185,.45),.75);}}
+transformed.zy=turned(own.zy-aLimb.yx,-be)+aLimb.yx;
+transformed.x=own.x;
 transformed.zy=turned(transformed.zy-vec2(0.,.42),-le)+vec2(0.,.42);
 transformed.y+=abs(sin(iM.x))*.035*min(iM.y,1.5);${LAY}`,
         );

@@ -5,10 +5,9 @@ import { joined, local, outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
 import { grown } from '../core/yards';
+import { BARN, CHAPEL, HOME, MILL, TRADES } from '../core/uses';
 import { FH, STYLES } from './style';
 
-/** The kind of house that is a barn whatever its shape, an index in KINDS.house */
-export const BARN = 4;
 /** Sides are numbered 0 +z, 1 +x, 2 -z, 3 -x. On a side, u runs to the right as seen from outside. */
 export type Side = number;
 export const onSide = (s: Side, x: number, z: number): [u: number, out: number] =>
@@ -35,6 +34,12 @@ export const inside = (b: Block, x: number, y: number, z: number) => {
 export interface Plan {
   kind: 'shed' | 'cottage' | 'town' | 'barn' | 'hall' | 'tower';
   style: number;
+  /** what it is used for, see core/uses. 0: a home like any other */
+  use: number;
+  /** where the things of the trade stand, beside a wall */
+  stall: { s: Side; u: number } | null;
+  /** the end of the ridge with the sails of a mill or the bell of a chapel */
+  sail: 1 | -1;
   color: number;
   seed: number;
   w: number;
@@ -161,7 +166,9 @@ function paths(h: House, length: (s: Side) => number) {
   return { doors, pass };
 }
 
-export function plan(h: House, all: House[] = st.houses): Plan {
+export function plan(h: House, all: House[] = st.houses, suited = 0): Plan {
+  const use = h.r ? 0 : h.u === HOME ? 0 : (h.u ?? suited),
+    trade = TRADES.includes(use);
   const v = luck(h),
     s = styleOf(h),
     { odds } = s,
@@ -239,17 +246,19 @@ export function plan(h: House, all: House[] = st.houses): Plan {
 
   const kind: Plan['kind'] = r
     ? 'tower'
-    : h.u === 1
+    : use === BARN
       ? 'barn'
-      : area < 7.5 && h.n === 1
-        ? 'shed'
-        : !busy && h.n === 1 && long > 6.2 && long / span > 1.5 && v[1]! < 0.7
-          ? 'barn'
-          : area > 34
-            ? 'hall'
-            : h.n > 2 || busy
-              ? 'town'
-              : 'cottage';
+      : use
+        ? 'cottage'
+        : area < 7.5 && h.n === 1
+          ? 'shed'
+          : !busy && h.n === 1 && long > 6.2 && long / span > 1.5 && v[1]! < 0.7
+            ? 'barn'
+            : area > 34
+              ? 'hall'
+              : h.n > 2 || busy
+                ? 'town'
+                : 'cottage';
 
   // in a crowd, houses that are nearly square turn their gables to the street
   const square = long / span < 1.3,
@@ -265,7 +274,7 @@ export function plan(h: House, all: House[] = st.houses): Plan {
 
   let wing: Plan['wing'] = null;
   const wide = clamp(along * 0.42, 2.1, 3);
-  if (!r && kind !== 'shed' && along > 4.3 && v[3]! < odds.wing)
+  if (!r && !use && kind !== 'shed' && along > 4.3 && v[3]! < odds.wing)
     for (const q of [front, ...eaves])
       for (const e of v[4]! < 0.5 ? [1, -1] : [-1, 1]) {
         const u = e * (along / 2 - wide / 2 - 0.25);
@@ -273,7 +282,7 @@ export function plan(h: House, all: House[] = st.houses): Plan {
           wing = { s: q, u, w: wide, out: mix(0.6, 1.2, v[5]!) };
       }
   let lean: Side = -1;
-  if (!r && !stilts && kind !== 'shed' && v[6]! < odds.lean + (alone ? 0.2 : 0))
+  if (!r && !use && !stilts && kind !== 'shed' && v[6]! < odds.lean + (alone ? 0.2 : 0))
     for (const q of [...ends, eaves.find((e) => e !== front)!])
       if (lean < 0 && q !== wing?.s && free(q, 0, length(q) * 0.36) && clear(q, 0, length(q) * 0.8, 1.6)) lean = q;
 
@@ -288,9 +297,9 @@ export function plan(h: House, all: House[] = st.houses): Plan {
       if (!oriel && q !== wing?.s && !others.some((o) => outside(o, ...at(q, u, 0.7)) < 0.3)) oriel = { s: q, u };
     }
 
-  const hip = r || kind === 'shed' ? 0 : v[10]! < odds.hip ? (kind === 'hall' ? 1 : 0.42) : 0;
+  const hip = r || use || kind === 'shed' ? 0 : v[10]! < odds.hip ? (kind === 'hall' ? 1 : 0.42) : 0;
   const dormers: Plan['dormers'] = [];
-  if (!r && kind !== 'shed' && kind !== 'barn' && rise > 1.35 && v[11]! < odds.dormer) {
+  if (!r && use !== CHAPEL && kind !== 'shed' && kind !== 'barn' && rise > 1.35 && v[11]! < odds.dormer) {
     const room = along - (hip ? span * 0.5 : 0.9),
       n = clamp(Math.floor(room / 1.9), 0, 4);
     for (const q of eaves) {
@@ -305,7 +314,7 @@ export function plan(h: House, all: House[] = st.houses): Plan {
     }
   }
   let chimney: Plan['chimney'] = null;
-  if (!r && kind !== 'barn' && kind !== 'shed') {
+  if (!r && use !== CHAPEL && kind !== 'barn' && kind !== 'shed') {
     const e = v[14]! < 0.5 ? 1 : -1,
       gable = s.name === 'stone' && !hip,
       x = gable ? e * (along / 2 - 0.36) : e * along * (hip ? 0.12 : 0.27),
@@ -313,8 +322,33 @@ export function plan(h: House, all: House[] = st.houses): Plan {
       top = h.n * FH + rise + (s.name === 'tale' ? 0.75 : 0.85);
     chimney = ridge ? [z, -x, top] : [x, z, top];
   }
+  // what belongs to a trade stands where there is room, close to the door if possible
+  let stall: Plan['stall'] = null;
+  if (trade && !stilts) {
+    const [ds, du] = doors[0] ?? [front, 0];
+    for (const q of [ds, (ds + 1) % 4, (ds + 3) % 4, (ds + 2) % 4])
+      for (const u of q === ds
+        ? [2.2, -2.2].map((e) => du + e).sort((a, b) => Math.abs(a) - Math.abs(b))
+        : [0, length(q) * 0.3, -length(q) * 0.3])
+        if (!stall && !doors.some((o) => o[0] === q && Math.abs(o[1] - u) < 1.6) && wheel?.s !== q)
+          if (!(pass && pass.axis === q % 2) && clear(q, u, 2, 2)) stall = { s: q, u };
+  }
+  const end = (e: 1 | -1) => at(ridge ? (e > 0 ? 2 : 0) : e > 0 ? 1 : 3, 0, 1.2),
+    room = (e: 1 | -1) => Math.min(9, ...others.map((o) => outside(o, ...end(e)))),
+    sail: Plan['sail'] =
+      use === MILL
+        ? room(1) >= room(-1)
+          ? 1
+          : -1
+        : ends.includes(front)
+          ? front === (ridge ? 2 : 1)
+            ? 1
+            : -1
+          : v[14]! < 0.5
+            ? 1
+            : -1;
   let garden: Side = -1;
-  if (alone && !r && !stilts)
+  if (alone && !trade && !r && !stilts)
     for (const q of [1, 3, 2, 0].map((k) => (k + front) % 4))
       if (garden < 0 && q !== lean && q !== wing?.s && !doors.some((o) => o[0] === q) && !(wheel?.s === q))
         if (clear(q, 0, length(q) * 0.9, 3)) garden = q;
@@ -331,6 +365,9 @@ export function plan(h: House, all: House[] = st.houses): Plan {
   return {
     kind,
     style: STYLES.indexOf(s),
+    use,
+    stall,
+    sail,
     color: h.c % 4,
     seed: h.s,
     w,
@@ -352,7 +389,7 @@ export function plan(h: House, all: House[] = st.houses): Plan {
     balcony,
     dormers,
     hip,
-    porch: !r && !busy && v[15]! < odds.porch && !stilts,
+    porch: !r && !use && !busy && v[15]! < odds.porch && !stilts,
     chimney,
     garden,
     mossy: trees > 3 || noise(h.x * 0.1, h.z * 0.1) > 0.7,

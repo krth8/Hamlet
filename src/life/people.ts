@@ -1,8 +1,11 @@
+import { H, W, samp } from '../core/grid';
 import { clamp, hash, pick, rng } from '../core/math';
 import { outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
+import { FISHER, PUB, SMITHY } from '../core/uses';
 import { dug, grown } from '../core/yards';
+import { posts, type Posts } from '../generators/trade';
 import { plans } from '../generators/build';
 import { spots, type Place } from '../world/place';
 import { clear, doors, lengthOf, net, route, spot, type Spot } from '../world/roads';
@@ -17,10 +20,22 @@ interface Person {
   land: Pt[][];
   horse: boolean;
   child: boolean;
+  /** what they do for a living at home, when it is not farming */
+  works: Post | null;
   todo: Task[];
   /** what they look like on foot */
   self: Look;
 }
+/** A place of trade, and until when each seat is taken */
+interface Post extends Posts {
+  use: number;
+  h: House;
+  way: Spot;
+  /** some water to fish in */
+  shore: Pt | null;
+  taken: number[];
+}
+let trades: Post[] = [];
 const people = new Map<string, Person>();
 let wells: Spot[] = [],
   corners: Spot[] = [];
@@ -90,6 +105,54 @@ const visit: Errand = (b, p, from) => {
   },
   stroll: Errand = (b, p, from) =>
     corners.length ? go(b, p, pick(corners, r), [{ act: 'stand', time: 5 + r() * 8 }], from) : null,
+  /** out to whatever stands outside one's own door */
+  tend: Errand = (b, p, from) => {
+    const w = p.works!;
+    if (w.use === FISHER && w.shore && r() < 0.7) {
+      const way = spot(...w.shore),
+        [x, z] = w.shore;
+      return go(b, p, way, [{ act: 'fish', time: 25 + r() * 30, face: waterFrom(x, z) }], from);
+    }
+    return go(
+      b,
+      p,
+      w.way,
+      [
+        {
+          route: [w.keeper.at],
+          act: w.use === SMITHY ? 'craft' : w.use === PUB ? 'talk' : 'stand',
+          time: 18 + r() * 25,
+          face: w.keeper.face,
+        },
+        { route: [[w.way.x, w.way.z]] },
+      ],
+      from,
+    );
+  },
+  /** buy something, or sit down with a drink when it is a pub */
+  call = (pub: boolean): Errand => {
+    return (b, p, from) => {
+      const all = trades.filter((t) => (t.use === PUB) === pub && t.h !== p.home.h);
+      if (!all.length) return null;
+      const t = r() < 0.65 ? all.reduce((m, n) => (far(m, from) < far(n, from) ? m : n)) : pick(all, r),
+        i = t.guests.findIndex((_, k) => (t.taken[k] ?? 0) < clock);
+      if (i < 0) return null;
+      const g = t.guests[i]!,
+        time = pub ? 18 + r() * 28 : 4 + r() * 5,
+        tasks = go(
+          b,
+          p,
+          t.way,
+          [
+            { route: [g.at], pace: 0.7, act: g.sit ? 'sit' : 'talk', time, face: g.face },
+            { route: [[t.way.x, t.way.z]] },
+          ],
+          from,
+        );
+      if (tasks) t.taken[i] = clock + time + 40;
+      return tasks;
+    };
+  },
   /** a turn around the house, for want of anywhere else */
   potter: Errand = (_, p, from) => {
     const tasks: Task[] = [];
@@ -113,22 +176,29 @@ function next(b: Being): Task {
   b.look = p.self;
   const at = out(b) ? spot(b.x, b.z) : p.home;
   // most are in bed at night, but a few are out with a lantern
-  if (night() && r() < 0.88)
+  if (night() && r() < 0.95)
     return {
       ...inside(p.home, 15 + r() * 30),
       route: b.here > 0.5 ? [...(route(at, p.home) ?? []), ...(p.home.into ? [p.home.into] : [])] : [],
     };
-  const wish = r(),
+  const day = !night() && !evening(),
+    wish = r(),
     first =
-      !night() && !evening() && p.land.length && wish < 0.6
+      day && p.land.length && wish < 0.6
         ? toil
-        : wish < 0.68
-          ? visit
-          : wish < 0.8
-            ? fetch
-            : wish < 0.92
-              ? stroll
-              : potter;
+        : p.works && wish < (day ? 0.62 : evening() && p.works.use === PUB ? 0.6 : 0.15)
+          ? tend
+          : !p.child && r() < (day ? 0.12 : 0.6)
+            ? call(true)
+            : day && r() < 0.4
+              ? call(false)
+              : wish < 0.68
+                ? visit
+                : wish < 0.8
+                  ? fetch
+                  : wish < 0.92
+                    ? stroll
+                    : potter;
   for (const e of [first, visit, stroll, potter]) {
     const tasks = e(b, p, at);
     if (!tasks) continue;
@@ -149,6 +219,22 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>): Be
       return l.find((s) => s.node >= 0) ?? l[0]!;
     });
   corners = [...place.crossings, ...st.lamps].map((c) => spot(c.x + 0.7, c.z + 0.5)).filter((s) => s.node >= 0);
+  const before = trades;
+  trades = st.houses.flatMap((h) => {
+    const p = plans.get(h.s),
+      o = p && posts(h, p);
+    if (!o) return [];
+    return [
+      {
+        ...o,
+        use: p.use,
+        h,
+        way: spot(...o.front),
+        shore: p.use === FISHER ? shoreBy(h) : null,
+        taken: before.find((t) => t.h === h)?.taken ?? [],
+      },
+    ];
+  });
   const farms = new Map<House, Pt[][]>();
   for (const a of place.areas) {
     if (!grown(a.yard) || !dug(a.yard)) continue;
@@ -179,7 +265,8 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>): Be
         self: Look = land.length && i < 2 ? 'hat' : q() < 0.5 ? 'cap' : 'dress',
         horse = !child && (q() < 0.22 || (land.length > 0 && q() < 0.3)),
         was = old.get(id),
-        mine = { home, land: i < 2 ? land : [], horse, child, self },
+        works = i === 0 ? (trades.find((t) => t.h === h) ?? null) : null,
+        mine = { works, home, land: i < 2 ? land : [], horse, child, self },
         p = people.get(id);
       if (was && p) {
         Object.assign(p, mine);
@@ -225,9 +312,33 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>): Be
   return now;
 }
 
+const far = (t: Post, from: Spot) => Math.hypot(t.h.x - from.x, t.h.z - from.z);
+/** A dry spot by the water not far from a house */
+function shoreBy(h: House): Pt | null {
+  for (let d = 2; d < 20; d += 1)
+    for (let k = 0; k < 12; k++) {
+      const a = k * 0.5236 + hash(h.s, 6),
+        x = h.x + Math.cos(a) * d,
+        z = h.z + Math.sin(a) * d;
+      if (depth(x, z) > -0.05 || depth(x, z) < -0.5 || st.houses.some((o) => outside(o, x, z) < 0.3)) continue;
+      if (waterFrom(x, z)) return [x, z];
+    }
+  return null;
+}
+const depth = (x: number, z: number) => Math.max(0, samp(W, x, z)) - samp(H, x, z);
+function waterFrom(x: number, z: number): Pt | undefined {
+  for (let k = 0; k < 12; k++) {
+    const p: Pt = [x + Math.cos(k * 0.5236) * 1.5, z + Math.sin(k * 0.5236) * 1.5];
+    if (depth(...p) > 0.2) return p;
+  }
+  return undefined;
+}
+
 const met = new Map<string, number>();
 let clock = 0,
   due = 0;
+/** Not sitting down or in the middle of something */
+const free = (b: Being) => b.route.length > 0 || b.act === 'stand' || b.act === 'talk';
 const speak = (b: Being, what: Say, time = 1.8) => void (b.say = { what, time });
 /** People who come across one another stop for a chat, and riders shout at whoever is in their way */
 export function meet(all: Being[], dt: number) {
@@ -237,12 +348,14 @@ export function meet(all: Being[], dt: number) {
   if (met.size > 400) met.clear();
   const about = all.filter((b) => people.has(b.id) && out(b));
   about.forEach((b, i) => {
+    if (!b.halt && !b.say && !b.route.length && (b.act === 'sit' || b.act === 'talk') && r() < 0.1)
+      speak(b, b.act === 'talk' || r() < 0.4 ? 'chat' : r() < 0.7 ? 'tune' : 'heart', 1.8);
     if (b.halt?.act === 'talk' && !b.say && r() < 0.25)
       speak(b, r() < 0.8 ? 'chat' : r() < 0.5 ? 'heart' : 'tune', 1.4);
     for (let j = i + 1; j < about.length; j++) {
       const o = about[j]!,
         d = Math.hypot(b.x - o.x, b.z - o.z);
-      if (d > 2.8 || b.halt || o.halt) continue;
+      if (d > 2.8 || b.halt || o.halt || !free(b) || !free(o)) continue;
       const pair = b.id + o.id;
       if (clock < (met.get(pair) ?? 0)) continue;
       const [rider, other] = b.look === 'rider' ? [b, o] : [o, b];

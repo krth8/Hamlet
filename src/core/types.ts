@@ -13,7 +13,7 @@ export interface House {
   /** seed */ s: number;
   /** roof colour */ c: number;
   /** building style, an index in STYLES */ k?: number;
-  /** 1: a barn. Missing: whatever suits its shape and place */ u?: number;
+  /** what it is used for, see core/uses. Missing: whatever suits its shape and place */ u?: number;
   /** ground level, set when the terrain is rebuilt */ y: number;
   /** clock time it was built, drives the pop-in animation */ born?: number;
 }

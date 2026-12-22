@@ -117,6 +117,50 @@ export const BARN: Item = [
     p('M10 17h12v11H10Z', PALE) +
     p('m10 17 12 11M22 17 10 28', 'none', 'stroke-width="1.5"'),
 ];
+/** In the order of core/uses, with an ordinary home first */
+export const USES: Item[] = [
+  ['Home', TOOLS.house[1]],
+  BARN,
+  [
+    'Pub',
+    p('M7 10h14v17H7Z', GOLD) +
+      p('M21 14h5v9h-5') +
+      p('M6 11c-2-4 2-7 5-5 2-4 8-3 8 0 4-1 5 4 3 6Z', PALE) +
+      p('M11.5 15v8M16.5 15v8'),
+  ],
+  [
+    'Shop',
+    p('M6 13h20v15H6Z', PALE) +
+      p('M4 6h24l2 7c-1 3-5 3-6 0-1 3-5 3-5.5 0-1 3-4.5 3-5.5 0-1 3-4.5 3-5.5 0-1 3-5 3-6 0Z', RED) +
+      p('M9 19h8v9H9Z', BLUE) +
+      p('M20 19h4v4h-4Z', BLUE),
+  ],
+  [
+    'Bakery',
+    p('M3 19c-1-6 5-10 13-10s14 4 13 10c0 3-3 5-6 5H9c-3 0-6-2-6-5Z', '#d9a05a') + p('m10 12 2 5M16 11l1 5M22 12l1 5'),
+  ],
+  ['Smithy', p('M3 11h7v-1h19v3c-6 1-8 3-8 6h2l2 5v3H9v-3l2-5h2c0-3-2-4-5-4-3-1-5-2-5-4Z', '#7f8990')],
+  [
+    'Mill',
+    p('m11 28 2-14h6l2 14Z', PALE) +
+      p('m12 14 4-6 4 6Z', RED) +
+      p(
+        'm16 13 9-10 3 3-10 9ZM16 13l10 9-3 3-9-10ZM16 13 7 23l-3-3 10-9ZM16 13 6 4l3-3 9 10Z',
+        '#efe1bd',
+        'stroke-width="1.5"',
+      ),
+  ],
+  [
+    "Fisherman's house",
+    p('M3 16c5-8 14-9 19-1l7-5c-1 4-1 8 0 12l-7-5c-5 8-14 7-19-1Z', BLUE) +
+      disc(8.5, 14.5, 1.3, '#2b2118') +
+      p('M13 12c2 2 2 5 0 8'),
+  ],
+  [
+    'Chapel',
+    p('M9 16h16v12H9Z', PALE) + p('M7 17l9-7 11 7Z', RED) + p('M12 28v-8c0-3 6-3 6 0v8Z', GOLD) + p('M16 10V1M13 4h6'),
+  ],
+];
 const AUTO = (body: string) =>
     body + p('m25 1 1.6 4.4L31 7l-4.4 1.6L25 13l-1.6-4.4L19 7l4.4-1.6Z', GOLD, 'stroke-width="1.4"'),
   pine = (x: number, y: number, k: number, fill = '#5f8a4a') =>

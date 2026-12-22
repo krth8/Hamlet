@@ -285,7 +285,8 @@ input::-moz-range-thumb {
   border-radius: 50%;
   background: #7d9a45;
 }
-#sel [data-k][aria-pressed='true'] {
+#sel [data-k][aria-pressed='true'],
+#sel [data-u][aria-pressed='true'] {
   background: #dda63f88;
   box-shadow: inset 0 0 0 2px var(--ink);
 }
@@ -296,6 +297,14 @@ input::-moz-range-thumb {
   border: 0;
   border-left: 1px solid var(--hair);
 }
+#uses[hidden] {
+  display: none;
+}
+#uses button {
+  flex: 0 1 40px;
+  min-width: 0;
+}
+#uses,
 #roofs {
   display: flex;
   justify-content: center;

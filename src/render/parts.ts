@@ -222,12 +222,31 @@ function wheel() {
     }
   }
   add(0.16, 0.16, 1.5, 0, 0);
+  return join(parts);
+}
+function join(parts: T.BufferGeometry[]) {
   const g = new T.BufferGeometry();
   for (const name of ['position', 'normal']) {
     const all = parts.flatMap((p) => Array.from(p.toNonIndexed().attributes[name]!.array));
     g.setAttribute(name, new T.Float32BufferAttribute(all, 3));
   }
   return g;
+}
+/** The four sails of a mill, radius 1: their cloth, or the wood it is tied to */
+function sails(cloth: boolean) {
+  const parts: T.BufferGeometry[] = [];
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4,
+      add = (w: number, h: number, d: number, x: number, y: number, z: number) =>
+        parts.push(new T.BoxGeometry(w, h, d).translate(x, y, z).rotateZ(a));
+    if (cloth) add(0.21, 0.7, 0.025, 0.13, 0.62, 0.02);
+    else {
+      add(0.05, 1, 0.07, 0, 0.5, 0);
+      add(0.02, 0.72, 0.045, 0.24, 0.62, 0.02);
+      for (let k = 0; k < 6; k++) add(0.25, 0.018, 0.05, 0.12, 0.28 + k * 0.137, 0.025);
+    }
+  }
+  return join(parts);
 }
 /** Window panes mirror a little sky, and flash when the sun or moon stands right */
 function pane(s: Shader) {
@@ -306,6 +325,8 @@ const shapes: Record<PartName, [T.BufferGeometry, (s: Shader) => void, Gloss?]> 
   drum: [new T.CylinderGeometry(0.5, 0.5, 1, 16), clad, [0.12, 16]],
   spire: [new T.ConeGeometry(0.5, 1, 16), clad, [0.26, 24]],
   wheel: [wheel(), turning],
+  sail: [sails(true), turning],
+  spar: [sails(false), turning],
 };
 const meshes = {} as Record<PartName, T.InstancedMesh>;
 for (const k of partNames) {

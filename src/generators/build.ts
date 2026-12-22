@@ -4,7 +4,8 @@ import { banks, outside } from '../core/terrain';
 import { localStyle, st } from '../core/village';
 import type { House, Pt, Stroke, Tree, Yard } from '../core/types';
 import { grown, outline } from '../core/yards';
-import { survey, type Place } from '../world/place';
+import { meetings, survey, type Place } from '../world/place';
+import { suggest } from '../world/suggest';
 import { answer, type Answer, type Thing } from '../world/rules';
 import { autoBridges, bridge } from './bridge';
 import { house } from './house';
@@ -178,9 +179,11 @@ export function buildParts() {
   for (const l of st.lamps)
     chunk('l' + l.s, [l.x, l.z, l.k, l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
   plans.clear();
+  const crossings = meetings(),
+    suits = suggest(crossings);
   for (const h of st.houses) {
     const lod = lods.get(h.s) ?? 0;
-    const p = plan(h);
+    const p = plan(h, st.houses, suits.get(h));
     plans.set(h.s, p);
     chunk('h' + h.s, [lod, h.x, h.z, h.a, h.born, h.y.toFixed(3), JSON.stringify(p)].join(), () =>
       h.r ? tower(h, p, lod) : house(h, p, lod),
@@ -190,7 +193,10 @@ export function buildParts() {
     const style = y.k ? 0 : styleBy(y, 14);
     chunk('y' + y.s, [y.p, y.k, y.born, style, under(y)].join(), () => yard(y, style));
   }
-  const place = survey(st.houses.filter((h) => plans.get(h.s)?.kind === 'barn'));
+  const place = survey(
+    st.houses.filter((h) => plans.get(h.s)?.kind === 'barn'),
+    crossings,
+  );
   world = { place, ...answer(place) };
   const cells = new Map<string, Thing[]>();
   for (const t of world.things) {

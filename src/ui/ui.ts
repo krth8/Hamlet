@@ -1,6 +1,8 @@
 import { mark, canUndo, st, undo, wipe } from '../core/village';
 import type { SculptMode } from '../core/sculpt';
 import type { House } from '../core/types';
+import { BARN, HOME } from '../core/uses';
+import { plans } from '../generators/build';
 import { styleOf } from '../generators/plan';
 import { STYLES } from '../generators/style';
 import { ring } from '../input/ring';
@@ -19,7 +21,7 @@ import {
   SETTINGS,
   SHIELD,
   SKIES,
-  BARN,
+  USES,
   TOOLS,
   UNDO,
   YES,
@@ -77,10 +79,11 @@ function showPopup() {
     $('sel')
       .querySelectorAll<HTMLElement>('[data-k]')
       .forEach((b) => press(b, STYLES[+b.dataset.k!] === style));
-    const barn = $('sel').querySelector<HTMLElement>('[data-u]')!;
-    press(barn, h.u === 1);
-    barn.hidden = !!h.r;
-    (barn.nextElementSibling as HTMLElement).hidden = !!h.r;
+    const use = h.u ?? (plans.get(h.s)?.kind === 'barn' ? BARN : plans.get(h.s)?.use || HOME);
+    $('uses').hidden = !!h.r;
+    $('uses')
+      .querySelectorAll<HTMLElement>('[data-u]')
+      .forEach((b) => press(b, +b.dataset.u! === use));
   }
   placePopup();
 }
@@ -176,7 +179,7 @@ export function startUi() {
       .join('') +
     `<label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label></div>`;
   $('sel').innerHTML =
-    `<button data-u ${named(BARN[0])}>${svg(BARN[1])}</button><hr>` +
+    `<div id="uses">${USES.map(([n, i], k) => `<button data-u="${k ? k : 9}" ${named(n)}>${svg(i, 32)}</button>`).join('')}</div>` +
     BUILDS.map(([n, i], k) => `<button data-k="${k}" ${named(n)}>${svg(i)}</button>`).join('') +
     '<hr>' +
     Object.entries(HOUSE)
@@ -284,8 +287,9 @@ export function startUi() {
       h.k = +k;
       h.born = U.t.value;
     } else if (u !== undefined) {
-      if (h.u) delete h.u;
-      else h.u = 1;
+      // the one it already was told to be: back to what suits it
+      if (h.u === +u) delete h.u;
+      else h.u = +u;
       h.born = U.t.value;
     } else if (c) h.c = +c;
     showPopup();

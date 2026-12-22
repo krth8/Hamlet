@@ -2,7 +2,7 @@ import { mix } from '../core/math';
 import type { Pt } from '../core/types';
 
 /** What someone can be busy with while standing still. The order is known to the shader in render/creatures. */
-export const ACTS = ['stand', 'eat', 'rest', 'talk', 'work', 'wave'] as const;
+export const ACTS = ['stand', 'eat', 'rest', 'talk', 'work', 'wave', 'sit', 'craft', 'fish'] as const;
 export type Act = (typeof ACTS)[number];
 export type Look = 'sheep' | 'hen' | 'duck' | 'cap' | 'dress' | 'hat' | 'rider';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */

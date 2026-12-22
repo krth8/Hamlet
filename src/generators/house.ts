@@ -5,7 +5,9 @@ import { P, RY, T, any, begin, clear, faces, ground, mul, now, spot, type Face }
 import { setBorn } from './parts';
 import type { Plan, Side } from './plan';
 import { leanRoof, roof } from './roof';
+import { BAKERY, CHAPEL, SMITHY } from '../core/uses';
 import { FH, type Wall } from './style';
+import { trade } from './trade';
 import { PASS_TOP, storey, type Gaps } from './walls';
 
 interface Window extends D.WindowOptions {
@@ -96,6 +98,13 @@ export function house(h: House, p: Plan, lod = 0) {
         });
       }
     }
+  // an oven or a hearth stands against the wall
+  const hot = p.stall && (p.use === SMITHY ? p.stall.u - 0.75 : p.use === BAKERY ? p.stall.u + 1.3 : null);
+  if (hot !== null)
+    for (let i = windows.length; i--;) {
+      const o = windows[i]!;
+      if (!o.f && o.s === p.stall!.s && Math.abs(o.u - hot) < 0.95) windows.splice(i, 1);
+    }
   const frame = style.name === 'stone' ? 0.24 : 0.14;
   for (let f = 0; f < n; f++) {
     const gaps: Gaps = {};
@@ -146,7 +155,7 @@ export function house(h: House, p: Plan, lod = 0) {
   }
 
   // the main roof
-  const attic = !p.hip && p.rise > 1.3 && !barn ? p.rise * 0.32 : undefined;
+  const attic = !p.hip && p.rise > 1.3 && !barn && p.use !== CHAPEL ? p.rise * 0.32 : undefined;
   const W = w + grow(n - 1),
     K = d + grow(n - 1),
     top = n * FH,
@@ -165,6 +174,7 @@ export function house(h: House, p: Plan, lod = 0) {
   if (attic) for (const s of p.ridge ? [0, 2] : [1, 3]) D.windowAt(high[s]!.m, 0, top + attic, 0.42, 0.5);
   if (barn) for (const s of p.ridge ? [0, 2] : [1, 3]) hatch(high[s]!.m, top);
 
+  if (p.use > 1) trade(p, low, rf, along, across, top);
   if (p.wing) wing(p, walls, flowers);
   if (p.lean >= 0) D.leanTo(low[p.lean]!.m, low[p.lean]!.len);
   if (p.oriel) D.orielAt(at(Math.min(1, n - 1))[p.oriel.s]!.m, p.oriel.u, FH);
@@ -352,10 +362,10 @@ function life(p: Plan, low: Face[], windows: Window[]) {
   const free = (s: Side, u: number, half = 0.4) =>
     !p.doors.some((o) => o[0] === s && Math.abs(o[1] - u) < half + 0.75) &&
     !(p.pass?.axis === s % 2) &&
-    ![p.lean, p.garden, p.wheel?.s, p.wing?.s, ...p.decks].includes(s) &&
+    ![p.lean, p.garden, p.stall?.s, p.wheel?.s, p.wing?.s, ...p.decks].includes(s) &&
     clear(low[s]!.m, u, 0.4, 0.6) &&
     Math.abs(ground(low[s]!.m, u, 0.6)) < 0.35;
-  if (p.busy && ds >= 0 && !passing) {
+  if (p.busy && !p.use && ds >= 0 && !passing) {
     const e = du > 0 ? -1 : 1;
     if (r() < 0.6 && p.n > 1) D.sign(front.m, du + e * 0.95);
     D.wallLamp(front.m, du - e * 0.72, 1.45);

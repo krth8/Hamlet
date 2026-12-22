@@ -26,7 +26,7 @@ export interface Place {
 /** How near a barn must stand to the land it belongs to */
 const REACH = 9;
 
-export function survey(barns: House[]): Place {
+export function survey(barns: House[], crossings: Crossing[]): Place {
   const areas: Area[] = [];
   for (const yard of st.yards) {
     const p = outline(yard, (a, b) => st.houses.some((h) => outside(h, ...a) < 1.5 && outside(h, ...b) < 1.5));
@@ -39,10 +39,10 @@ export function survey(barns: House[]): Place {
     }
     areas.push({ yard, p, size: areaOf(p), barn });
   }
-  return { areas, crossings: crossings() };
+  return { areas, crossings };
 }
 
-function crossings(): Crossing[] {
+export function meetings(): Crossing[] {
   const cells = new Map<string, [Pt, number][]>(),
     out: Crossing[] = [],
     cell = 0.8,

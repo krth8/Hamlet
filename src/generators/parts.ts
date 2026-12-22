@@ -17,7 +17,9 @@ export type PartName =
   | 'slab'
   | 'drum'
   | 'spire'
-  | 'wheel';
+  | 'wheel'
+  | 'sail'
+  | 'spar';
 /** Flat arrays of one kind of building part. The renderer draws them directly; generators only fill them. */
 export class Batch {
   count = 0;
@@ -41,9 +43,9 @@ export const batches: Record<PartName, Batch> = {
   stone: new Batch(60000),
   box: new Batch(40000),
   tile: new Batch(40000),
-  glass: new Batch(6000),
+  glass: new Batch(7000),
   gable: new Batch(200),
-  cyl: new Batch(1500),
+  cyl: new Batch(4000),
   cone: new Batch(9000),
   trunk: new Batch(9000),
   leaf: new Batch(12000),
@@ -57,6 +59,9 @@ export const batches: Record<PartName, Batch> = {
   spire: new Batch(600),
   // a whole water wheel, turning about its own middle
   wheel: new Batch(60),
+  // the cloth and the wood of the sails of a mill
+  sail: new Batch(40),
+  spar: new Batch(40),
 };
 export const partNames = Object.keys(batches) as PartName[];
 
