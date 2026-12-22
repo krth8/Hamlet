@@ -7,6 +7,7 @@ import { cs, ct, lim } from './input/camera';
 import { forgetBeings } from './life/life';
 import { renewBackdrop } from './render/backdrop';
 import { draw } from './render/post';
+import { forgetFields } from './render/fields';
 import { forgetRocks } from './render/rocks';
 import { cv, setLight } from './render/stage';
 import { newSlot, picture, readSave, saveNow, turnTo } from './save';
@@ -40,6 +41,7 @@ export function overlook() {
 function arrive() {
   renewBackdrop();
   forgetRocks();
+  forgetFields();
   forgetChunks();
   forgetBeings();
   overlook();

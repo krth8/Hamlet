@@ -1,14 +1,19 @@
 import * as T from 'three/webgpu';
-import { CELLS, H, N, SIDE, TILES, mask, opened } from '../core/grid';
+import { CELLS, H, N, SIDE, TILES, at, band, mask, opened } from '../core/grid';
+import { wild } from '../core/wild';
 import { U } from './stage';
 import { texture } from './tsl';
 
-/** Ground heights and wear for the shaders, one layer per tile. Edges are repeated so every tile blends into the next. */
+/**
+ * Ground heights and wear for the shaders, one layer per tile. Edges are repeated so every tile blends into the next, and
+ * the heights have one more corner on every side, so the slope is known at the edges too.
+ */
 const L = CELLS + 1,
-  heights = new Float32Array(L * L * TILES),
+  R = L + 2,
+  heights = new Float32Array(R * R * TILES),
   wear = new Uint8Array(L * L * TILES * 4),
   known = new Uint8Array(TILES);
-const texH = new T.DataArrayTexture(heights, L, L, TILES),
+const texH = new T.DataArrayTexture(heights, R, R, TILES),
   texM = new T.DataArrayTexture(wear, L, L, TILES),
   texO = new T.DataTexture(known, SIDE, SIDE, T.RedFormat);
 texH.format = T.RedFormat;
@@ -24,17 +29,38 @@ for (const t of [texH, texM]) {
   t.onUpdate = () => void sent.add(t);
   t.needsUpdate = true;
 }
+/** Height of any corner. Closed tiles have none stored, so it is worked out, once. */
+const beyond = new Map<number, number>();
+function corner(i: number, j: number) {
+  if (i >= 0 && j >= 0 && i < N && j < N && opened[band[j]! * SIDE + band[i]!]) return H[j * N + i]!;
+  const key = (j + 1) * (N + 2) + i + 1;
+  let h = beyond.get(key);
+  if (h === undefined) beyond.set(key, (h = wild(at(i), at(j))));
+  return h;
+}
+/** Another landscape */
+export const forgetFields = () => beyond.clear();
 export function sendTile(t: number) {
   known[t] = opened[t]! * 255;
   texO.needsUpdate = true;
   if (!opened[t]) return;
-  const from = Math.floor(t / SIDE) * CELLS * N + (t % SIDE) * CELLS;
+  const i0 = (t % SIDE) * CELLS,
+    j0 = Math.floor(t / SIDE) * CELLS,
+    from = j0 * N + i0;
   for (let j = 0; j < L; j++) {
     const a = from + j * N,
       b = (t * L + j) * L;
-    heights.set(H.subarray(a, a + L), b);
+    heights.set(H.subarray(a, a + L), (t * R + j + 1) * R + 1);
     wear.set(mask.subarray(a * 4, (a + L) * 4), b * 4);
   }
+  for (let k = -1; k <= L; k++)
+    for (const [i, j] of [
+      [k, -1],
+      [k, L],
+      [-1, k],
+      [L, k],
+    ] as const)
+      heights[(t * R + j + 1) * R + i + 1] = corner(i0 + i, j0 + j);
   for (const x of [texH, texM]) {
     if (sent.has(x)) x.addLayerUpdate(t);
     x.needsUpdate = true;

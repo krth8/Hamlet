@@ -9,13 +9,14 @@ import { busy, listen, tick } from './input/pointer';
 import { growFlora, showFlora } from './render/flora';
 import { growGrass, moveGrass, quality, thin } from './render/grass';
 import { lightLamps } from './render/lamps';
+import { pick } from './render/herd';
 import { detailRocks } from './render/rocks';
 import { drawCreatures } from './render/creatures';
 import { stepLife } from './life/life';
 import { stepSection } from './render/section';
 import { detailGround } from './render/ground';
 import { FX, PH, PW, draw, paintGrass } from './render/post';
-import { R3, U, haze, redrawShadows, scene, setLight, shade, turnLight, turning } from './render/stage';
+import { R3, U, gpu, haze, redrawShadows, scene, setLight, shade, turnLight, turning } from './render/stage';
 import { pickDetail } from './lod';
 import { farCrowns } from './render/parts';
 import { explore } from './explore';
@@ -27,6 +28,7 @@ import { placeGrips } from './ui/grips';
 import { placeKnobs } from './ui/knobs';
 import { changed, panelOpen, showSpeed, startUi, ui } from './ui/ui';
 
+const backend = (R3.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU (basic)' : 'WebGL';
 let frame = 0,
   last = 0,
   counted = 0,
@@ -39,7 +41,8 @@ for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown'])
 /** Step resolution, then grass, down when the device cannot hold 50 frames a second. */
 function adapt(ms: number) {
   average = average ? average * 0.95 + ms * 0.05 : ms;
-  if (++counted % 30 === 0 && panelOpen()) showSpeed(`${Math.round(1000 / average)} fps · ${PW} × ${PH}`);
+  if (++counted % 30 === 0 && panelOpen())
+    showSpeed(`${Math.round(1000 / average)} fps · ${PW} × ${PH} · ${gpu ? 'WebGPU' : backend}`);
   if (counted < 76 || average < 20 || cuts > 3) return;
   cuts++;
   counted = average = 0;
@@ -89,14 +92,14 @@ export function step(now: number) {
     if (frame % (touch ? 3 : 2) === 0 || run.shadow <= 0) redrawShadows();
   }
   pickDetail();
-  farCrowns(cs.d > (touch ? 40 : 70));
+  farCrowns(cs.d);
   placeKnobs();
   placeGrips();
+  pick();
   draw(dt);
 }
 
 async function start() {
-  await R3.init();
   const saved = readSave();
   if (saved) {
     unpack(saved);

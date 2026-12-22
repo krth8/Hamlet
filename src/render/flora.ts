@@ -1,10 +1,12 @@
 import * as T from 'three/webgpu';
 import { TILE } from '../core/grid';
+import { mark } from '../core/marks';
 import { clamp, noise } from '../core/math';
 import { touch } from '../state';
 import { SPROUTS, chartWoods, sprouts, type SproutKind } from '../world/nature';
+import { Herd } from './herd';
 import { patch } from './patch';
-import { U, scene } from './stage';
+import { U, gpu, scene } from './stage';
 import {
   type Bit,
   attribute,
@@ -17,6 +19,7 @@ import {
   sin,
   spot,
   ss,
+  tint,
   varyingProperty,
   vec2,
   vec3,
@@ -180,9 +183,14 @@ const SWAY: Record<SproutKind, number> = { reed: 0.12, lily: 0, fern: 0.07, flow
 if (touch) for (const k of SPROUTS) ROOM[k] = Math.round(ROOM[k] * 0.6);
 
 const tone: Bit = varyingProperty('vec3', 'vTone');
-const mine = (m: T.InstancedMesh) => m.geometry.attributes.aMine as T.InstancedBufferAttribute;
+interface Bed {
+  marks: Float32Array;
+  count: number;
+  meshes: T.Mesh[];
+  send(): void;
+}
 const beds = Object.fromEntries(
-  SPROUTS.map((kind) => {
+  SPROUTS.map((kind): [SproutKind, Bed] => {
     const material = patch({
       gloss: [0.08, 14, 1],
       side: T.DoubleSide,
@@ -197,7 +205,7 @@ const beds = Object.fromEntries(
           o = I.element(3).xz.toVar();
         tone.assign(
           attribute('aColor', 'vec3')
-            .mul(mix(vec3(1), attribute('aMine', 'vec3'), attribute('aOwn', 'float')))
+            .mul(mix(vec3(1), tint(), attribute('aOwn', 'float')))
             .mul(ss(0, 0.45, p.y).mul(0.42).add(0.72)),
         );
         if (SWAY[kind])
@@ -212,17 +220,42 @@ const beds = Object.fromEntries(
     // and no ink around something as small as a flower
     material.depthWrite = kind !== 'flower';
     const g = SHAPES[kind](),
-      m = new T.InstancedMesh(g, material, ROOM[kind]);
-    g.setAttribute('aMine', new T.InstancedBufferAttribute(new Float32Array(ROOM[kind] * 3), 3));
-    m.count = 0;
+      marks = new Float32Array(ROOM[kind] * 16),
+      order = kind === 'flower' ? 0.6 : 0;
+    if (gpu) {
+      const herd = new Herd(marks, { material, near: g, shadow: kind === 'bush', order }),
+        bed: Bed = {
+          marks,
+          count: 0,
+          meshes: herd.meshes,
+          send() {
+            herd.count = bed.count;
+            herd.send(0, bed.count);
+          },
+        };
+      return [kind, bed];
+    }
+    const m = new T.InstancedMesh(g, material, 0),
+      own = (m.instanceMatrix = new T.InstancedBufferAttribute(marks, 16));
     m.frustumCulled = false;
     m.receiveShadow = true;
     m.castShadow = kind === 'bush';
-    if (kind === 'flower') m.renderOrder = 0.6;
+    m.renderOrder = order;
     scene.add(m);
-    return [kind, m];
+    const bed: Bed = {
+      marks,
+      count: 0,
+      meshes: [m],
+      send() {
+        m.count = bed.count;
+        own.clearUpdateRanges();
+        own.addUpdateRange(0, bed.count * 16);
+        own.needsUpdate = true;
+      },
+    };
+    return [kind, bed];
   }),
-) as unknown as Record<SproutKind, T.InstancedMesh>;
+) as unknown as Record<SproutKind, Bed>;
 
 const M = new T.Matrix4(),
   Q = new T.Quaternion(),
@@ -235,31 +268,27 @@ export function growFlora() {
   const { x: cx, y: cz } = U.gc.value,
     n = Object.fromEntries(SPROUTS.map((k) => [k, 0])) as Record<SproutKind, number>;
   for (const s of sprouts(cx, cz, SIZE)) {
-    const i = n[s.kind],
-      m = beds[s.kind];
+    const i = n[s.kind];
     if (i >= ROOM[s.kind]) continue;
     // low at the edge of the square, so nothing pops up as it moves
     const edge = clamp((SIZE / 2 - Math.max(Math.abs(s.x - cx), Math.abs(s.z - cz))) / 5, 0, 1),
       size = s.size * edge;
     if (size < 0.1) continue;
     n[s.kind]++;
-    m.setMatrixAt(i, M.compose(V.set(s.x, s.y - 0.01, s.z), Q.setFromAxisAngle(UP, s.tint * 40), Z.setScalar(size)));
+    M.compose(V.set(s.x, s.y - 0.01, s.z), Q.setFromAxisAngle(UP, s.tint * 40), Z.setScalar(size));
     const l = TINTS[s.kind],
       // flowers of a meadow keep to a few colours
       t = s.kind === 'flower' ? noise(s.x * 0.16 + 3, s.z * 0.16) * 1.6 + s.tint * 0.3 : s.tint;
     C.set(l[Math.floor((t % 1) * l.length)]!).multiplyScalar(0.9 + s.tint * 0.2);
-    mine(m).setXYZ(i, C.r, C.g, C.b);
+    mark(beds[s.kind].marks, i, M, C);
   }
   for (const k of SPROUTS) {
     beds[k].count = n[k];
-    for (const a of [beds[k].instanceMatrix, mine(beds[k])]) {
-      a.clearUpdateRanges();
-      a.addUpdateRange(0, n[k] * a.itemSize);
-      a.needsUpdate = true;
-    }
+    beds[k].send();
   }
 }
 /** Too small to see from far away */
 export function showFlora(dist: number) {
-  for (const k of SPROUTS) beds[k].visible = beds[k].count > 0 && dist < (k === 'bush' || k === 'reed' ? 110 : 75);
+  for (const k of SPROUTS)
+    for (const m of beds[k].meshes) m.visible = beds[k].count > 0 && dist < (k === 'bush' || k === 'reed' ? 110 : 75);
 }

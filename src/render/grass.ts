@@ -2,13 +2,20 @@ import * as T from 'three/webgpu';
 import { C, H, N, SIDE, TILE, band, gx, mask, opened } from '../core/grid';
 import { clamp, noise, rng, ss } from '../core/math';
 import { touch } from '../state';
-import { painted } from './glsl';
+import { drop, hAt, inTile, mAt, open, painted } from './glsl';
+import { Order, assign, player, stir } from './herd';
 import { gloss, patch } from './patch';
-import { U, scene } from './stage';
+import { U, gpu, scene } from './stage';
 import {
   type Bit,
+  Fn,
+  If,
+  abs,
   attribute,
   cos,
+  float,
+  floor,
+  instanceIndex,
   max,
   mix,
   normalLocal,
@@ -18,18 +25,67 @@ import {
   shared,
   sin,
   sqrt,
+  ss as fade,
   step,
+  tsl,
   varyingProperty,
   vec3,
+  vec4,
 } from './tsl';
 let grass: T.Mesh<T.InstancedBufferGeometry>,
   blades = 0;
+
 export const quality = { grass: 1 };
-const GN = touch ? 30000 : 60000,
+const GN = (touch ? 30000 : 60000) * (gpu ? 1.5 : 1),
   gO = new Float32Array(GN * 4),
   gA = new Float32Array(GN * 4),
   gB = new Float32Array(GN * 3),
-  gWide = shared(1);
+  gWide = shared(1),
+  /** how many of the places are in use */
+  gMany = shared(1);
+
+/** Has the GPU find out where grass grows, in each frame and only where the player looks. The same rules as in `growGrass`. */
+function sow(shape: T.BufferGeometry) {
+  const places: Bit = tsl.storage(new T.StorageBufferAttribute(gO, 4), 'vec4', GN).toReadOnly(),
+    a = new T.StorageInstancedBufferAttribute(new Float32Array(GN * 4), 4),
+    n = new T.StorageInstancedBufferAttribute(new Float32Array(GN * 4), 4),
+    [toA, toN]: Bit[] = [a, n].map((b) => tsl.storage(b, 'vec4', GN)),
+    order = new Order(shape),
+    run = Fn(() => {
+      const o = places.element(instanceIndex).toVar(),
+        from = U.gc.sub(TILE / 2),
+        // fixed places that repeat from square to square, so tufts stay put as the square moves
+        w = o.xy
+          .sub(from)
+          .sub(floor(o.xy.sub(from).div(TILE)).mul(TILE))
+          .add(from)
+          .toVar(),
+        off = abs(w.sub(U.gc)).toVar(),
+        size = o.w.mul(fade(28, 20, max(off.x, off.y))).toVar();
+      If(float(instanceIndex).lessThan(gMany).and(size.greaterThan(0.08)).and(open(w)), () => {
+        const h = hAt(w).toVar(),
+          at = vec3(w.x, h.sub(0.02), w.y).toVar();
+        If(h.greaterThan(0.46).and(player.sees(at, 0.8)), () => {
+          const m = mAt(w).toVar();
+          If(m.r.lessThan(0.3).and(m.g.lessThan(0.45)).and(m.b.lessThan(0.6)), () => {
+            const [t, u] = inTile(w),
+              s = drop(t, floor(u.add(0.5))).toVar(),
+              ny = float(2 * C)
+                .div(sqrt(s.dot(s).add(4 * C * C)))
+                .toVar();
+            size.mulAssign(fade(0.45, 0.75, h).mul(fade(0.76, 0.86, ny)));
+            If(size.greaterThan(0.08), () => {
+              const k = order.take();
+              toA.element(k).assign(vec4(at, size));
+              toN.element(k).assign(vec4(s.mul(ny).div(2 * C), o.z, 0));
+            });
+          });
+        });
+      });
+    })().compute(GN, [64]);
+  assign('player', { run, orders: [order], on: () => U.gc.value.x < 1e5 });
+  return order.drawn({ aA: a, aN: n });
+}
 {
   const g = Object.assign(new T.InstancedBufferGeometry(), { instanceCount: 0 }),
     p: number[] = [];
@@ -65,12 +121,16 @@ const GN = touch ? 30000 : 60000,
       o = r();
     gO.set([x, z, o, (0.55 + 0.9 * o) * (0.6 + 0.8 * noise(x * 0.5, z * 0.5))], i * 4);
   }
-  g.setAttribute('aA', new T.InstancedBufferAttribute(gA, 4));
-  g.setAttribute('aN', new T.InstancedBufferAttribute(gB, 3));
+  let drawn: T.InstancedBufferGeometry = g;
+  if (gpu) drawn = sow(g);
+  else {
+    g.setAttribute('aA', new T.InstancedBufferAttribute(gA, 4));
+    g.setAttribute('aN', new T.InstancedBufferAttribute(gB, 3));
+  }
   const tone: Bit = varyingProperty('vec3', 'vTone'),
     tip: Bit = varyingProperty('float', 'vTip');
   const m = new T.Mesh(
-    g,
+    drawn,
     patch({
       gloss: [0.2, 14, 1],
       side: T.DoubleSide,
@@ -138,6 +198,7 @@ export function moveGrass(x: number, z: number) {
 /** Tufts have fixed places that repeat from square to square, so they stay put as the square moves. */
 const place = (v: number, c: number) => c + ((((v - c + TILE / 2) % TILE) + TILE) % TILE) - TILE / 2;
 export function growGrass() {
+  if (gpu) return stir();
   const { x: cx, y: cz } = U.gc.value;
   let n = 0;
   for (let i = 0; i < GN; i++) {
@@ -191,6 +252,11 @@ export function growGrass() {
 /** Fewer, wider blades when zoomed out */
 export function thin(dist: number) {
   const f = clamp(44 / dist, touch ? 0.4 : 0.7, 1) * quality.grass * (1 - 0.86 * U.ink.value);
-  grass.geometry.instanceCount = (blades * f) | 0;
   gWide.value = Math.min(1.7, 1 / Math.sqrt(f));
+  if (gpu) {
+    if (gMany.value !== GN * f) stir();
+    gMany.value = GN * f;
+    return;
+  }
+  grass.geometry.instanceCount = (blades * f) | 0;
 }

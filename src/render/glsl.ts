@@ -61,10 +61,20 @@ export const open = (w: Bit): Bit => {
     bool(false),
   );
 };
-/** Height of open land */
-export const hAt = (w: Bit): Bit => {
-  const t = clamp(tileAt(w), 0, SIDE - 1).toVar(),
-    u = clamp(
+/** Height of a corner of a tile. There is one beyond every edge as well. */
+export const node = (t: Bit, i: Bit): Bit => textureLoad(U.H, ivec2(i.add(1))).depth(int(t)).r;
+/** How much lower the ground is a step on than a step back, along x and z */
+export const drop = (t: Bit, i: Bit): Bit =>
+  vec2(
+    node(t, i.sub(vec2(1, 0))).sub(node(t, i.add(vec2(1, 0)))),
+    node(t, i.sub(vec2(0, 1))).sub(node(t, i.add(vec2(0, 1)))),
+  );
+/** Which tile some open land is in, and where in it, in cells */
+export const inTile = (w: Bit): [t: Bit, u: Bit] => {
+  const t = clamp(tileAt(w), 0, SIDE - 1).toVar();
+  return [
+    t.y.mul(SIDE).add(t.x),
+    clamp(
       w
         .add(S / 2)
         .sub(t.mul(TILE))
@@ -72,11 +82,13 @@ export const hAt = (w: Bit): Bit => {
       0,
       CELLS - 0.001,
     ).toVar(),
+  ];
+};
+/** Height of open land */
+export const hAt = (w: Bit): Bit => {
+  const [t, u] = inTile(w),
     i = floor(u).toVar();
-  return four(
-    (x, y) => textureLoad(U.H, ivec2(i.add(vec2(x, y)))).depth(int(t.y.mul(SIDE).add(t.x))).r,
-    u.sub(i).toVar(),
-  );
+  return four((x, y) => node(t, i.add(vec2(x, y))), u.sub(i).toVar());
 };
 /** Height of any land: three grids stacked in one texture, each three times coarser than the last, on the same corners as the land around the start area */
 export const wAt = (w: Bit): Bit => {

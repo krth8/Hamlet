@@ -4,6 +4,8 @@ import * as T from 'three/webgpu';
 /** A piece of shader. Three's own types for these are deep enough to slow the checker down, so they are left loose. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Bit = any;
+/** Those only needed where the GPU works things out by itself, see herd.ts */
+export const tsl = N as Bit;
 export const {
   Break,
   Discard,
@@ -98,9 +100,32 @@ export const func = (name: string, type: string, inputs: Record<string, string>,
     inputs: Object.entries(inputs).map(([name, type]) => ({ name, type })),
   });
 
-const matrix: Bit = N.nodeObject(new (T as Bit).ReferenceAttributeNode('instanceMatrix', 'mat4'));
-/** Where the instance being drawn stands */
+/**
+ * The 16 numbers of the instance being drawn: a matrix, whose last row is not needed and so holds its colour and when it
+ * was made. They come with the mesh in WebGL, and from the list of those picked by the GPU in a herd.
+ */
+class Spot extends (T as Bit).Node {
+  static get type() {
+    return 'Spot';
+  }
+  constructor() {
+    super('mat4');
+  }
+  setup({ object }: Bit) {
+    const marks = object.userData.marks;
+    if (!marks) return new (T as Bit).ReferenceAttributeNode('instanceMatrix', 'mat4');
+    return (N as Bit)
+      .storage(marks, 'mat4', marks.count)
+      .toReadOnly()
+      .onObjectUpdate((f: Bit) => f.object.userData.marks)
+      .element(attribute('iV', 'uint'));
+  }
+}
+const matrix: Bit = N.nodeObject(new (Spot as Bit)());
+/** Where the instance being drawn stands. Only the first three rows are of use as a matrix. */
 export const spot = (): Bit => matrix.toVar();
+/** The colour of the instance being drawn, for looks that are `tinted` */
+export const tint = (): Bit => varying(vec3(matrix.element(0).w, matrix.element(1).w, matrix.element(2).w));
 /** Moves a corner, and its normal, from a part to the world */
 export function place(at: Bit, I: Bit = spot(), normal: Bit = null): Bit {
   if (normal) normalLocal.assign(transformNormal(normal, I));

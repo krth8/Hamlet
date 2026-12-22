@@ -3,14 +3,15 @@ import { noise } from '../core/math';
 import { changedFrom } from '../generators/build';
 import { batches, partNames, type PartName } from '../generators/parts';
 import { FLAT, UNIT } from '../generators/masonry';
+import { touch } from '../state';
 import { vn } from './glsl';
+import { Herd } from './herd';
 import { dress, patch, type Gloss, type Look } from './patch';
-import { U, glassMat, glow, scene } from './stage';
+import { U, glassMat, glow, gpu, scene } from './stage';
 import {
   type Bit,
   abs,
   atan,
-  attribute,
   cameraPosition,
   cameraViewMatrix,
   clamp,
@@ -95,8 +96,8 @@ const part: Bit = varyingProperty('vec3', 'vPart'),
   own: Bit = varyingProperty('float', 'vOwn');
 
 /** New parts pop up: from nothing to a little too big, and back */
-function grown(p: Bit) {
-  const k = clamp(U.t.sub(attribute('aB', 'float')).div(0.45), 0, 1)
+function grown(p: Bit, I: Bit) {
+  const k = clamp(U.t.sub(I.element(3).w).div(0.45), 0, 1)
     .sub(1)
     .toVar();
   return p.mul(max(0, k.mul(k).mul(k).mul(2.7).add(k.mul(k).mul(1.7)).add(1)));
@@ -106,7 +107,7 @@ const stand =
   (move: (p: Bit, I: Bit, n: Bit) => Bit = () => 1, faces = false) =>
   () => {
     const I = spot(),
-      p = grown(positionGeometry).toVar(),
+      p = grown(positionGeometry, I).toVar(),
       n = vec3(normalGeometry).toVar();
     shadeOf.assign(move(p, I, n));
     if (faces) {
@@ -505,42 +506,56 @@ const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
   sail: [sails(true), turning],
   spar: [sails(false), turning],
 };
-const meshes = {} as Record<PartName, T.InstancedMesh>;
-for (const k of partNames) {
-  const b = batches[k],
-    [g, f, gloss] = shapes[k],
-    lit = k !== 'glass';
-  g.setAttribute('aB', new T.InstancedBufferAttribute(b.birth, 1));
-  const material: T.Material = lit ? patch({ ...f, gloss }) : dress(glassMat, f),
-    m = new T.InstancedMesh(g, material, 0);
-  m.instanceMatrix = new T.InstancedBufferAttribute(b.matrix, 16);
-  m.instanceColor = new T.InstancedBufferAttribute(b.color, 3);
-  m.frustumCulled = false;
-  m.castShadow = m.receiveShadow = lit;
-  if (k === 'straw') {
-    material.depthWrite = false;
-    m.renderOrder = 0.6;
-    m.castShadow = false;
-  }
-  scene.add(m);
-  meshes[k] = m;
-}
 /** Tree crowns are the heaviest shapes, so from afar they use rounder numbers. */
 const crown = shapes.leaf[0],
-  crownFar = blob(1);
-crownFar.setAttribute('aB', crown.attributes.aB!);
-export const farCrowns = (far: boolean) => void (meshes.leaf.geometry = far ? crownFar : crown);
+  crownFar = blob(1),
+  CROWN = touch ? 40 : 70;
+const sent = {} as Record<PartName, (from: number, n: number) => void>;
+let crowns: T.InstancedMesh | undefined;
+for (const k of partNames) {
+  const { matrix } = batches[k],
+    [g, f, gloss] = shapes[k],
+    lit = k !== 'glass',
+    material: T.Material = lit ? patch({ ...f, gloss, tinted: true }) : dress(glassMat, { ...f, tinted: true }),
+    // corn is brush marks, like grass
+    corny = k === 'straw';
+  if (corny) material.depthWrite = false;
+  if (gpu) {
+    const herd = new Herd(matrix, {
+      material,
+      near: g,
+      ...(k === 'leaf' && { simple: crownFar, far: CROWN }),
+      shadow: lit && !corny,
+      receive: lit,
+      order: corny ? 0.6 : 0,
+    });
+    sent[k] = (from, n) => {
+      herd.count = n;
+      herd.send(from, n - from);
+    };
+    continue;
+  }
+  const m = new T.InstancedMesh(g, material, 0),
+    marks = (m.instanceMatrix = new T.InstancedBufferAttribute(matrix, 16));
+  m.frustumCulled = false;
+  m.receiveShadow = lit;
+  m.castShadow = lit && !corny;
+  if (corny) m.renderOrder = 0.6;
+  scene.add(m);
+  if (k === 'leaf') crowns = m;
+  sent[k] = (from, n) => {
+    m.count = n;
+    if (from >= n) return;
+    marks.addUpdateRange(from * 16, (n - from) * 16);
+    marks.needsUpdate = true;
+  };
+}
+/** Where the GPU does not choose by itself, all crowns change at once */
+export const farCrowns = (dist: number) => {
+  if (crowns) crowns.geometry = dist > CROWN ? crownFar : crown;
+};
 
 /** Send changed instances to the GPU. */
 export function uploadParts() {
-  for (const k of partNames) {
-    const m = meshes[k],
-      from = changedFrom[k],
-      n = (m.count = batches[k].count);
-    if (from >= n) continue;
-    for (const a of [m.instanceMatrix, m.instanceColor!, m.geometry.attributes.aB as T.InstancedBufferAttribute]) {
-      a.addUpdateRange(from * a.itemSize, (n - from) * a.itemSize);
-      a.needsUpdate = true;
-    }
-  }
+  for (const k of partNames) sent[k](changedFrom[k], batches[k].count);
 }

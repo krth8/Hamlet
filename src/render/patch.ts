@@ -24,6 +24,7 @@ import {
   property,
   sin,
   ss,
+  tint,
   vec2,
   vec3,
   vec4,
@@ -128,6 +129,8 @@ export interface Look {
   gloss?: Gloss;
   /** colour, on top of that of the instance. May set `gloss` and the like. */
   color?: () => Bit;
+  /** has instances that carry a colour along with their place, see `mark` in core/marks.ts */
+  tinted?: boolean;
   /** place of a corner in the world. Has to do the instancing itself, see `place` in tsl.ts */
   at?: () => Bit;
   /** normal as the camera sees it */
@@ -147,7 +150,8 @@ export function dress<M extends T.NodeMaterial>(m: M, o: Look): M {
     shine.assign(narrow);
     own.assign(tinted);
     tilt.assign(vec3(0));
-    return vec4(vec3(o.color ? o.color() : 1), 1);
+    const c = vec3(o.color ? o.color() : 1);
+    return vec4(o.tinted ? c.mul(tint()) : c, 1);
   })();
   if (o.at) m.positionNode = Fn(o.at)();
   if (o.normal) m.normalNode = Fn(o.normal)();

@@ -4,11 +4,14 @@ import { standing } from '../world/nature';
 import { H, HOME, S, TILE, TILES, W, middle, opened, pathAt, samp } from '../core/grid';
 import { outside } from '../core/terrain';
 import { st } from '../core/village';
+import { around, mark } from '../core/marks';
 import { COARSE, NEAR, wild, wildGrid } from '../core/wild';
 import { touch } from '../state';
 import { groundMaterial } from './ground';
+import { Flocks } from './herd';
 import { patch } from './patch';
-import { U, cam, scene } from './stage';
+import { U, cam, gpu, scene } from './stage';
+import { normalGeometry, place, positionGeometry, spot } from './tsl';
 
 /**
  * Pregenerated land for everything that is not open for building: small tiles in the area that can be, with less detail
@@ -114,7 +117,14 @@ shapes.pineFar = tree([
 ]);
 shapes.leafFar = tree([[ball(0), 0, 1.3, 0, 2.2, 2.3, '#fff']]);
 
-const leaves = patch({ vertexColors: true, gloss: [0.1, 12, 1] });
+const bark = () =>
+    patch({
+      vertexColors: true,
+      tinted: true,
+      gloss: [0.1, 12, 1],
+      at: () => place(positionGeometry, spot(), normalGeometry),
+    }),
+  leaves = bark();
 const PINE = ['#56753a', '#637f3e', '#4c6b3c'],
   LEAF = ['#7c9a3f', '#8aa648', '#6b8c42', '#94a94c'];
 
@@ -128,6 +138,24 @@ interface Wood {
 const woods: Wood[] = [],
   planted: { pine: Wood; leaf: Wood }[] = [];
 const DETAIL = touch ? 45 : 90;
+/** All trees of a kind are one herd where the GPU can choose among them, tree by tree. Flocks are tiles, and after those the land around. */
+const herds = gpu
+  ? (['pine', 'leaf'] as const).map(
+      (k) =>
+        new Flocks(k === 'pine' ? 20000 : 9000, {
+          material: bark(),
+          near: shapes[k + 'Near']!,
+          simple: shapes[k + 'Far']!,
+          far: DETAIL * 1.3,
+          shadow: true,
+        }),
+    )
+  : null;
+const herdOf = (pine: boolean) => herds![pine ? 0 : 1]!;
+function settle(key: number, pine: boolean, list: WildTree[]) {
+  write(herdOf(pine).make(key, list.length), list);
+  herdOf(pine).done(key);
+}
 export function detailWoods() {
   for (const { near, far } of woods) {
     const b = far.boundingSphere!;
@@ -142,33 +170,46 @@ const M = new T.Matrix4(),
   V = new T.Vector3(),
   Z = new T.Vector3(),
   tint = new T.Color();
-function fill(m: T.InstancedMesh, list: WildTree[]) {
+function write(to: Float32Array, list: WildTree[]) {
   list.forEach((t, i) => {
-    m.setMatrixAt(i, M.compose(V.set(t.x, t.y - 0.15, t.z), Q.setFromAxisAngle(UP, t.x * 2.4), Z.setScalar(t.size)));
+    if ((i + 1) * 16 > to.length) return;
     const shades = t.pine ? PINE : LEAF;
-    m.setColorAt(i, tint.set(shades[Math.floor(t.tint * shades.length)]!).multiplyScalar(t.shade));
+    M.compose(V.set(t.x, t.y - 0.15, t.z), Q.setFromAxisAngle(UP, t.x * 2.4), Z.setScalar(t.size));
+    mark(to, i, M, tint.set(shades[Math.floor(t.tint * shades.length)]!).multiplyScalar(t.shade));
   });
+}
+function fill(m: T.InstancedMesh, list: WildTree[]) {
+  write(m.instanceMatrix.array as Float32Array, list);
   m.count = list.length;
   m.instanceMatrix.needsUpdate = true;
-  if (m.instanceColor) m.instanceColor.needsUpdate = true;
 }
 function forest(shape: string, list: WildTree[]) {
   const m = new T.InstancedMesh(shapes[shape]!, leaves, list.length);
   fill(m, list);
-  m.computeBoundingSphere();
+  // a tree is up to three and a half of its own sizes high
+  m.boundingSphere = around(m.instanceMatrix.array as Float32Array, list.length, 3.5, new T.Sphere());
   m.castShadow = m.receiveShadow = true;
   scene.add(m);
   trees.push(m);
   return m;
 }
 function plant(t: number) {
+  if (herds) {
+    const list = woodsOf(t);
+    for (const pine of [true, false])
+      settle(
+        t,
+        pine,
+        list.filter((w) => w.pine === pine),
+      );
+    return;
+  }
   const pair = (pine: boolean): Wood => {
     const list = woodsOf(t).filter((w) => w.pine === pine),
       kind = pine ? 'pine' : 'leaf',
       far = forest(kind + (ringOf(t) > 1 ? 'Far' : 'Near'), list),
       near = new T.InstancedMesh(shapes[kind + 'Near']!, leaves, 0);
     near.instanceMatrix = far.instanceMatrix;
-    near.instanceColor = far.instanceColor;
     near.count = list.length;
     near.boundingSphere = far.boundingSphere;
     // sculpting may lift trees, so allow some room
@@ -194,9 +235,17 @@ export function tendWoods(changed: Iterable<number>) {
   felled = cut;
   for (const t of todo) {
     if (still[t]) still[t]!.visible = !opened[t];
-    if (!planted[t]) continue;
+    if ((!herds && !planted[t]) || t === HOME) continue;
     const list = standing(t).map(([, w]) => w);
     for (const pine of [true, false]) {
+      if (herds) {
+        settle(
+          t,
+          pine,
+          list.filter((w) => w.pine === pine),
+        );
+        continue;
+      }
       const { near, far } = planted[t]![pine ? 'pine' : 'leaf'];
       fill(
         far,
@@ -216,6 +265,7 @@ export function renewBackdrop() {
     scene.remove(m);
     m.geometry.dispose();
   }
+  for (const h of herds ?? []) h.clear();
   for (const m of trees) {
     scene.remove(m);
     m.dispose();
@@ -248,7 +298,8 @@ export function buildBackdrop() {
       const list = grow(i * S, j * S, S, 11, 2.2);
       for (const pine of [true, false]) {
         const some = list.filter((w) => w.pine === pine);
-        if (some.length) forest(pine ? 'pineFar' : 'leafFar', some);
+        if (herds) settle(TILES + (j + 1) * 3 + i + 1, pine, some);
+        else if (some.length) forest(pine ? 'pineFar' : 'leafFar', some);
       }
     }
   // ground heights for all the land, so water knows how deep it is and draws its shore

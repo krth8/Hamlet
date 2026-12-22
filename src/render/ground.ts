@@ -1,9 +1,8 @@
 import * as T from 'three/webgpu';
-import { C, CELLS, H, N, SIDE, TILES, at, band, mask, middle, opened } from '../core/grid';
-import { wild } from '../core/wild';
+import { C, CELLS, H, N, S, SIDE, TILE, TILES, mask, middle, opened } from '../core/grid';
 import { touch } from '../state';
 import { sendTile } from './fields';
-import { fb, grassC, h21, mAt, painted, vn } from './glsl';
+import { drop, fb, grassC, h21, mAt, node, painted, vn } from './glsl';
 import { gloss, own, patch, shine, tilt } from './patch';
 import { U, cam, scene } from './stage';
 import {
@@ -22,7 +21,9 @@ import {
   max,
   mix,
   normalGeometry,
+  normalLocal,
   normalViewGeometry,
+  normalWorldGeometry,
   normalize,
   positionGeometry,
   positionWorld,
@@ -31,6 +32,7 @@ import {
   sqrt,
   ss,
   step,
+  uniform,
   varying,
   vec2,
   vec3,
@@ -66,6 +68,20 @@ const cob = func('cob', 'vec4', { p: 'vec2' }, (p) => {
   });
   return vec4(b.sub(a), h21(id.add(5)), away);
 });
+/** The tile being drawn */
+const which: Bit = uniform(0).onObjectUpdate(({ object }: Bit) => object.userData.tile);
+/** Lifts a flat tile to the shape of the land */
+function raised() {
+  const p = positionGeometry,
+    i = p.xz,
+    s = drop(which, i).toVar(),
+    from = vec2(which.mod(SIDE), floor(which.div(SIDE)))
+      .mul(TILE)
+      .sub(S / 2),
+    w = i.mul(C).add(from).toVar();
+  normalLocal.assign(normalize(vec3(s.x, 2 * C, s.y)));
+  return vec3(w.x, node(which, i).add(p.y), w.y);
+}
 const many = (x: Bit, k: number): Bit => fract(x.mul(k));
 
 /**
@@ -79,7 +95,7 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
   const color = () => {
     const at = positionWorld,
       p = at.xz.toVar(),
-      n = normalize(varying(normalGeometry)).toVar(),
+      n = normalize(start ? normalWorldGeometry : varying(normalGeometry)).toVar(),
       m = (start ? mAt(p) : vec4(0)).toVar(),
       bk = vec4(0).toVar();
     if (start) {
@@ -186,6 +202,7 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
   return patch({
     gloss: [0.05, 10],
     color,
+    at: start ? raised : undefined,
     normal: start ? () => normalize(normalViewGeometry.add(cameraViewMatrix.mul(vec4(dome, 0)).xyz)) : undefined,
   });
 }
@@ -224,56 +241,55 @@ function index(step: number) {
   return a;
 }
 
-const lands: (T.Mesh | undefined)[] = Array(TILES);
-/** Height of any corner. Closed tiles have none stored, so it is worked out. */
-const corner = (i: number, j: number) =>
-  i >= 0 && j >= 0 && i < N && j < N && opened[band[j]! * SIDE + band[i]!] ? H[j * N + i]! : wild(at(i), at(j));
+/** Corners of any tile, counted from its own. y is how far the skirts hang down. The shader finds the heights. */
+const grid = new Float32Array((L * L + 4 * L) * 3),
+  shapes = new Map<number, T.BufferGeometry>();
+for (let j = 0, k = 0; j < L; j++) for (let i = 0; i < L; i++, k += 3) grid.set([i, 0, j], k);
+for (let side = 0, k = L * L * 3; side < 4; side++)
+  for (let i = 0; i < L; i++, k += 3) {
+    const [x, z] = [
+      [i, 0],
+      [i, CELLS],
+      [0, i],
+      [CELLS, i],
+    ][side]!;
+    grid.set([x!, -SKIRT, z!], k);
+  }
+const corners = new T.BufferAttribute(grid, 3),
+  ups = new T.BufferAttribute(
+    grid.map((_, i) => (i % 3 === 1 ? 1 : 0)),
+    3,
+  );
+function shape(step: number) {
+  let g = shapes.get(step);
+  if (g) return g;
+  shapes.set(step, (g = new T.BufferGeometry()));
+  g.setAttribute('position', corners);
+  g.setAttribute('normal', ups);
+  g.setIndex(index(step));
+  return g;
+}
 
-function shape(t: number) {
+const lands: ((T.Mesh & { boundingSphere: T.Sphere }) | undefined)[] = Array(TILES);
+function lay(t: number) {
   let mesh = lands[t];
   if (!mesh) {
-    const g = new T.BufferGeometry();
-    for (const k of ['position', 'normal'])
-      g.setAttribute(k, new T.BufferAttribute(new Float32Array((L * L + 4 * L) * 3), 3));
-    g.boundingSphere = new T.Sphere();
-    mesh = lands[t] = new T.Mesh(g, material);
+    mesh = lands[t] = Object.assign(new T.Mesh(shape(1), material), { boundingSphere: new T.Sphere() });
+    mesh.userData.tile = t;
     mesh.receiveShadow = mesh.castShadow = true;
     scene.add(mesh);
   }
-  const { position, normal } = mesh.geometry.attributes as Record<string, T.BufferAttribute>,
-    p = position!.array as Float32Array,
-    n = normal!.array as Float32Array,
-    i0 = (t % SIDE) * CELLS,
-    j0 = Math.floor(t / SIDE) * CELLS;
   let low = 1e9,
     high = -1e9;
-  for (let j = 0, k = 0; j < L; j++)
-    for (let i = 0; i < L; i++, k += 3) {
-      const c = (j0 + j) * N + i0 + i,
-        inner = i > 0 && j > 0 && i < CELLS && j < CELLS,
-        h = H[c]!,
-        a = inner ? H[c - 1]! - H[c + 1]! : corner(i0 + i - 1, j0 + j) - corner(i0 + i + 1, j0 + j),
-        b = inner ? H[c - N]! - H[c + N]! : corner(i0 + i, j0 + j - 1) - corner(i0 + i, j0 + j + 1),
-        l = 1 / Math.hypot(a, b, 2 * C);
-      p[k] = at(i0 + i);
-      p[k + 1] = h;
-      p[k + 2] = at(j0 + j);
-      n[k] = a * l;
-      n[k + 1] = 2 * C * l;
-      n[k + 2] = b * l;
+  const from = Math.floor(t / SIDE) * CELLS * N + (t % SIDE) * CELLS;
+  for (let j = 0; j < L; j++)
+    for (let c = from + j * N, end = c + L; c < end; c++) {
+      const h = H[c]!;
       if (h < low) low = h;
       if (h > high) high = h;
     }
-  for (let side = 0, k = L * L * 3; side < 4; side++)
-    for (let i = 0; i < L; i++, k += 3) {
-      const from = [i, CELLS * L + i, i * L, i * L + CELLS][side]! * 3;
-      p.copyWithin(k, from, from + 3);
-      n.copyWithin(k, from, from + 3);
-      p[k + 1]! -= SKIRT;
-    }
-  position!.needsUpdate = normal!.needsUpdate = true;
   const [x, z] = middle(t);
-  mesh.geometry.boundingSphere!.set(new T.Vector3(x, (low + high) / 2, z), Math.hypot(40, (high - low) / 2 + SKIRT));
+  mesh.boundingSphere.set(new T.Vector3(x, (low + high) / 2, z), Math.hypot(40, (high - low) / 2 + SKIRT));
 }
 
 /** A number that changes when the ground near the edge of a tile does */
@@ -302,10 +318,9 @@ export function syncGround(changed: number[]) {
   }
   for (const t of all) {
     sendTile(t);
-    if (opened[t]) shape(t);
+    if (opened[t]) lay(t);
     else if (lands[t]) {
       scene.remove(lands[t]!);
-      lands[t]!.geometry.dispose();
       lands[t] = undefined;
     }
   }
@@ -315,9 +330,9 @@ export function syncGround(changed: number[]) {
 export function detailGround() {
   for (const m of lands) {
     if (!m) continue;
-    const s = m.geometry.boundingSphere!,
+    const s = m.boundingSphere,
       d = (s.center.distanceTo(cam.position) - s.radius) * (touch ? 1.6 : 1);
-    const a = index(d < 45 ? 1 : d < 110 ? 2 : d < 230 ? 4 : 8);
-    if (m.geometry.index !== a) m.geometry.setIndex(a);
+    const g = shape(d < 45 ? 1 : d < 110 ? 2 : d < 230 ? 4 : 8);
+    m.geometry = g;
   }
 }

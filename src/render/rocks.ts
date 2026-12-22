@@ -1,12 +1,25 @@
 import * as T from 'three/webgpu';
 import { TILES, middle } from '../core/grid';
+import { around, mark } from '../core/marks';
 import { hash, noise, rng } from '../core/math';
 import { rocksOf } from '../core/rocks';
 import { touch } from '../state';
 import { grassC, vn } from './glsl';
+import { Flocks } from './herd';
 import { gloss, patch } from './patch';
-import { cam, scene } from './stage';
-import { mix, normalWorldGeometry, positionWorld, ss, vec2, vec3 } from './tsl';
+import { cam, gpu, scene } from './stage';
+import {
+  mix,
+  normalGeometry,
+  normalWorldGeometry,
+  place,
+  positionGeometry,
+  positionWorld,
+  spot,
+  ss,
+  vec2,
+  vec3,
+} from './tsl';
 
 /** A boulder with a few sides knocked flat */
 function boulder(seed: number, detail: number) {
@@ -38,6 +51,8 @@ function boulder(seed: number, detail: number) {
 const near = boulder(3, 1),
   far = boulder(3, 0);
 const material = patch({
+  tinted: true,
+  at: () => place(positionGeometry, spot(), normalGeometry),
   gloss: [0.12, 16],
   color() {
     const p = positionWorld,
@@ -61,6 +76,9 @@ const fields: (T.InstancedMesh | undefined)[] = Array(TILES),
   stale = new Set<number>(),
   REACH = touch ? 130 : 190,
   DETAIL = touch ? 35 : 60;
+/** With all of them in one herd, the GPU chooses what to show */
+const all = gpu ? new Flocks(touch ? 30000 : 60000, { material, near, simple: far, far: DETAIL, shadow: true }) : null,
+  laid = new Set<number>();
 const M = new T.Matrix4(),
   Q = new T.Quaternion(),
   L = new T.Quaternion(),
@@ -71,8 +89,9 @@ const M = new T.Matrix4(),
   tint = new T.Color();
 function lay(t: number) {
   const list = rocksOf(t);
-  let m = fields[t];
-  if (!m || m.instanceMatrix.count < list.length) {
+  let m = fields[t],
+    to = all?.make(t, list.length);
+  if (!to && (!m || m.instanceMatrix.count < list.length)) {
     if (m) {
       scene.remove(m);
       m.dispose();
@@ -81,6 +100,7 @@ function lay(t: number) {
     m.castShadow = m.receiveShadow = true;
     scene.add(m);
   }
+  to ??= m!.instanceMatrix.array as Float32Array;
   list.forEach((k, i) => {
     const a = hash(i, t),
       b = hash(t, i + 9);
@@ -89,18 +109,21 @@ function lay(t: number) {
     L.setFromUnitVectors(UP, V.add(UP).normalize());
     Q.setFromEuler(E.set((a - 0.5) * 0.5, a * 40, (b - 0.5) * 0.5)).premultiply(L);
     Z.set(k.size * (1 + b * 0.5), k.size * (0.75 + a * 0.55), k.size * (0.85 + b * 0.3));
-    m.setMatrixAt(i, M.compose(V.set(k.x, k.y + k.size * 0.08, k.z), Q, Z));
-    m.setColorAt(i, tint.setRGB(1 + (a - 0.5) * 0.12, 1, 1 - (a - 0.5) * 0.12).multiplyScalar(0.88 + b * 0.3));
+    if ((i + 1) * 16 > to.length) return;
+    M.compose(V.set(k.x, k.y + k.size * 0.08, k.z), Q, Z);
+    mark(to, i, M, tint.setRGB(1 + (a - 0.5) * 0.12, 1, 1 - (a - 0.5) * 0.12).multiplyScalar(0.88 + b * 0.3));
   });
+  laid.add(t);
+  if (all) return all.done(t);
+  if (!m) return;
   m.count = list.length;
   m.instanceMatrix.needsUpdate = true;
-  if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  if (list.length) m.computeBoundingSphere();
+  m.boundingSphere = around(to, list.length, 0.75, m.boundingSphere ?? new T.Sphere());
 }
 /** The ground in these tiles changed. Those already in view are redone at once. */
 export function tendRocks(changed: Iterable<number>) {
   for (const t of changed)
-    if (fields[t]?.visible) lay(t);
+    if (all ? laid.has(t) : fields[t]?.visible) lay(t);
     else stale.add(t);
 }
 /** None of them lie where they did */
@@ -109,6 +132,8 @@ export function forgetRocks() {
     if (m) m.count = 0;
     stale.add(t);
   });
+  all?.clear();
+  laid.clear();
 }
 /** Show the rocks around the camera. Tiles are worked out as they come near, at most one a frame. */
 export function detailRocks() {
@@ -118,7 +143,7 @@ export function detailRocks() {
     const [x, z] = middle(t),
       d = Math.hypot(Math.hypot(x - cam.position.x, z - cam.position.z) * 0.9, cam.position.y * 0.6) - 28,
       m = fields[t];
-    if (d < best && (!m || stale.has(t))) {
+    if (d < best && (!laid.has(t) || stale.has(t))) {
       best = d;
       next = t;
     }

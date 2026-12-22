@@ -1,4 +1,5 @@
 import { Color, Euler, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
+import { mark } from '../core/marks';
 import { calm } from '../state';
 
 export type PartName =
@@ -22,23 +23,13 @@ export type PartName =
   | 'wheel'
   | 'sail'
   | 'spar';
-/** Flat arrays of one kind of building part. The renderer draws them directly; generators only fill them. */
+/** A flat array of one kind of building part. The renderer draws it directly; generators only fill it. */
 export class Batch {
   count = 0;
+  /** 16 numbers for each, see `mark` */
   readonly matrix: Float32Array;
-  readonly color: Float32Array;
-  readonly birth: Float32Array;
   constructor(readonly cap: number) {
     this.matrix = new Float32Array(cap * 16);
-    this.color = new Float32Array(cap * 3).fill(1);
-    this.birth = new Float32Array(cap);
-  }
-  get arrays() {
-    return [
-      [this.matrix, 16],
-      [this.color, 3],
-      [this.birth, 1],
-    ] as const;
   }
 }
 export const batches: Record<PartName, Batch> = {
@@ -123,11 +114,7 @@ function lay(t: PartName, at: Matrix4, color: string | number, delay: number, sh
     k = m.count;
   if (k >= m.cap) return;
   m.count++;
-  at.toArray(m.matrix, k * 16);
   // glass has the colour of the hour, so only its brightness is its own
-  col
-    .set(t === 'glass' ? 0xffffff : color)
-    .multiplyScalar(shade)
-    .toArray(m.color, k * 3);
-  m.birth[k] = calm ? -99 : born + delay + Math.max(0, m.matrix[k * 16 + 13]! - foot) * climb;
+  col.set(t === 'glass' ? 0xffffff : color).multiplyScalar(shade);
+  mark(m.matrix, k, at, col, calm ? -99 : born + delay + Math.max(0, at.elements[13]! - foot) * climb);
 }

@@ -27,7 +27,7 @@ import { yard } from './yard';
 /** Each house, bridge and clump of trees is a cached chunk. Only chunks whose signature changed are generated again. */
 interface Piece {
   n: number;
-  a: Float32Array[];
+  a: Float32Array;
 }
 interface Chunk {
   sig: string;
@@ -56,7 +56,7 @@ function chunk(key: string, sig: string, fn: () => void) {
       const m = batches[k],
         a = at[k],
         b = m.count;
-      if (b > a) c.d[k] = { n: b - a, a: m.arrays.map(([arr, size]) => arr.slice(a * size, b * size)) };
+      if (b > a) c.d[k] = { n: b - a, a: m.matrix.slice(a * 16, b * 16) };
       if (b > a || old?.d[k]) changedFrom[k] = Math.min(changedFrom[k], a);
     }
   } else {
@@ -64,7 +64,7 @@ function chunk(key: string, sig: string, fn: () => void) {
       const q = c.d[k],
         m = batches[k];
       if (!q || at[k] + q.n > m.cap) continue;
-      m.arrays.forEach(([arr, size], i) => arr.set(q.a[i]!, at[k] * size));
+      m.matrix.set(q.a, at[k] * 16);
       m.count += q.n;
       if (c.at[k] !== at[k]) changedFrom[k] = Math.min(changedFrom[k], at[k]);
     }

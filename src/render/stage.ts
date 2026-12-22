@@ -13,6 +13,10 @@ export const cv = document.getElementById('c') as HTMLCanvasElement,
     powerPreference: 'high-performance',
     forceWebGL: /gl/.test(location.hash),
   });
+await R3.init();
+const back = R3.backend as Bit;
+/** Can the GPU work things out by itself? In WebGL, and on the simplest kind of WebGPU, it only draws. */
+export const gpu: boolean = !!back.isWebGPUBackend && !back.compatibilityMode;
 R3.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.3 : 2));
 R3.shadowMap.enabled = true;
 R3.shadowMap.type = T.PCFShadowMap;
@@ -23,12 +27,14 @@ export const scene = new T.Scene(),
   cam = new T.PerspectiveCamera(32, 1, 0.5, 1500);
 const fog = new T.Fog(0xffffff, 350, 950);
 scene.fog = fog;
-const hemi = new T.HemisphereLight(0xffffff, 0x6d7a4a, 1.4),
-  sun = new T.DirectionalLight(0xffffff, 3);
+export const sun = new T.DirectionalLight(0xffffff, 3);
+const hemi = new T.HemisphereLight(0xffffff, 0x6d7a4a, 1.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0009;
 sun.shadow.autoUpdate = false;
+// the player's layer, and that of what only casts shadows
+sun.shadow.camera.layers.enable(1);
 /** Draw the shadows anew in the next frame */
 export const redrawShadows = () => void (sun.shadow.needsUpdate = true);
 // four looks at a map that is already smooth between its points. No noise, which would show in a drawing.

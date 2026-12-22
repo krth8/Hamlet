@@ -24,6 +24,6 @@ const singleFile = (): Plugin => ({
 export default defineConfig({
   base: './',
   plugins: [singleFile()],
-  build: { chunkSizeWarningLimit: 900 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
   test: { setupFiles: './tests/luck.ts' },
 });
