@@ -29,7 +29,7 @@ export function holdHouse(h: House | null) {
 
 const V = new Vector3();
 /** Where a point in the world is on the screen */
-function project(x: number, y: number, z: number): [number, number] | null {
+export function project(x: number, y: number, z: number): [number, number] | null {
   V.set(x, y, z).project(cam);
   return V.z < 1 ? [((V.x + 1) / 2) * view.w, ((1 - V.y) / 2) * view.h] : null;
 }

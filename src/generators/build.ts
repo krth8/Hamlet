@@ -173,11 +173,11 @@ export function buildParts() {
     });
   }
   for (const b of st.bridges)
-    chunk('b' + b.s, [b.p, b.born, wooden(b)].join() + '|' + along(b.p, 0.34), () =>
-      bridge(b.p, b.s, b.born, wooden(b)),
+    chunk('b' + b.s, [b.p, b.born, wooden(b), b.w, b.h].join() + '|' + along(b.p, 0.34), () =>
+      bridge(b.p, b.s, b.born, wooden(b), b.w, b.h),
     );
   for (const p of st.paths)
-    chunk('p' + p.s, [p.p, p.born, p.k, wooden(p, p.b ?? 0)].join() + '|' + along(p.p, 0.3), () => {
+    chunk('p' + p.s, [p.p, p.born, p.k, wooden(p, p.b ?? 0), p.w, p.h].join() + '|' + along(p.p, 0.3), () => {
       if (p.k !== 3) autoBridges(p, wooden(p, p.b ?? 0));
       path(p);
     });

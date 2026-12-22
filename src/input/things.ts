@@ -1,5 +1,8 @@
+import { along, bend, joints, round, supple } from '../core/bend';
 import { curve } from '../core/curves';
-import { samp, H, W, tilesNear } from '../core/grid';
+import { outside } from '../core/terrain';
+import { clamp } from '../core/math';
+import { EDGE, samp, H, W, tilesNear } from '../core/grid';
 import type { Pt, Stroke, Tree } from '../core/types';
 import { st } from '../core/village';
 import { grown, outline, within } from '../core/yards';
@@ -34,7 +37,68 @@ export interface Thing {
   /** left out for what is only part of something else */
   remove?(): void;
   /** a line around it or along it */
-  mark: Pt[];
+  readonly mark: Pt[];
+  /** where it can be taken hold of */
+  grips(): Grip[];
+}
+export interface Grip {
+  /** moved over the ground, pulled up and down, or made wider */
+  kind: 'move' | 'top' | 'side';
+  at(): [x: number, y: number, z: number];
+  /** for `side`: the way that is out */
+  out?: Pt;
+  /** Begins a pull. What it gives back is told how far it has been pulled since then. */
+  pull(): (dx: number, dz: number, dy: number) => void;
+}
+
+const LEAST = 0.6,
+  MOST = 2.4;
+const on = (x: number, z: number, up = 0.2): [number, number, number] => [x, floorAt(x, z) + up, z];
+/** The way across a line at some part of it */
+function across(p: Pt[], u: number): Pt {
+  const [a, b] = [along(p, Math.max(0, u - 0.05)), along(p, Math.min(1, u + 0.05))],
+    l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  return [(b[1] - a[1]) / l, (a[0] - b[0]) / l];
+}
+/** Width by its side, `u` of the way along. `half` is how wide half of it is ordinarily. */
+function widen(f: Stroke, line: () => Pt[], u: number, half: number): Grip {
+  const out = across(line(), u);
+  return {
+    kind: 'side',
+    out,
+    at() {
+      const [x, z] = along(line(), u),
+        d = half * (f.w ?? 1) + 0.9;
+      return on(x + out[0] * d, z + out[1] * d);
+    },
+    pull() {
+      const w = f.w ?? 1;
+      return (dx, dz) => void (f.w = clamp(w + (dx * out[0] + dz * out[1]) / half, LEAST, MOST));
+    },
+  };
+}
+const arch = (f: Stroke, line: () => Pt[]): Grip => ({
+  kind: 'top',
+  at: () => on(...along(line(), 0.5), 1.3),
+  pull() {
+    const h = f.h ?? 1;
+    return (_x, _z, dy) => void (f.h = clamp(h + dy, 0, 5));
+  },
+});
+/** Bridges are pulled by their ends and bent in the middle, and everything else in more places */
+function bends(f: Stroke, tool: ToolName): Grip[] {
+  const bridge = tool === 'bridge',
+    closed = (tool === 'farm' || tool === 'tower') && round(f.p),
+    list = bridge ? [0, 0.5, 1] : joints(f.p, closed);
+  return list.map((u) => ({
+    kind: 'move',
+    at: () => on(...along(f.p, u)),
+    pull() {
+      const p = supple(f.p),
+        span = bridge && u !== 0.5 ? 1 : 1 / (list.length - (closed ? 0 : 1));
+      return (dx, dz) => void (f.p = bend(p, u, span, dx, dz, closed));
+    },
+  }));
 }
 
 const upTo = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -52,7 +116,14 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
       f.born = born;
     },
     remove: () => void (st[key] = st[key].filter((o) => o !== f)),
-    mark: curve(f.p, 0.5),
+    get mark() {
+      return curve(f.p, 0.5);
+    },
+    grips: () => [
+      ...bends(f, tool),
+      ...(tool === 'bridge' ? [widen(f, () => f.p, 0.5, 0.72), arch(f, () => f.p)] : []),
+      ...(tool === 'stream' ? [widen(f, () => f.p, 0.4, [1, 0.6, 2][f.k ?? 0]!)] : []),
+    ],
   };
 }
 /** Where a path crosses water it makes its own bridge */
@@ -66,7 +137,31 @@ const crossing = (f: Stroke, p: Pt[]): Thing => ({
     f.born = born;
   },
   mark: curve(p, 0.5),
+  grips: () => [widen(f, () => p, 0.5, 0.72), arch(f, () => p)],
 });
+const move = (t: Tree): Grip => ({
+  kind: 'move',
+  at: () => on(t[0], t[1]),
+  pull() {
+    const [x, z] = t;
+    return (dx, dz) => {
+      t[0] = clamp(x + dx, -EDGE, EDGE);
+      t[1] = clamp(z + dz, -EDGE, EDGE);
+    };
+  },
+});
+/** Trees are made larger by pulling at their tops */
+const taller = (get: () => Tree): Grip => {
+  const high = () => (sortOf(get()[3]) === 5 ? 1.1 : 3.4) * TREE;
+  return {
+    kind: 'top',
+    at: () => on(get()[0], get()[1], high() * get()[2] + 0.4),
+    pull() {
+      const size = get()[2];
+      return (_x, _z, dy) => void (get()[2] = clamp(size + dy / high(), 0.35, 2.2));
+    },
+  };
+};
 function planted(t: Tree): Thing {
   return {
     tool: 'tree',
@@ -77,29 +172,48 @@ function planted(t: Tree): Thing {
       t[4] = born;
     },
     remove: () => void (st.trees = st.trees.filter((o) => o !== t)),
-    mark: circle(t[0], t[1], 0.7 * t[2] + 0.2),
+    get mark() {
+      return circle(t[0], t[1], 0.7 * t[2] + 0.2);
+    },
+    grips: () => [move(t), taller(() => t)],
   };
 }
-/** A tree that came by itself. Made into something else, it is one of the player's own. */
+/** A tree that came by itself. Once something is done to it, it is one of the player's own. */
 function grew(id: number, w: { x: number; z: number; size: number; pine: boolean }): Thing {
-  let mine: Tree | null = null;
+  // it is shown a little smaller than its size, and planted ones a little larger
+  const t: Tree = [w.x, w.z, w.size / TREE, w.pine ? 0.2 : 0.6],
+    it = planted(t);
+  let mine = false;
+  const own = () => {
+    if (mine) return;
+    mine = true;
+    st.cut.push(id);
+    st.trees.push(t);
+  };
   return {
-    tool: 'tree',
-    kinds: [1, 2, 3, 4, 5],
-    now: () => (mine ? sortOf(mine[3]) : w.pine ? 1 : 2),
+    ...it,
+    get mark() {
+      return it.mark;
+    },
     set(k, born) {
-      if (!mine) {
-        st.cut.push(id);
-        st.trees.push((mine = [w.x, w.z, w.size, 0]));
-      }
-      mine[3] = TREES[k]!();
-      mine[4] = born;
+      own();
+      it.set(k, born);
     },
     remove() {
-      if (mine) st.trees = st.trees.filter((o) => o !== mine);
+      if (mine) it.remove!();
       else st.cut.push(id);
     },
-    mark: circle(w.x, w.z, 0.7 * w.size + 0.2),
+    grips: () =>
+      it.grips().map((g) => ({
+        ...g,
+        pull() {
+          const go = g.pull();
+          return (...by) => {
+            own();
+            go(...by);
+          };
+        },
+      })),
   };
 }
 
@@ -150,7 +264,23 @@ export function thingAt(q: Hit): Thing | null {
         l.born = born;
       },
       remove: () => void (st.lamps = st.lamps.filter((o) => o !== l)),
-      mark: circle(l.x, l.z, 0.6),
+      get mark() {
+        return circle(l.x, l.z, 0.6);
+      },
+      grips: () => [
+        {
+          kind: 'move',
+          at: () => on(l.x, l.z),
+          pull() {
+            const { x, z } = l;
+            return (dx, dz) => {
+              const [a, b] = [x + dx, z + dz];
+              if (samp(H, a, b) <= Math.max(0, samp(W, a, b)) || st.houses.some((h) => outside(h, a, b) < 0.1)) return;
+              [l.x, l.z] = [a, b];
+            };
+          },
+        },
+      ],
     }));
   for (const t of st.trees) {
     if (!stands(t)) continue;

@@ -34,6 +34,9 @@ export function rocksOf(t: number): Rock[] {
       (pathAt(x, z) > 20 || samp(W, x, z) > y - 0.1 || pathAt(x + size * 0.5, z) + pathAt(x, z + size * 0.5) > 20)
     )
       return;
+    // none in the way of a stream or a waterfall
+    const free = size * 0.75 + 0.5;
+    if (open && [0, 1, 2, 3, 4, 5].some((k) => samp(W, x + Math.cos(k) * free, z + Math.sin(k) * free) > 0.05)) return;
     if (houses.some((h) => outside(h, x, z) < 0.9 + size * 0.6)) return;
     out.push({ x, y, z, size, fall, slope });
   };

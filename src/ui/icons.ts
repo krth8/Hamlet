@@ -340,6 +340,11 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
 export const HANDLES = {
   side: ['Move this wall', p('M16 4v24M10 10l6-6 6 6M10 22l6 6 6-6', 'none', 'stroke-width="3"')],
   top: ['Height', p('M16 4v24M9 11l7-7 7 7M9 21l7 7 7-7', 'none', 'stroke-width="3"')],
+  move: [
+    'Move',
+    p('M16 3v26M3 16h26M12 7l4-4 4 4M12 25l4 4 4-4M7 12l-4 4 4 4M25 12l4 4-4 4', 'none', 'stroke-width="2.4"'),
+  ],
+  wide: ['Width', p('M16 4v24M10 10l6-6 6 6M10 22l6 6 6-6', 'none', 'stroke-width="3"')],
   turn: ['Turn', p('M26 9a12 12 0 1 0 2 9M27 3v7h-7', 'none', 'stroke-width="3"')],
 } satisfies Record<string, Item>;
 

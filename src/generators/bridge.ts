@@ -6,7 +6,8 @@ import { frame, put, setBorn } from './parts';
 import { MORTAR, STONE } from './style';
 
 /** Where a bridge goes and how high it is: along it, `t` runs from 0 to 1 */
-export function deck(pts: Pt[]) {
+/** `high` tells how much it arches */
+export function deck(pts: Pt[], high = 1) {
   pts = curve(pts, 0.34);
   const n = pts.length,
     L = (n - 1) * 0.34,
@@ -21,20 +22,20 @@ export function deck(pts: Pt[]) {
   if (wl < -5) {
     wl = Math.min(...pts.map((p) => samp(H, ...p)));
   }
-  const rise = clamp(L * 0.11, 0.4, 1.7);
+  const rise = clamp(L * 0.11, 0.4, 1.7) * high;
   const lift = (t: number) => Math.sin(Math.PI * t);
   const dk = (t: number) =>
     Math.max(mix(y0, y1, t) + rise * lift(t), Math.min(wl + 0.75, mix(y0, y1, t) + 3 * lift(t) + 0.0)) + 0.06;
   return { pts, L, wl, dk };
 }
-export function bridge(line: Pt[], seed: number, b?: number, wood = false) {
-  const { pts, L, wl, dk } = deck(line),
+export function bridge(line: Pt[], seed: number, b?: number, wood = false, wide = 1, high = 1) {
+  const { pts, L, wl, dk } = deck(line, high),
     n = pts.length,
-    wid = 0.72;
+    wid = 0.72 * wide;
   if (n < 4) return;
   const r = rng(seed);
   setBorn(b);
-  if (wood) return timber(pts, r, dk);
+  if (wood) return timber(pts, r, dk, wide);
   const na = Math.max(1, Math.round(L / 4.2)),
     sp = L / na;
   for (let i = 0; i < n; i++) {
@@ -94,10 +95,10 @@ export function bridge(line: Pt[], seed: number, b?: number, wood = false) {
     for (const e of [-1, 0, 1])
       put(
         'block',
-        e * 0.4,
+        e * 0.4 * wide,
         y - 0.02,
         e ? 0.05 : -0.06,
-        0.4,
+        0.4 * wide,
         0.12,
         0.36,
         pick(STONE, r),
@@ -147,9 +148,9 @@ export function bridge(line: Pt[], seed: number, b?: number, wood = false) {
 }
 
 /** A bridge of planks on trestles, with a rail of round poles */
-function timber(pts: Pt[], r: Rand, dk: (t: number) => number) {
+function timber(pts: Pt[], r: Rand, dk: (t: number) => number, wide: number) {
   const n = pts.length,
-    wid = 0.74,
+    wid = 0.74 * wide,
     WOOD = ['#a98a68', '#9c7e5e', '#b89a77', '#8f7458'];
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1),
@@ -213,4 +214,5 @@ export function spans(f: Stroke) {
   }
   return out;
 }
-export const autoBridges = (f: Stroke, wood = false) => spans(f).forEach(({ p, s }) => bridge(p, s, f.born, wood));
+export const autoBridges = (f: Stroke, wood = false) =>
+  spans(f).forEach(({ p, s }) => bridge(p, s, f.born, wood, f.w, f.h));

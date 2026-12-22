@@ -23,6 +23,7 @@ import { rebuild } from './rebuild';
 import { readSave } from './save';
 import { run, touch } from './state';
 import { overlook } from './travel';
+import { placeGrips } from './ui/grips';
 import { placeKnobs } from './ui/knobs';
 import { changed, panelOpen, showSpeed, startUi, ui } from './ui/ui';
 
@@ -90,6 +91,7 @@ export function step(now: number) {
   pickDetail();
   farCrowns(cs.d > (touch ? 40 : 70));
   placeKnobs();
+  placeGrips();
   draw(dt);
 }
 

@@ -482,14 +482,16 @@ input::-moz-range-thumb {
 }
 
 /* handles around the chosen house */
-#knobs {
+#knobs,
+#grips {
   position: fixed;
   z-index: 0;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
 }
-#knobs button {
+#knobs button,
+#grips button {
   position: absolute;
   left: 0;
   top: 0;
@@ -500,7 +502,8 @@ input::-moz-range-thumb {
   touch-action: none;
   cursor: grab;
 }
-#knobs svg {
+#knobs svg,
+#grips svg {
   width: 32px;
   height: 32px;
   padding: 5px;
@@ -509,8 +512,14 @@ input::-moz-range-thumb {
   border-radius: 50%;
   box-shadow: 0 2px 0 #2b211866;
 }
-#knobs button:active svg {
+#knobs button:active svg,
+#grips button:active svg {
   background: var(--gold);
+}
+/* there are many along a line, so they are smaller */
+#grips [data-g='move'] svg {
+  width: 28px;
+  height: 28px;
 }
 #sel #roofs button {
   width: 38px;
@@ -902,6 +911,7 @@ input::-moz-range-thumb {
     transition: none !important;
   }
 }
+#grips [data-g='side'] svg,
 #knobs [data-s='0'] svg,
 #knobs [data-s='1'] svg,
 #knobs [data-s='2'] svg,

@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { H, samp } from '../core/grid';
 import { hash } from '../core/math';
+import { falls } from '../core/terrain';
 import { plans } from '../generators/build';
 import { world } from '../generators/plan';
 import { st } from '../core/village';
@@ -127,7 +128,36 @@ const PUFF = 16,
     },
     (a, q) => vec4(3.2, 2.6, 0.7, a.mul(ss(1, 0, length(q)))),
   );
-for (const p of [smoke, flies]) {
+/** Mist where a waterfall lands */
+const DROPS = 26,
+  spray = spots(
+    24 * DROPS,
+    { aS: 1, aF: 4 },
+    (p) => {
+      const s = attribute('aS', 'float'),
+        // width, height, and the way it goes
+        f = attribute('aF', 'vec4'),
+        a = fract(U.t.mul(0.55).add(s)).toVar(),
+        side = fract(s.mul(17)).sub(0.5).mul(f.x).mul(2.2),
+        out = a.mul(fract(s.mul(31)).mul(1.1).add(0.3));
+      return {
+        at: p.add(
+          vec3(
+            f.w.mul(side).add(f.z.mul(out)),
+            sin(a.mul(3.1))
+              .mul(fract(s.mul(53)).mul(0.5).add(0.25))
+              .mul(f.y),
+            f.z.negate().mul(side).add(f.w.mul(out)),
+          ),
+        ),
+        size: a.mul(0.9).add(0.35).mul(f.y),
+        pass: ss(0, 0.15, a).mul(a.oneMinus()).mul(0.4),
+      };
+    },
+    (a, q) =>
+      vec4(mix(vec3(0.9, 0.95, 0.95), vec3(0.13, 0.22, 0.36), U.night.mul(U.night)), a.mul(ss(1, 0.1, length(q)))),
+  );
+for (const p of [smoke, flies, spray]) {
   seeds(p.rest.aS!);
   p.mesh.renderOrder = 3;
 }
@@ -145,6 +175,15 @@ export function air() {
   smoke.geometry.instanceCount = n * PUFF;
   smoke.mesh.visible = n > 0;
   a.needsUpdate = true;
+  const most = Math.min(24, falls.length);
+  for (let k = 0; k < most * DROPS; k++) {
+    const w = falls[Math.floor(k / DROPS)]!;
+    spray.at.setXYZ(k, w.x, w.y + 0.1, w.z);
+    spray.rest.aF!.setXYZW(k, w.wide, Math.min(1.8, 0.55 + w.drop * 0.25), Math.sin(w.a), Math.cos(w.a));
+  }
+  spray.geometry.instanceCount = most * DROPS;
+  spray.mesh.visible = most > 0;
+  spray.at.needsUpdate = spray.rest.aF!.needsUpdate = true;
   const f = flies.at;
   for (let i = 0; i < 70; i++) {
     const x = U.gc.value.x + (hash(i, 1) - 0.5) * 34,

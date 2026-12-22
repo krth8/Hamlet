@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { curve } from '../src/core/curves';
-import { B, H, HOME, N, W, edited, gx, mask, opened, samp } from '../src/core/grid';
+import { B, H, HOME, N, W, at, edited, flow, gx, mask, opened, samp } from '../src/core/grid';
 import { demo, startLand } from '../src/core/scenes';
 import { sculpt } from '../src/core/sculpt';
 import { rocksOf } from '../src/core/rocks';
-import { outside, rebuildGround } from '../src/core/terrain';
+import { ss } from '../src/core/math';
+import { falls, outside, rebuildGround } from '../src/core/terrain';
 import { clearVillage, ground, mark, pack, st, undo, unpack } from '../src/core/village';
 import { wild } from '../src/core/wild';
 import type { House } from '../src/core/types';
@@ -37,6 +38,32 @@ describe('terrain rules', () => {
       .reverse();
     expect(levels.length).toBeGreaterThan(10);
     levels.reduce((above, w) => (expect(w).toBeLessThanOrEqual(above + 0.05), w));
+  });
+  it('falls over a cliff instead of wearing it down, and leaves the land beside it alone', () => {
+    // level land above and below a steep edge
+    for (let c = 0; c < B.length; c++) if (opened[HOME]) B[c] = 1.5 + 6 * ss(-0.8, 0.8, at(c % N));
+    st.streams.push({
+      p: [
+        [10, 0],
+        [4, 0],
+        [-4, 0],
+        [-10, 0],
+      ],
+      s: 3,
+    });
+    build();
+    expect(samp(W, 3, 0)).toBeGreaterThan(6.8);
+    expect(samp(W, -3, 0)).toBeLessThan(1.6);
+    expect(samp(H, 6, 2.6)).toBeCloseTo(7.5, 1);
+    expect(falls).toHaveLength(1);
+    expect(falls[0]!.drop).toBeGreaterThan(4);
+    // white where it falls and calm further up
+    const speed = (x: number) => {
+      const c = Math.round(gx(0)) * N + Math.round(gx(x));
+      return Math.hypot(flow[c * 2]!, flow[c * 2 + 1]!);
+    };
+    expect(speed(0)).toBeGreaterThan(1.9);
+    expect(speed(7)).toBeLessThan(1.1);
   });
   it('levels the ground under a house and leaves the sculpted ground alone', () => {
     sculpt(1, 0, 3, 'up', 0, 0.6);

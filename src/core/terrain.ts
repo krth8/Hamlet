@@ -131,16 +131,30 @@ export let banks: Bank[] = [];
 interface River {
   p: Pt[];
   level: number[];
+  /** how white the water is, from 0 to 1: fast where it drops, and for a while after */
+  rush: number[];
   banks: Bank[];
+  falls: Fall[];
 }
+/** The foot of a waterfall */
+export interface Fall {
+  x: number;
+  z: number;
+  y: number;
+  /** how far it falls, how wide it is and which way it goes */
+  drop: number;
+  wide: number;
+  a: number;
+}
+export let falls: Fall[] = [];
 let rivers = new Map<Stroke, River>();
 const width = (s: Stroke, k: number) =>
-  (0.85 + 0.35 * noise(k * 0.09, s.s % 97)) * Math.min(1, 0.55 + k * 0.03) * [1, 0.6, 2][s.k ?? 0]!;
+  (0.85 + 0.35 * noise(k * 0.09, s.s % 97)) * Math.min(1, 0.55 + k * 0.03) * [1, 0.6, 2][s.k ?? 0]! * (s.w ?? 1);
 /** How far beside its middle a stream shapes the land */
-const reachOf = (s: Stroke) => (s.k === 2 ? 5.6 : 3.6);
+const reachOf = (s: Stroke) => [3.6, 3.2, 5.6][s.k ?? 0]! * Math.max(1, s.w ?? 1);
 
 function river(s: Stroke): River {
-  const none = { p: [], level: [], banks: [] };
+  const none = { p: [], level: [], rush: [], banks: [], falls: [] };
   let p = curve(s.p, 0.25).slice();
   if (p.length < 3) return none;
   if (samp(B, ...p[0]!) < samp(B, ...p[p.length - 1]!)) p.reverse();
@@ -153,8 +167,27 @@ function river(s: Stroke): River {
     m = Math.min(m, Math.max(0, samp(B, ...q) - 0.28));
     l.push(m);
   }
-  for (let n = 0; n < 10; n++)
+  // only the roughness goes. A cliff stays a cliff, and the water falls over it.
+  for (let n = 0; n < 2; n++)
     l = l.map((v, i) => (l[Math.max(0, i - 1)]! + v * 2 + l[Math.min(l.length - 1, i + 1)]!) / 4);
+  const slope = l.map((_, i) => l[Math.max(0, i - 2)]! - l[Math.min(l.length - 1, i + 2)]!),
+    rush = slope.map((v) => ss(0.1, 0.75, v));
+  for (let i = 1; i < rush.length; i++) rush[i] = Math.max(rush[i]!, rush[i - 1]! * 0.93);
+  const drops: Fall[] = [];
+  for (let i = 0, from = -1; i <= slope.length; i++) {
+    if (i < slope.length && slope[i]! > 0.85) {
+      if (from < 0) from = i;
+      continue;
+    }
+    if (from >= 0) {
+      const k = Math.min(p.length - 1, i),
+        drop = l[Math.max(0, from - 1)]! - l[k]!,
+        [a, b] = [p[Math.max(0, k - 3)]!, p[k]!];
+      if (drop > 0.9)
+        drops.push({ x: b[0], z: b[1], y: l[k]!, drop, wide: width(s, k), a: Math.atan2(b[0] - a[0], b[1] - a[1]) });
+    }
+    from = -1;
+  }
   const stones: Bank[] = [],
     R = rng(s.s);
   for (let k = 3; k < p.length - 2; k++)
@@ -165,10 +198,17 @@ function river(s: Stroke): River {
         e = (R() < 0.5 ? -1 : 1) * (width(s, k) + 0.05 + R() * 0.35);
       stones.push([p[k]![0] - ((b[1] - a[1]) / q) * e, p[k]![1] + ((b[0] - a[0]) / q) * e, 0.16 + R() * 0.3, R() * 6]);
     }
-  return { p, level: l, banks: stones };
+  // boulders that the water foams around
+  for (let k = 4; k < p.length - 3; k++) {
+    if (R() > 0.3 * rush[k]! || slope[k]! > 0.7 || l[k]! < 0.12) continue;
+    const e = (R() - 0.5) * 1.5 * width(s, k),
+      a = R() * 6;
+    stones.push([p[k]![0] + Math.cos(a) * e, p[k]![1] + Math.sin(a) * e, 0.4 + R() * 0.4, a]);
+  }
+  return { p, level: l, rush, banks: stones, falls: drops };
 }
 
-function carve(s: Stroke, { p, level }: River) {
+function carve(s: Stroke, { p, level, rush }: River) {
   const REACH = reachOf(s);
   near(p, REACH, (c, d, k) => {
     const r = width(s, k),
@@ -176,8 +216,12 @@ function carve(s: Stroke, { p, level }: River) {
     let h: number;
     if (d < r) h = Math.min(H[c]!, L - 0.5 * (1 - (d / r) ** 2));
     else {
-      h = mix(L, H[c]!, ss(0, 1, (d - r) / (REACH - r)));
-      if (d < r + 0.75) h = mix(h, Math.max(h, L + 0.22 * ss(0, 0.4, d - r)), ss(0.05, 0.4, B[c]!) * ss(0, 0.03, L));
+      // the land is left as it is, except close by. A deep cut needs sides that lean out, and a bank over a dip a foot.
+      const up = H[c]! - L;
+      h = mix(L, H[c]!, ss(0, 1, (d - r) / Math.min(REACH - r, up > 0 ? 1 + 0.8 * up : 1.3 - 2 * up)));
+      // a low rim that keeps the water in, and slopes away from it
+      const rim = ss(0.05, 0.4, B[c]!) * ss(0, 0.03, L) * (1 - ss(0.4, 1.7, d - r));
+      h = mix(h, Math.max(h, L + 0.22 * ss(0, 0.4, d - r)), rim);
     }
     H[c] = h;
     if (d < r + 0.5 && L > 0.015 && H[c]! < L + 0.6) {
@@ -185,7 +229,7 @@ function carve(s: Stroke, { p, level }: River) {
       if (L > 0.06) mask[c * 4 + 3] = 0;
       const a = p[Math.max(0, k - 2)]!,
         b = p[Math.min(p.length - 1, k + 2)]!,
-        q = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        q = (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) / (1 + rush[k]!);
       flow[c * 2] = (b[0] - a[0]) / q;
       flow[c * 2 + 1] = (b[1] - a[1]) / q;
     }
@@ -344,7 +388,12 @@ export function rebuildGround(): number[] {
     });
   const along = (step: number, R: (s: Stroke) => number) => (s: Stroke, add: (t: number) => void) =>
     curve(s.p, step).forEach((p) => tilesNear(p[0], p[1], R(s) + C, add));
-  const streams = list(st.streams, along(0.25, reachOf), (s) => 's' + s.s + (s.k ?? '') + s.p.join(), true),
+  const streams = list(
+      st.streams,
+      along(0.25, reachOf),
+      (s) => 's' + s.s + (s.k ?? '') + (s.w ?? '') + ':' + s.p.join(),
+      true,
+    ),
     houses = list(
       clusters(),
       (g, add) => g.forEach((h) => tilesNear(h.x, h.z, footprint(h) + C, add)),
@@ -401,6 +450,7 @@ export function rebuildGround(): number[] {
   }
   rivers = next;
   banks = [...rivers.values()].flatMap((r) => r.banks);
+  falls = [...rivers.values()].flatMap((r) => r.falls);
   for (const h of houses) if (affected(h)) pad(h.item);
   for (const f of fields) if (affected(f)) till(f.item);
   for (const w of walls) if (affected(w)) clearFor(w.item);

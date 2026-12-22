@@ -6,6 +6,9 @@ import { rebuildGround } from '../src/core/terrain';
 import type { Pt } from '../src/core/types';
 import { clearVillage, pack, st, unpack } from '../src/core/village';
 import { buildParts, forgetChunks } from '../src/generators/build';
+import { batches } from '../src/generators/parts';
+import { along, bend, round, supple } from '../src/core/bend';
+import { floorAt } from '../src/world/roads';
 import type { Hit } from '../src/input/pick';
 import { thingAt } from '../src/input/things';
 import { settle } from '../src/life/life';
@@ -115,4 +118,65 @@ it('knows the wild trees that can be seen, and only those', () => {
   st.houses.push({ x: w.x, z: w.z, w: 4, d: 4, a: 0, n: 1, s: 1, c: 0, y: 0 });
   build();
   expect(all().some(([i]) => i === id)).toBe(false);
+});
+
+it('takes hold of a bridge by its ends, its middle, its side and its top', () => {
+  const p: Pt[] = [
+    [-4, 0],
+    [0, 0],
+    [4, 0],
+  ];
+  st.bridges.push({ p, s: 1 });
+  build();
+  const b = st.bridges[0]!,
+    t = tap(0, 0, 0.6)!,
+    g = t.grips(),
+    blocks = batches.block.count;
+  expect(g.map((q) => q.kind)).toEqual(['move', 'move', 'move', 'side', 'top']);
+  const end = g[2]!.pull();
+  end(1, 0, 0);
+  // told how far in all, not how much more
+  end(3, 1, 0);
+  expect(b.p[0]![0]).toBeCloseTo(-4);
+  expect(b.p.at(-1)![0]).toBeCloseTo(7);
+  expect(b.p.at(-1)![1]).toBeCloseTo(1);
+  // what was there before is left alone, for undo
+  expect(p.at(-1)).toEqual([4, 0]);
+  build();
+  expect(batches.block.count).toBeGreaterThan(blocks);
+  const top = () => floorAt(...along(b.p, 0.5)),
+    low = top();
+  g[4]!.pull()(0, 0, 2);
+  build();
+  expect(top()).toBeGreaterThan(low + 0.5);
+  const out = g[3]!.out!;
+  g[3]!.pull()(out[0] * 0.5, out[1] * 0.5, 0);
+  expect(b.w).toBeGreaterThan(1.3);
+});
+
+it('bends a line where it is pulled and nowhere else, and keeps a ring closed', () => {
+  const p = line(0),
+    q = bend(supple(p), 0.5, 0.25, 3, 0);
+  expect(along(q, 0)).toEqual([0, -8]);
+  expect(Math.max(...q.map((c) => c[0]))).toBeGreaterThan(2.7);
+  expect(along(q, 0.9)[0]).toBeCloseTo(0);
+  const ring = Array.from({ length: 40 }, (_, i): Pt => [Math.cos(i * 0.157) * 6, Math.sin(i * 0.157) * 6]);
+  expect(round(ring)).toBe(true);
+  const r = bend(ring, 0, 0.2, 4, 0, true);
+  expect(r[0]![0]).toBeCloseTo(10);
+  expect(r.at(-1)![0]).toBeGreaterThan(9.5);
+});
+
+it('makes wild trees the player’s own when they are moved or made larger', () => {
+  const [id, w] = Array.from({ length: TILES }, (_, t) => standing(t))
+    .flat()
+    .find(([, w]) => Math.hypot(w.x, w.z) < 60)!;
+  const [move, top] = tap(w.x, w.z, 2)!.grips();
+  expect(st.trees).toHaveLength(0);
+  move!.pull()(2, 0, 0);
+  top!.pull()(0, 0, 3);
+  expect(st.cut).toEqual([id]);
+  expect(st.trees).toHaveLength(1);
+  expect(st.trees[0]![0]).toBeCloseTo(w.x + 2);
+  expect(st.trees[0]![2]).toBeGreaterThan(w.size / 1.35 + 0.3);
 });

@@ -103,16 +103,16 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
   close = new Squares(2);
   raised = new Squares(1);
   fences = new Squares(1);
-  const raise = (line: Pt[]) => {
-    const { pts, dk } = deck(line);
+  const raise = (line: Pt[], high?: number) => {
+    const { pts, dk } = deck(line, high);
     if (pts.length > 3) pts.forEach(([x, z], i) => raised.add({ x, z, y: dk(i / (pts.length - 1)) + 0.04 }));
   };
   for (const f of st.paths)
     if (f.k === 3) {
       const { p, y } = boardwalk(f);
       p.forEach(([x, z], i) => raised.add({ x, z, y: y[i]! + 0.06 }));
-    } else for (const s of spans(f)) raise(s.p);
-  for (const b of st.bridges) raise(b.p);
+    } else for (const s of spans(f)) raise(s.p, f.h);
+  for (const b of st.bridges) raise(b.p, b.h);
   for (const y of st.yards) {
     if (grown(y) && y.k !== GARDEN) continue;
     const p = curve(y.p, 0.25),

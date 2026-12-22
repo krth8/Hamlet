@@ -60,7 +60,6 @@ function water(creek: boolean) {
       p = at.xz.toVar(),
       f: Bit = attribute('aF', 'vec2'),
       { hor, top, night: ng } = U,
-      dark = mix(1, 0.45, ng.mul(ng)),
       fine = open(p).toVar(),
       g = cross(dFdy(at), dFdx(at)).toVar();
     if (creek) If(at.y.lessThan(0.02), () => void Discard());
@@ -81,8 +80,22 @@ function water(creek: boolean) {
         .toVar();
     c.assign(mix(c, mix(hor, top, 0.35), clamp(fr.mul(0.8).add(0.12), 0, 0.8)));
     c.addAssign(U.sunC.mul(pow(max(dot(reflect(U.sun.negate(), n), v), 1e-4), 140)).mul(0.9));
+    // how fast it runs is told by how long the flow is: white in rapids, and in long threads where it falls
+    const rush = clamp(length(f).sub(1), 0, 1).toVar(),
+      way = normalize(f.add(1e-4)).toVar(),
+      steep = ss(0.86, 0.6, abs(g.y)).mul(cr).toVar(),
+      across = p.x.mul(way.y).sub(p.y.mul(way.x)).toVar(),
+      down = at.y.add(U.t.mul(3.2)).toVar(),
+      threads = vn(vec2(across.mul(5.5), down.mul(0.55)))
+        .mul(0.6)
+        .add(vn(vec2(across.mul(13), down.mul(1.3).add(9))).mul(0.4))
+        .toVar();
+    c.assign(mix(c, mix(vec3(0.5, 0.68, 0.7), vec3(0.06, 0.12, 0.22), ng.mul(ng)), steep.mul(0.75)));
     const edge = ss(0.16, 0.02, d.add(w.sub(0.5).mul(0.16))),
-      fall = ss(0.96, 0.8, abs(g.y)).mul(ss(0.4, 0.7, w)),
+      fall = max(
+        steep.mul(ss(0.3, 0.62, threads)),
+        rush.mul(ss(rush.mul(-0.62).add(0.8), rush.mul(-0.5).add(0.92), w)).mul(steep.oneMinus()),
+      ),
       ring = ss(0.06, 0, abs(d.sub(0.32).sub(sin(U.t.mul(0.8).add(vn(p.mul(0.4)).mul(6))).mul(0.1))).sub(0.015))
         .mul(ss(0.5, 0.7, vn(p.mul(1.6).add(U.t.mul(0.1)))))
         .mul(cr.oneMinus()),
@@ -95,8 +108,9 @@ function water(creek: boolean) {
         0,
         1,
       ).toVar();
-    c.assign(mix(c, vec3(0.88, 0.93, 0.9).mul(dark), foam));
-    const al = max(mix(0.62, 0.95, ss(0, 1.6, d)), foam),
+    // moonlit foam is blue
+    c.assign(mix(c, mix(vec3(0.88, 0.93, 0.9), vec3(0.13, 0.22, 0.36), ng.mul(ng)), foam));
+    const al = max(max(mix(0.62, 0.95, ss(0, 1.6, d)), steep.mul(0.92)), foam),
       fg = smoothstep(U.fog.x, U.fog.y, length(cameraPosition.sub(at))).toVar();
     return vec4(mix(c, hor, fg), max(al, fg));
   })();

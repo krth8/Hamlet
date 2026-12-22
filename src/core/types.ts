@@ -24,6 +24,9 @@ export interface Stroke {
   /** kind, an index in KINDS. Missing or 0: whatever suits the place */ k?: number;
   /** for a path: the kind of bridge it makes over water */
   b?: number;
+  /** how wide it is, and how high a bridge arches, where 1 is the ordinary */
+  w?: number;
+  h?: number;
   born?: number;
 }
 /** A fence, or land that is grown on. Its kind is an index in KINDS.farm */

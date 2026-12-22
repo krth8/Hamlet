@@ -6,7 +6,7 @@ import { BARN, HOME } from '../core/uses';
 import { plans } from '../generators/build';
 import { styleOf } from '../generators/plan';
 import { STYLES } from '../generators/style';
-import { ring, showMark } from '../input/ring';
+import { ring } from '../input/ring';
 import { tool, type Feedback, type ToolName, kinds } from '../input/tools';
 import { FX } from '../render/post';
 import { U, setLight } from '../render/stage';
@@ -34,6 +34,7 @@ import {
 import type { Thing } from '../input/things';
 import { openHouse, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
+import { holdThing, startGrips } from './grips';
 import { holdHouse, startKnobs } from './knobs';
 import { endLesson, teach, teaching, watch } from './lesson';
 import { startMenu } from './menu';
@@ -111,8 +112,8 @@ function showPopup() {
 function pick(h: House | null) {
   selected = h;
   chosen = null;
-  showMark(null);
   openHouse(h, ct.yaw);
+  holdThing(null);
   holdHouse(h);
   showPopup();
   const row = $('uses'),
@@ -153,7 +154,7 @@ export const ui: Feedback = {
     pick(null);
     expanded = false;
     chosen = t;
-    showMark(t.mark);
+    holdThing(t);
     // teaching is over once something is held
     endLesson();
   },
@@ -323,6 +324,7 @@ export function startUi() {
   };
 
   startKnobs(changed);
+  startGrips(changed);
   $('undo').onclick = stepBack;
   startMenu(
     () => {
@@ -343,7 +345,10 @@ export function startUi() {
     if (k === 'del') {
       t.remove?.();
       pick(null);
-    } else t.set(+k, U.t.value);
+    } else {
+      t.set(+k, U.t.value);
+      holdThing(t);
+    }
     showPopup();
     run.dirty = true;
     run.shadow = 2;
