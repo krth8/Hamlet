@@ -1,6 +1,6 @@
 import { mix, noise, ss } from './math';
 
-/** Half the size of the finest ring of wild land around the start area. Water depth is known inside it. */
+/** Half the size of the finest ring of wild land around the start area */
 export const NEAR = 84;
 
 const fbm = (x: number, z: number) =>

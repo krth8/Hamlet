@@ -195,11 +195,12 @@ export function buildBackdrop() {
             forest(i * size + (a - (parts - 1) / 2) * part, j * size + (b - (parts - 1) / 2) * part, part, ring);
       }
   }
-  // heights near the start area, so water outside it knows how deep it is
+  // ground heights for all the land, so water knows how deep it is and draws its shore
   const n = NEAR * 2 + 1,
-    h = new Float32Array(n * n);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = wild(i - NEAR, j - NEAR);
-  const t = new T.DataTexture(h, n, n, T.RedFormat, T.FloatType);
+    h = new Float32Array(n * n * RINGS);
+  for (let ring = 0, k = 0, step = 1; ring < RINGS; ring++, step *= 3)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[k++] = wild((i - NEAR) * step, (j - NEAR) * step);
+  const t = new T.DataTexture(h, n, n * RINGS, T.RedFormat, T.FloatType);
   t.needsUpdate = true;
   U.W.value = t;
   performance.measure('backdrop', 'backdrop');

@@ -28,7 +28,7 @@ const wMat = new T.ShaderMaterial({
   #ifndef CREEK
   if(max(abs(p.x),abs(p.y))<27.&&mAt(p).a<.5)discard;
   #endif
-  float cr=step(.05,length(vF));float mr=max(abs(p.x),abs(p.y));float d=mr<27.9?vW.y-hAt(p):mix(vW.y-wAt(p),1.8,smoothstep(70.,83.,mr));
+  float cr=step(.05,length(vF));float mr=max(abs(p.x),abs(p.y));float d=mr<27.9?vW.y-hAt(p):mix(vW.y-wAt(p),1.8,smoothstep(700.,750.,mr));
   #ifdef CREEK
   if(vW.y<.02)discard;
   #endif
