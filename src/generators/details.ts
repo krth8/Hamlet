@@ -1,5 +1,6 @@
 import type { Matrix4 } from 'three/webgpu';
 import { P, RX, RY, RZ, T, any, clear, ground, mul, now, spot } from './kit';
+import { BURNS } from './parts';
 import { leanRoof, roof } from './roof';
 
 export interface WindowOptions {
@@ -419,7 +420,7 @@ export function awning(m: Matrix4, u: number, w: number) {
 /** A lantern on the wall by the door */
 export function wallLamp(m: Matrix4, u: number, y: number) {
   P(m, 'box', u, y + 0.24, 0.16, 0.05, 0.05, 0.3, '#39424a');
-  P(m, 'glass', u, y, 0.27, 0.14, 0.24, 0.14, 0);
+  P(m, 'glass', u, y, 0.27, 0.14, 0.24, 0.14, 0, 0, 0, 0, BURNS);
   for (const k of [-0.15, 0.15]) P(m, 'box', u, y + k, 0.27, 0.22, 0.05, 0.22, '#39424a');
 }
 

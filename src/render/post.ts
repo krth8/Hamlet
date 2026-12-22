@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { TILE } from '../core/grid';
 import { touch } from '../state';
-import { fb, grassC, vn } from './glsl';
+import { askew, fb, grassC, vn } from './glsl';
 import { R3, U, balance, cam, redrawShadows, scene } from './stage';
 import {
   type Bit,
@@ -195,7 +195,7 @@ const pAir = pass(rC, (u) => {
       0.66,
       vn(w.xz.mul(0.05).add(vec2(t.mul(0.016), t.mul(0.007))))
         .mul(0.7)
-        .add(vn(w.xz.mul(0.13).add(vec2(t.mul(0.03), 4))).mul(0.3)),
+        .add(vn(askew(w.xz, 0.13).add(vec2(t.mul(0.03), 4))).mul(0.3)),
     );
     c.mulAssign(cl.mul(ng.mul(ng).oneMinus()).mul(-0.3).add(1));
     // mist lies low
@@ -216,7 +216,7 @@ const pAir = pass(rC, (u) => {
     If(ink.greaterThan(0.01), () => {
       const wash = vn(w.xz.mul(1.1).add(w.y.mul(0.9)))
         .mul(0.6)
-        .add(vn(w.xz.mul(3.7).sub(w.y.mul(2))).mul(0.4));
+        .add(vn(askew(w.xz, 3.7).sub(w.y.mul(2))).mul(0.4));
       c.mulAssign(mix(1, wash.mul(0.28).add(0.86), ink));
     });
     If(ink.mul(line).greaterThan(0.01), () => {
@@ -321,6 +321,8 @@ const pDown = down.map((out, i) => {
         // only what is bright glows
         const l = max(q.r, max(q.g, q.b)).toVar();
         q.assign(min(q.mul(ss(0.75, 1.7, l)), vec3(6)).div(l.mul(0.15).add(1)));
+        // flames have a halo in the dark
+        q.mulAssign(ss(2, 4, l).mul(U.night).mul(2.5).add(1));
       }
       c.addAssign(q);
     }

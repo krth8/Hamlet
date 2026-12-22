@@ -397,8 +397,28 @@ function sails(cloth: boolean) {
 }
 /** Window panes mirror a little sky, and flash when the sun or moon stands right */
 const pane: Look = {
-  at: stand(),
-  color: () => glow.mul(shadeOf),
+  at: stand((_, I) => {
+    part.assign(positionGeometry);
+    // its brightness, which `tinted` multiplies the colour with
+    return I.element(0).w;
+  }),
+  color() {
+    // what burns in a lantern is far brighter than a window, whitest in the middle, and never quite still
+    const p = positionWorld,
+      burns = ss(1.5, 2, shadeOf).mul(U.night).toVar(),
+      core = part.y.add(0.08).abs().mul(2.4).oneMinus().clamp().toVar(),
+      flicker = sin(U.t.mul(7).add(p.x.mul(3)))
+        .mul(sin(U.t.mul(4.3).add(p.z.mul(3))))
+        .mul(0.1)
+        .add(1);
+    return mix(
+      glow.div(max(shadeOf, 1)),
+      mix(vec3(3.6, 1.25, 0.16), vec3(6.5, 3.2, 0.7), core.mul(core))
+        .mul(flicker)
+        .div(max(shadeOf, 1)),
+      burns,
+    );
+  },
   shines() {
     const p = positionWorld,
       flat = normalize(cross(dFdx(p), dFdy(p))),

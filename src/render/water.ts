@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { CELLS, N, SIDE, TILES, W, at, flow, opened } from '../core/grid';
 import './fields';
-import { hAt, mAt, open, vn, wAt } from './glsl';
+import { hAt, mAt, open, askew, vn, wAt } from './glsl';
 import { U, scene } from './stage';
 import {
   type Bit,
@@ -33,22 +33,36 @@ import {
   vec2,
   vec3,
   vec4,
+  func,
 } from './tsl';
+/** Large and small swirls that wind in and out of each other */
+const froth: Bit = func('froth', 'float', { p: 'vec2' }, (p) => {
+  const q = askew(p, 2.6).toVar();
+  q.addAssign(sin(q.yx.mul(1.3).add(vec2(0, 2))).mul(0.45));
+  const fine = askew(q, 2.3).toVar();
+  return vn(q)
+    .mul(0.62)
+    .add(vn(fine).mul(0.26))
+    .add(vn(askew(fine, 2.1)).mul(0.12))
+    .sub(0.5)
+    .mul(1.25)
+    .add(0.5);
+});
 /** Waves: drifting noise on still water, and noise carried along by a stream */
 const wv = Fn(([p, f]: Bit[]) => {
   const l = length(f).toVar(),
     w = float(0).toVar();
   If(l.lessThan(0.05), () => {
     w.assign(
-      vn(p.mul(1.1).add(U.t.mul(0.22)))
+      vn(askew(p, 1.1).add(U.t.mul(0.22)))
         .mul(0.6)
-        .add(vn(p.mul(2.3).sub(U.t.mul(0.3))).mul(0.4)),
+        .add(vn(askew(askew(p, 2.3)).sub(U.t.mul(0.3))).mul(0.4)),
     );
   }).Else(() => {
     const a = fract(U.t.mul(0.45)).toVar(),
       b = fract(U.t.mul(0.45).add(0.5)),
       g = f.mul(2.4).toVar();
-    w.assign(mix(vn(p.sub(g.mul(a)).mul(3)), vn(p.sub(g.mul(b)).mul(3).add(17)), abs(a.mul(2).sub(1))));
+    w.assign(mix(froth(p.sub(g.mul(a))), froth(p.sub(g.mul(b)).add(17)), abs(a.mul(2).sub(1))));
   });
   return w;
 });

@@ -89,6 +89,8 @@ export type Knife = (t: PartName, m: Matrix4) => [PartName, Matrix4][];
 let knife: Knife | null = null;
 export const setKnife = (k: Knife | null) => void (knife = k);
 
+/** Brightness of glass with a flame behind it */
+export const BURNS = 2;
 /** Place one part: position, size, colour, pop-in delay, rotation and brightness. */
 export function put(
   t: PartName,

@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { C, CELLS, H, N, S, SIDE, TILE, TILES, mask, middle, opened } from '../core/grid';
 import { touch } from '../state';
 import { sendTile } from './fields';
-import { drop, fb, grassC, h21, mAt, node, painted, vn } from './glsl';
+import { askew, drop, fb, grassC, h21, mAt, node, painted, vn } from './glsl';
 import { gloss, own, patch, shine, tilt } from './patch';
 import { U, cam, scene } from './stage';
 import {
@@ -186,16 +186,12 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
       shine.assign(mix(shine, s, k));
     }
     gloss.mulAssign(fl.oneMinus());
-    const lie = vec2(vn(p.mul(3.1)), vn(p.mul(3.1).add(40)))
-      .sub(0.5)
-      .mul(mix(0.22, 0.1, wet))
-      .add(
-        vec2(h21(vec2(cb.y, 1)), h21(vec2(cb.y, 2)))
-          .sub(0.5)
-          .mul(stone)
-          .mul(0.3),
-      )
-      .toVar();
+    const soft = askew(p, 2.3).add(q.mul(1.6)).toVar(),
+      lie = vec2(vn(soft), vn(askew(soft).add(40)))
+        .sub(0.5)
+        .mul(mix(0.22, 0.1, wet))
+        .add(vec2(many(cb.y, 37), many(cb.y, 61)).sub(0.5).mul(stone).mul(0.3))
+        .toVar();
     tilt.assign(cameraViewMatrix.mul(vec4(lie.x, 0, lie.y, 0)).xyz);
     return col;
   };

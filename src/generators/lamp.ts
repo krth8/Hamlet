@@ -1,7 +1,7 @@
 import { H, samp } from '../core/grid';
 import { pick, rng } from '../core/math';
 import type { Lamp } from '../core/types';
-import { frame, put, setBorn } from './parts';
+import { BURNS, frame, put, setBorn } from './parts';
 import { STONE } from './style';
 
 /** Height of the flame above the ground, for each kind */
@@ -29,7 +29,7 @@ export function lamp(l: Lamp) {
     put('stone', 0, 0.05, 0, 0.5, 0.2, 0.5, any());
     put('stone', 0, 0.26, 0, 0.26, 0.3, 0.26, any(), 0.1);
     put('stone', 0, 0.43, 0, 0.44, 0.1, 0.44, any(), 0.15);
-    put('glass', 0, y, 0, 0.2, 0.26, 0.2, 0, 0.2, 0, 0, 0, 0.3);
+    put('glass', 0, y, 0, 0.2, 0.26, 0.2, 0, 0.2, 0, 0, 0, BURNS);
     for (const a of [-1, 1]) for (const b of [-1, 1]) put('stone', a * 0.14, y, b * 0.14, 0.07, 0.28, 0.07, any(), 0.2);
     put('stone', 0, 0.8, 0, 0.52, 0.1, 0.52, any(), 0.25);
     put('stone', 0, 0.89, 0, 0.3, 0.1, 0.3, any(), 0.3);
@@ -78,7 +78,7 @@ export function lamp(l: Lamp) {
       [0.08, 0.05, 0.24],
       [-0.07, 0.04, 0.2],
     ] as const)
-      put('glass', x, 0.92 + h / 2, z, 0.13, h, 0.13, 0, 0.3, 0, x * 9 + 0.6, 0, 0.35);
+      put('glass', x, 0.92 + h / 2, z, 0.13, h, 0.13, 0, 0.3, 0, x * 9 + 0.6, 0, BURNS);
     return;
   }
   // a crooked post with a lantern that hangs from its arm
@@ -93,7 +93,7 @@ export function lamp(l: Lamp) {
   put('cone', out, y + 0.25, 0, 0.15, 0.13, 0.15, IRON, 0.25);
   put('cone', out, y + 0.18, 0, 0.42, 0.15, 0.42, IRON, 0.25);
   put('box', out, y + 0.105, 0, 0.29, 0.03, 0.29, IRON, 0.25);
-  put('glass', out, y - 0.03, 0, 0.19, 0.25, 0.19, 0, 0.25, 0, 0, 0, 0.3);
+  put('glass', out, y - 0.03, 0, 0.19, 0.25, 0.19, 0, 0.25, 0, 0, 0, BURNS);
   for (const a of [-1, 1])
     for (const b of [-1, 1])
       put('box', out + a * 0.108, y - 0.03, b * 0.108, 0.024, 0.27, 0.024, IRON, 0.25, b * 0.1, 0, a * -0.1);

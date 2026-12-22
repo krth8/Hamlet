@@ -361,7 +361,7 @@ function crowd(look: Look): Crowd {
     gloss: [0.1, 12, 1],
     at: moving(look),
     color: () => tone,
-    shines: () => vec3(2.4, 1.5, 0.55).mul(lit),
+    shines: () => vec3(5, 2.4, 0.5).mul(lit),
   });
   const mesh = new T.InstancedMesh(g, m, CAP);
   mesh.count = 0;

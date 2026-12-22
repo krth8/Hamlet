@@ -4,7 +4,7 @@ import { GATE, TOWER, type Corner, type Fort, type Stretch } from '../world/fort
 import * as D from './details';
 import { blocks } from './masonry';
 import { P, RY, T, any, begin, clear, faces, ground, mul, now, spot } from './kit';
-import { setBorn } from './parts';
+import { BURNS, setBorn } from './parts';
 import type { Plan } from './plan';
 import { FH } from './style';
 import { drum, flag, spire } from './tower';
@@ -68,7 +68,7 @@ function banner(m: Matrix4, x: number, y: number, z: number, h: number, color: s
 function torch(m: Matrix4, x: number, y: number, z: number) {
   P(m, 'box', x, y - 0.1, z - 0.05, 0.07, 0.34, 0.07, DARK, 0, 0.35);
   P(m, 'cyl', x, y + 0.07, z + 0.03, 0.17, 0.12, 0.17, IRON);
-  P(m, 'glass', x, y + 0.2, z + 0.03, 0.12, 0.17, 0.12, 0, 0, 0, 0.6);
+  P(m, 'glass', x, y + 0.2, z + 0.03, 0.12, 0.17, 0.12, 0, 0, 0, 0.6, BURNS);
 }
 
 /** Stones here and there on a plain face, thickest at the foot. Goes along x from x0 to x1. */

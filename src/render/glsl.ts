@@ -20,32 +20,60 @@ import {
   ss,
   texture,
   textureLoad,
+  uint,
   vec2,
   vec3,
 } from './tsl';
 
 /** Noise and terrain lookups shared by the shaders */
+
+/**
+ * A random number for a whole pair of numbers. Worked out in integers, because every graphics chip rounds fractions its own
+ * way: neighbouring squares of noise would then not agree on the corners they share, and their edges show.
+ */
 export const h21: Bit = func('h21', 'float', { p: 'vec2' }, (p) => {
-  const q = fract(p.mul(vec2(123.34, 456.21))).toVar();
-  q.addAssign(dot(q, q.add(45.32)));
-  return fract(q.x.mul(q.y));
+  const q = floor(p.add(0.5)).toVar(),
+    h = uint(int(q.x))
+      .mul(uint(0x9e3779b1))
+      .add(uint(int(q.y)).mul(uint(0x85ebca77)))
+      .toVar();
+  h.assign(h.bitXor(h.shiftRight(uint(15))).mul(uint(0x2c1b3c6d)));
+  h.assign(h.bitXor(h.shiftRight(uint(12))).mul(uint(0x297a2d39)));
+  h.assign(h.bitXor(h.shiftRight(uint(15))));
+  return float(h.shiftRight(uint(8))).div(16777216);
 });
 export const vn: Bit = func('vn', 'float', { p: 'vec2' }, (p) => {
   const i = floor(p).toVar(),
     a = fract(p).toVar(),
-    f = a.mul(a).mul(a.mul(-2).add(3)).toVar();
+    // smooth enough for light to fall on, without a crease from one square to the next
+    f = a
+      .mul(a)
+      .mul(a)
+      .mul(a.mul(a.mul(6).sub(15)).add(10))
+      .toVar();
   return mix(mix(h21(i), h21(i.add(vec2(1, 0))), f.x), mix(h21(i.add(vec2(0, 1))), h21(i.add(1)), f.x), f.y);
 });
-export const fb: Bit = func('fb', 'float', { p: 'vec2' }, (p) =>
-  vn(p)
+/** Turned a little and made finer, so that the squares behind one layer of noise never line up with those of the next */
+export const askew = (p: Bit, k = 1): Bit =>
+  vec2(p.x.mul(0.8 * k).sub(p.y.mul(0.6 * k)), p.x.mul(0.6 * k).add(p.y.mul(0.8 * k)));
+export const fb: Bit = func('fb', 'float', { p: 'vec2' }, (p) => {
+  const a = askew(p, 2.03).toVar(),
+    b = askew(a, 2.02).toVar();
+  return vn(p)
     .mul(0.5)
-    .add(vn(p.mul(2.03).add(7)).mul(0.27))
-    .add(vn(p.mul(4.1).add(3)).mul(0.15))
-    .add(vn(p.mul(8.3)).mul(0.08)),
-);
+    .add(vn(a.add(7)).mul(0.27))
+    .add(vn(b.add(3)).mul(0.15))
+    .add(vn(askew(b, 2.02)).mul(0.08));
+});
+/** Pushes a place aside, another way everywhere, so that what is painted there runs like wet paint */
+export const run: Bit = func('run', 'vec2', { p: 'vec2' }, (p) => {
+  const q = askew(p, 0.31).toVar();
+  return vec2(vn(q), vn(q.yx.add(17))).sub(0.5);
+});
 export const grassC: Bit = func('grassC', 'vec3', { p: 'vec2' }, (p) => {
-  const b = fb(p.mul(0.7).add(20)).toVar();
-  const c = mix(vec3(0.105, 0.21, 0.035), vec3(0.27, 0.36, 0.065), ss(0.3, 0.7, fb(p.mul(0.16))));
+  const off = run(p).toVar(),
+    b = fb(p.add(off.mul(1.8)).mul(0.7).add(20)).toVar();
+  const c = mix(vec3(0.105, 0.21, 0.035), vec3(0.27, 0.36, 0.065), ss(0.3, 0.7, fb(askew(p, 0.16).add(off.mul(0.9)))));
   return mix(c, vec3(0.42, 0.38, 0.12), ss(0.56, 0.8, b).mul(0.45)).mul(b.mul(0.4).add(0.8));
 });
 
