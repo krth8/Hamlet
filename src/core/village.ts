@@ -68,7 +68,7 @@ export const reset = () => {
 
 const packed: { v: number; text: string }[] = [];
 /** Only sculpted tiles are saved, as centimetres above or below the wild landscape. */
-export function pack(light: number): Saved {
+export function pack(light: number, winter = false): Saved {
   const tiles: [number, string][] = [];
   for (let t = 0; t < TILES; t++) {
     if (!opened[t] || !edited[t]) continue;
@@ -79,7 +79,14 @@ export function pack(light: number): Saved {
     }
     tiles.push([t, packed[t].text]);
   }
-  return { t: tiles, s: JSON.parse(freeze(['born', 'y'])), w: land[0] ? land : undefined, l: light, v: 3 };
+  return {
+    t: tiles,
+    s: JSON.parse(freeze(['born', 'y'])),
+    w: land[0] ? land : undefined,
+    l: light,
+    n: winter || undefined,
+    v: 3,
+  };
 }
 /** Can this be opened as a village? */
 export const readable = (o: Partial<Saved> | null): o is Saved =>

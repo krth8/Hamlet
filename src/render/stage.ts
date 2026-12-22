@@ -57,6 +57,8 @@ export const U = {
   hor: shared(new T.Color()),
   top: shared(new T.Color()),
   night: shared(0),
+  /** 1 when snow lies on everything */
+  snow: shared(0),
   /** where the haze starts and where it hides everything */
   fog: shared(new T.Vector2(350, 950)),
   /** fine heights and wear of open land, one layer per tile, and which tiles are open. See fields.ts */
@@ -179,6 +181,17 @@ export function balance() {
   sun.intensity = now.i * (1 + 0.05 * k);
   hemi.intensity = now.hi * (1 + 0.1 * k);
 }
+const WHITE = new T.Color('#c3cfe0');
+/** Snow throws light back up */
+const shine = () => hemi.groundColor.copy(now.g).lerp(WHITE, U.snow.value * (0.5 - 0.35 * now.w));
+/** Snow comes and goes over a few seconds */
+export function turnSeason(dt: number) {
+  const goal = +run.winter,
+    s = U.snow.value;
+  if (s === goal) return;
+  U.snow.value = calm || dt === Infinity ? goal : T.MathUtils.clamp(s + (Math.sign(goal - s) * dt) / 4, 0, 1);
+  shine();
+}
 /** Go to the chosen time of day, at once or by moving the sun there. */
 export function setLight(instant = false) {
   from = { ...now, sun: now.sun.clone() };
@@ -216,7 +229,7 @@ export function turnLight(dt: number) {
   aimSun();
   sun.color.copy(now.c);
   hemi.color.copy(now.h);
-  hemi.groundColor.copy(now.g);
+  shine();
   balance();
   U.sunC.value.copy(now.c).multiplyScalar(now.i / 3);
   U.hor.value.copy(now.hor);

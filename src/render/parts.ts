@@ -290,6 +290,7 @@ const straws: Look = {
   },
 };
 const leaf: Look = {
+  snow: [0.05, 0.6],
   color: () => shadeOf,
   at: stand((p, I) => {
     const y = positionGeometry.y;
@@ -513,7 +514,7 @@ const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
   glass: [box(), pane],
   gable: [gable, pop],
   cyl: [new T.CylinderGeometry(0.5, 0.5, 1, 24), pop, [0.12, 20]],
-  cone: [new T.ConeGeometry(0.5, 1, 18), pop, [0.1, 12, 1]],
+  cone: [new T.ConeGeometry(0.5, 1, 18), { ...pop, snow: [0.1, 0.6] }, [0.1, 12, 1]],
   trunk: [new T.CylinderGeometry(0.32, 0.5, 1, 7), pop],
   leaf: [blob(), leaf, [0.13, 12, 1]],
   bud: [blob(0), leaf, [0.13, 12, 1]],

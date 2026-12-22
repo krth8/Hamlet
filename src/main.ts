@@ -17,7 +17,21 @@ import { stepSound } from './sound';
 import { stepSection } from './render/section';
 import { detailGround } from './render/ground';
 import { FX, PH, PW, draw, paintGrass } from './render/post';
-import { R3, U, gpu, haze, redrawShadows, scene, setLight, shade, turnLight, turning } from './render/stage';
+import { snowfall } from './render/air';
+import { chartSnow } from './render/snow';
+import {
+  R3,
+  U,
+  gpu,
+  haze,
+  redrawShadows,
+  scene,
+  setLight,
+  shade,
+  turnLight,
+  turnSeason,
+  turning,
+} from './render/stage';
 import { pickDetail } from './lod';
 import { keep } from './offline';
 import { farCrowns } from './render/parts';
@@ -82,6 +96,9 @@ export function step(now: number) {
   showFlora(cs.d);
   haze(cs.d);
   turnLight(dt);
+  turnSeason(dt);
+  chartSnow(cs.x, cs.z);
+  snowfall(cs.x, cs.z, cs.d);
   lightLamps(dt);
   shade(cs.x, cs.z, cs.d);
   detailWoods();
@@ -89,7 +106,7 @@ export function step(now: number) {
   detailGround();
   stepSection(cs.yaw, dt);
   stepLife(dt);
-  stepSound(dt, { x: cs.x, z: cs.z, d: cs.d, yaw: cs.yaw, light: run.light }, () => beings);
+  stepSound(dt, { x: cs.x, z: cs.z, d: cs.d, yaw: cs.yaw, light: run.light, winter: run.winter }, () => beings);
   drawCreatures();
   if (run.shadow > 0) {
     run.shadow -= dt;
@@ -108,10 +125,12 @@ async function start() {
   if (saved) {
     unpack(saved);
     run.light = saved.l ?? 0;
+    run.winter = !!saved.n;
   } else demo();
   buildBackdrop();
   U.t.value = 5;
   setLight(true);
+  turnSeason(Infinity);
   fit();
   overlook();
   startUi();

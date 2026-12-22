@@ -5,6 +5,7 @@ import { touch } from '../state';
 import { drop, hAt, inTile, mAt, open, painted, vn } from './glsl';
 import { Order, assign, player, stir } from './herd';
 import { gloss, patch } from './patch';
+import { SNOW } from './snow';
 import { U, gpu, scene } from './stage';
 import {
   type Bit,
@@ -141,6 +142,7 @@ function sow(shape: T.BufferGeometry) {
       gloss: [0.2, 14, 1],
       side: T.DoubleSide,
       thin: true,
+      snow: false,
       at() {
         const foot = attribute('aA', 'vec4'),
           lie = attribute('aN', 'vec3'),
@@ -168,6 +170,8 @@ function sow(shape: T.BufferGeometry) {
             root.mul(root).mul(mix(0.95, 1.55, up)),
           ),
         );
+        // dry straws come up through the snow
+        tone.assign(mix(tone, mix(SNOW, vec3(0.5, 0.47, 0.34), up), U.snow));
         normalLocal.assign(vec3(lie.x, sqrt(max(0.01, lie.xy.dot(lie.xy).oneMinus())), lie.y));
         return vec3(
           b.x.mul(c).sub(b.y.mul(s)).add(lean.mul(0.8)),
@@ -257,8 +261,9 @@ export function growGrass() {
 }
 /** Fewer, wider blades when zoomed out */
 export function thin(dist: number) {
-  const f = clamp(44 / dist, touch ? 0.4 : 0.7, 1) * quality.grass * (1 - 0.86 * U.ink.value);
-  gWide.value = Math.min(1.7, 1 / Math.sqrt(f));
+  const f =
+    clamp(44 / dist, touch ? 0.4 : 0.7, 1) * quality.grass * (1 - 0.86 * U.ink.value) * (1 - 0.7 * U.snow.value);
+  gWide.value = Math.min(1.7, 1 / Math.sqrt(f)) * (1 - 0.35 * U.snow.value);
   if (gpu) {
     if (gMany.value !== GN * f) stir();
     gMany.value = GN * f;

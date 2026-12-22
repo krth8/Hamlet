@@ -1,6 +1,8 @@
 import * as T from 'three/webgpu';
 import './fields';
 import { lamps } from './lamps';
+import { vn } from './glsl';
+import { SNOW, bare } from './snow';
 import { U } from './stage';
 import {
   type Bit,
@@ -16,6 +18,7 @@ import {
   mix,
   normalView,
   normalWorld,
+  normalWorldGeometry,
   normalize,
   output,
   positionViewDirection,
@@ -140,18 +143,53 @@ export interface Look {
   /** takes no corner shadow. Alpha tells how much of it a surface takes; thin things look dirty with it. */
   thin?: boolean;
   side?: T.Side;
+  /** how level it has to be for snow to begin to lie on it, and to hide it. False: snow never does. */
+  snow?: [begins: number, full: number] | false;
   vertexColors?: boolean;
 }
+/** 1 in the rooms of the house that is cut open */
+const within = (p: Bit): Bit => {
+  const q = p.sub(U.in0.xyz).toVar(),
+    c = cos(U.in0.w),
+    s = sin(U.in0.w),
+    x = abs(vec2(q.x.mul(c).sub(q.z.mul(s)), q.x.mul(s).add(q.z.mul(c)))).toVar();
+  return ss(0.05, -0.1, max(x.x.sub(U.in1.x), x.y.sub(U.in1.z)))
+    .mul(ss(0.3, 0, q.y.sub(U.in1.y)))
+    .mul(ss(0, 0.2, U.in1.w));
+};
 /** Give a material its looks */
 export function dress<M extends T.NodeMaterial>(m: M, o: Look): M {
   const [strength, narrow, tinted = 0] = o.gloss ?? [0, 20];
+  const [some, full] = o.snow || [0.35, 0.6];
   m.colorNode = Fn(() => {
     gloss.assign(strength);
     shine.assign(narrow);
     own.assign(tinted);
     tilt.assign(vec3(0));
-    const c = vec3(o.color ? o.color() : 1);
-    return vec4(o.tinted ? c.mul(tint()) : c, 1);
+    const c = vec3(o.color ? o.color() : 1).toVar();
+    if (o.tinted) c.mulAssign(tint());
+    // the material has no light of its own to give in the case of window panes, and no snow either
+    if (o.snow !== false && m instanceof Lambert)
+      If(U.snow.greaterThan(0), () => {
+        const lies = ss(
+          some,
+          full,
+          // never quite even
+          normalWorldGeometry.y.add(
+            vn(positionWorld.xz.mul(2.3).add(positionWorld.y.mul(2.9)))
+              .sub(0.5)
+              .mul(0.42),
+          ),
+        )
+          .mul(U.snow)
+          .mul(bare(positionWorld))
+          .mul(within(positionWorld).oneMinus())
+          .toVar();
+        c.assign(mix(c, SNOW, lies));
+        gloss.assign(mix(gloss, 0.05, lies));
+        own.mulAssign(lies.oneMinus());
+      });
+    return vec4(c, 1);
   })();
   if (o.at) m.positionNode = Fn(o.at)();
   if (o.normal) m.normalNode = Fn(o.normal)();

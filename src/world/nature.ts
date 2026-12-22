@@ -124,14 +124,14 @@ export function sprouts(cx: number, cz: number, size: number): Sprout[] {
       let kind: SproutKind | null = null,
         n = 1;
       if (dark > 0.45) {
-        if (c < 0.36) kind = 'fern';
-        else if (c < 0.43) [kind, n] = ['shroom', 3];
-        else if (c < 0.47) kind = 'bush';
+        if (c < 0.05) kind = 'fern';
+        else if (c > 0.36 && c < 0.43) [kind, n] = ['shroom', 3];
+        else if (c > 0.36 && c < 0.47) kind = 'bush';
       } else if (dark > 0.12) {
         // the edge of the forest is the thickest
         if (c < 0.07) kind = 'bush';
-        else if (c < 0.19) kind = 'fern';
-        else if (c < 0.32) [kind, n] = ['flower', 2];
+        else if (c < 0.087) kind = 'fern';
+        else if (c > 0.19 && c < 0.32) [kind, n] = ['flower', 2];
       } else if (open > 0.6 ? c < 0.42 : c < 0.02) [kind, n] = ['flower', open > 0.6 ? 3 : 1];
       else if (c > 0.996) kind = 'bush';
       if (!kind || tended(x, z)) continue;

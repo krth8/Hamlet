@@ -49,7 +49,7 @@ export const current = () => shelf.at;
 let timer: ReturnType<typeof setTimeout> | undefined;
 export function saveNow() {
   clearTimeout(timer);
-  put(key(shelf.at), JSON.stringify(pack(run.light)));
+  put(key(shelf.at), JSON.stringify(pack(run.light, run.winter)));
 }
 /** Save shortly after the last change. */
 export function save() {

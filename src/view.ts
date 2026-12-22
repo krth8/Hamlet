@@ -22,7 +22,7 @@ function measure() {
   view.h = h;
   root.classList.toggle('cropped', cropped);
   root.classList.toggle('slim', w <= 480);
-  root.classList.toggle('slimmer', w <= 388);
+  root.classList.toggle('slimmer', w <= 430);
   root.style.setProperty('--w', w + 'px');
   root.style.setProperty('--h', h + 'px');
 }

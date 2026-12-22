@@ -122,6 +122,7 @@ const bark = () =>
       vertexColors: true,
       tinted: true,
       gloss: [0.1, 12, 1],
+      snow: [0.1, 0.62],
       at: () => place(positionGeometry, spot(), normalGeometry),
     }),
   leaves = bark();

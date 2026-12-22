@@ -198,7 +198,7 @@ export function wildlife(old: Map<string, Being>): Being[] {
       );
     }
   }
-  for (const p of places(4, 13, 37, (x, z) => dry(x, z) && meadow(x, z) > 0.62 && shade(x, z) < 0.3)) {
+  for (const p of places(4, 13, 37, (x, z) => !run.winter && dry(x, z) && meadow(x, z) > 0.62 && shade(x, z) < 0.3)) {
     const q = rng(p[0] * 7 + p[1]);
     for (let i = 0; i < 3; i++)
       add(

@@ -490,7 +490,7 @@ describe('nature', () => {
     expect(before).toHaveLength(0);
     forest();
     const all = sprouts(0, 0, 56);
-    expect(all.filter((s) => s.kind === 'fern').length).toBeGreaterThan(15);
+    expect(all.filter((s) => s.kind === 'fern').length).toBeGreaterThan(5);
     expect(all.some((s) => s.kind === 'shroom')).toBe(true);
     for (const s of all) {
       expect(Number.isFinite(s.y)).toBe(true);

@@ -72,6 +72,8 @@ export interface Saved {
   /** landscape and its number, if not the first there was */
   w?: [number, number];
   l?: number;
+  /** snow lies on it */
+  n?: boolean;
   /** 3: tiles. 2: one tile in a wide landscape. Before that, an island. */
   v?: number;
 }

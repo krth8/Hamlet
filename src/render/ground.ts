@@ -4,6 +4,7 @@ import { touch } from '../state';
 import { sendTile } from './fields';
 import { askew, drop, fb, grassC, h21, mAt, node, painted, run, vn } from './glsl';
 import { gloss, own, patch, shine, tilt } from './patch';
+import { SNOW, bare } from './snow';
 import { U, cam, scene } from './stage';
 import {
   type Bit,
@@ -173,16 +174,47 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
         const d = mix(pb.zw.mul(small).mul(1.1).mul(pa), cb.zw.mul(ss(0.2, 0.5, length(cb.zw))).mul(0.75), stone);
         dome.assign(vec3(d.x, 0, d.y));
       });
+    // winter: thin where people walk and where it is steep, and none by the water's edge
+    const white = float(0).toVar();
+    If(U.snow.greaterThan(0), () => {
+      white.assign(
+        ss(0.52, 0.74, n.y.add(wob.mul(0.25)))
+          .mul(ss(0.12, 0.4, up.add(wob.mul(0.5))))
+          .mul(
+            ss(0.5, 1, m.r.add(wob.mul(0.5)))
+              .mul(-0.72)
+              .add(1),
+          )
+          .mul(mud.oneMinus())
+          .mul(bare(at))
+          .mul(ss(0, 0.6, U.snow.mul(1.6).sub(q))),
+      );
+      const drift = mix(
+        SNOW.mul(vec3(0.76, 0.83, 0.93)),
+        SNOW.mul(1.05),
+        ss(0.36, 0.62, q.mul(0.4).add(vn(askew(p, 0.24)).mul(0.6))),
+      );
+      // what still shows of the grass has withered
+      col.assign(
+        mix(
+          col,
+          mix(vec3(0.2, 0.185, 0.1), vec3(0.36, 0.32, 0.18), q),
+          max(pa, max(rk, beach)).oneMinus().mul(U.snow).mul(0.8),
+        ),
+      );
+      col.assign(mix(col, drift, white));
+      dome.mulAssign(white.mul(-0.7).add(1));
+    });
     col.mulAssign(m.g.mul(-0.45).add(1));
     col.mulAssign(mix(1, 0.45, ss(0, -1.6, up)));
     // grass has a faint sheen. Wet sand, banks and rock glisten, each paving stone lies at its own angle, and snow glitters.
     const wet = max(ss(0.42, 0.12, up.add(wob.mul(0.3))), ss(0.6, 0.95, m.b).mul(0.8))
         .mul(step(-0.05, up))
         .toVar(),
-      bare = max(max(rk, max(pa, stone)), max(beach, max(mud, hi)));
+      open = max(max(rk, max(pa, stone)), max(beach, max(mud, hi)));
     gloss.assign(q.mul(0.06).add(0.06));
     shine.assign(10);
-    own.assign(bare.oneMinus());
+    own.assign(open.oneMinus());
     for (const [g, s, k] of [
       [fine.add(0.4).mul(0.13), 16, rk],
       [cb.y.mul(0.12).add(0.2), 26, stone],
@@ -199,6 +231,16 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
       shine.assign(mix(shine, s, k));
     }
     gloss.mulAssign(fl.oneMinus());
+    own.mulAssign(white.oneMinus());
+    gloss.assign(
+      mix(
+        gloss,
+        step(0.985, h21(floor(p.mul(19))))
+          .mul(0.6)
+          .add(0.06),
+        white,
+      ),
+    );
     const soft = askew(p, 2.3).add(q.mul(1.6)).toVar(),
       lie = vec2(vn(soft), vn(askew(soft).add(40)))
         .sub(0.5)
@@ -209,6 +251,7 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
     return col;
   };
   return patch({
+    snow: false,
     gloss: [0.05, 10],
     color,
     at: start ? raised : undefined,

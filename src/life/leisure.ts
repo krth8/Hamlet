@@ -199,7 +199,11 @@ export function outing(b: Being, child: boolean, home: Spot): { to: Spot; tasks:
     const d = Math.hypot(o.f.x - home.x, o.f.z - home.z);
     if (d > 60) continue;
     const open = o.seats.flatMap((s, k) =>
-      s.until > clock || (s.who && (s.who === 'child') !== child) || (s.what === 'swim' && !o.pool.length) ? [] : [k],
+      s.until > clock ||
+      (s.who && (s.who === 'child') !== child) ||
+      (s.what === 'swim' && (run.winter || !o.pool.length))
+        ? []
+        : [k],
     );
     if (!open.length) continue;
     const taken = o.seats.length - open.length,

@@ -16,6 +16,7 @@ export interface Ear {
   d: number;
   yaw: number;
   light: number;
+  winter?: boolean;
 }
 /** A sound with a place: how loud, from 0 to 1, and how far to the left or right */
 interface Heard {
@@ -46,8 +47,11 @@ export function listen(e: Ear, beings: Being[]) {
     smith: at(busy('craft'), 24),
     lute: at(busy('strum'), 26),
     /** birds keep to the trees by day, and crickets to the grass at night */
-    birds: e.light === 2 ? 0 : (0.35 + 0.65 * clamp(shade(e.x, e.z) * 3, 0, 1)) / (1 + (e.d / 60) ** 2),
-    crickets: e.light === 2 ? 1 / (1 + (e.d / 36) ** 2) : 0,
+    birds:
+      e.light === 2
+        ? 0
+        : ((e.winter ? 0.3 : 1) * (0.35 + 0.65 * clamp(shade(e.x, e.z) * 3, 0, 1))) / (1 + (e.d / 60) ** 2),
+    crickets: e.light === 2 && !e.winter ? 1 / (1 + (e.d / 36) ** 2) : 0,
   };
 }
 

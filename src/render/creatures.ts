@@ -442,6 +442,7 @@ function crowd(look: Look): Crowd {
     tints = add('iT', 3);
   const m = patch({
     gloss: [0.1, 12, 1],
+    snow: false,
     at: moving(look),
     color: () => tone,
     shines: () => (look === 'blaze' ? tone.mul(3.4) : vec3(5, 2.4, 0.5).mul(lit)),

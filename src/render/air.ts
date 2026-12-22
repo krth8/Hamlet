@@ -1,11 +1,13 @@
 import * as T from 'three/webgpu';
 import { H, samp } from '../core/grid';
-import { hash } from '../core/math';
+import { clamp, hash } from '../core/math';
 import { fire, fires } from '../core/fun';
 import { falls } from '../core/terrain';
 import { plans } from '../generators/build';
 import { world } from '../generators/plan';
 import { st } from '../core/village';
+import { touch } from '../state';
+import { roofsChanged } from './snow';
 import { U, scene } from './stage';
 import {
   type Bit,
@@ -21,10 +23,12 @@ import {
   mix,
   positionGeometry,
   pow,
+  shared,
   sin,
   ss,
   step,
   varyingProperty,
+  vec2,
   vec3,
   vec4,
 } from './tsl';
@@ -158,12 +162,44 @@ const DROPS = 26,
     (a, q) =>
       vec4(mix(vec3(0.9, 0.95, 0.95), vec3(0.13, 0.22, 0.36), U.night.mul(U.night)), a.mul(ss(1, 0.1, length(q)))),
   );
-for (const p of [smoke, flies, spray]) {
+/** Snow that falls around where the camera looks, over more land and in larger flakes from further out */
+const sky = shared(new T.Vector3()),
+  flakes = spots(
+    touch ? 260 : 480,
+    { aS: 1 },
+    (p) => {
+      const s = attribute('aS', 'float'),
+        wide = sky.z.mul(1.3).toVar(),
+        t = U.t.mul(fract(s.mul(23)).mul(0.5).add(0.75)).toVar(),
+        // each keeps its place over the land while the camera moves
+        q = p.xz.add(vec2(t.mul(0.035).add(sin(t.mul(0.9).add(s.mul(60))).mul(0.012)), t.mul(0.012))).toVar();
+      q.assign(fract(q.sub(sky.xy.div(wide))).sub(0.5));
+      const fall = fract(p.y.sub(t.mul(0.09))).toVar();
+      return {
+        at: vec3(q.x.mul(wide).add(sky.x), fall.mul(wide.mul(0.45)), q.y.mul(wide).add(sky.y)),
+        size: sky.z.mul(fract(s.mul(41)).mul(0.0045).add(0.0035)),
+        pass: ss(0, 0.1, fall)
+          .mul(ss(1, 0.85, fall))
+          .mul(ss(0.5, 0.35, length(q)))
+          .mul(U.snow)
+          .mul(0.85),
+      };
+    },
+    (a, q) =>
+      vec4(mix(vec3(0.97, 0.98, 1), vec3(0.45, 0.55, 0.8), U.night.mul(U.night)), a.mul(ss(1, 0.35, length(q)))),
+  );
+for (let i = 0; i < flakes.at.count; i++) flakes.at.setXYZ(i, hash(i, 3), hash(i, 4), hash(i, 5));
+export function snowfall(x: number, z: number, dist: number) {
+  flakes.mesh.visible = U.snow.value > 0;
+  sky.value.set(x, z, clamp(dist, 14, 120));
+}
+for (const p of [smoke, flies, spray, flakes]) {
   seeds(p.rest.aS!);
   p.mesh.renderOrder = 3;
 }
 
 export function air() {
+  roofsChanged();
   const a = smoke.at;
   let n = 0;
   for (const h of st.houses) {

@@ -27,6 +27,7 @@ import {
   SHIELD,
   SKIES,
   SOUND,
+  SNOW,
   MUSIC,
   SMALL,
   USES,
@@ -200,6 +201,7 @@ function refresh() {
   document.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => press(b, b.dataset.g === group));
   document.querySelectorAll<HTMLElement>('[data-m]').forEach((b) => press(b, b.dataset.m === tool.mode));
   document.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => press(b, +b.dataset.l! === run.light));
+  press($('season'), run.winter);
   $('light').dataset.at = String(run.light);
   $('light').style.setProperty('--at', String(run.light));
   const family: ToolName[] = GROUPS[group];
@@ -360,6 +362,14 @@ export function startUi() {
   $('fx').onpointerdown = () => (hold = setTimeout(() => ($('fps').hidden = !$('fps').hidden), 700));
   $('fx').onpointerup = $('fx').onpointerleave = () => clearTimeout(hold);
   $('fx').oncontextmenu = (e) => e.preventDefault();
+  $('season').innerHTML = svg(SNOW);
+  $('season').onclick = () => {
+    run.winter = !run.winter;
+    // some animals come and go with it
+    run.dirty = true;
+    refresh();
+    save();
+  };
   $('light').onclick = (e) => {
     const pressed = button(e)?.dataset.l;
     if (!pressed) return;

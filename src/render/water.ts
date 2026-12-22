@@ -122,7 +122,26 @@ function water(creek: boolean) {
         .mul(cr.oneMinus())
         .toVar(),
       trough = ss(0.44, 0.38, w).mul(ss(80, 25, away));
-    c.mulAssign(trough.mul(-0.13).add(1));
+    // still water freezes from the shore outwards
+    const ice = float(0).toVar();
+    If(U.snow.greaterThan(0), () => {
+      const q = vn(askew(p, 0.5))
+          .mul(0.6)
+          .add(vn(askew(p, 1.7)).mul(0.4))
+          .toVar(),
+        till = d.add(q.sub(0.5).mul(1.5)).toVar();
+      ice.assign(ss(0.92, 0.84, till).mul(cr.oneMinus()).mul(U.snow));
+      crest.mulAssign(ice.oneMinus());
+      const sheet = mix(
+        vec3(0.5, 0.66, 0.74),
+        vec3(0.76, 0.84, 0.9),
+        ss(0.4, 0.62, q)
+          .mul(0.7)
+          .add(ss(0.72, 0.86, till).mul(0.3)),
+      );
+      c.assign(mix(c, sheet.mul(mix(vec3(1), vec3(0.16, 0.25, 0.42), ng.mul(ng))), ice));
+    });
+    c.mulAssign(trough.mul(ice.oneMinus()).mul(-0.13).add(1));
     const edge = ss(0.13, 0.05, d.add(w.sub(0.5).mul(0.16))),
       fall = max(
         steep.mul(ss(0.3, 0.62, threads)),
@@ -140,10 +159,12 @@ function water(creek: boolean) {
           .add(crest.mul(0.55)),
         0,
         1,
-      ).toVar();
+      )
+        .mul(ice.mul(-0.85).add(1))
+        .toVar();
     // moonlit foam is blue
     c.assign(mix(c, mix(vec3(0.88, 0.93, 0.9), vec3(0.13, 0.22, 0.36), ng.mul(ng)), foam));
-    const al = max(max(mix(0.62, 0.95, ss(0, 1.6, d)), steep.mul(0.92)), foam),
+    const al = max(max(ice.mul(0.93), max(mix(0.62, 0.95, ss(0, 1.6, d)), steep.mul(0.92))), foam),
       fg = smoothstep(U.fog.x, U.fog.y, length(cameraPosition.sub(at))).toVar();
     return vec4(mix(c, hor, fg), max(al, fg));
   })();

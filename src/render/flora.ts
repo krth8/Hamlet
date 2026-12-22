@@ -182,6 +182,8 @@ const SWAY: Record<SproutKind, number> = { reed: 0.12, lily: 0, fern: 0.07, flow
 
 if (touch) for (const k of SPROUTS) ROOM[k] = Math.round(ROOM[k] * 0.6);
 
+/** What is gone in winter */
+const SUMMER = new Set<SproutKind>(['lily', 'fern', 'flower', 'shroom']);
 const tone: Bit = varyingProperty('vec3', 'vTone');
 interface Bed {
   marks: Float32Array;
@@ -196,6 +198,7 @@ const beds = Object.fromEntries(
       side: T.DoubleSide,
       // no corner shadow on thin leaves, like the grass
       thin: kind !== 'bush',
+      snow: kind === 'bush' ? [0.05, 0.6] : false,
       color: () => tone,
       // leaves are seen from both sides but always lit from above
       normal: () => normalViewGeometry,
@@ -208,6 +211,9 @@ const beds = Object.fromEntries(
             .mul(mix(vec3(1), tint(), attribute('aOwn', 'float')))
             .mul(ss(0, 0.45, p.y).mul(0.42).add(0.72)),
         );
+        // summer's own things sink into the snow, and reeds stand there like straw
+        if (SUMMER.has(kind)) p.mulAssign(U.snow.oneMinus());
+        if (kind === 'reed') tone.assign(mix(tone, vec3(0.5, 0.42, 0.27), U.snow.mul(0.8)));
         if (SWAY[kind])
           p.xz.addAssign(
             vec2(sin(U.t.mul(1.3).add(o.x.mul(0.6)).add(o.y.mul(0.3))), cos(U.t.mul(1.05).add(o.y.mul(0.7))))
@@ -290,5 +296,7 @@ export function growFlora() {
 /** Too small to see from far away */
 export function showFlora(dist: number) {
   for (const k of SPROUTS)
-    for (const m of beds[k].meshes) m.visible = beds[k].count > 0 && dist < (k === 'bush' || k === 'reed' ? 110 : 75);
+    for (const m of beds[k].meshes)
+      m.visible =
+        beds[k].count > 0 && (U.snow.value < 1 || !SUMMER.has(k)) && dist < (k === 'bush' || k === 'reed' ? 110 : 75);
 }

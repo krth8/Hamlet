@@ -5,6 +5,7 @@ export const run = {
   /** seconds left of shadow-map refreshes */
   shadow: 9,
   light: 0,
+  winter: false,
   /** seconds, the same as the shaders have */
   time: 0,
   /** milliseconds the last rebuild took */
