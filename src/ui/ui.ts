@@ -99,7 +99,7 @@ function showPopup() {
       list
         .map((k) => {
           const [n, i] = KINDS[t]![k]!;
-          return `<button data-kind="${k}" aria-pressed="${k === now()}" ${named(n)}>${svg(i)}</button>`;
+          return `<button data-kind="${k}" aria-pressed="${k === now()}" ${named(n)}>${svg(i, 44)}</button>`;
         })
         .join('') +
       (chosen.remove ? `<hr><button data-kind="del" ${named(HOUSE.del[0])}>${svg(HOUSE.del[1])}</button>` : '');
@@ -207,13 +207,15 @@ function refresh() {
   const family: ToolName[] = GROUPS[group];
   $('tabs').hidden = family.length < 2;
   $('tabs').innerHTML = family
-    .map((k) => `<button data-t="${k}" aria-pressed="${k === t}" ${named(TOOLS[k][0])}>${svg(TOOLS[k][1])}</button>`)
+    .map(
+      (k) => `<button data-t="${k}" aria-pressed="${k === t}" ${named(TOOLS[k][0])}>${svg(TOOLS[k][1], 36)}</button>`,
+    )
     .join('');
   if (list)
     $('kinds').innerHTML = list
       .map(
         ([n, i], k) =>
-          `<button data-kind="${k}" aria-pressed="${k === (kinds[t] ?? 0)}" ${named(n)}>${svg(i)}</button>`,
+          `<button data-kind="${k}" aria-pressed="${k === (kinds[t] ?? 0)}" ${named(n)}>${svg(i, 44)}</button>`,
       )
       .join('');
   $('kinds').hidden = !list;
@@ -229,7 +231,7 @@ function refresh() {
       icon = name === group ? (t === 'house' && !kinds.house ? worn : shown(t)) : FAMILIES[name][1];
     if (b.dataset.shows === icon) continue;
     b.dataset.shows = icon;
-    b.lastElementChild!.outerHTML = svg(icon, 30, t === 'land' && name === group ? 'class="mode"' : '');
+    b.lastElementChild!.outerHTML = svg(icon, 36, t === 'land' && name === group ? 'class="mode"' : '');
   }
   showPopup();
 }
@@ -267,14 +269,14 @@ export function startUi() {
   }
   $('light').innerHTML = SKIES.map(([n, i], k) => `<button data-l="${k}" ${named(n)}>${svg(i, 24)}</button>`).join('');
   $('tools').innerHTML = Object.entries(FAMILIES)
-    .map(([k, [n, i]]) => `<button data-g="${k}" ${named(n)}>${SHIELD}${svg(i, 30)}</button>`)
+    .map(([k, [n, i]]) => `<button data-g="${k}" ${named(n)}>${SHIELD}${svg(i, 36)}</button>`)
     .join('');
   const dot = (d: number) => `<i class="dot" style="width:${d}px;height:${d}px"></i>`;
   $('sub').innerHTML =
     '<div id="tabs" role="group" aria-label="Builders"></div>' +
-    `<div id="trades" class="row" role="group" aria-label="Used for"><button data-u="" ${named('Whatever suits the place')}>${svg(AUTO(TOOLS.house[1]), 32)}</button>` +
+    `<div id="trades" class="row" role="group" aria-label="Used for"><button data-u="" ${named('Whatever suits the place')}>${svg(AUTO(TOOLS.house[1]), 38)}</button>` +
     USES.filter(([u]) => u !== BARN)
-      .map(([u, n, i]) => `<button data-u="${u}" ${named(n)}>${svg(i, 32)}</button>`)
+      .map(([u, n, i]) => `<button data-u="${u}" ${named(n)}>${svg(i, 38)}</button>`)
       .join('') +
     '</div><div id="kinds" role="group" aria-label="Kind"></div><div id="brush">' +
     Object.entries(MODES)
@@ -282,8 +284,8 @@ export function startUi() {
       .join('') +
     `<label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label></div>`;
   $('sel').innerHTML =
-    `<div id="uses" class="row">${USES.map(([u, n, i]) => `<button data-u="${u}" ${named(n)}>${svg(i, 32)}</button>`).join('')}</div>` +
-    BUILDS.map(([n, i], k) => `<button data-k="${k}" ${named(n)}>${svg(i)}</button>`).join('') +
+    `<div id="uses" class="row">${USES.map(([u, n, i]) => `<button data-u="${u}" ${named(n)}>${svg(i, 38)}</button>`).join('')}</div>` +
+    BUILDS.map(([n, i], k) => `<button data-k="${k}" ${named(n)}>${svg(i, 38)}</button>`).join('') +
     '<hr>' +
     Object.entries(HOUSE)
       .map(([k, [n, i]]) => `<button data-a="${k}" ${named(n)}>${svg(i)}</button>`)

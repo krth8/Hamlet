@@ -385,6 +385,22 @@ input::-moz-range-thumb {
   height: 44px;
 }
 
+/* pictures are given as much room as there is */
+#sub #kinds,
+#thing {
+  flex-wrap: nowrap;
+}
+#sub #kinds button,
+#thing button {
+  flex: 0 1 52px;
+  height: 50px;
+}
+#kinds svg,
+#thing svg {
+  width: min(44px, 100%);
+  height: auto;
+}
+
 /* details unfold from the chosen tool */
 #dock #pop {
   --left: 0px;
@@ -418,8 +434,7 @@ input::-moz-range-thumb {
     transform: scale(0.4);
   }
 }
-#sub [aria-pressed='true'],
-#thing [aria-pressed='true'] {
+#brush [aria-pressed='true'] {
   background: var(--red);
   color: #fff6e0;
 }
@@ -495,8 +510,8 @@ input::-moz-range-thumb {
 }
 #tools [aria-pressed='false'] svg:last-child,
 #tabs [aria-pressed='false'] svg {
-  filter: grayscale(0.85);
-  opacity: 0.55;
+  filter: grayscale(0.55);
+  opacity: 0.6;
 }
 @media (hover: hover) {
   #tools button:hover svg:last-child,
@@ -505,7 +520,9 @@ input::-moz-range-thumb {
     opacity: 1;
   }
 }
-#sub #trades [aria-pressed='true'] {
+#sub #trades [aria-pressed='true'],
+#kinds [aria-pressed='true'],
+#thing [aria-pressed='true'] {
   color: inherit;
   background: #dda63f88;
   box-shadow: inset 0 0 0 2px var(--ink);
@@ -654,7 +671,7 @@ input::-moz-range-thumb {
   transform: none;
 }
 #tools [aria-pressed='true'] svg + svg {
-  transform: translateY(-2px);
+  transform: translateY(-3px) scale(0.84);
 }
 /* the chosen way to shape the land is seen on its shield */
 #tools [aria-pressed='true'] .mode {
