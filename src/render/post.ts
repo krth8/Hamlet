@@ -32,7 +32,7 @@ const X = {
   focus: { value: 40 },
 };
 const VP = `uniform sampler2D tD,tA,tB,tC;uniform vec4 vw,fA;uniform vec2 px;uniform float lens,focus;varying vec2 u;
-float lin(vec2 q){float z=texture2D(tD,q).r*2.-1.;return 600./(600.5-z*599.5);}
+float lin(vec2 q){float z=texture2D(tD,q).r*2.-1.;return 1500./(1500.5-z*1499.5);}
 vec3 vp(vec2 q){float d=lin(q);return vec3((q*2.-1.)*vw.xy*d,-d);}
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
 `;
@@ -71,13 +71,13 @@ const pRes = pass(
  float edge(vec2 q,float r){q=(floor(q/px)+.5)*px;float w=2.*iv(q,vec2(0.)),a=w-iv(q,vec2(r,0.))-iv(q,vec2(-r,0.)),b=w-iv(q,vec2(0.,r))-iv(q,vec2(0.,-r)),c=w-iv(q,vec2(r))-iv(q,vec2(-r)),f=w-iv(q,vec2(r,-r))-iv(q,vec2(-r,r));
   return max(max(max(a,b),max(c,f)*.7),-.45*min(min(a,b),min(c,f)*.7))/w*2.;}
  void main(){vec3 c=texture2D(tA,u).rgb;vec3 v=vp(u);float d=-v.z;vec3 w=(cm*vec4(v,1.)).xyz,o=cm[3].xyz,ray=normalize(w-o);
- if(d<300.){float a=pow(texture2D(tB,u).r,1.+fA.x);c*=mix(vec3(1.),mix(vec3(.10,.09,.15),vec3(1.),a),min(1.,fA.x*1.4));
+ if(d<1200.){float a=pow(texture2D(tB,u).r,1.+fA.x);c*=mix(vec3(1.),mix(vec3(.10,.09,.15),vec3(1.),a),min(1.,fA.x*1.4));
   float cl=smoothstep(.4,.66,vn(w.xz*.05+vec2(uT*.016,uT*.007))*.7+vn(w.xz*.13+vec2(uT*.03,4.))*.3);c*=1.-.3*cl*(1.-ng*ng);
-  float b=.5,dy=o.y-w.y;float m=(abs(dy)<.05?exp(-b*max(o.y,0.)):(exp(-b*max(w.y,0.))-exp(-b*max(o.y,0.)))/(b*dy))*length(w-o);m*=(.45+1.1*vn(w.xz*.11+vec2(uT*.05,0.)))*fA.w*mix(.09,.17,min(1.,ng*1.6));
+  float b=.5,dy=o.y-w.y;float m=(abs(dy)<.05?exp(-b*max(o.y,0.)):(exp(-b*max(w.y,0.))-exp(-b*max(o.y,0.)))/(b*dy))*min(length(w-o),130.);m*=(.45+1.1*vn(w.xz*.11+vec2(uT*.05,0.)))*fA.w*mix(.09,.17,min(1.,ng*1.6));
   float sn=max(dot(ray,s),0.);
   if(ink>.01){float bl=vn(w.xz*1.1+w.y*.9)*.6+vn(w.xz*3.7-w.y*2.)*.4;c*=mix(1.,.86+.28*bl,ink);
    float R=max(1.,floor(.0014/px.y+.5)),pa=2.*vw.y*px.y*R;vec2 wob=(vec2(vn(u*vec2(vw.x/vw.y,1.)*70.),vn(u*vec2(vw.x/vw.y,1.)*70.+9.))-.5)*px*R*1.6;
-   float l=edge(u+wob,R),t0=pa*1.3+.0011;l=smoothstep(t0,t0*2.6,l)*(1.-smoothstep(70.,170.,d)*.8);
+   float l=edge(u+wob,R),t0=pa*1.3+.0011;l=smoothstep(t0,t0*2.6,l)*(1.-smoothstep(80.,260.,d)*.85);
    c=mix(c,c*vec3(.20,.13,.09)+vec3(.012,.007,.004),l*ink*.92);}
   c=mix(c,hor*1.05+sc*(.06+.5*pow(sn,5.)),min(.8,1.-exp(-m)));}
  float k=(d-focus)/d;k=sign(k)*max(abs(k)-.08,0.);gl_FragColor=vec4(min(c,vec3(12.)),clamp(k*.055*mix(.3,1.,smoothstep(5.,28.,focus))*fA.y,-.016*fA.y-.0001,.016*fA.y+.0001)/(px.y));}`,

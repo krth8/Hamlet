@@ -1,5 +1,5 @@
 import { mark, clearVillage, canUndo, st, undo } from '../core/village';
-import { island } from '../core/scenes';
+import { startLand } from '../core/scenes';
 import type { SculptMode } from '../core/sculpt';
 import type { House } from '../core/types';
 import { ring } from '../input/ring';
@@ -123,7 +123,7 @@ export function startUi() {
   $('yes').onclick = () => {
     $('ask').hidden = true;
     mark();
-    island(false);
+    startLand(false);
     clearVillage();
     run.dirty = run.shaped = true;
     ui.select(null);

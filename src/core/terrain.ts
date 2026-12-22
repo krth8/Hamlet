@@ -1,4 +1,4 @@
-import { B, C, H, N, NN, S, W, flow, gx, mask, samp } from './grid';
+import { B, C, H, N, NN, S, W, WILD, flow, gx, mask, samp } from './grid';
 import { mix, noise, rng, ss } from './math';
 import { curve } from './curves';
 import { st } from './village';
@@ -140,4 +140,11 @@ export function rebuildGround() {
     near(curve(f.p, 0.2), 1.2, (c, d) => {
       if (H[c] > W[c] + 0.03) mask[c * 4] = Math.max(mask[c * 4], 255 * (1 - ss(0.35, 0.95, d)));
     });
+  // whatever is built near the border, the last strip still meets the wild landscape
+  for (let k = 0; k < NN; k++) {
+    const x = Math.abs((k % N) * C - S / 2),
+      z = Math.abs(Math.floor(k / N) * C - S / 2),
+      t = ss(26.8, 27.95, Math.max(x, z));
+    if (t > 0) H[k] = mix(H[k]!, WILD[k]!, t);
+  }
 }

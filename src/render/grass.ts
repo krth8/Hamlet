@@ -43,10 +43,8 @@ const GN = touch ? 30000 : 60000,
   );
   const r = rng(4);
   for (let i = 0; i < GN; i++) {
-    const a = r() * 6.283,
-      q = Math.sqrt(r()) * 25,
-      x = Math.cos(a) * q,
-      z = Math.sin(a) * q,
+    const x = (r() - 0.5) * S,
+      z = (r() - 0.5) * S,
       o = r();
     gO.set([x, z, o, (0.55 + 0.9 * o) * (0.6 + 0.8 * noise(x * 0.5, z * 0.5))], i * 4);
   }
@@ -114,7 +112,8 @@ export function growGrass() {
     const c = (g > 0.5 ? k + N : k) + (f > 0.5 ? 1 : 0),
       ny = nr[c * 3 + 1];
     if (ny < 0.77) continue;
-    const s = gO[i * 4 + 3] * ss(0.45, 0.75, h) * ss(0.76, 0.86, ny);
+    const s =
+      gO[i * 4 + 3] * ss(0.45, 0.75, h) * ss(0.76, 0.86, ny) * (1 - ss(20, 28, Math.max(Math.abs(x), Math.abs(z))));
     if (s < 0.08) continue;
     gA[n * 4] = x;
     gA[n * 4 + 1] = h - 0.02;

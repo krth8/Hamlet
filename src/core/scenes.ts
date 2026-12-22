@@ -1,21 +1,20 @@
-import { B, C, N, S, samp } from './grid';
-import { mix, noise, rng, ss } from './math';
+import { B, C, N, S, WILD, rim, samp } from './grid';
+import { noise, rng } from './math';
 import { clearVillage, st } from './village';
 
-export function island(hills: boolean) {
+/** The start area: the wild landscape as it is, or with a hill and a pond to build around. Its edges always match the wild. */
+export function startLand(hills: boolean) {
+  B.set(WILD);
+  if (!hills) return;
   for (let j = 0; j < N; j++)
     for (let i = 0; i < N; i++) {
       const x = i * C - S / 2,
-        z = j * C - S / 2,
-        r = Math.hypot(x, z) + (noise(x * 0.13 + 9, z * 0.13) - 0.5) * 9;
-      let h = mix(1.1, -2.6, ss(16, 25, r)) + (noise(x * 0.2, z * 0.2 + 40) - 0.5) * 0.5;
-      if (hills) {
-        h +=
-          6.2 * Math.exp(-((x + 9) ** 2 + (z + 11) ** 2) / 52) * (0.75 + 0.5 * noise(x * 0.3, z * 0.3)) +
-          2.6 * Math.exp(-((x - 13) ** 2 + (z + 7) ** 2) / 40);
-        h -= 2.6 * Math.exp(-((x - 7) ** 2 + (z - 10) ** 2) / 20);
-      }
-      B[j * N + i] = h;
+        z = j * C - S / 2;
+      const hill =
+        6.2 * Math.exp(-((x + 9) ** 2 + (z + 11) ** 2) / 52) * (0.75 + 0.5 * noise(x * 0.3, z * 0.3)) +
+        2.6 * Math.exp(-((x - 13) ** 2 + (z + 7) ** 2) / 40) -
+        2.6 * Math.exp(-((x - 7) ** 2 + (z - 10) ** 2) / 20);
+      B[j * N + i]! += hill * (1 - rim(x, z));
     }
 }
 function scatter(n: number) {
@@ -29,7 +28,7 @@ function scatter(n: number) {
 }
 
 export function demo() {
-  island(true);
+  startLand(true);
   clearVillage();
   st.streams.push({
     p: [

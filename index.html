@@ -5,7 +5,7 @@
     <title>Lysningen</title>
     <meta
       name="claude:search"
-      content="A cosy building sandbox in 3D that looks like an ink-and-watercolour storybook, similar in spirit to Tiny Glade and Townscaper. The player sculpts an island, draws streams, paths and stone bridges, and places houses, towers and trees that assemble themselves piece by piece. A slider moves between the drawn look and a soft 3D look. Interface in Norwegian."
+      content="A cosy building sandbox in 3D that looks like an ink-and-watercolour storybook, similar in spirit to Tiny Glade and Townscaper. The player sculpts a valley set in a wide pregenerated landscape of lakes, forests and mountains, draws streams, paths and stone bridges, and places houses, towers and trees that assemble themselves piece by piece. A slider moves between the drawn look and a soft 3D look. Interface in Norwegian."
     />
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
     <link rel="stylesheet" href="/src/style.css" />
@@ -31,7 +31,7 @@
           <circle cx="9" cy="17" r="2" />
         </svg>
       </button>
-      <button id="fresh" aria-label="Ny øy">
+      <button id="fresh" aria-label="Nytt område">
         <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
       </button>
     </div>
@@ -43,13 +43,13 @@
         ><button data-a="turn">Drei</button><button data-a="del">Fjern</button>
       </div>
       <div id="ask" class="p" hidden style="text-align: center">
-        <span style="padding: 0 12px">Starte på en tom øy?</span><button id="yes" style="padding: 0 14px">Ja</button
+        <span style="padding: 0 12px">Starte på et tomt område?</span><button id="yes" style="padding: 0 14px">Ja</button
         ><button id="no" style="padding: 0 14px">Nei</button>
       </div>
       <div id="sub" class="p"></div>
       <div id="tools" class="p"></div>
     </div>
-    <div id="load">Bygger øya …</div>
+    <div id="load">Bygger landskapet …</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

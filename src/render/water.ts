@@ -5,7 +5,7 @@ import { grid } from './ground';
 import { U, scene } from './stage';
 const wMat = new T.ShaderMaterial({
   transparent: true,
-  uniforms: { uH: U.H, uM: U.M, uT: U.t, s: U.sun, sc: U.sunC, hor: U.hor, top: U.top, ng: U.night },
+  uniforms: { uH: U.H, uM: U.M, uW: U.W, uT: U.t, s: U.sun, sc: U.sunC, hor: U.hor, top: U.top, ng: U.night },
   vertexShader:
     'attribute vec2 aF;varying vec2 vF;varying vec3 vW;void main(){vF=aF;vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}',
   fragmentShader:
@@ -17,7 +17,7 @@ const wMat = new T.ShaderMaterial({
   #ifndef CREEK
   if(max(abs(p.x),abs(p.y))<27.&&mAt(p).a<.5)discard;
   #endif
-  float cr=step(.05,length(vF));float outS=smoothstep(23.,27.6,max(abs(p.x),abs(p.y)));float d=mix(vW.y-hAt(p),3.,outS);
+  float cr=step(.05,length(vF));float mr=max(abs(p.x),abs(p.y));float d=mr<27.9?vW.y-hAt(p):mix(vW.y-wAt(p),1.8,smoothstep(70.,83.,mr));
   #ifdef CREEK
   if(vW.y<.02)discard;
   #endif
@@ -29,12 +29,12 @@ const wMat = new T.ShaderMaterial({
   float ring=smoothstep(.06,0.,abs(d-.32-.1*sin(uT*.8+vn(p*.4)*6.))-.015)*smoothstep(.5,.7,vn(p*1.6+uT*.1))*(1.-cr);
   float foam=clamp(edge*.75+fall+ring*.5+cr*smoothstep(.7,.86,w)*.45,0.,1.);c=mix(c,vec3(.88,.93,.9)*mix(1.,.45,ng*ng),foam);
   float al=mix(.62,.95,smoothstep(0.,1.6,d));al=max(al,foam);
-  float fg=smoothstep(60.,190.,length(cameraPosition-vW));gl_FragColor=vec4(mix(c,hor,fg),max(al,fg));
+  float fg=smoothstep(150.,900.,length(cameraPosition-vW));gl_FragColor=vec4(mix(c,hor,fg),max(al,fg));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
  }`,
 });
-const sG = new T.PlaneGeometry(900, 900);
+const sG = new T.PlaneGeometry(2600, 2600);
 sG.rotateX(-Math.PI / 2);
 sG.setAttribute('aF', new T.BufferAttribute(new Float32Array(8), 2));
 const sea = new T.Mesh(sG, wMat);

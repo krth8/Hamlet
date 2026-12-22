@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { curve } from '../src/core/curves';
 import { B, H, W, samp } from '../src/core/grid';
-import { demo, island } from '../src/core/scenes';
+import { demo, startLand } from '../src/core/scenes';
 import { sculpt } from '../src/core/sculpt';
 import { rebuildGround } from '../src/core/terrain';
 import { clearVillage, mark, pack, st, undo, unpack } from '../src/core/village';
+import { wild } from '../src/core/wild';
 import type { House } from '../src/core/types';
 import { buildParts, forgetChunks } from '../src/generators/build';
 import { batches, partNames } from '../src/generators/parts';
@@ -19,7 +20,7 @@ const cottage = (x = 0, z = 0): House => ({ x, z, w: 4, d: 3, a: 0, n: 1, s: 7, 
 beforeEach(() => {
   forgetChunks();
   clearVillage();
-  island(false);
+  startLand(false);
 });
 
 describe('terrain rules', () => {
@@ -41,6 +42,28 @@ describe('terrain rules', () => {
     build();
     expect(samp(H, -1.5, 1)).toBeCloseTo(samp(H, 1.5, -1), 3);
     expect(B).toEqual(sculpted);
+  });
+});
+
+describe('wild landscape', () => {
+  it('meets the start area without a step, also after sculpting at the rim', () => {
+    startLand(true);
+    sculpt(26, 5, 7, 'up', 0, 2);
+    build();
+    for (let t = -27; t <= 27; t += 3)
+      for (const [x, z] of [
+        [28, t],
+        [-28, t],
+        [t, 28],
+        [t, -28],
+      ] as const)
+        expect(samp(H, x, z)).toBeCloseTo(wild(x, z), 1);
+  });
+  it('has water, lowland and mountains', () => {
+    const h: number[] = [];
+    for (let x = -700; x <= 700; x += 20) for (let z = -700; z <= 700; z += 20) h.push(wild(x, z));
+    expect(Math.min(...h)).toBeLessThan(-0.5);
+    expect(Math.max(...h)).toBeGreaterThan(40);
   });
 });
 
@@ -105,7 +128,7 @@ describe('village data', () => {
       houses = st.houses.length,
       height = samp(B, -9, -11);
     clearVillage();
-    island(false);
+    startLand(false);
     unpack(JSON.parse(text));
     expect(st.houses).toHaveLength(houses);
     expect(samp(B, -9, -11)).toBeCloseTo(height, 1);

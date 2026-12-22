@@ -9,8 +9,8 @@ R3.shadowMap.type = T.PCFSoftShadowMap;
 R3.shadowMap.autoUpdate = false;
 R3.toneMapping = T.ACESFilmicToneMapping;
 export const scene = new T.Scene(),
-  cam = new T.PerspectiveCamera(32, 1, 0.5, 600);
-const fog = new T.Fog(0xffffff, 60, 190);
+  cam = new T.PerspectiveCamera(32, 1, 0.5, 1500);
+const fog = new T.Fog(0xffffff, 150, 900);
 scene.fog = fog;
 // Sunlight falls in soft steps instead of a smooth ramp, like two washes of paint
 T.ShaderChunk.lights_lambert_pars_fragment = T.ShaderChunk.lights_lambert_pars_fragment
@@ -41,6 +41,7 @@ export const U = {
   night: { value: 0 },
   H: { value: null as T.Texture | null },
   M: { value: null as T.Texture | null },
+  W: { value: null as T.Texture | null },
   G: { value: null as T.Texture | null },
 };
 export const LIGHTS = [

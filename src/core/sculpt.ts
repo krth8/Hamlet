@@ -1,9 +1,9 @@
-import { B, C, N, S, gx } from './grid';
-import { clamp, mix, ss } from './math';
+import { B, C, N, S, WILD, gx, rim } from './grid';
+import { clamp, mix } from './math';
 
 export type SculptMode = 'up' | 'down' | 'flat' | 'soft';
 
-/** Shape the ground under a round brush for `dt` seconds. The shore is always pulled back below the sea. */
+/** Shape the ground under a round brush for `dt` seconds. The rim always meets the wild landscape outside. */
 export function sculpt(x: number, z: number, radius: number, mode: SculptMode, level: number, dt: number) {
   const i0 = Math.max(1, Math.ceil(gx(x - radius))),
     i1 = Math.min(N - 2, Math.floor(gx(x + radius)));
@@ -22,7 +22,7 @@ export function sculpt(x: number, z: number, radius: number, mode: SculptMode, l
       else if (mode === 'down') v -= 3.2 * dt * f;
       else if (mode === 'flat') v += (level - v) * Math.min(1, 8.4 * dt * f);
       else v += ((B[k - 1]! + B[k + 1]! + B[k - N]! + B[k + N]!) / 4 - v) * Math.min(1, 30 * dt) * f;
-      B[k] = mix(clamp(v, -3, 11), -2.6, ss(25, 27.5, Math.hypot(cx, cz)));
+      B[k] = mix(clamp(v, -3, 11), WILD[k]!, rim(cx, cz));
     }
   }
 }

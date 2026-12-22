@@ -1,4 +1,4 @@
-import { H, samp } from '../core/grid';
+import { H, groundAt, samp } from '../core/grid';
 import { clamp, mix, ss } from '../core/math';
 import { sizePost } from '../render/post';
 import { R3, cam } from '../render/stage';
@@ -23,7 +23,7 @@ export function camera(dt: number) {
     y = Math.max(0, samp(H, cs.x, cs.z)) * mix(0.6, 1, near) + 1.3 * near,
     c = Math.cos(cs.pit);
   cam.position.set(cs.x + Math.sin(cs.yaw) * c * cs.d, y + Math.sin(cs.pit) * cs.d, cs.z + Math.cos(cs.yaw) * c * cs.d);
-  cam.position.y = Math.max(cam.position.y, Math.max(0, samp(H, cam.position.x, cam.position.z)) + 0.7);
+  cam.position.y = Math.max(cam.position.y, Math.max(0, groundAt(cam.position.x, cam.position.z)) + 0.7);
   cam.lookAt(cs.x, y, cs.z);
   cam.updateMatrixWorld();
 }

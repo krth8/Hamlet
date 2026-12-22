@@ -1,4 +1,5 @@
-import { B, NN } from './grid';
+import { B, C, N, NN, S, WILD, rim } from './grid';
+import { mix } from './math';
 import type { Saved, Village } from './types';
 
 /** The whole village as plain data. Rules, saving, sharing and undo all work on this and nothing else. */
@@ -15,9 +16,17 @@ export const pack = (light: number): Saved => ({
   b: Array.from(B, (v) => Math.round(v * 100)),
   s: JSON.parse(freeze(['born', 'y'])),
   l: light,
+  v: 2,
 });
 export function unpack(o: Saved) {
-  for (let i = 0; i < NN; i++) B[i] = o.b[i]! / 100;
+  for (let k = 0; k < NN; k++) {
+    B[k] = o.b[k]! / 100;
+    if (o.v === 2) continue;
+    // an old island: fill in the sea around it so it joins the landscape
+    const x = (k % N) * C - S / 2,
+      z = Math.floor(k / N) * C - S / 2;
+    B[k] = mix(B[k]!, WILD[k]!, Math.max(rim(x, z), B[k]! < 0.3 && Math.hypot(x, z) > 18 ? 1 : 0));
+  }
   adopt(o.s);
 }
 

@@ -1,5 +1,6 @@
 import './render/sky';
 import './render/water';
+import { buildBackdrop } from './render/backdrop';
 import { demo } from './core/scenes';
 import { st, unpack } from './core/village';
 import { batches } from './generators/parts';
@@ -7,7 +8,7 @@ import { camera, cs, ct, fit } from './input/camera';
 import { busy, listen, tick } from './input/pointer';
 import { quality, thin } from './render/grass';
 import { FX, PH, PW, draw } from './render/post';
-import { R3, U, setLight } from './render/stage';
+import { R3, U, scene, setLight } from './render/stage';
 import { rebuild } from './rebuild';
 import { readSave } from './save';
 import { run, touch } from './state';
@@ -60,6 +61,7 @@ export function step(now: number) {
   draw(cs.d);
 }
 
+buildBackdrop();
 const saved = readSave();
 if (saved) {
   unpack(saved);
@@ -78,5 +80,5 @@ step(0);
 document.getElementById('load')?.remove();
 
 const debug = import.meta.env.DEV && location.hash === '#test';
-if (debug) Object.assign(globalThis, { game: { st, ct, cs, U, step, batches, FX, R3 } });
+if (debug) Object.assign(globalThis, { game: { st, ct, cs, U, step, batches, FX, R3, scene } });
 else R3.setAnimationLoop(step);

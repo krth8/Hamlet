@@ -12,7 +12,7 @@ export const ONE = touch ? '#undef SHADOWMAP_TYPE_PCF_SOFT\n' : '';
 
 export function patch<Mat extends T.Material>(m: Mat, f: (s: T.WebGLProgramParametersWithUniforms) => void): Mat {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uH: U.H, uM: U.M, uT: U.t, uG: U.G, uInk: U.ink });
+    Object.assign(s.uniforms, { uH: U.H, uM: U.M, uT: U.t, uG: U.G, uW: U.W, uInk: U.ink });
     f(s);
   };
   m.customProgramCacheKey = () => f.toString();

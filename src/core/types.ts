@@ -33,4 +33,6 @@ export interface Saved {
   b: number[];
   s: Village;
   l?: number;
+  /** 2: the land goes on outside the start area. Older saves were islands. */
+  v?: number;
 }

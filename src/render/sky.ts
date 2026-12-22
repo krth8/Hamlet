@@ -4,7 +4,7 @@ import { U, scene } from './stage';
 
 /** Gradient sky. In the drawn style it also gets painted clouds and layers of distant hills. */
 const sky = new T.Mesh(
-  new T.SphereGeometry(400, 32, 24),
+  new T.SphereGeometry(1300, 32, 24),
   new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
@@ -28,4 +28,7 @@ void main(){vec3 n=normalize(d);vec3 k=mix(h,t,smoothstep(0.,.55,n.y));k+=c*.35*
 }`,
   }),
 );
+sky.frustumCulled = false;
+sky.renderOrder = -1;
+sky.onBeforeRender = (_r, _s, camera) => sky.position.copy(camera.position).setY(0);
 scene.add(sky);
