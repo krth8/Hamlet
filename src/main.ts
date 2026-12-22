@@ -9,6 +9,8 @@ import { busy, listen, tick } from './input/pointer';
 import { quality, thin } from './render/grass';
 import { FX, PH, PW, draw } from './render/post';
 import { R3, U, haze, scene, setLight, shade, turnLight, turning } from './render/stage';
+import { pickDetail } from './lod';
+import { farCrowns } from './render/parts';
 import { rebuild } from './rebuild';
 import { readSave } from './save';
 import { run, touch } from './state';
@@ -62,7 +64,9 @@ export function step(now: number) {
     run.shadow -= dt;
     if (frame % (touch ? 3 : 2) === 0 || run.shadow <= 0) R3.shadowMap.needsUpdate = true;
   }
-  draw(cs.d);
+  pickDetail();
+  farCrowns(cs.d > (touch ? 40 : 70));
+  draw(dt);
 }
 
 buildBackdrop();
@@ -80,6 +84,8 @@ if (innerWidth < innerHeight) {
 }
 startUi();
 listen(ui, changed);
+camera(1);
+pickDetail(Infinity);
 step(0);
 document.getElementById('load')?.remove();
 

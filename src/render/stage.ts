@@ -44,6 +44,9 @@ export const U = {
   M: { value: null as T.Texture | null },
   W: { value: null as T.Texture | null },
   G: { value: null as T.Texture | null },
+  lamp: { value: null as T.Texture | null },
+  cell: { value: null as T.Texture | null },
+  cam: { value: cam.matrixWorld },
 };
 export const LIGHTS = [
   {

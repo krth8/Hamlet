@@ -3,11 +3,13 @@ import { mix } from './math';
 import type { Saved, Village } from './types';
 
 /** The whole village as plain data. Rules, saving, sharing and undo all work on this and nothing else. */
-export const st: Village = { houses: [], streams: [], paths: [], bridges: [], trees: [] };
-export const clearVillage = () => Object.assign(st, { houses: [], streams: [], paths: [], bridges: [], trees: [] });
+export const st: Village = { houses: [], streams: [], paths: [], bridges: [], trees: [], lamps: [] };
+export const clearVillage = () =>
+  Object.assign(st, { houses: [], streams: [], paths: [], bridges: [], trees: [], lamps: [] });
 
 const adopt = (v: Village) => {
-  Object.assign(st, v);
+  // saves from before there were lamps have none
+  Object.assign(st, { lamps: [] }, v);
   for (const t of st.trees) t.length = 4;
 };
 const freeze = (drop: string[]) => JSON.stringify(st, (k, v) => (drop.includes(k) ? undefined : v));

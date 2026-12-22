@@ -153,7 +153,7 @@ export function startUi() {
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
       e.preventDefault();
       stepBack();
-    } else if (/^[1-9]$/.test(e.key)) document.querySelectorAll<HTMLElement>('[data-t]')[+e.key - 1]?.click();
+    } else if (/^[0-9]$/.test(e.key)) document.querySelectorAll<HTMLElement>('[data-t]')[(+e.key + 9) % 10]?.click();
   });
   changed();
   refresh();

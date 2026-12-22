@@ -5,8 +5,8 @@ import { batches, partNames, type PartName } from '../generators/parts';
 import { ONE, patch } from './patch';
 import { glassMat, scene } from './stage';
 type Shader = T.WebGLProgramParametersWithUniforms;
-function blob() {
-  const g = new T.IcosahedronGeometry(0.5, 2),
+function blob(detail = 2) {
+  const g = new T.IcosahedronGeometry(0.5, detail),
     p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
@@ -88,6 +88,38 @@ function leaf(s: Shader) {
     'transformed.xz+=.03*sin(uT*1.3+instanceMatrix[3].x+position.y*4.);vS=.62+.75*smoothstep(-.5,.5,position.y);',
   );
 }
+/** Bricks and tiles painted on one flat surface. The define picks how the pattern wraps. */
+function clad(s: Shader) {
+  pop(s);
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vL,vO;flat varying vec3 vZ;')
+    .replace(
+      '/*sway*/',
+      'vL=position;vO=normal;mat3 iB=mat3(instanceMatrix);vZ=vec3(length(iB[0]),length(iB[1]),length(iB[2]));',
+    );
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vL,vO;flat varying vec3 vZ;')
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+ vec2 q,z=vec2(.47,.245);float up=(vL.y+.5)*vZ.y,turn=atan(vL.x,vL.z);
+ #ifdef WALL
+ q=vec2(abs(vO.x)>.5?vL.z*vZ.z:vL.x*vZ.x,up);
+ #endif
+ #ifdef DRUM
+ q=vec2(turn*vZ.x*.5,up);
+ #endif
+ #ifdef SLAB
+ z=vec2(.31,.33);q=vec2(vL.x*vZ.x,vL.z*vZ.z+9.);
+ #endif
+ #ifdef SPIRE
+ z=vec2(.33,.3);q=vec2(turn*(floor((vZ.y-up)/z.y)+.5)*z.y*vZ.x*.5/vZ.y,vZ.y-up);
+ #endif
+ q/=z;q.x+=.5*mod(floor(q.y),2.);vec2 id=floor(q),f=.5-abs(fract(q)-.5);
+ float gap=1.-smoothstep(.02,.05,min(f.x*z.x,f.y*z.y)),far=smoothstep(.25,.9,fwidth(q.y));
+ diffuseColor.rgb*=mix((.84+.3*fract(sin(dot(id,vec2(12.99,78.23)))*43758.5))*(1.-.38*gap),.92,far);`,
+    );
+}
 const box = () => new T.BoxGeometry(1, 1, 1);
 const shapes: Record<PartName, [T.BufferGeometry, (s: Shader) => void]> = {
   stone: [box(), bevel],
@@ -99,6 +131,11 @@ const shapes: Record<PartName, [T.BufferGeometry, (s: Shader) => void]> = {
   cone: [new T.ConeGeometry(0.5, 1, 18), pop],
   trunk: [new T.CylinderGeometry(0.32, 0.5, 1, 7), pop],
   leaf: [blob(), leaf],
+  bud: [blob(0), leaf],
+  wall: [box(), clad],
+  slab: [box(), clad],
+  drum: [new T.CylinderGeometry(0.5, 0.5, 1, 16), clad],
+  spire: [new T.ConeGeometry(0.5, 1, 16), clad],
 };
 const meshes = {} as Record<PartName, T.InstancedMesh>;
 for (const k of partNames) {
@@ -106,7 +143,9 @@ for (const k of partNames) {
     [g, f] = shapes[k],
     lit = k !== 'glass';
   g.setAttribute('aB', new T.InstancedBufferAttribute(b.birth, 1));
-  const m = new T.InstancedMesh(g, patch<T.Material>(lit ? new T.MeshLambertMaterial() : glassMat, f), 0);
+  const material = lit ? new T.MeshLambertMaterial() : glassMat;
+  if (f === clad) material.defines = { [k.toUpperCase()]: 1 };
+  const m = new T.InstancedMesh(g, patch<T.Material>(material, f), 0);
   m.instanceMatrix = new T.InstancedBufferAttribute(b.matrix, 16);
   m.instanceColor = new T.InstancedBufferAttribute(b.color, 3);
   m.frustumCulled = false;
@@ -114,6 +153,12 @@ for (const k of partNames) {
   scene.add(m);
   meshes[k] = m;
 }
+/** Tree crowns are the heaviest shapes, so from afar they use rounder numbers. */
+const crown = shapes.leaf[0],
+  crownFar = blob(1);
+crownFar.setAttribute('aB', crown.attributes.aB!);
+export const farCrowns = (far: boolean) => void (meshes.leaf.geometry = far ? crownFar : crown);
+
 /** Send changed instances to the GPU. */
 export function uploadParts() {
   for (const k of partNames) {

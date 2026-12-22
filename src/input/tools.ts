@@ -1,15 +1,16 @@
 import { curve } from '../core/curves';
-import { B, samp } from '../core/grid';
+import { B, H, W, samp } from '../core/grid';
 import { clamp } from '../core/math';
 import { sculpt, type SculptMode } from '../core/sculpt';
 import { mark, st, undo, unmark } from '../core/village';
-import type { House, Stroke } from '../core/types';
+import type { House, Lamp, Stroke } from '../core/types';
+import { MAX } from '../render/lamps';
 import { U } from '../render/stage';
 import { run } from '../state';
 import { ct } from './camera';
 import type { Hit } from './pick';
 
-export type ToolName = 'look' | 'land' | 'stream' | 'bridge' | 'path' | 'house' | 'tower' | 'tree' | 'erase';
+export type ToolName = 'look' | 'land' | 'stream' | 'bridge' | 'path' | 'house' | 'tower' | 'tree' | 'lamp' | 'erase';
 export const tool = { name: 'land' as ToolName, mode: 'up' as SculptMode, size: 3.2 };
 
 /** One press-drag-release. `end` returns false when nothing was changed, and then the undo mark is dropped. */
@@ -136,9 +137,30 @@ function plant(q: Hit): Action {
   };
 }
 
+function hang(q0: Hit, ui: Feedback): Action | null {
+  const dry = (q: Hit) => samp(H, q.x, q.z) > Math.max(0, samp(W, q.x, q.z)) && !q.h;
+  if (!dry(q0) || st.lamps.length >= MAX) {
+    ui.hint(st.lamps.length >= MAX ? 'Det er ikke plass til flere lykter.' : 'Lykten må stå på tørt land.');
+    return { end: () => false };
+  }
+  const l: Lamp = { x: q0.x, z: q0.z, s: seed(), born: now() };
+  st.lamps.push(l);
+  change();
+  return {
+    move(q) {
+      if (!dry(q)) return;
+      l.x = q.x;
+      l.z = q.z;
+      change();
+    },
+    end: () => true,
+  };
+}
+
 function erase(q0: Hit): Action {
   let removed = 0;
-  const total = () => st.trees.length + st.houses.length + st.streams.length + st.paths.length + st.bridges.length;
+  const total = () =>
+    st.lamps.length + st.trees.length + st.houses.length + st.streams.length + st.paths.length + st.bridges.length;
   const wipe = (q: Hit) => {
     const before = total();
     const far = (r: number) => (f: Stroke) => !curve(f.p, 0.3).some((p) => Math.hypot(p[0] - q.x, p[1] - q.z) < r);
@@ -147,6 +169,7 @@ function erase(q0: Hit): Action {
     } else {
       // topmost first, so a bridge goes before the path or stream under it
       st.trees = st.trees.filter((t) => Math.hypot(t[0] - q.x, t[1] - q.z) > 1.2);
+      st.lamps = st.lamps.filter((l) => Math.hypot(l.x - q.x, l.z - q.z) > 0.9);
       st.bridges = st.bridges.filter(far(0.8));
       if (total() === before) st.paths = st.paths.filter(far(0.6));
       if (total() === before) st.streams = st.streams.filter(far(0.8));
@@ -203,6 +226,8 @@ export function begin(q: Hit, ui: Feedback): Action | null {
       return drawTower(q);
     case 'tree':
       return plant(q);
+    case 'lamp':
+      return hang(q, ui);
     case 'erase':
       return erase(q);
     case 'stream':

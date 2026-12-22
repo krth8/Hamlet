@@ -7,7 +7,7 @@ import { rebuildGround } from '../src/core/terrain';
 import { clearVillage, mark, pack, st, undo, unpack } from '../src/core/village';
 import { wild } from '../src/core/wild';
 import type { House } from '../src/core/types';
-import { buildParts, forgetChunks } from '../src/generators/build';
+import { buildParts, forgetChunks, lods } from '../src/generators/build';
 import { batches, partNames } from '../src/generators/parts';
 
 const build = () => {
@@ -76,6 +76,17 @@ describe('generators', () => {
     build();
     expect(snapshot()).toEqual(first);
   });
+  it('uses far fewer parts for buildings seen from afar', () => {
+    st.houses.push({ ...cottage(-6, 0), n: 2, s: 1 }, { ...cottage(6, 0), w: 0, d: 0, r: 1.4, s: 2 });
+    const total = [0, 1, 2].map((lod) => {
+      st.houses.forEach((h) => lods.set(h.s, lod));
+      build();
+      return partNames.reduce((n, k) => n + batches[k].count, 0);
+    });
+    lods.clear();
+    expect(total[1]).toBeLessThan(total[0]! / 5);
+    expect(total[2]).toBeLessThan(total[1]!);
+  });
   it('gives the same result from cached chunks as from scratch', () => {
     st.houses.push(cottage(-6, 0), cottage(0, 6), { ...cottage(6, 0), s: 9 });
     st.houses.forEach((h, i) => (h.s = i + 1));
@@ -121,6 +132,12 @@ describe('village data', () => {
     expect(undo()).toBe(true);
     expect(st.houses).toHaveLength(0);
     expect(B).toEqual(before);
+  });
+  it('opens saves from before there were lamps', () => {
+    const old = pack(0);
+    delete (old.s as Partial<typeof old.s>).lamps;
+    unpack(old);
+    expect(st.lamps).toEqual([]);
   });
   it('survives saving and loading', () => {
     demo();

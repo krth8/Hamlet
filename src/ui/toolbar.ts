@@ -58,6 +58,12 @@ export const TOOLS: ToolInfo[] = [
     icon: '<path d="M12 21v-7M12 3a5 5 0 0 0-4 8 4 4 0 0 0 4 4 4 4 0 0 0 4-4 5 5 0 0 0-4-8Z"/>',
   },
   {
+    name: 'lamp',
+    label: 'Lykt',
+    hint: 'Trykk for å sette en lykt. Den tennes om kvelden.',
+    icon: '<path d="M12 22V13M9 22h6M8 6h8l-1 7H9ZM9 6l3-4 3 4"/>',
+  },
+  {
     name: 'erase',
     label: 'Fjern',
     hint: 'Dra over det du vil fjerne.',

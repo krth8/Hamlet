@@ -2,9 +2,9 @@ import { pick, rng } from '../core/math';
 import type { House } from '../core/types';
 import { doorAt, doorDir, windowAt } from './openings';
 import { A4, F, frame, put, setBorn } from './parts';
-import { FH, ROOF, STONE, WOOD } from './style';
+import { FH, ROOF, STONE, STONE_FAR, WOOD } from './style';
 
-export function tower(h: House) {
+export function tower(h: House, lod = 0) {
   const r = rng(h.s),
     roof = ROOF[h.c % 4],
     R = h.r!,
@@ -15,10 +15,11 @@ export function tower(h: House) {
   if (to) da = Math.atan2(to[0] - h.x, to[1] - h.z);
   frame(h.x, h.y, h.z, da);
   const base = F.clone();
-  put('cyl', 0, top / 2 - 0.4, 0, R * 2 - 0.1, top + 0.8, R * 2 - 0.1, '#8d806c');
+  if (lod) put('drum', 0, top / 2 - 0.3, 0, R * 2 + 0.14, top + 0.6, R * 2 + 0.14, STONE_FAR);
+  else put('cyl', 0, top / 2 - 0.4, 0, R * 2 - 0.1, top + 0.8, R * 2 - 0.1, '#8d806c');
   const wins: [number, number][] = [];
   for (let f = 0; f < h.n; f++) for (let k = 0; k < 3; k++) if (f || k) wins.push([k * 2.094 + f * 0.7, f * FH + 1.3]);
-  for (let y = -0.6, row = 0; y < top; y += 0.25, row++) {
+  for (let y = -0.6, row = 0; !lod && y < top; y += 0.25, row++) {
     const n = Math.round((R * 6.283) / 0.46);
     for (let k = 0; k < n; k++) {
       const a = ((k + (row % 2) * 0.5 + r() * 0.12) / n) * 6.283,
@@ -48,15 +49,16 @@ export function tower(h: House) {
       );
     }
   }
-  doorAt(R + 0.02, 0.4);
+  doorAt(R + 0.02, 0.4, lod);
   for (const [a, y] of wins) {
     F.copy(base).multiply(A4.makeRotationY(a));
-    windowAt(0, y, R + 0.0, 0.5, 0.72, 0.3 + y * 0.15, r);
+    windowAt(0, y, R + 0.0, 0.5, 0.72, 0.3 + y * 0.15, r, lod);
   }
   F.copy(base);
   const T0 = 0.2 + top * 0.14,
     n = Math.round((R * 6.283) / 0.4);
-  for (let k = 0; k < n; k++) {
+  if (lod) put('drum', 0, top + 0.05, 0, R * 2 + 0.5, 0.24, R * 2 + 0.5, STONE_FAR);
+  for (let k = 0; !lod && k < n; k++) {
     const a = (k / n) * 6.283;
     put(
       'stone',
@@ -74,10 +76,11 @@ export function tower(h: House) {
   }
   const rh = R * 2.3,
     rr = R + 0.45;
-  put('cone', 0, top + 0.15 + rh / 2, 0, rr * 2 - 0.1, rh, rr * 2 - 0.1, '#6a4431', T0 + 0.1);
+  if (lod) put('spire', 0, top + 0.2 + rh / 2, 0, rr * 2 + 0.1, rh + 0.1, rr * 2 + 0.1, roof[0]!);
+  else put('cone', 0, top + 0.15 + rh / 2, 0, rr * 2 - 0.1, rh, rr * 2 - 0.1, '#6a4431', T0 + 0.1);
   const ang = Math.atan(rh / rr),
     rows = Math.round(Math.hypot(rh, rr) / 0.33);
-  for (let i = 0; i < rows; i++) {
+  for (let i = 0; !lod && i < rows; i++) {
     const t = (i + 0.5) / rows,
       q = rr * (1 - t),
       m = Math.max(4, Math.round((q * 6.283) / 0.33));

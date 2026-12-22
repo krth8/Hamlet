@@ -3,9 +3,10 @@ import { local } from '../core/terrain';
 import type { House } from '../core/types';
 import { doorAt, doorDir, windowAt } from './openings';
 import { A4, F, frame, put, setBorn } from './parts';
-import { FH, PLA, ROOF, STONE, STRAW, WOOD } from './style';
+import { FH, PLA, ROOF, STONE, STONE_FAR, STRAW, WOOD } from './style';
 
-export function house(h: House) {
+/** `lod` 0 lays every stone and tile, 1 paints them on flat walls and roofs, 2 keeps only the shape and colours. */
+export function house(h: House, lod = 0) {
   const r = rng(h.s),
     roof = ROOF[h.c % 4],
     pl = PLA[h.s % 4],
@@ -23,7 +24,8 @@ export function house(h: House) {
   }
   frame(h.x, h.y, h.z, h.a);
   const base = F.clone();
-  put('box', 0, FH / 2 - 0.5, 0, w - 0.1, FH + 1, d - 0.1, '#8d806c');
+  if (lod) put('wall', 0, FH / 2 - 0.33, 0, w + 0.14, FH + 0.6, d + 0.14, STONE_FAR);
+  else put('box', 0, FH / 2 - 0.5, 0, w - 0.1, FH + 1, d - 0.1, '#8d806c');
   if (h.n > 1) put('box', 0, FH + (top - FH) / 2, 0, w + 0.1, top - FH, d + 0.1, pl, 0.3);
   const J = 0.05;
   for (let s = 0; s < 4; s++) {
@@ -34,7 +36,7 @@ export function house(h: House) {
       us = [...Array(n)].map((_, i) => ((i + 0.5) / n) * len - len / 2),
       door = s == ds;
     const g = us.filter((u) => !door || Math.abs(u) > 0.95);
-    for (let y = -0.6, row = 0; y < FH - 0.05; y += 0.245, row++) {
+    for (let y = -0.6, row = 0; !lod && y < FH - 0.05; y += 0.245, row++) {
       let u = -len / 2 + (row % 2 ? -0.02 : 0.02);
       while (u < len / 2 - 0.02) {
         let k = 0.32 + r() * 0.3;
@@ -62,20 +64,21 @@ export function house(h: House) {
         u += k;
       }
     }
-    if (door) doorAt(o + 0.02, 0.35);
-    for (const u of g) windowAt(u, 1.12, o + 0.03, 0.56, 0.72, 0.45, r);
+    if (door) doorAt(o + 0.02, 0.35, lod);
+    for (const u of g) windowAt(u, 1.12, o + 0.03, 0.56, 0.72, 0.45, r, lod);
     for (let f = 1; f < h.n; f++) {
       const y = f * FH,
         O = o + J,
         dl = 0.35 + f * 0.25;
       put('box', 0, y + 0.07, O + 0.02, len + 0.24, 0.16, 0.14, WOOD, dl);
-      put('box', 0, y + FH - 0.06, O + 0.02, len + 0.22, 0.13, 0.12, WOOD, dl);
+      if (lod < 2) put('box', 0, y + FH - 0.06, O + 0.02, len + 0.22, 0.13, 0.12, WOOD, dl);
       for (const e of [-1, 1]) put('box', e * (len / 2 + 0.01), y + FH / 2, O + 0.01, 0.15, FH, 0.13, WOOD, dl);
-      for (let i = 1; i < n; i++) put('box', (i / n) * len - len / 2, y + FH / 2, O + 0.01, 0.1, FH, 0.1, WOOD, dl);
-      if (len > 2.2)
+      for (let i = 1; lod < 2 && i < n; i++)
+        put('box', (i / n) * len - len / 2, y + FH / 2, O + 0.01, 0.1, FH, 0.1, WOOD, dl);
+      if (!lod && len > 2.2)
         for (const e of [-1, 1])
           put('box', e * (len / 2 - 0.3), y + 0.42, O, 0.08, 0.85, 0.08, WOOD, dl, 0, 0, e * 0.75);
-      for (const u of us) windowAt(u, y + 1.08, O + 0.01, 0.52, 0.74, dl + 0.15, r);
+      for (const u of us) windowAt(u, y + 1.08, O + 0.01, 0.52, 0.74, dl + 0.15, r, lod);
     }
   }
   F.copy(base);
@@ -83,7 +86,7 @@ export function house(h: House) {
     T0 = 0.35 + h.n * 0.25,
     wl = h.n > 1 ? J : 0;
   put('gable', 0, top - 0.02, 0, w + wl * 2 - 0.06, rise * 0.97, d + wl * 2 - 0.06, pl, T0);
-  for (const e of [-1, 1]) {
+  for (const e of lod < 2 ? [-1, 1] : []) {
     const x = e * (w / 2 + wl);
     put('box', x, top + rise * 0.45, 0, 0.1, rise * 0.9, 0.1, WOOD, T0 + 0.1);
     put('box', x, top + rise * 0.36, 0, 0.09, 0.09, d * 0.62, WOOD, T0 + 0.1);
@@ -101,6 +104,10 @@ export function house(h: House) {
       .multiply(A4.makeRotationX(ang));
     put('box', 0, straw ? 0.06 : 0, sl / 2, L, straw ? 0.2 : 0.07, sl, straw ? '#b58c3a' : '#6a4431', T0 + 0.1);
     for (const e of [-1, 1]) put('box', e * (L / 2), 0.02, sl / 2, 0.09, 0.17, sl + 0.06, WOOD, T0 + 0.15);
+    if (lod) {
+      put('slab', 0, straw ? 0.14 : 0.06, sl / 2, L, 0.13, sl + 0.08, roof[0]!, T0 + 0.2);
+      continue;
+    }
     const rows = Math.max(3, Math.round(sl / (straw ? 0.7 : 0.33))),
       cn = Math.max(3, Math.round(L / (straw ? 0.14 : 0.31))),
       q = L / cn;
@@ -123,7 +130,7 @@ export function house(h: House) {
         );
   }
   F.copy(base);
-  for (let k = 0, n = Math.round(L / 0.36); k < n; k++)
+  for (let k = 0, n = lod ? 1 : Math.round(L / 0.36); k < n; k++)
     put(
       'tile',
       -L / 2 + ((k + 0.5) * L) / n,
@@ -142,7 +149,8 @@ export function house(h: House) {
   const cx = w * 0.28,
     cz = d * 0.18,
     ct = top + rise + 0.75;
-  for (let y = top + rise * 0.45, i = 0; y < ct; y += 0.2, i++)
+  if (lod) put('wall', cx, (top + rise * 0.45 + ct) / 2, cz, 0.61, ct - top - rise * 0.45, 0.61, STONE_FAR);
+  for (let y = top + rise * 0.45, i = 0; !lod && y < ct; y += 0.2, i++)
     for (const [a, b] of [
       [-1, -1],
       [1, -1],

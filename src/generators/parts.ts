@@ -1,7 +1,21 @@
 import { Color, Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { calm } from '../state';
 
-export type PartName = 'stone' | 'box' | 'tile' | 'glass' | 'gable' | 'cyl' | 'cone' | 'trunk' | 'leaf';
+export type PartName =
+  | 'stone'
+  | 'box'
+  | 'tile'
+  | 'glass'
+  | 'gable'
+  | 'cyl'
+  | 'cone'
+  | 'trunk'
+  | 'leaf'
+  | 'bud'
+  | 'wall'
+  | 'slab'
+  | 'drum'
+  | 'spire';
 /** Flat arrays of one kind of building part. The renderer draws them directly; generators only fill them. */
 export class Batch {
   count = 0;
@@ -28,9 +42,15 @@ export const batches: Record<PartName, Batch> = {
   glass: new Batch(2500),
   gable: new Batch(200),
   cyl: new Batch(200),
-  cone: new Batch(900),
+  cone: new Batch(4000),
   trunk: new Batch(900),
   leaf: new Batch(3600),
+  bud: new Batch(12000),
+  // whole surfaces with bricks or tiles painted on, for buildings seen from afar
+  wall: new Batch(400),
+  slab: new Batch(400),
+  drum: new Batch(200),
+  spire: new Batch(200),
 };
 export const partNames = Object.keys(batches) as PartName[];
 

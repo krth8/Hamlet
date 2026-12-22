@@ -30,9 +30,9 @@ const X = {
   lens: { value: 0 },
   line: { value: 0 },
   cm: { value: new T.Matrix4() },
-  focus: { value: 40 },
+  tF: { value: null as T.Texture | null },
 };
-const VP = `uniform sampler2D tD,tA,tB,tC;uniform vec4 vw,fA;uniform vec2 px;uniform float lens,focus;varying vec2 u;
+const VP = `uniform sampler2D tD,tA,tB,tC,tF;uniform vec4 vw,fA;uniform vec2 px;uniform float lens;varying vec2 u;
 float lin(vec2 q){float z=texture2D(tD,q).r*2.-1.;return 1500./(1500.5-z*1499.5);}
 vec3 vp(vec2 q){float d=lin(q);return vec3((q*2.-1.)*vw.xy*d,-d);}
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
@@ -85,7 +85,7 @@ const pRes = pass(
   float air=max(0.,d-45.-(fog.x-350.)*.85);vec3 left=exp(-air*vec3(.0011,.0017,.0027));
   vec3 veil=mix(mix(hor,top,.6)*.95+sc*.22*pow(sn,4.),hor,smoothstep(350.,900.,air));c=c*left+veil*(1.-left);
   c=mix(c,hor*1.05+sc*(.06+.5*pow(sn,5.)),min(.8,1.-exp(-m)));}
- float k=(d-focus)/d;k=sign(k)*max(abs(k)-.08,0.);gl_FragColor=vec4(min(c,vec3(12.)),clamp(k*.055*mix(.3,1.,smoothstep(5.,28.,focus))*fA.y,-.016*fA.y-.0001,.016*fA.y+.0001)/(px.y));}`,
+ float focus=texture2D(tF,vec2(.5)).r,k=(d-focus)/d;k=sign(k)*max(abs(k)-.08,0.);gl_FragColor=vec4(min(c,vec3(12.)),clamp(k*.055*mix(.3,1.,smoothstep(5.,28.,focus))*fA.y,-.016*fA.y-.0001,.016*fA.y+.0001)/(px.y));}`,
   {
     cm: X.cm,
     s: U.sun,
@@ -124,8 +124,6 @@ const pFin = pass(
  vec3 e=gl_FragColor.rgb;e=mix(e,e*e*(3.-2.*e),.22);
  if(ink>.01){vec2 f=gl_FragCoord.xy*px.y*900.;float y=dot(e,vec3(.3,.59,.11));vec3 k=mix(vec3(y),e,.9);k=mix(k,pow(k,vec3(.9)),.8);k=k*vec3(1.0,.965,.86)+vec3(.03,.024,.018);
   k*=.965+.05*vn(f*.55)+.03*vn(f*.13);e=mix(e,mix(k,e*vec3(1.05,1.,.95),ng*ng*.6),ink);}
- // moonlight is seen mostly without colour, in blue; lit windows keep theirs
- float moon=smoothstep(.6,1.,ng)*(1.-smoothstep(.42,.6,e.r-e.b)*smoothstep(.75,.9,e.r));e=mix(e,dot(e,vec3(.3,.59,.11))*vec3(.5,.78,1.5),moon*.5);
  gl_FragColor.rgb=e+(ign(gl_FragCoord.xy+mod(uT*60.,64.)*5.6)-.5)*.018;}`,
   { uT: U.t, ng: U.night, ink: U.ink },
 );
@@ -139,6 +137,14 @@ function blit(m: T.ShaderMaterial, out: RT, a: RT, b: RT, c: RT, w: number, h: n
   R3.setRenderTarget(out);
   R3.render(qs, qc);
 }
+// What the middle of the screen shows is in focus. One pixel holds that distance and eases to each new one.
+const foc = [0, 1].map(() => rt({ minFilter: T.NearestFilter, magFilter: T.NearestFilter }));
+const pFoc = pass(
+  `uniform float ease;void main(){float s=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++)s+=1./lin(vec2(.5)+vec2(x,y)*.012);
+ float to=9./s,was=texture2D(tA,vec2(.5)).r;gl_FragColor=vec4(was>.4?exp(mix(log(was),log(to),ease)):to,0.,0.,1.);}`,
+  { ease: { value: 1 } },
+);
+foc.forEach((t) => t.setSize(1, 1));
 export let PW = 4,
   PH = 4;
 export function sizePost() {
@@ -157,20 +163,23 @@ export function sizePost() {
   U.px.value = PH / (2 * Math.tan((cam.fov * Math.PI) / 360));
   R3.shadowMap.needsUpdate = true;
 }
-/** Render one frame, focused `focus` units away. */
-export function draw(focus: number) {
+/** Render one frame, `dt` seconds after the last. */
+export function draw(dt: number) {
   const t = Math.tan((cam.fov * Math.PI) / 360);
   X.vw.value.set(t * cam.aspect, t, 0, 0);
   // a drawing has little lens to it: less blur, haze and glow the more ink there is
   const k = (U.ink.value = FX.ink);
   balance();
-  X.fA.value.set(FX.ao * (1 - 0.1 * k), FX.dof * (1 - 0.8 * k), FX.glow * (1 - 0.55 * k), FX.mist * (1 - 0.6 * k));
+  X.fA.value.set(FX.ao * (1 - 0.1 * k), FX.dof * (1 - 0.35 * k), FX.glow * (1 - 0.55 * k), FX.mist * (1 - 0.6 * k));
   X.lens.value = FX.lens * (1 - k);
   X.line.value = FX.line;
   X.cm.value.copy(cam.matrixWorld);
-  X.focus.value = focus;
   R3.setRenderTarget(rS);
   R3.render(scene, cam);
+  pFoc.uniforms.ease!.value = 1 - Math.exp(-dt * 5);
+  foc.reverse();
+  blit(pFoc, foc[0]!, foc[1]!, null, null, 1, 1);
+  X.tF.value = foc[0]!.texture;
   if (FX.ao > 0.01) {
     blit(pAO, rA, null, null, null, rA.width, rA.height);
     blit(pBl, rA2, rA, null, null, rA.width, rA.height);

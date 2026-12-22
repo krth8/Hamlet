@@ -22,12 +22,19 @@ export interface Stroke {
 }
 /** x, z, scale, kind (0-1), born */
 export type Tree = [number, number, number, number, number?];
+export interface Lamp {
+  x: number;
+  z: number;
+  s: number;
+  born?: number;
+}
 export interface Village {
   houses: House[];
   streams: Stroke[];
   paths: Stroke[];
   bridges: Stroke[];
   trees: Tree[];
+  lamps: Lamp[];
 }
 export interface Saved {
   b: number[];

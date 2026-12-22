@@ -5,6 +5,7 @@ import { buildParts } from './generators/build';
 import { air } from './render/air';
 import { growGrass } from './render/grass';
 import { shapeGround } from './render/ground';
+import { placeLamps } from './render/lamps';
 import { uploadParts } from './render/parts';
 import { texH, texM } from './render/patch';
 import { cG } from './render/water';
@@ -31,6 +32,7 @@ export function rebuild() {
   }
   buildParts();
   uploadParts();
+  placeLamps();
   air();
   run.shadow = Math.max(run.shadow, 0.1);
   run.cost = performance.now() - t0;

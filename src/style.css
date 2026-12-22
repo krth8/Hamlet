@@ -196,3 +196,10 @@ input[type='range'] {
   color: var(--dim);
   min-height: 20px;
 }
+@media (max-width: 600px) {
+  /* all tools in sight, in two rows */
+  #tools {
+    display: grid;
+    grid-template-columns: repeat(5, 58px);
+  }
+}
