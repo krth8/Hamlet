@@ -8,9 +8,10 @@ import { dug, grown } from '../core/yards';
 import { posts, type Posts } from '../generators/trade';
 import { plans } from '../generators/build';
 import { spots, type Place } from '../world/place';
-import { clear, doors, lengthOf, net, route, spot, type Spot } from '../world/roads';
+import { clear, doors, lengthOf, net, route, spot, wet, type Spot } from '../world/roads';
 import type { Thing } from '../world/rules';
 import { run, touch } from '../state';
+import { anywhere, leave, outing, stillThere } from './leisure';
 import { being, give, out, type Being, type Look, type Say, type Task } from './being';
 
 /** Someone who lives in the village: a being with a home, work and things to do one after the other */
@@ -26,6 +27,8 @@ interface Person {
   todo: Task[];
   /** a game of tag that is going on */
   game?: Game;
+  /** out to enjoy themselves */
+  idling?: boolean;
   /** what they look like on foot */
   self: Look;
 }
@@ -261,6 +264,16 @@ const play: Errand = (b, p, from) => {
   // the way home is found when the game is over
   return [{ ...tasks[0]!, pace: 2 }];
 };
+/** Out to a place made for leisure */
+const relax: Errand = (b, p, from) => {
+  const o = outing(b, p.child, p.home);
+  if (!o) return null;
+  const tasks = go(b, p, o.to, o.tasks, from);
+  if (!tasks) return null;
+  o.keep();
+  p.idling = true;
+  return tasks;
+};
 /** The next move in a game of tag */
 function tag(b: Being, g: Game): Task {
   const mates = [...friends(g)].filter((o) => o !== b),
@@ -307,9 +320,14 @@ function next(b: Being): Task {
   const t = p.todo.shift();
   if (t) return t;
   b.look = p.self;
+  if (p.idling) {
+    leave(b);
+    p.idling = false;
+  }
   const at = out(b) ? spot(b.x, b.z) : p.home;
   // most are in bed at night, but a few are out with a lantern
-  if (night() && r() < 0.95)
+  const free = anywhere();
+  if (night() && r() < (free ? 0.88 : 0.95))
     return {
       ...inside(p.home, 15 + r() * 30),
       route: b.here > 0.5 ? [...(route(at, p.home) ?? []), ...(p.home.into ? [p.home.into] : [])] : [],
@@ -317,23 +335,25 @@ function next(b: Being): Task {
   const day = !night() && !evening(),
     wish = r(),
     first =
-      p.child && !night() && r() < 0.75
-        ? play
-        : day && p.land.length && wish < 0.6
-          ? toil
-          : p.works && wish < (day ? 0.62 : evening() && p.works.use === PUB ? 0.6 : 0.15)
-            ? tend
-            : !p.child && r() < (day ? 0.12 : 0.6)
-              ? call(true)
-              : day && r() < 0.4
-                ? call(false)
-                : wish < 0.68
-                  ? visit
-                  : wish < 0.8
-                    ? fetch
-                    : wish < 0.92
-                      ? stroll
-                      : potter;
+      free && r() < (night() ? 0.7 : p.child ? 0.6 : evening() ? 0.65 : 0.42)
+        ? relax
+        : p.child && !night() && r() < 0.75
+          ? play
+          : day && p.land.length && wish < 0.6
+            ? toil
+            : p.works && wish < (day ? 0.62 : evening() && p.works.use === PUB ? 0.6 : 0.15)
+              ? tend
+              : !p.child && r() < (day ? 0.12 : 0.6)
+                ? call(true)
+                : day && r() < 0.4
+                  ? call(false)
+                  : wish < 0.68
+                    ? visit
+                    : wish < 0.8
+                      ? fetch
+                      : wish < 0.92
+                        ? stroll
+                        : potter;
   for (const e of [first, visit, stroll, potter]) {
     const tasks = e(b, p, at);
     if (!tasks) continue;
@@ -471,11 +491,17 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>): Be
       if (mine.horse) now.push(mine.horse.b);
       if (was && p) {
         Object.assign(p, mine);
-        if (was.look !== 'rider') was.look = self;
-        const stuck = [[was.x, was.z] as Pt, ...was.route.slice(0, 12)].some(([x, z]) =>
-          st.houses.some((o) => !plans.get(o.s)?.pass && outside(o, x, z) < -0.35),
+        if (was.look !== 'rider' && !p.idling) was.look = self;
+        const stuck = [[was.x, was.z] as Pt, ...was.route.slice(0, 12)].some(
+          ([x, z]) => wet(x, z) || st.houses.some((o) => !plans.get(o.s)?.pass && outside(o, x, z) < -0.35),
         );
-        if (was.inside && !was.route.length) {
+        if (p.idling && !stillThere(was)) {
+          // the place they were at was moved or taken away
+          p.todo = [];
+          p.idling = false;
+          if (was.pose || wet(was.x, was.z)) Object.assign(was, { x: home.x, z: home.z, here: 0 });
+          give(was, { look: self });
+        } else if (was.inside && !was.route.length) {
           // at home, or calling on someone who is still there
           if (!doors.some((d) => d.into && d.h !== h && Math.hypot(d.into[0] - was.x, d.into[1] - was.z) < 0.6)) {
             [was.x, was.z] = home.into!;
@@ -483,7 +509,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>): Be
           }
         } else if (stuck) {
           p.todo = [];
-          if (st.houses.some((o) => outside(o, was.x, was.z) < 0))
+          if (wet(was.x, was.z) || st.houses.some((o) => outside(o, was.x, was.z) < 0))
             Object.assign(was, { x: home.x, z: home.z, here: 0 });
           give(was, {});
         }
@@ -544,7 +570,8 @@ const met = new Map<string, number>();
 let clock = 0,
   due = 0;
 /** Not sitting down or in the middle of something */
-const free = (b: Being) => b.route.length > 0 || b.act === 'stand' || b.act === 'talk';
+const free = (b: Being) =>
+  !b.pose && b.act !== 'dance' && (b.route.length > 0 || b.act === 'stand' || b.act === 'talk');
 const speak = (b: Being, what: Say, time = 1.8) => void (b.say = { what, time });
 /** People who come across one another stop for a chat, and riders shout at whoever is in their way */
 export function meet(all: Being[], dt: number) {
@@ -556,6 +583,7 @@ export function meet(all: Being[], dt: number) {
   about.forEach((b, i) => {
     if (!b.halt && !b.say && !b.route.length && (b.act === 'sit' || b.act === 'talk') && r() < 0.1)
       speak(b, b.act === 'talk' || r() < 0.4 ? 'chat' : r() < 0.7 ? 'tune' : 'heart', 1.8);
+    if (b.act === 'strum' && !b.say && r() < 0.18) speak(b, 'tune', 2.2);
     if (b.halt?.act === 'talk' && !b.say && r() < 0.25)
       speak(b, r() < 0.8 ? 'chat' : r() < 0.5 ? 'heart' : 'tune', 1.4);
     for (let j = i + 1; j < about.length; j++) {

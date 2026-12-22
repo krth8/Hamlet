@@ -1,3 +1,4 @@
+import { run } from '../state';
 import { version } from '../core/grid';
 import { st } from '../core/village';
 import { plans, world } from '../generators/build';
@@ -7,6 +8,7 @@ import { guards } from './guards';
 import { live, type Being } from './being';
 import { stepIndoors } from './indoors';
 import { fowl, shoo } from './fowl';
+import { chartFun, stepFun } from './leisure';
 import { folk, greet, meet, mount } from './people';
 import { forgetFlocks, sheep, startle } from './sheep';
 
@@ -29,7 +31,9 @@ export function settle() {
     old = new Map(beings.filter((b) => !b.leaving).map((b) => [b.id, b]));
   forgetFlocks();
   chart(plans, place.forts);
+  const moving = chartFun(old);
   const now = [
+      ...moving,
       ...folk(place, things, old),
       ...sheep(herds, things, old),
       ...fowl(old),
@@ -49,6 +53,7 @@ export function forgetBeings() {
 export function stepLife(dt: number) {
   if ((wait -= dt) <= 0) settle();
   beings = live(beings, dt);
+  stepFun(beings, dt, run.time);
   mount(beings);
   meet(beings, dt);
   wary(beings, dt);

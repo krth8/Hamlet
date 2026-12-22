@@ -1,3 +1,5 @@
+import { plot } from '../core/fun';
+import { fun, groundUnder } from './fun';
 import { curve } from '../core/curves';
 import { H, W, pathAt, samp, trodden } from '../core/grid';
 import { banks, outside } from '../core/terrain';
@@ -154,6 +156,7 @@ export function buildParts() {
         Math.round(samp(H, x, z) * 50) +
         (samp(W, x, z) > 0 ? 'w' : '') +
         (st.houses.some((h) => outside(h, x, z) < 0.7 * t[2]) ? 'h' : '') +
+        (st.fun.some((f) => outside(plot(f), x, z) < -0.2) ? 'f' : '') +
         (pathAt(x, z) > 90 ? 'p;' : ';');
     }
     chunk(k, g, () => trees(l));
@@ -183,6 +186,7 @@ export function buildParts() {
     });
   for (const l of st.lamps)
     chunk('l' + l.s, [l.x, l.z, l.k, l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
+  for (const f of st.fun) chunk('u' + f.s, [f.x, f.z, f.a, f.k, f.born, groundUnder(f)].join(), () => fun(f));
   plans.clear();
   const crossings = meetings();
   // houses from before, or put there by a scene

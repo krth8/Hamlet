@@ -357,7 +357,11 @@ input::-moz-range-thumb {
   pointer-events: auto;
   max-width: 100%;
 }
-#sub,
+#sub {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
 #kinds,
 #brush,
 #thing,
@@ -440,19 +444,45 @@ input::-moz-range-thumb {
   border: 0;
   border-left: 1px solid var(--hair);
 }
-#uses[hidden] {
-  display: none;
+/* which builder, and under it what it can make */
+#tabs {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 4px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--hair);
 }
-#sel #uses button {
+#tabs:not(:has(~ :not([hidden]))) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#sub #tabs button {
+  width: 58px;
+}
+#sub #tabs [aria-pressed='true'],
+#sub #trades [aria-pressed='true'] {
+  color: inherit;
+  background: #dda63f88;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+#sel .row button,
+#sub .row button {
   flex: none;
   width: 42px;
 }
-#uses,
 #roofs {
   display: flex;
   justify-content: center;
 }
-#uses {
+#sub .row {
+  flex: none;
+  max-width: min(390px, calc(var(--w, 100vw) - 34px));
+}
+.row {
+  display: flex;
   --before: 0px;
   --after: 0px;
   position: relative;
@@ -463,7 +493,7 @@ input::-moz-range-thumb {
   scrollbar-width: none;
   mask-image: linear-gradient(90deg, #0000, #000 var(--before), #000 calc(100% - var(--after)), #0000);
 }
-#uses::-webkit-scrollbar {
+.row::-webkit-scrollbar {
   display: none;
 }
 #sel {
@@ -552,8 +582,7 @@ input::-moz-range-thumb {
   display: none;
 }
 #tools button {
-  flex: none;
-  width: 54px;
+  flex: 1 0 50px;
   height: 46px;
 }
 @media (min-width: 800px) {

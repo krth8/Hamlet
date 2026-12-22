@@ -2,6 +2,7 @@ import * as T from 'three/webgpu';
 import { S } from '../core/grid';
 import { clamp } from '../core/math';
 import { st } from '../core/village';
+import { fire, fires } from '../core/fun';
 import { flame } from '../generators/lamp';
 import { calm } from '../state';
 import { U } from './stage';
@@ -28,24 +29,33 @@ let bright = new Map<number, number>();
 export function lightLamps(dt: number) {
   const dark = U.night.value > 0.3;
   let moved = false;
-  st.lamps.slice(0, MAX).forEach((l, k) => {
-    const was = bright.get(l.s) ?? 0,
-      // each takes its own time, between 3 and 7 seconds
-      speed = dark ? 1 / (3 + (l.s % 41) / 10) : 0.7,
-      b = calm ? +dark : clamp(was + (dark ? dt : -dt) * speed, 0, 1);
-    bright.set(l.s, b);
-    const shown = b * b * (3 - 2 * b);
-    if (Math.abs(at[k * 4 + 3]! - shown) < 1e-6) return;
-    at[k * 4 + 3] = shown;
-    moved = true;
-  });
+  lights()
+    .slice(0, MAX)
+    .forEach((l, k) => {
+      const was = bright.get(l.s) ?? 0,
+        // each takes its own time, between 3 and 7 seconds
+        speed = dark ? 1 / (3 + (l.s % 41) / 10) : 0.7,
+        b = calm ? +dark : clamp(was + (dark ? dt : -dt) * speed, 0, 1);
+      bright.set(l.s, b);
+      const shown = b * b * (3 - 2 * b);
+      if (Math.abs(at[k * 4 + 3]! - shown) < 1e-6) return;
+      at[k * 4 + 3] = shown;
+      moved = true;
+    });
   if (moved) tAt.needsUpdate = true;
 }
 
+/** Everything that gives light: lanterns and campfires */
+const lights = (): { s: number; at(): [number, number, number] }[] => [
+  ...st.lamps.map((l) => ({ s: l.s, at: () => flame(l) })),
+  ...fires().map((f) => ({ s: f.s + 0.5, at: () => fire(f) })),
+];
+
 let last = '';
 export function placeLamps() {
-  if (bright.size > st.lamps.length) bright = new Map(st.lamps.map((l) => [l.s, bright.get(l.s) ?? 0]));
-  const lit = st.lamps.map((l) => flame(l)),
+  const all = lights().slice(0, MAX);
+  if (bright.size > all.length) bright = new Map(all.map((l) => [l.s, bright.get(l.s) ?? 0]));
+  const lit = all.map((l) => l.at()),
     now = lit.join();
   if (now === last) return;
   last = now;

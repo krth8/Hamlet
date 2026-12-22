@@ -1,6 +1,7 @@
 import { type WildTree, treeId, woodsOf } from '../core/forest';
 import { EDGE, H, SIDE, TILE, TILES, W, opened, pathAt, samp, tilesNear } from '../core/grid';
 import { clamp, hash, noise } from '../core/math';
+import { plot } from '../core/fun';
 import { outside } from '../core/terrain';
 import { st } from '../core/village';
 import { grown, outline, within } from '../core/yards';
@@ -55,7 +56,8 @@ export function standing(t: number): [id: number, tree: WildTree][] {
       ([, w]) =>
         w.y > Math.max(0.35, samp(W, w.x, w.z) + 0.05) &&
         pathAt(w.x, w.z) < 90 &&
-        !st.houses.some((h) => outside(h, w.x, w.z) < 0.6 * w.size),
+        !st.houses.some((h) => outside(h, w.x, w.z) < 0.6 * w.size) &&
+        !st.fun.some((f) => outside(plot(f), w.x, w.z) < 0.4 * w.size),
     );
 }
 /** 0 out in the open, 1 deep in the forest */
@@ -72,10 +74,12 @@ export function sprouts(cx: number, cz: number, size: number): Sprout[] {
     i1 = Math.floor((cx + size / 2) / GAP),
     j0 = Math.ceil((cz - size / 2) / GAP),
     j1 = Math.floor((cz + size / 2) / GAP);
-  const tended = (x: number, z: number) =>
-    pathAt(x, z) > 40 ||
-    st.houses.some((h) => Math.abs(h.x - x) < 9 && Math.abs(h.z - z) < 9 && outside(h, x, z) < 0.55) ||
-    fields.some((p) => p.length > 0 && within(p, x, z));
+  const plots = st.fun.map(plot),
+    tended = (x: number, z: number) =>
+      pathAt(x, z) > 40 ||
+      plots.some((p) => outside(p, x, z) < 0) ||
+      st.houses.some((h) => Math.abs(h.x - x) < 9 && Math.abs(h.z - z) < 9 && outside(h, x, z) < 0.55) ||
+      fields.some((p) => p.length > 0 && within(p, x, z));
   for (let j = j0; j <= j1; j++)
     for (let i = i0; i <= i1; i++) {
       const a = hash(i, j),

@@ -1,0 +1,300 @@
+import { curve } from './core/curves';
+import { fires } from './core/fun';
+import { falls } from './core/terrain';
+import type { Pt } from './core/types';
+import { st } from './core/village';
+import type { Being } from './life/being';
+import { clamp } from './core/math';
+import { Music } from './music';
+import { shade } from './world/nature';
+
+/** Everything heard is made on the spot from noise and tones, so there is nothing to load. */
+export interface Ear {
+  x: number;
+  z: number;
+  /** how far away the camera is, and which way it looks */
+  d: number;
+  yaw: number;
+  light: number;
+}
+/** A sound with a place: how loud, from 0 to 1, and how far to the left or right */
+interface Heard {
+  loud: number;
+  pan: number;
+}
+const NONE: Heard = { loud: 0, pan: 0 };
+/** What is near is heard, and less of it from high up */
+function from(e: Ear, x: number, z: number, reach: number): Heard {
+  const [dx, dz] = [x - e.x, z - e.z],
+    far = Math.hypot(dx, dz),
+    loud = clamp(1 - far / reach, 0, 1) ** 2 / (1 + (e.d / 32) ** 2);
+  return { loud, pan: clamp((Math.cos(e.yaw) * dx - Math.sin(e.yaw) * dz) / 16, -0.8, 0.8) };
+}
+const best = (l: Heard[]) => l.reduce((a, b) => (b.loud > a.loud ? b : a), NONE);
+/** How loud each thing is where the camera looks */
+export function listen(e: Ear, beings: Being[]) {
+  const at = (l: readonly { x: number; z: number }[], reach: number) => best(l.map((o) => from(e, o.x, o.z, reach))),
+    busy = (act: Being['act']) => beings.filter((b) => b.act === act && !b.route.length && !b.inside && b.here > 0.9);
+  const water = st.streams.flatMap((s) => curve(s.p, 0.25).filter((_, i) => i % 6 === 0)) as Pt[];
+  return {
+    wind: 0.25 + 0.75 * clamp(e.d / 120, 0, 1),
+    brook: best(water.map(([x, z]) => from(e, x, z, 20))),
+    fall: best(
+      falls.map((f) => ({ ...from(e, f.x, f.z, 38), loud: from(e, f.x, f.z, 38).loud * clamp(f.drop / 3, 0.3, 1) })),
+    ),
+    fire: at(fires(), 14),
+    smith: at(busy('craft'), 24),
+    lute: at(busy('strum'), 26),
+    /** birds keep to the trees by day, and crickets to the grass at night */
+    birds: e.light === 2 ? 0 : (0.35 + 0.65 * clamp(shade(e.x, e.z) * 3, 0, 1)) / (1 + (e.d / 60) ** 2),
+    crickets: e.light === 2 ? 1 / (1 + (e.d / 36) ** 2) : 0,
+  };
+}
+
+type Level = 'sound' | 'music';
+const KEY = 'lysningen-';
+/** From 0 to 1, as set by the player */
+export const levels: Record<Level, number> = { sound: 0.6, music: 0.5 };
+try {
+  for (const k of ['sound', 'music'] as const)
+    levels[k] = clamp(+(localStorage.getItem(KEY + k) ?? levels[k]) || 0, 0, 1);
+} catch {
+  /* as it was made */
+}
+let ctx: AudioContext | null = null,
+  master: GainNode,
+  tune: GainNode,
+  music: Music,
+  noise: AudioBuffer;
+interface Voice {
+  gain: GainNode;
+  pan: StereoPannerNode;
+}
+const voices = {} as Record<'wind' | 'brook' | 'fall' | 'fire', Voice>;
+
+/** Twice as far up sounds about twice as loud */
+const gain = (k: Level) => levels[k] ** 2 * (k === 'sound' ? 3 : 1);
+export function setLevel(k: Level, v: number) {
+  levels[k] = v;
+  try {
+    localStorage.setItem(KEY + k, String(v));
+  } catch {
+    /* not kept */
+  }
+  if (!ctx) return;
+  (k === 'sound' ? master : tune).gain.setTargetAtTime(gain(k), ctx.currentTime, 0.1);
+  wake();
+}
+const silent = () => !levels.sound && !levels.music;
+/** Silent while nobody is there to hear it */
+function wake() {
+  if (!ctx) return;
+  if (document.hidden || silent()) void ctx.suspend();
+  else void ctx.resume().catch(() => {});
+}
+/** A voice that is always there, only more or less of it: noise through filters */
+function stream(name: keyof typeof voices, rate: number, filters: [BiquadFilterType, number, number][]) {
+  const c = ctx!,
+    src = new AudioBufferSourceNode(c, { buffer: noise, loop: true, playbackRate: rate }),
+    gain = new GainNode(c, { gain: 0 }),
+    pan = new StereoPannerNode(c);
+  let last: AudioNode = src;
+  for (const [type, frequency, Q] of filters) last = last.connect(new BiquadFilterNode(c, { type, frequency, Q }));
+  last.connect(gain).connect(pan).connect(master);
+  src.start(0, Math.random() * 3);
+  voices[name] = { gain, pan };
+  return last as BiquadFilterNode;
+}
+/** Slow changes in a value, as of gusts */
+function drift(to: AudioParam, speed: number, depth: number) {
+  const lfo = new OscillatorNode(ctx!, { frequency: speed }),
+    much = new GainNode(ctx!, { gain: depth });
+  lfo.connect(much).connect(to);
+  lfo.start();
+}
+function begin() {
+  if (ctx || silent() || typeof AudioContext === 'undefined') return;
+  ctx = new AudioContext();
+  master = new GainNode(ctx, { gain: 0 });
+  const out = new DynamicsCompressorNode(ctx, { threshold: -18, ratio: 5 });
+  out.connect(ctx.destination);
+  master.connect(out);
+  tune = new GainNode(ctx, { gain: gain('music') });
+  tune.connect(out);
+  music = new Music(ctx, tune);
+  master.gain.setTargetAtTime(gain('sound'), ctx.currentTime, 1.5);
+  const n = ctx.sampleRate * 4;
+  noise = new AudioBuffer({ length: n, sampleRate: ctx.sampleRate });
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+  // no click where it begins again
+  for (let i = 0; i < 2000; i++) data[i] = data[i]! * (i / 2000) + data[n - 2000 + i]! * (1 - i / 2000);
+  const wind = stream('wind', 0.5, [
+    ['lowpass', 420, 0.4],
+    ['bandpass', 260, 0.7],
+  ]);
+  drift(wind.frequency, 0.07, 110);
+  drift(wind.frequency, 0.19, 50);
+  const brook = stream('brook', 0.8, [
+    ['highpass', 420, 0.3],
+    ['bandpass', 1150, 0.9],
+  ]);
+  drift(brook.frequency, 0.9, 190);
+  drift(brook.frequency, 2.7, 130);
+  stream('fall', 0.7, [
+    ['highpass', 130, 0.3],
+    ['lowpass', 900, 0.3],
+  ]);
+  stream('fire', 0.4, [['lowpass', 190, 0.5]]);
+  document.addEventListener('visibilitychange', wake);
+}
+// no page may make a sound before it is touched
+if (typeof document !== 'undefined')
+  for (const e of ['pointerup', 'keydown', 'touchend'])
+    addEventListener(
+      e,
+      () => {
+        begin();
+        wake();
+      },
+      { passive: true, capture: true },
+    );
+
+/** A short sound somewhere to the side */
+function place(loud: number, pan: number, at: number, long: number): GainNode {
+  const g = new GainNode(ctx!, { gain: 0 });
+  g.gain.setValueAtTime(loud, at);
+  g.gain.exponentialRampToValueAtTime(Math.max(1e-5, loud * 0.001), at + long);
+  g.connect(new StereoPannerNode(ctx!, { pan })).connect(master);
+  return g;
+}
+function tone(
+  type: OscillatorType,
+  frequency: number,
+  loud: number,
+  pan: number,
+  at: number,
+  long: number,
+  bend?: number,
+) {
+  const o = new OscillatorNode(ctx!, { type, frequency });
+  if (bend) o.frequency.exponentialRampToValueAtTime(bend, at + long * 0.8);
+  o.connect(place(loud, pan, at, long));
+  o.start(at);
+  o.stop(at + long);
+}
+function click(frequency: number, Q: number, loud: number, pan: number, at: number, long: number) {
+  const s = new AudioBufferSourceNode(ctx!, { buffer: noise });
+  s.connect(new BiquadFilterNode(ctx!, { type: 'bandpass', frequency, Q })).connect(place(loud, pan, at, long));
+  s.start(at, Math.random() * 3, long);
+}
+const r = Math.random;
+/** A few notes from a bird: each has a phrase that it says again */
+function chirp(loud: number) {
+  const pan = r() * 1.4 - 0.7,
+    kind = Math.floor(r() * 3),
+    f = [3400, 2500, 4300][kind]! * (0.9 + r() * 0.25),
+    n = 2 + Math.floor(r() * 4),
+    far = 0.25 + r() * 0.75;
+  for (let i = 0; i < n; i++) {
+    const at = ctx!.currentTime + 0.05 + i * [0.13, 0.24, 0.085][kind]!,
+      up = kind === 1 ? (i % 2 ? 0.8 : 1.15) : 1 + Math.sin(i * 2) * 0.12;
+    tone('sine', f * up, 0.055 * loud * far, pan, at, [0.1, 0.2, 0.06][kind]!, f * up * [1.25, 0.86, 0.78][kind]!);
+  }
+}
+/** A slow old tune in no hurry, made up as it goes: D dorian, mostly by step */
+const SCALE = [146.8, 164.8, 174.6, 196, 220, 246.9, 261.6, 293.7, 329.6, 349.2, 392, 440];
+let note = 4,
+  beat = 0;
+function pluck(loud: number, pan: number) {
+  const at = ctx!.currentTime + 0.03,
+    ring = (f: number, much: number) => {
+      tone('triangle', f, 0.13 * loud * much, pan, at, 1.5);
+      tone('sine', f * 2, 0.05 * loud * much, pan, at, 0.7);
+      click(f * 6, 3, 0.05 * loud * much, pan, at, 0.03);
+    };
+  if (beat % 8 === 0) {
+    note = [4, 7, 2, 0][Math.floor(r() * 4)]!;
+    ring(SCALE[0]! / (r() < 0.5 ? 1 : 1.335), 0.8);
+  } else note = clamp(note + [-2, -1, -1, 1, 1, 2, 3][Math.floor(r() * 7)]!, 0, SCALE.length - 1);
+  ring(SCALE[note]!, 1);
+  return [0.32, 0.32, 0.64, 0.32, 0.32, 0.64, 0.32, 0.96][beat++ % 8]!;
+}
+/** Something was built: wood set down on wood */
+export function knock() {
+  if (!ctx || !levels.sound) return;
+  for (let i = 0; i < 3; i++) {
+    const at = ctx.currentTime + 0.02 + i * 0.075 + r() * 0.03;
+    click(500 + r() * 500, 5, 0.5, 0, at, 0.06);
+    tone('sine', 170 + r() * 70, 0.12, 0, at, 0.08, 110);
+  }
+}
+
+let due = 0,
+  heard: ReturnType<typeof listen> | null = null;
+const next = { bird: 1, smith: 0, lute: 0, cricket: 0, crack: 0, owl: 9 };
+/** Every frame */
+export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
+  if (!ctx || ctx.state !== 'running') return;
+  if ((due -= dt) <= 0) {
+    due = 0.3;
+    heard = listen(ear, beings());
+    const now = ctx.currentTime,
+      set = (v: Voice, { loud, pan }: Heard, much: number) => {
+        v.gain.gain.setTargetAtTime(loud * much, now, 0.4);
+        v.pan.pan.setTargetAtTime(pan, now, 0.4);
+      };
+    set(voices.wind, { loud: heard.wind, pan: 0 }, 0.5);
+    set(voices.brook, heard.brook, 0.3);
+    set(voices.fall, heard.fall, 0.8);
+    set(voices.fire, heard.fire, 0.9);
+  }
+  if (levels.music) music.step(dt, ear.light, levels.sound && heard!.lute.loud);
+  if (!levels.sound) return;
+  const h = heard!,
+    now = ctx.currentTime;
+  for (const k of Object.keys(next) as (keyof typeof next)[]) next[k] -= dt;
+  if (next.bird <= 0) {
+    next.bird = 0.8 + r() * 5 * (ear.light === 1 ? 1.8 : 1);
+    if (h.birds > 0.05) chirp(h.birds);
+  }
+  if (next.cricket <= 0) {
+    next.cricket = 0.55 + r() * 0.7;
+    if (h.crickets > 0.05) {
+      const pan = r() < 0.5 ? -0.5 : 0.45,
+        f = pan < 0 ? 4350 : 4720;
+      for (let i = 0; i < 3; i++) tone('sine', f, 0.014 * h.crickets, pan, now + 0.03 + i * 0.05, 0.04);
+    }
+  }
+  if (next.owl <= 0) {
+    next.owl = 14 + r() * 26;
+    if (h.crickets > 0.2) {
+      const pan = r() * 1.2 - 0.6;
+      for (const [at, long] of [
+        [0, 0.35],
+        [0.55, 0.16],
+        [0.78, 0.6],
+      ] as const)
+        tone('sine', 395, 0.045 * h.crickets, pan, now + 0.05 + at, long * 1.6, 350);
+    }
+  }
+  if (next.smith <= 0) {
+    next.smith = 0.98;
+    if (h.smith.loud > 0.01) {
+      const { loud, pan } = h.smith;
+      for (const [f, much, long] of [
+        [1180, 0.1, 0.5],
+        [2790, 0.06, 0.32],
+        [4170, 0.035, 0.2],
+      ] as const)
+        tone('sine', f * (0.99 + r() * 0.02), much * loud, pan, now + 0.02, long);
+      click(1900, 1.2, 0.3 * loud, pan, now + 0.02, 0.03);
+    }
+  }
+  if (next.lute <= 0) next.lute = h.lute.loud > 0.01 ? pluck(Math.sqrt(h.lute.loud), h.lute.pan) : 0.5;
+  if (next.crack <= 0) {
+    next.crack = 0.04 + r() * r() * 0.5;
+    if (h.fire.loud > 0.01)
+      click(900 + r() * 2600, 2, (0.15 + r() * 0.6) * h.fire.loud, h.fire.pan, now + 0.01, 0.012 + r() * 0.03);
+  }
+}

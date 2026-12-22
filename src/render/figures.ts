@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import { SEESAW, SWINGS } from '../core/fun';
 import { hash } from '../core/math';
 import type { Look } from '../life/being';
 
@@ -198,6 +199,9 @@ interface Dress {
   /** stands guard, with a spear and a shield */
   armed?: boolean;
   basket?: boolean;
+  /** a bow in the left hand, or something to play on */
+  bow?: boolean;
+  lute?: boolean;
 }
 function person(b: Build, o: Dress, f = new Figure(), lift = 0): Figure {
   const n = 6,
@@ -554,6 +558,47 @@ function person(b: Build, o: Dress, f = new Figure(), lift = 0): Figure {
       left,
       0,
     );
+  }
+  if (o.bow) {
+    const x = -hx,
+      z = AHEAD + 0.03,
+      bend: [number, number][] = [
+        [-0.42, -0.14],
+        [-0.25, -0.02],
+        [0, 0.03],
+        [0.25, -0.02],
+        [0.42, -0.14],
+      ];
+    for (let i = 0; i < 4; i++) {
+      const [[a, b], [c, d]] = [bend[i]!, bend[i + 1]!];
+      add(rod([x, hand + a, z + b], [x, hand + c, z + d], 0.016, 0.016), '#8a5a35', left, 0);
+    }
+    add(rod([x, hand - 0.42, z - 0.14], [x, hand + 0.42, z - 0.14], 0.005), LINEN, left, 0);
+    // a quiver on the back
+    add(rod([0.1, wy - 0.02, -sr * 0.9], [-0.08, sy + 0.04, -sr * 0.95], 0.05, 0.06, 5), '#7a4f34');
+    for (const e of [-0.03, 0, 0.03])
+      add(rod([-0.08 + e, sy, -sr * 0.95], [-0.12 + e, sy + 0.16, -sr], 0.012, 0.022), LINEN);
+  }
+  if (o.lute) {
+    const z = sr * 0.72 + 0.07,
+      y = wy + 0.05;
+    add(
+      up(
+        [
+          [y - 0.15, 0.05, 0.03, 0.08, z],
+          [y - 0.08, 0.12, 0.05, 0.07, z],
+          [y + 0.02, 0.115, 0.05, 0.03, z],
+          [y + 0.11, 0.03, 0.025, -0.03, z],
+        ],
+        7,
+      ),
+      '#c08a4a',
+      [BODY, 0, 0],
+      0,
+    );
+    add(rod([-0.02, y + 0.08, z + 0.02], [-0.26, y + 0.27, z + 0.02], 0.02, 0.018), '#6b4731', [BODY, 0, 0], 0);
+    add(rod([-0.25, y + 0.26, z + 0.02], [-0.31, y + 0.27, z - 0.05], 0.022, 0.018), '#6b4731', [BODY, 0, 0], 0);
+    add(box(0.055, y - 0.03, z + 0.052, 0.06, 0.06, 0.01), INK, [BODY, 0, 0], 0);
   }
   if (o.basket) {
     const x = -hx - 0.03;
@@ -1080,6 +1125,80 @@ function moth() {
   return f;
 }
 
+/* ---- things that move, hanging from or turning about a point ---- */
+function swing() {
+  const f = new Figure(0),
+    { rope } = SWINGS;
+  for (const e of [-1, 1]) f.add(rod([e * 0.21, 0.04, 0], [e * 0.21, -rope, 0], 0.013), '#d2bd8c');
+  f.add(box(0, -rope, 0, 0.54, 0.045, 0.22), '#a5503f');
+  return f;
+}
+function seesaw() {
+  const f = new Figure(0),
+    { half } = SEESAW;
+  f.add(box(0, 0.02, 0, 0.27, 0.06, half * 2), '#b58a5c');
+  for (const e of [-1, 1]) {
+    f.add(box(0, 0.06, e * (half - 0.14), 0.29, 0.035, 0.26), '#a5503f');
+    f.add(rod([0, 0.04, e * (half - 0.42)], [0, 0.24, e * (half - 0.42)], 0.018), WOOD);
+    f.add(rod([-0.11, 0.23, e * (half - 0.42)], [0.11, 0.23, e * (half - 0.42)], 0.018), WOOD);
+  }
+  return f;
+}
+/** From the wreath of the maypole to a hand */
+function ribbon() {
+  const f = new Figure(0),
+    n = 9,
+    long = 3.2;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [i / n, (i + 1) / n],
+      sag = (t: number) => -0.5 * t * (1 - t);
+    f.add(
+      plate(
+        [
+          [-0.035, -a * long + sag(a), 0],
+          [0.035, -a * long + sag(a), 0],
+          [0.035, -b * long + sag(b), 0],
+          [-0.035, -b * long + sag(b), 0],
+        ],
+        0.004,
+      ),
+      1,
+    );
+  }
+  return f;
+}
+function blaze() {
+  const f = new Figure(0.012);
+  for (const [x, z, high, w, paint] of [
+    [0, -0.02, 0.86, 0.15, '#f0661c'],
+    [0.14, 0.06, 0.58, 0.115, '#e8501a'],
+    [-0.13, 0.08, 0.52, 0.11, '#ee5f1a'],
+    [-0.04, -0.16, 0.6, 0.12, '#e8501a'],
+    [0.02, 0.15, 0.4, 0.1, '#ffb53a'],
+    [0.05, 0.04, 0.5, 0.1, '#ffc552'],
+  ] as const)
+    f.add(
+      up(
+        [
+          [0.02, w * 0.6, w * 0.6, x * 0.7, z * 0.7],
+          [high * 0.3, w, w, x, z],
+          [high * 0.65, w * 0.55, w * 0.55, x * 0.7, z * 0.7],
+          [high, 0.004, 0.004, x * 0.3, z * 0.3],
+        ],
+        5,
+      ),
+      paint,
+    );
+  return f;
+}
+function arrow() {
+  const f = new Figure(0);
+  f.add(rod([0, 0, -0.3], [0, 0, 0.26], 0.011), '#c4a273');
+  f.add(rod([0, 0, 0.25], [0, 0, 0.33], 0.02, 0.002), IRON);
+  for (const e of [0, 1]) f.add(box(0, 0, -0.26, e ? 0.075 : 0.012, e ? 0.012 : 0.075, 0.12), LINEN);
+  return f;
+}
+
 export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   cap: () => person(GROWN, { coat: 1, hat: 'cap' }).done(),
   hat: () => person(GROWN, { coat: 1, sleeve: '#e9dcc0', hat: 'straw', legs: '#6b5744' }).done(),
@@ -1087,6 +1206,13 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   merchant: () => person(STOUT, { coat: 1, hat: 'feather', cape: true, hair: '#3a2a20' }).done(),
   smith: () =>
     person(STOUT, { coat: 1, hat: 'none', beard: true, hair: '#8c4a2e', apron: '#6b4731', legs: '#4c4038' }).done(),
+  archer: () => person(GROWN, { coat: 1, hat: 'feather', bow: true }).done(),
+  bard: () => person(GROWN, { coat: 1, hat: 'feather', cape: true, lute: true }).done(),
+  swing: () => swing().done(),
+  seesaw: () => seesaw().done(),
+  ribbon: () => ribbon().done(),
+  arrow: () => arrow().done(),
+  blaze: () => blaze().done(),
   child: () => person(CHILD, { coat: 1, hat: 'cap' }).done(),
   tot: () => person(CHILD, { coat: 1, hat: 'none', hair: '#a9743f' }).done(),
   guard: () => person(GROWN, { coat: '#77818a', hat: 'helm', armed: true, legs: '#565d63' }).done(),

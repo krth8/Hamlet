@@ -2,7 +2,25 @@ import { mix } from '../core/math';
 import type { Pt } from '../core/types';
 
 /** What someone can be busy with while standing still. The order is known to the shader in render/creatures. */
-export const ACTS = ['stand', 'eat', 'rest', 'talk', 'work', 'wave', 'sit', 'craft', 'fish', 'sleep', 'play'] as const;
+export const ACTS = [
+  'stand',
+  'eat',
+  'rest',
+  'talk',
+  'work',
+  'wave',
+  'sit',
+  'craft',
+  'fish',
+  'sleep',
+  'play',
+  'swing',
+  'lounge',
+  'swim',
+  'shoot',
+  'strum',
+  'dance',
+] as const;
 export type Act = (typeof ACTS)[number];
 export type Look =
   | 'sheep'
@@ -21,14 +39,26 @@ export type Look =
   | 'smith'
   | 'child'
   | 'tot'
+  | 'archer'
+  | 'bard'
   | 'rider'
-  | 'horse';
+  | 'horse'
+  // things that move, see life/leisure
+  | 'swing'
+  | 'seesaw'
+  | 'ribbon'
+  | 'arrow'
+  | 'blaze';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
 export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
 export type Say = (typeof SAYS)[number];
 
+/** Exactly where someone is and how far they lean forward, when they are not just standing on the ground */
+export type Pose = (b: Being, time: number) => { x: number; y: number; z: number; pitch?: number; a?: number };
 /** The next thing to do: go somewhere, and then be busy for a while */
 export interface Task {
+  /** begin right here, wherever they were */
+  from?: Pt;
   route?: Pt[];
   /** units a second */
   pace?: number;
@@ -42,6 +72,7 @@ export interface Task {
   look?: Look;
   /** for those with wings: how high over the ground, there and on the way */
   up?: number;
+  pose?: Pose;
 }
 /**
  * Anyone who moves about, person or animal. They all walk, turn and keep apart in the same way; only `next`, which
@@ -66,7 +97,10 @@ export interface Being {
   level?(x: number, z: number): number;
   /** has to stay in here, however much the others push */
   within?(x: number, z: number): boolean;
+  pose?: Pose;
   route: Pt[];
+  /** how near the next point it has been, and for how long it has come no nearer */
+  jam: [near: number, time: number];
   pace: number;
   act: Act;
   time: number;
@@ -86,6 +120,7 @@ export interface Being {
 export const being = (b: Pick<Being, 'id' | 'look' | 's' | 'x' | 'z' | 'a' | 'size' | 'tints' | 'next'>): Being => ({
   ...b,
   route: [],
+  jam: [Infinity, 0],
   pace: 1,
   act: 'stand',
   time: 0,
@@ -104,7 +139,10 @@ const turnTo = (b: Being, x: number, z: number, most: number) => {
 };
 /** Drop everything and do this instead */
 export function give(b: Being, t: Task) {
+  if (t.from) [b.x, b.z] = t.from;
+  b.pose = t.pose;
   b.route = t.route?.slice() ?? [];
+  b.jam = [Infinity, 0];
   b.pace = t.pace ?? 1;
   b.act = t.act ?? 'stand';
   b.time = t.time ?? 0;
@@ -132,8 +170,13 @@ export function live(all: Being[], dt: number): Being[] {
     } else if (to) {
       const far = Math.hypot(to[0] - b.x, to[1] - b.z),
         last = b.route.length === 1;
-      if (far < (last ? 0.12 : 0.45)) b.route.shift();
-      else {
+      if (far < b.jam[0] - 0.02) b.jam = [far, 0];
+      else b.jam[1] += dt;
+      // close enough, when somebody else is in the way
+      if (far < (last ? 0.12 : 0.45) || (b.jam[1] > 1.5 && far < 1.2)) {
+        b.route.shift();
+        b.jam = [Infinity, 0];
+      } else {
         const off = turnTo(b, ...to, dt * 4.5);
         want = off > 1.2 ? 0 : b.pace * Math.cos(off) * (last ? Math.min(1, 0.25 + far) : 1);
       }
@@ -162,7 +205,7 @@ export function live(all: Being[], dt: number): Being[] {
 function apart(all: Being[], dt: number) {
   const cells = new Map<number, Being[]>();
   for (const b of all) {
-    if (b.here < 0.5 || b.up || b.level) continue;
+    if (b.here < 0.5 || b.up || b.level || b.pose) continue;
     const i = Math.floor(b.x),
       j = Math.floor(b.z);
     for (let p = -1; p < 2; p++)

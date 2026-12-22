@@ -1,5 +1,5 @@
 import type { SculptMode } from '../core/sculpt';
-import type { ToolName } from '../input/tools';
+import type { Group, ToolName } from '../input/tools';
 
 /** Everything in the interface is a small painted drawing on a 32-unit square, with ink lines like the game itself. */
 const RED = '#b5432f',
@@ -15,6 +15,16 @@ const disc = (x: number, y: number, r: number, fill: string, more = '') =>
 export const svg = (body: string, size = 34, attributes = '') =>
   `<svg aria-hidden="true" viewBox="0 0 32 32" width="${size}" height="${size}" ${attributes}>${body}</svg>`;
 
+const BARN_ICON =
+    p('M5 14h22v14H5Z', '#b0573f') +
+    p('M2 15 7 8l9-5 9 5 5 7-3 1-4-6-7-4-7 4-4 6Z', '#8a7a68') +
+    p('M10 17h12v11H10Z', PALE) +
+    p('m10 17 12 11M22 17 10 28', 'none', 'stroke-width="1.5"'),
+  TENT =
+    p('M15 5 2 27h19Z', GOLD) +
+    p('M15 5 21 27h9Z', '#c98a35') +
+    p('M14 14 9 27h9Z', WOOD) +
+    p('M15 5V1M15 1.500l5 1.500-5 1.500', RED);
 /** Icon and spoken name */
 type Item = [name: string, icon: string];
 export const TOOLS: Record<ToolName, Item> = {
@@ -52,11 +62,30 @@ export const TOOLS: Record<ToolName, Item> = {
     'Trees',
     p('M14 21h4v8h-4Z', WOOD) + p('M16 3c5 0 8 4 7 7 4 2 4 10-3 11h-8C5 20 5 12 9 10 8 7 11 3 16 3Z', GREEN),
   ],
+  barn: ['Barn', BARN_ICON],
+  fun: ['Leisure', TENT],
   lamp: ['Lantern', p('M16 21v8M11 29h10') + p('M10 10h12l-2 11h-8Z', GOLD) + p('m9 10 7-7 7 7Z', STONE)],
   erase: [
     'Remove',
     p('M18 14 7 28', 'none', 'stroke-width="3.5"') + p('M12 6c6-4 13-1 16 6l-5 4c-2-4-5-6-9-6Z', STONE),
   ],
+};
+
+/** What stands together in the toolbar */
+export const FAMILIES: Record<Group, Item> = {
+  look: TOOLS.look,
+  land: ['Land', TOOLS.land[1]],
+  roads: ['Roads', TOOLS.path[1]],
+  houses: ['Houses', TOOLS.house[1]],
+  castle: ['Castle', TOOLS.tower[1]],
+  farm: [
+    'Farm and leisure',
+    p('M16 3 5 20h22Z', GOLD) +
+      p('M16 10 12 20h8Z', WOOD) +
+      p('M2 19h28v2.500H2ZM2 25h28v2.500H2Z', PALE) +
+      [4, 14, 24].map((x) => p(`M${x} 30V17l2-2.500 2 2.500v13Z`, PALE)).join(''),
+  ],
+  erase: TOOLS.erase,
 };
 
 const DASH = 'stroke-dasharray="3 3.6"';
@@ -115,13 +144,7 @@ export const BUILDS: Item[] = [
   ],
 ];
 /** What people use a building for */
-export const BARN: Item = [
-  'Barn',
-  p('M5 14h22v14H5Z', '#b0573f') +
-    p('M2 15 7 8l9-5 9 5 5 7-3 1-4-6-7-4-7 4-4 6Z', '#8a7a68') +
-    p('M10 17h12v11H10Z', PALE) +
-    p('m10 17 12 11M22 17 10 28', 'none', 'stroke-width="1.5"'),
-];
+export const BARN: Item = TOOLS.barn;
 /** What a house can be used for, by its number in core/uses */
 export const USES: [use: number, ...Item][] = [
   [9, 'Home', TOOLS.house[1]],
@@ -203,9 +226,10 @@ export const USES: [use: number, ...Item][] = [
       p('M4 7c-3 1-3 13 1 13l3-1V8Z', '#b07f4d'),
   ],
 ];
-const AUTO = (body: string) =>
-    body + p('m25 1 1.6 4.4L31 7l-4.4 1.6L25 13l-1.6-4.4L19 7l4.4-1.6Z', GOLD, 'stroke-width="1.4"'),
-  pine = (x: number, y: number, k: number, fill = '#5f8a4a') =>
+/** Only a little gold star on it: chosen for you */
+export const AUTO = (body: string) =>
+  body + p('m25 1 1.6 4.4L31 7l-4.4 1.6L25 13l-1.6-4.4L19 7l4.4-1.6Z', GOLD, 'stroke-width="1.4"');
+const pine = (x: number, y: number, k: number, fill = '#5f8a4a') =>
     p(`M${x - 1.5 * k} ${y + 9 * k}h${3 * k}v${3 * k}h${-3 * k}Z`, WOOD) +
     p(
       `M${x} ${y - 9 * k}l${6 * k} ${8 * k}h${-3 * k}l${5 * k} ${10 * k}h${-16 * k}l${5 * k} ${-10 * k}h${-3 * k}Z`,
@@ -249,7 +273,7 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
     ],
     ['Boardwalk', p('M8 3h16v5H8ZM7 9.5h16v5H7ZM8 16h17v5H8ZM7 22.5h16v5H7Z', '#b08a62')],
   ],
-  house: [['Like the neighbours', AUTO(TOOLS.house[1])], ...BUILDS, BARN],
+  house: [['Like the neighbours', AUTO(TOOLS.house[1])], ...BUILDS],
   // in the order of core/yards
   farm: [
     ['Fence that suits the place', AUTO(TOOLS.farm[1])],
@@ -325,6 +349,59 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
         p('M2 29c0-4 4-5 6-3 2-3 6-3 8 0 2-3 6-3 8 0 2-2 6-1 6 3Z', GREEN),
     ],
   ],
+  // in the order of core/fun
+  fun: [
+    [
+      'Campsite',
+      p('M11 4 2 21h18Z', GOLD) +
+        p('M11 11 7.500 21h7Z', WOOD) +
+        p('M23 13c1 4 6 6 4 12h-9c-1-4 1-5 2-7 1 1 1 2 2 2 1-2 0-4 1-7Z', '#e8954a') +
+        p('m16 29 13-3M16 26l13 3', 'none', 'stroke-width="2.6"'),
+    ],
+    [
+      'Playground',
+      p('M4 29 9 4l5 25M18 29 23 4l5 25M7 5h18', 'none', 'stroke-width="2.6"') +
+        p('M13 5v14M19 5v14', 'none', 'stroke-width="1.5"') +
+        p('M11 19h10v3.500H11Z', RED),
+    ],
+    [
+      'Picnic',
+      p('M2 21 8 14h16l6 7-5 8H7Z', RED) +
+        p('m8 14 3 15M16 14v15M24 14l-3 15M4.500 21.500h23', 'none', 'stroke-width="1.4"') +
+        p('M10 9h12v9H10Z', '#c49a5e') +
+        p('M11 9c0-7 10-7 10 0'),
+    ],
+    [
+      'Bathing jetty',
+      p('M2 19c4-2 6 2 9 0s6 2 9 0 6 1 10 0v10H2Z', BLUE) +
+        p('M2 11h20l4 4H6Z', '#c4a273') +
+        p('M9 15v9M22 15v9M26 15v7M12 11l4 4M17 11l4 4M7 11l4 4', 'none', 'stroke-width="1.8"'),
+    ],
+    [
+      'Archery',
+      disc(18, 13, 10, PALE) +
+        disc(18, 13, 6.5, RED) +
+        disc(18, 13, 2.8, GOLD) +
+        p('M12 22 9 30M24 22l3 8M18 13 3 25M3 20v5h5', 'none'),
+    ],
+    [
+      'Maypole',
+      p('M16 6v24', 'none', 'stroke-width="3"') +
+        p('M16 8C12 14 6 18 4 27M16 8c4 6 10 10 12 19', 'none', `style="stroke:${RED};stroke-width:2.600"`) +
+        p('M16 8c-2 7-5 12-6 20M16 8c2 7 5 12 6 20', 'none', `style="stroke:${BLUE};stroke-width:2.600"`) +
+        `<ellipse cx="16" cy="8" rx="8" ry="3.200" fill="${GREEN}"/>` +
+        disc(16, 3.5, 2, GOLD),
+    ],
+    [
+      'Stage',
+      p('M4 6h24v17H4Z', PALE) +
+        p('M3 3h26v4c-2 4-6 4-7 0-1 4-5 4-6 0-1 4-5 4-6 0-1 4-5 4-7 0Z', RED) +
+        p('M2 23h28v5H2Z', WOOD) +
+        p('M13 19v-7l6-1.500v7', 'none') +
+        disc(11.6, 19, 1.7, '#2b2118') +
+        disc(17.6, 17.5, 1.7, '#2b2118'),
+    ],
+  ],
   lamp: [
     ['Lantern', TOOLS.lamp[1]],
     ['Stone lantern', p('M10 13h12v8H10Z', GOLD) + p('m5 13 11-8 11 8ZM9 21h14v3H9ZM12 24h8v5h-8Z', STONE)],
@@ -371,6 +448,11 @@ export const EFFECTS = {
   ],
 } satisfies Record<string, Item>;
 
+export const SOUND: Item = ['Sound', p('M4 12h6l7-7v22l-7-7H4Z', GOLD) + p('M21 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18')];
+export const MUSIC: Item = [
+  'Music',
+  p('M12 23V7l14-3v16') + p('M12 23a4 3.4 0 1 1-8 0 4 3.4 0 0 1 8 0ZM26 20a4 3.4 0 1 1-8 0 4 3.4 0 0 1 8 0Z', GOLD),
+];
 /** Same order as LIGHTS */
 export const SKIES: Item[] = [
   [

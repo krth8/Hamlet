@@ -1,3 +1,4 @@
+import { floors, solids } from '../core/fun';
 import { TOWER, beside, type Fort } from './fort';
 import { curve } from '../core/curves';
 import { H, W, groundAt, samp, trodden } from '../core/grid';
@@ -69,7 +70,7 @@ export function floorAt(x: number, z: number) {
   return y;
 }
 /** In the water, without a bridge or planks */
-const wet = (x: number, z: number) =>
+export const wet = (x: number, z: number) =>
   Math.max(0, samp(W, x, z)) - samp(H, x, z) > 0.12 && !raised.near(x, z, 0.75).length;
 export const fenced = (x: number, z: number) => fences.near(x, z, 0.3).length > 0;
 /** Can one walk straight from one point to another, off the path? */
@@ -130,6 +131,10 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
       }
   }
 
+  for (const f of st.fun) {
+    for (const q of floors(f)) raised.add(q);
+    for (const [x, z] of solids(f)) fences.add({ x, z });
+  }
   // walls are thick, and only gates lead through
   for (const f of forts) {
     for (const s of f.sides)

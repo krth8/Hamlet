@@ -12,12 +12,14 @@ import { lightLamps } from './render/lamps';
 import { pick } from './render/herd';
 import { detailRocks } from './render/rocks';
 import { drawCreatures } from './render/creatures';
-import { stepLife } from './life/life';
+import { beings, stepLife } from './life/life';
+import { stepSound } from './sound';
 import { stepSection } from './render/section';
 import { detailGround } from './render/ground';
 import { FX, PH, PW, draw, paintGrass } from './render/post';
 import { R3, U, gpu, haze, redrawShadows, scene, setLight, shade, turnLight, turning } from './render/stage';
 import { pickDetail } from './lod';
+import { keep } from './offline';
 import { farCrowns } from './render/parts';
 import { explore } from './explore';
 import { rebuild } from './rebuild';
@@ -61,6 +63,7 @@ export function step(now: number) {
   last = now;
   const dt = Math.min(0.05, ms / 1000 || 0.016);
   U.t.value += dt;
+  run.time = U.t.value;
   if (!idle && !turning() && ms < 200) adapt(ms);
   frame++;
   tick(dt);
@@ -86,6 +89,7 @@ export function step(now: number) {
   detailGround();
   stepSection(cs.yaw, dt);
   stepLife(dt);
+  stepSound(dt, { x: cs.x, z: cs.z, d: cs.d, yaw: cs.yaw, light: run.light }, () => beings);
   drawCreatures();
   if (run.shadow > 0) {
     run.shadow -= dt;
@@ -131,3 +135,4 @@ function go() {
 requestAnimationFrame(() => setTimeout(go, 30));
 // a hidden page draws no frames
 setTimeout(go, 400);
+keep();

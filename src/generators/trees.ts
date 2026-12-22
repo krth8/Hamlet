@@ -1,3 +1,4 @@
+import { plot } from '../core/fun';
 import { H, W, pathAt, samp } from '../core/grid';
 import { pick, rng } from '../core/math';
 import { outside } from '../core/terrain';
@@ -10,7 +11,8 @@ import { TREE } from './style';
 export const stands = ([x, z, size]: Tree) =>
   samp(H, x, z) >= Math.max(0.35, samp(W, x, z) + 0.05) &&
   pathAt(x, z) <= 90 &&
-  !st.houses.some((h) => outside(h, x, z) < 0.7 * size);
+  !st.houses.some((h) => outside(h, x, z) < 0.7 * size) &&
+  !st.fun.some((f) => outside(plot(f), x, z) < -0.2);
 export function trees(list: Tree[]) {
   F.identity();
   for (const t of list) {

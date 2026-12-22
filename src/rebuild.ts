@@ -27,6 +27,7 @@ export function rebuild() {
     st.trees.length,
     st.cut.length,
     st.houses,
+    st.fun,
     st.walls.length,
     st.yards.map((y) => [y.s, y.k, y.p.length]),
   ]);

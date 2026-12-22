@@ -3,6 +3,7 @@ import { W, groundAt, samp } from '../core/grid';
 import { ACTS, SAYS, busyWith, type Look } from '../life/being';
 import { floorAt } from '../world/roads';
 import { beings } from '../life/life';
+import { DRAW, LOOSE } from '../life/leisure';
 import { indoors } from '../life/indoors';
 import { touch } from '../state';
 import { spots } from './air';
@@ -82,12 +83,35 @@ const unpack = (v: Bit): Bit => {
       .toVar();
   return c.mul(c);
 };
-const ANIMALS = new Set<Look>(['sheep', 'horse', 'hen', 'duck', 'stag', 'doe', 'rabbit', 'bird', 'moth']);
+const THINGS = new Set<Look>(['swing', 'seesaw', 'ribbon', 'arrow', 'blaze']),
+  ANIMALS = new Set<Look>(['sheep', 'horse', 'hen', 'duck', 'stag', 'doe', 'rabbit', 'bird', 'moth']);
+/** Things are moved whole, see life/leisure */
+function still(look: Look) {
+  const k = attribute('aLimb', 'vec4').w,
+    c = attribute('aColor', 'vec3');
+  lit.assign(0);
+  tone.assign(select(k.greaterThan(0.5), unpack(attribute('iT', 'vec3').x).mul(c), c));
+  const p = vec3(positionGeometry).toVar();
+  if (look === 'blaze') {
+    // flames lick upwards, each in its own time
+    const high = ss(0.1, 0.8, p.y).toVar(),
+      own = floor(p.x.mul(5)).add(floor(p.z.mul(5)).mul(1.7)),
+      at = U.t.mul(7).add(p.y.mul(-6));
+    p.y.mulAssign(sin(U.t.mul(9).add(own)).mul(0.13).add(1));
+    p.x.addAssign(sin(at.add(own)).mul(0.07).mul(high));
+    p.z.addAssign(cos(at.mul(0.83).add(own)).mul(0.07).mul(high));
+  }
+  return place(p, spot(), normalGeometry);
+}
 /** Limbs and all else that moves. Knows the parts of the body in figures.ts, and what people do by the order of ACTS. */
 const moving = (look: Look) => () => {
+  if (THINGS.has(look)) return still(look);
   const M = attribute('iM', 'vec4'),
-    [stride, speed, busy] = [M.x, M.y, M.z],
+    [stride, speed] = [M.x, M.y],
     act = int(M.w).toVar(),
+    // they dance on the move
+    busy = select(act.equal(16), 1, M.z).toVar(),
+    sits = act.equal(6).or(act.equal(11)).toVar(),
     limbs = attribute('aLimb', 'vec4'),
     limb = int(limbs.z.add(0.5)).toVar(),
     hinge = limbs.yx,
@@ -117,10 +141,18 @@ const moving = (look: Look) => () => {
     const e = select(limb.equal(LEG), 1, -1).toVar(),
       // the foot is lifted while the leg comes forward
       lifted = cos(stride).mul(e).negate().max(0).mul(effort).toVar();
-    be.assign(select(act.equal(6), busy.mul(-1.35), swing.mul(e).sub(lifted.mul(person ? 0.35 : 0.2))));
+    be.assign(select(sits, busy.mul(-1.35), swing.mul(e).sub(lifted.mul(person ? 0.35 : 0.2))));
     be.subAssign(leap.mul(0.5));
     beyond.assign(lifted.mul(person ? 1.5 : 1.1).add(effort.mul(person ? 0.12 : 0)));
-    beyond.assign(select(act.equal(6), busy.mul(1.35), beyond.add(leap.mul(1.1))));
+    beyond.assign(select(sits, busy.mul(1.35), beyond.add(leap.mul(1.1))));
+    // legs go back and forth on a swing, straight out on a blanket, and paddle in the water
+    If(act.equal(11), () => beyond.subAssign(sin(T0.mul(2.15)).mul(0.55).mul(busy)));
+    If(act.equal(12), () => {
+      be.assign(busy.mul(-1.45));
+      beyond.assign(busy.mul(select(limb.equal(LEG), 0.12, 0.5)));
+    });
+    If(act.equal(13), () => be.assign(sin(t.mul(6)).mul(e).mul(0.4)));
+    If(act.equal(14), () => be.subAssign(e.mul(0.16).mul(busy)));
     // the hind legs of animals bend the other way
     if (!person) beyond.mulAssign(select(limbs.y.lessThan(-0.01), -0.8, 1));
     joint.y.mulAssign(0.5);
@@ -197,9 +229,53 @@ const moving = (look: Look) => () => {
           .mul(0.3)
           .add(2.7),
       );
+      // hold on to the ropes
+      doing(11, 1.75);
+      // leaning back on one hand, and now and then something to eat
+      doing(
+        12,
+        select(
+          right,
+          ss(0.6, 0.9, sin(t.mul(0.7)))
+            .mul(1.5)
+            .add(0.5),
+          -0.6,
+        ),
+      );
+      doing(
+        13,
+        sin(t.mul(3.2).add(select(right, 0, 3.14)))
+          .mul(0.7)
+          .add(1.7),
+      );
+      // the bow is held out and the string pulled back, slowly, and then let go
+      if (look === 'archer') {
+        const c = fract(t.mul(DRAW)).toVar(),
+          drawn = ss(0.2, 0.5, c).mul(ss(LOOSE + 0.02, LOOSE, c)),
+          raised = ss(0.05, 0.25, c).mul(ss(0.95, 0.8, c));
+        doing(14, select(right, drawn.mul(0.9).add(raised.mul(1.25)), raised.mul(1.1).add(0.5)));
+      }
+      if (look === 'bard')
+        doing(
+          15,
+          select(
+            right,
+            sin(t.mul(9))
+              .mul(sin(t.mul(1.3)).mul(0.1).add(0.2))
+              .add(1.05),
+            sin(t.mul(2.1)).mul(0.12).add(1.75),
+          ),
+        );
+      doing(16, select(right, 2.35, sin(t.mul(5)).mul(0.3).add(0.5)));
       if (look === 'rider') be.subAssign(0.3);
       // arms are never quite straight, and bend more the more they do. High up they are stretched out.
-      const high = act.equal(5).or(act.equal(10)).toVar();
+      const high = act
+        .equal(5)
+        .or(act.equal(10))
+        .or(act.equal(13))
+        .or(act.equal(16).and(right))
+        .or(act.equal(14).and(right.not()))
+        .toVar();
       beyond.assign(
         be
           .min(0)
@@ -214,7 +290,11 @@ const moving = (look: Look) => () => {
   const above = afoot ? isLeg.not().and(p.y.greaterThan(PIVOT)) : bool(false),
     le = select(
       above,
-      select(act.equal(4), busy.mul(sin(t.mul(4)).mul(0.12).add(0.4)), effort.mul(effort).mul(0.22)),
+      select(
+        act.equal(12),
+        busy.mul(-0.22),
+        select(act.equal(4), busy.mul(sin(t.mul(4)).mul(0.12).add(0.4)), effort.mul(effort).mul(0.22)),
+      ),
       0,
     ).toVar();
   const n = vec3(normalGeometry).toVar(),
@@ -303,7 +383,10 @@ const moving = (look: Look) => () => {
       q.y.subAssign(busy.mul(LOW[look] ?? 0)),
     );
   });
-  If(act.equal(6), () => q.y.subAssign(busy.mul(0.1)));
+  If(sits, () => q.y.subAssign(busy.mul(0.1)));
+  If(act.equal(12), () => q.y.subAssign(busy.mul(0.3)));
+  // a skip in the step
+  If(act.equal(16), () => q.y.addAssign(abs(sin(stride)).mul(min(speed, 1)).mul(0.07)));
   // put away: the tool when not at work, the lantern by day and when hands are full
   const idle = act
       .notEqual(4)
@@ -361,7 +444,7 @@ function crowd(look: Look): Crowd {
     gloss: [0.1, 12, 1],
     at: moving(look),
     color: () => tone,
-    shines: () => vec3(5, 2.4, 0.5).mul(lit),
+    shines: () => (look === 'blaze' ? tone.mul(3.4) : vec3(5, 2.4, 0.5).mul(lit)),
   });
   const mesh = new T.InstancedMesh(g, m, CAP);
   mesh.count = 0;
@@ -496,9 +579,14 @@ export function drawCreatures() {
     bubbles = 0;
   for (const b of indoors.length ? [...beings, ...indoors] : beings) {
     if (b.here < 0.02) continue;
-    const swims = b.look === 'duck',
-      y = swims ? Math.max(groundAt(b.x, b.z), samp(W, b.x, b.z), 0) : (b.level?.(b.x, b.z) ?? floorAt(b.x, b.z));
-    if (V.set(b.x, y, b.z).distanceToSquared(cam.position) > FAR * FAR) continue;
+    const pose = b.pose?.(b, U.t.value),
+      swims = b.look === 'duck',
+      y = pose
+        ? pose.y
+        : swims
+          ? Math.max(groundAt(b.x, b.z), samp(W, b.x, b.z), 0)
+          : (b.level?.(b.x, b.z) ?? floorAt(b.x, b.z));
+    if (V.set(pose?.x ?? b.x, y, pose?.z ?? b.z).distanceToSquared(cam.position) > FAR * FAR) continue;
     const c = (crowds[b.look] ??= crowd(b.look)),
       i = n[b.look] ?? 0;
     if (i >= CAP) continue;
@@ -507,7 +595,7 @@ export function drawCreatures() {
       // pops up a little too big before it settles, like the buildings do
       q = b.here - 1,
       size = b.size * Math.max(0.001, 1 + 2.7 * q * q * q + 1.7 * q * q);
-    if (swims || y > groundAt(b.x, b.z) + 0.05) N.copy(UP);
+    if (pose || swims || y > groundAt(b.x, b.z) + 0.05) N.copy(UP);
     else
       N.set(
         groundAt(b.x - e, b.z) - groundAt(b.x + e, b.z),
@@ -520,17 +608,23 @@ export function drawCreatures() {
     V.y += up;
     // in bed: on the back, with the head behind
     const lies = b.act === 'sleep' && !b.route.length && !b.halt;
-    M.compose(V, Q.setFromEuler(E.set(lies ? -Math.PI / 2 : 0, b.a, 0, 'YXZ')).premultiply(L), Z.setScalar(size));
+    M.compose(
+      V,
+      Q.setFromEuler(E.set(pose?.pitch ?? (lies ? -Math.PI / 2 : 0), pose?.a ?? b.a, 0, 'YXZ')).premultiply(L),
+      Z.setScalar(size),
+    );
     V.y -= up;
     c.mesh.setMatrixAt(i, M);
     c.move.setXYZW(i, b.step, b.v / b.size, b.settled, ACTS.indexOf(busyWith(b)) + (b.s % 97) / 100);
     const [t1 = 0, t2 = 0, t3 = 0] = b.tints.map((t) => pack(col.set(t)));
     c.tints.setXYZ(i, t1, t2, t3);
     if (b.say && bubbles < TALK) {
-      say.at.setXYZ(bubbles, b.x, y + (b.look === 'rider' ? 2.05 : 1.5) * size, b.z);
+      say.at.setXYZ(bubbles, V.x, y + (b.look === 'rider' ? 2.05 : 1.5) * size, V.z);
       say.rest.aSay!.setXY(bubbles++, SAYS.indexOf(b.say.what), b.say.time);
     }
-    if (shadows >= shade.instanceMatrix.count) continue;
+    if (shadows >= shade.instanceMatrix.count || THINGS.has(b.look)) continue;
+    // on the ground under whoever is in the air
+    if (pose) V.y = Math.max(groundAt(V.x, V.z), Math.min(y, floorAt(V.x, V.z)));
     L.setFromUnitVectors(UP, N);
     const [wide, long] = WIDE[b.look] ?? [0.5, 0.5];
     M.compose(

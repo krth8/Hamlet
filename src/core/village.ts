@@ -29,6 +29,7 @@ const empty = (): Village => ({
   walls: [],
   trees: [],
   lamps: [],
+  fun: [],
   cut: [],
 });
 /** The whole village as plain data. Rules, saving, sharing and undo all work on this and nothing else. */

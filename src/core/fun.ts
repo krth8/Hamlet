@@ -1,0 +1,259 @@
+import { H, W, samp } from './grid';
+import { clamp, ss } from './math';
+import type { Fun, House, Pt } from './types';
+import { st } from './village';
+
+/** Places to spend an idle hour, in the order of KINDS.fun */
+export const CAMP = 0,
+  PLAYGROUND = 1,
+  PICNIC = 2,
+  JETTY = 3,
+  ARCHERY = 4,
+  MAYPOLE = 5,
+  STAGE = 6;
+
+/** From its own frame, where v is forward, to the land */
+export const from = (f: Pick<Fun, 'x' | 'z' | 'a'>, u: number, v: number): Pt => {
+  const c = Math.cos(f.a),
+    s = Math.sin(f.a);
+  return [f.x + c * u + s * v, f.z - s * u + c * v];
+};
+/** What people come to do in a place */
+export type Doing = 'sit' | 'swing' | 'seesaw' | 'dance' | 'perform' | 'shoot' | 'swim' | 'lounge' | 'dangle';
+export interface Place {
+  what: Doing;
+  /** where they are, where they come from, and what they look at */
+  at: Pt;
+  by: Pt;
+  face: Pt;
+  who?: 'child' | 'grown';
+}
+
+/** How far out from land a jetty goes, half its width and how high it lies over the water */
+export const JETTY_LONG = 4.4,
+  JETTY_WIDE = 0.5,
+  JETTY_HIGH = 0.34;
+/** Swings: how high they hang, how long they are, and how far apart from the middle of the playground */
+export const SWINGS = { y: 1.92, rope: 1.42, at: [-1.95, -0.85] },
+  /** the plank goes along v */
+  SEESAW = { u: 1.65, y: 0.42, half: 1.3 },
+  POLE = { y: 3.75, ring: 1.95 },
+  BUTTS = { u: [-0.85, 0.85], far: 3.7, y: 0.95 },
+  DECK = { w: 3.8, d: 2.2, v: -1.35, high: 0.36 };
+
+const around = (n: number, r: number, start = 0) =>
+  Array.from({ length: n }, (_, i): Pt => {
+    const a = start + (i / n) * Math.PI * 2;
+    return [Math.sin(a) * r, Math.cos(a) * r];
+  });
+/** The logs around a fire: where the middle of each is, and which way it lies */
+export const LOGS: [u: number, v: number, turn: number][] = [
+  [1.35, 0.1, Math.PI / 2],
+  [-1.35, 0.1, Math.PI / 2],
+  [0, 1.45, 0],
+];
+/** Benches in front of the stage */
+export const BENCHES: Pt[] = [
+  [-0.95, 1.15],
+  [0.95, 1.15],
+  [-0.95, 2.05],
+  [0.95, 2.05],
+];
+const PLACES: Place[][] = [
+  LOGS.flatMap(([u, v, turn]) =>
+    [-0.32, 0.32].map((e): Place => {
+      const at: Pt = [u + Math.cos(turn) * e, v - Math.sin(turn) * e],
+        k = 1.62;
+      return { what: 'sit', at, by: [at[0] * k, at[1] * k + (turn ? 0 : 0.1)], face: [0, 0] };
+    }),
+  ),
+  [
+    ...SWINGS.at.map((u): Place => ({ what: 'swing', at: [u, 0], by: [u, 1.7], face: [u, 9], who: 'child' })),
+    ...[1, -1].map((e): Place => ({
+      what: 'seesaw',
+      at: [SEESAW.u, e * (SEESAW.half - 0.16)],
+      by: [SEESAW.u, e * 1.95],
+      face: [SEESAW.u, 0],
+      who: 'child',
+    })),
+  ],
+  [
+    [0.55, 0.42],
+    [-0.55, 0.42],
+    [0.55, -0.42],
+    [-0.55, -0.42],
+  ].map(([u, v]): Place => ({ what: 'lounge', at: [u!, v!], by: [u! * 2.3, v! * 2.2], face: [0, v! * -0.6] })),
+  [
+    ...[-0.22, 0.22].map((u): Place => ({
+      what: 'dangle',
+      at: [u, JETTY_LONG - 0.12],
+      by: [0, JETTY_LONG - 0.9],
+      face: [u, JETTY_LONG + 9],
+    })),
+    ...[0, 1, 2].map((): Place => ({
+      what: 'swim',
+      at: [0, JETTY_LONG - 0.35],
+      by: [0, JETTY_LONG - 1.2],
+      face: [0, JETTY_LONG + 9],
+    })),
+  ],
+  BUTTS.u.map((u): Place => ({
+    what: 'shoot',
+    at: [u, -3.5],
+    by: [u, -4.1],
+    face: [u, BUTTS.far],
+    who: 'grown' as const,
+  })),
+  around(6, POLE.ring).map(([u, v]): Place => ({ what: 'dance', at: [u, v], by: [u * 1.25, v * 1.25], face: [0, 0] })),
+  [
+    ...[-0.75, 0.75].map((u): Place => ({
+      what: 'perform',
+      at: [u, DECK.v + 0.35],
+      by: [Math.sign(u) * 2.45, DECK.v],
+      face: [u * 0.6, 9],
+      who: 'grown',
+    })),
+    ...BENCHES.flatMap(([u, v]) =>
+      [-0.38, 0.38].map((e): Place => ({
+        what: 'sit',
+        at: [u + e, v],
+        by: [u + e, v + 0.45],
+        face: [(u + e) * 0.3, DECK.v],
+      })),
+    ),
+  ],
+];
+/** The places people can take, in the land */
+export const placesIn = (f: Fun): Place[] =>
+  PLACES[f.k ?? 0]!.map((p) => ({
+    ...p,
+    at: from(f, ...p.at),
+    by: from(f, ...p.by),
+    face: from(f, ...p.face),
+  }));
+
+/** The land it takes: a circle, or a box and how far ahead the middle of it is */
+const SIZE: ([r: number] | [w: number, d: number, ahead: number])[] = [
+  [2.7],
+  [5.8, 3.4, 0],
+  [2.2, 1.8, 0],
+  [1.3, 1.2, 0],
+  [3.2, 8.4, 0],
+  [2.9],
+  [4.4, 5, 0],
+];
+export function plot(f: Fun): Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'> {
+  const [a, b, v = 0] = SIZE[f.k ?? 0]!;
+  if (b === undefined) return { x: f.x, z: f.z, a: f.a, w: 0, d: 0, r: a };
+  const [x, z] = from(f, 0, v);
+  return { x, z, a: f.a, w: a!, d: b };
+}
+/** A line around it, for showing which one is held */
+export function rim(f: Fun): Pt[] {
+  const p = plot(f);
+  if (p.r) return around(33, p.r).map(([u, v]) => from(f, u, v));
+  const long = (f.k ?? 0) === JETTY ? [-0.6, JETTY_LONG + 0.3] : [-p.d / 2, p.d / 2],
+    w = p.w / 2;
+  return [
+    [-w, long[0]!],
+    [w, long[0]!],
+    [w, long[1]!],
+    [-w, long[1]!],
+    [-w, long[0]!],
+  ].map(([u, v]) => from(f, u!, v!));
+}
+
+const box = (u: number, v: number, w: number, d: number, soft = 0.35) =>
+  1 - ss(-soft, soft, Math.max(Math.abs(u) - w / 2, Math.abs(v) - d / 2));
+/** How worn the ground is by those who come, from 0 to 1, in its own frame */
+export function worn(k: number, u: number, v: number): number {
+  const r = Math.hypot(u, v);
+  if (k === CAMP) return Math.max(0.75 * (1 - ss(1, 2.1, r)), 0.7 * box(u, v + 2, 1.7, 1.7));
+  if (k === PLAYGROUND)
+    return 0.7 * Math.max(...SWINGS.at.map((at) => box(u - at, v, 0.5, 1.7)), box(u - SEESAW.u, v, 0.4, 3));
+  if (k === PICNIC) return 0.6 * box(u, v, 1.8, 1.4, 0.25);
+  if (k === ARCHERY)
+    return (
+      0.65 * Math.max(...BUTTS.u.map((at) => Math.max(box(u - at, v + 3.5, 0.5, 0.6), box(u - at, v - 3.6, 0.8, 0.6))))
+    );
+  if (k === MAYPOLE) return 0.75 * (1 - ss(0.45, 0.9, Math.abs(r - POLE.ring + 0.25)));
+  if (k === STAGE) return Math.max(0.6 * box(u, v - DECK.v, DECK.w, DECK.d), 0.5 * box(u, v - 1.3, 3.4, 1.8));
+  return 0;
+}
+
+const depth = (x: number, z: number) => Math.max(0, samp(W, x, z)) - samp(H, x, z);
+/** Where a jetty goes from land nearest to a point, or null when there is no water worth the while */
+export function moor(x: number, z: number): Pick<Fun, 'x' | 'z' | 'a'> | null {
+  let best = 6,
+    shore: Pt | null = null;
+  // the nearest place where land and water meet
+  for (let k = 0; k < 32; k++) {
+    const a = (k / 32) * Math.PI * 2,
+      s = Math.sin(a),
+      c = Math.cos(a),
+      wet = depth(x, z) > 0;
+    for (let d = 0.2; d < best; d += 0.2)
+      if (depth(x + s * d, z + c * d) > 0 !== wet) {
+        best = d;
+        shore = [x + s * (d - 0.1), z + c * (d - 0.1)];
+        break;
+      }
+  }
+  if (!shore) return null;
+  let deep = 0,
+    a = 0;
+  for (let k = 0; k < 48; k++) {
+    const t = (k / 48) * Math.PI * 2;
+    let sum = 0;
+    // all the way out over water, and as deep as can be at the end
+    for (const d of [1, 1.8, 2.6, 3.4, 4.2, 5]) {
+      const w = depth(shore[0] + Math.sin(t) * d, shore[1] + Math.cos(t) * d);
+      sum += w > 0.05 ? clamp(w, 0, 0.9) : -1;
+    }
+    if (sum > deep) [deep, a] = [sum, t];
+  }
+  return deep > 1.2 ? { x: shore[0], z: shore[1], a } : null;
+}
+/** Height of the planks of a jetty */
+export const planks = (f: Fun) =>
+  Math.max(...[1.5, 3, JETTY_LONG].map((v) => Math.max(0, samp(W, ...from(f, 0, v))))) + JETTY_HIGH;
+/** Height of the floor of a stage: level, and over the ground everywhere */
+export const boards = (f: Fun) =>
+  Math.max(
+    ...[-1, 0, 1].flatMap((i) =>
+      [-1, 0, 1].map((j) => samp(H, ...from(f, (i * DECK.w) / 2, DECK.v + (j * DECK.d) / 2))),
+    ),
+  ) + DECK.high;
+/** What one can walk on there, above the ground */
+export function floors(f: Fun): { x: number; z: number; y: number }[] {
+  const out: { x: number; z: number; y: number }[] = [],
+    add = (u: number, v: number, y: number) => {
+      const [x, z] = from(f, u, v);
+      out.push({ x, z, y });
+    };
+  if (f.k === JETTY) for (let v = 0.2; v <= JETTY_LONG; v += 0.3) add(0, v, planks(f));
+  if (f.k === STAGE)
+    for (let u = -DECK.w / 2 + 0.7; u <= DECK.w / 2 - 0.6; u += 0.6)
+      for (let v = -DECK.d / 2 + 0.7; v <= DECK.d / 2 - 0.6; v += 0.4) add(u, DECK.v + v, boards(f));
+  return out;
+}
+/** What one cannot walk through */
+export function solids(f: Fun): Pt[] {
+  const k = f.k ?? 0,
+    l: Pt[] =
+      k === CAMP
+        ? [...around(8, 0.4), ...[-0.5, 0, 0.5].flatMap((u) => [-2.7, -2.3, -1.9, -1.5].map((v): Pt => [u, v]))]
+        : k === PLAYGROUND
+          ? [[-2.75, 0], [-0.05, 0], ...[-1, -0.5, 0, 0.5, 1].map((v): Pt => [SEESAW.u, v])]
+          : k === ARCHERY
+            ? BUTTS.u.flatMap((u) => [-0.3, 0, 0.3].map((e): Pt => [u + e, BUTTS.far]))
+            : k === MAYPOLE
+              ? [[0, 0]]
+              : k === STAGE
+                ? Array.from({ length: 13 }, (_, i): Pt => [(i / 6 - 1) * (DECK.w / 2), DECK.v - DECK.d / 2])
+                : [];
+  return l.map(([u, v]) => from(f, u, v));
+}
+/** Where the fire is */
+export const fire = (f: Fun): [number, number, number] => [f.x, samp(H, f.x, f.z) + 0.42, f.z];
+export const fires = () => st.fun.filter((f) => !f.k);

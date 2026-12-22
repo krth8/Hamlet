@@ -78,7 +78,8 @@ function button(g: Grip) {
       moved = true;
       go(to[0] - from[0], to[1] - from[1], (e.clientY - o.clientY) / metre);
       // the others are where the thing says
-      me.at = g.kind === 'move' ? [at[0] + to[0] - from[0], at[1], at[2] + to[1] - from[1]] : g.at();
+      me.at =
+        g.kind === 'move' && thing?.tool !== 'fun' ? [at[0] + to[0] - from[0], at[1], at[2] + to[1] - from[1]] : g.at();
       run.dirty = true;
     };
     b.onpointerup = b.onpointercancel = (o) => {

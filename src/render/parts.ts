@@ -528,7 +528,7 @@ const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
 };
 /** Tree crowns are the heaviest shapes, so from afar they use rounder numbers. */
 const crown = shapes.leaf[0],
-  crownFar = blob(1),
+  crownFar = blob(2),
   CROWN = touch ? 40 : 70;
 const sent = {} as Record<PartName, (from: number, n: number) => void>;
 let crowns: T.InstancedMesh | undefined;

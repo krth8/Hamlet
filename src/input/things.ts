@@ -3,8 +3,9 @@ import { curve } from '../core/curves';
 import { outside } from '../core/terrain';
 import { clamp } from '../core/math';
 import { EDGE, samp, H, W, tilesNear } from '../core/grid';
-import type { Pt, Stroke, Tree } from '../core/types';
+import type { Fun, Pt, Stroke, Tree } from '../core/types';
 import { st } from '../core/village';
+import { CAMP, JETTY, MAYPOLE, STAGE, from, moor, plot, rim } from '../core/fun';
 import { grown, outline, within } from '../core/yards';
 import { TREE } from '../generators/style';
 import { spans } from '../generators/bridge';
@@ -43,7 +44,7 @@ export interface Thing {
 }
 export interface Grip {
   /** moved over the ground, pulled up and down, or made wider */
-  kind: 'move' | 'top' | 'side';
+  kind: 'move' | 'top' | 'side' | 'turn';
   at(): [x: number, y: number, z: number];
   /** for `side`: the way that is out */
   out?: Pt;
@@ -217,6 +218,63 @@ function grew(id: number, w: { x: number; z: number; size: number; pine: boolean
   };
 }
 
+/** Put a place for leisure somewhere, if it can be there. A jetty goes to the nearest shore, and finds its own way out. */
+export function settleAt(f: Fun, x: number, z: number, a = f.a): boolean {
+  if (f.k === JETTY) {
+    const m = moor(x, z);
+    return !!m && !!Object.assign(f, m);
+  }
+  if (Math.abs(x) > EDGE || Math.abs(z) > EDGE || samp(H, x, z) <= Math.max(0.1, samp(W, x, z))) return false;
+  if (st.houses.some((h) => outside(h, x, z) < 0.6)) return false;
+  Object.assign(f, { x, z, a });
+  return true;
+}
+/** Is a point on what stands there? */
+export const covers = (f: Fun, x: number, z: number) =>
+  f.k === JETTY ? within(rim(f), x, z) : outside(plot(f), x, z) < 0;
+/** How far out the handle for turning is */
+const HANDLE = [3.2, 2.6, 1.6, 0, 2.2, 3.4, 3.2];
+const leisure = (f: Fun): Thing => ({
+  tool: 'fun',
+  kinds: upTo(7).filter((k) => f.k === JETTY || k !== JETTY || !!moor(f.x, f.z)),
+  now: () => f.k ?? 0,
+  set(k, born) {
+    const was = { ...f };
+    if (k) f.k = k;
+    else delete f.k;
+    // out of the water with it, unless it is a jetty
+    if (!settleAt(f, ...(was.k === JETTY && k !== JETTY ? from(f, 0, -3.4) : ([f.x, f.z] as Pt))))
+      Object.assign(f, was);
+    f.born = born;
+  },
+  remove: () => void (st.fun = st.fun.filter((o) => o !== f)),
+  get mark() {
+    return rim(f);
+  },
+  grips: () => [
+    {
+      kind: 'move',
+      at: () => on(f.x, f.z),
+      pull() {
+        const { x, z } = f;
+        return (dx, dz) => void settleAt(f, x + dx, z + dz);
+      },
+    },
+    ...(f.k === JETTY
+      ? []
+      : [
+          {
+            kind: 'turn' as const,
+            at: () => on(...from(f, 0, HANDLE[f.k ?? 0]!)),
+            pull() {
+              const [x, z] = from(f, 0, HANDLE[f.k ?? 0]!);
+              return (dx: number, dz: number) => void (f.a = Math.atan2(x + dx - f.x, z + dz - f.z));
+            },
+          },
+        ]),
+  ],
+});
+
 type Sight = NonNullable<Hit['sight']>;
 /** How far along the line of sight something upright is met, or Infinity when it is missed. `tip` is how wide its top is. */
 function meets({ o, d }: Sight, x: number, z: number, y: number, tall: number, r: number, tip = 1) {
@@ -282,6 +340,15 @@ export function thingAt(q: Hit): Thing | null {
         },
       ],
     }));
+  for (const f of st.fun) {
+    const k = f.k ?? 0,
+      tall = k === MAYPOLE ? 4.4 : k === STAGE ? 2.4 : k === CAMP ? 1.2 : 0;
+    if (tall)
+      add(meets(sight, ...(k === STAGE ? from(f, 0, -1.4) : ([f.x, f.z] as Pt)), samp(H, f.x, f.z), tall, 0.5), 0, () =>
+        leisure(f),
+      );
+    if (covers(f, q.x, q.z)) add(q.far, 0.5, () => leisure(f));
+  }
   for (const t of st.trees) {
     if (!stands(t)) continue;
     add(meetsTree(sight, t[0], t[1], samp(H, t[0], t[1]), sortOf(t[3]), t[2] * TREE), 0, () => planted(t));

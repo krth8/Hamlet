@@ -40,6 +40,15 @@ export interface Lamp {
   /** kind, an index in KINDS */ k?: number;
   born?: number;
 }
+/** Somewhere to spend an idle hour. Its kind is in core/fun, and an index in KINDS.fun */
+export interface Fun {
+  x: number;
+  z: number;
+  /** which way it faces */ a: number;
+  s: number;
+  k?: number;
+  born?: number;
+}
 export interface Village {
   houses: House[];
   streams: Stroke[];
@@ -50,6 +59,7 @@ export interface Village {
   walls: Stroke[];
   trees: Tree[];
   lamps: Lamp[];
+  fun: Fun[];
   /** wild trees that were felled */
   cut: number[];
 }

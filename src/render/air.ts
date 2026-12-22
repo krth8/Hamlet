@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { H, samp } from '../core/grid';
 import { hash } from '../core/math';
+import { fire, fires } from '../core/fun';
 import { falls } from '../core/terrain';
 import { plans } from '../generators/build';
 import { world } from '../generators/plan';
@@ -170,6 +171,12 @@ export function air() {
     if (!top || n >= 60) continue;
     const [x, z] = world(h, top[0], top[1]);
     for (let i = 0; i < PUFF; i++) a.setXYZ(n * PUFF + i, x, h.y + top[2] + 0.45, z);
+    n++;
+  }
+  for (const f of fires()) {
+    if (n >= 60) break;
+    const [x, y, z] = fire(f);
+    for (let i = 0; i < PUFF; i++) a.setXYZ(n * PUFF + i, x, y + 0.55, z);
     n++;
   }
   smoke.geometry.instanceCount = n * PUFF;

@@ -7,15 +7,18 @@ import { plans } from '../generators/build';
 import { styleOf } from '../generators/plan';
 import { STYLES } from '../generators/style';
 import { ring } from '../input/ring';
-import { tool, type Feedback, type ToolName, kinds } from '../input/tools';
+import { GROUPS, type Feedback, type Group, type ToolName, groupOf, kinds, tool, trade } from '../input/tools';
 import { FX } from '../render/post';
 import { U, setLight } from '../render/stage';
 import { save } from '../save';
 import { suit } from '../world/suit';
+import { levels, setLevel } from '../sound';
 import { calm, run } from '../state';
 import {
+  AUTO,
   BUILDS,
   EFFECTS,
+  FAMILIES,
   FULL,
   HOUSE,
   MODES,
@@ -23,6 +26,8 @@ import {
   SETTINGS,
   SHIELD,
   SKIES,
+  SOUND,
+  MUSIC,
   SMALL,
   USES,
   TOOLS,
@@ -39,6 +44,11 @@ import { holdHouse, startKnobs } from './knobs';
 import { endLesson, teach, teaching, watch } from './lesson';
 import { startMenu } from './menu';
 
+const LEVELS = [
+  ['sound', SOUND],
+  ['music', MUSIC],
+] as const;
+
 const $ = <E extends HTMLElement>(id: string) => document.getElementById(id) as E;
 const button = (e: Event) => (e.target as Element).closest('button');
 const press = (b: Element, on: boolean) => b.setAttribute('aria-pressed', String(on));
@@ -49,8 +59,12 @@ let selected: House | null = null,
   chosen: Thing | null = null,
   expanded = false;
 
-/** Builders with several kinds to choose from, and the brush for the land */
-const hasPanel = (t: ToolName) => t === 'land' || !!KINDS[t];
+/** Groups with something to choose from */
+const hasPanel = (g: Group) => GROUPS[g].length > 1 || !!KINDS[GROUPS[g][0]!],
+  /** the tool each group had the last time */
+  latest: Partial<Record<Group, ToolName>> = {},
+  /** the picture of what a tool will make now */
+  shown = (t: ToolName) => (t === 'land' ? MODES[tool.mode] : (KINDS[t]?.[kinds[t] ?? 0] ?? TOOLS[t]))[1];
 
 /** The sheet above the toolbar, pointing at the tool it belongs to */
 function placePopup() {
@@ -69,14 +83,14 @@ function showPopup() {
   const h = selected;
   $('sel').hidden = !h;
   $('thing').hidden = !chosen;
-  $('sub').hidden = !!h || !!chosen || !expanded || !hasPanel(tool.name);
+  $('sub').hidden = !!h || !!chosen || !expanded || !hasPanel(groupOf(tool.name));
   $('pop').hidden = $('sel').hidden && $('thing').hidden && $('sub').hidden && !teaching();
   document
-    .querySelectorAll<HTMLElement>('[data-t]')
+    .querySelectorAll<HTMLElement>('[data-g]')
     .forEach(
       (b) =>
-        hasPanel(b.dataset.t as ToolName) &&
-        b.setAttribute('aria-expanded', String(b.dataset.t === tool.name && !$('sub').hidden)),
+        hasPanel(b.dataset.g as Group) &&
+        b.setAttribute('aria-expanded', String(b.dataset.g === groupOf(tool.name) && !$('sub').hidden)),
     );
   if (chosen) {
     const { tool: t, kinds: list, now } = chosen;
@@ -116,9 +130,12 @@ function pick(h: House | null) {
   holdThing(null);
   holdHouse(h);
   showPopup();
-  const row = $('uses'),
-    use = row.querySelector<HTMLElement>('[aria-pressed=true]');
-  if (use) row.scrollLeft = use.offsetLeft + use.offsetWidth / 2 - row.clientWidth / 2;
+  settle($('uses'));
+}
+/** Pan a row to what is chosen in it */
+function settle(row: HTMLElement) {
+  const on = row.querySelector<HTMLElement>('[aria-pressed=true]');
+  if (on) row.scrollLeft = on.offsetLeft + on.offsetWidth / 2 - row.clientWidth / 2;
   fade(row);
 }
 /** Fade the ends of a row where there is more to see */
@@ -176,14 +193,20 @@ export function changed() {
 }
 
 function refresh() {
-  document.querySelectorAll<HTMLElement>('[data-t]').forEach((b) => press(b, b.dataset.t === tool.name));
+  const t = tool.name,
+    group = groupOf(t),
+    list = KINDS[t];
+  latest[group] = t;
+  document.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => press(b, b.dataset.g === group));
   document.querySelectorAll<HTMLElement>('[data-m]').forEach((b) => press(b, b.dataset.m === tool.mode));
   document.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => press(b, +b.dataset.l! === run.light));
   $('light').dataset.at = String(run.light);
   $('light').style.setProperty('--at', String(run.light));
-  const t = tool.name,
-    list = KINDS[t],
-    shaping = t === 'land';
+  const family: ToolName[] = GROUPS[group];
+  $('tabs').hidden = family.length < 2;
+  $('tabs').innerHTML = family
+    .map((k) => `<button data-t="${k}" aria-pressed="${k === t}" ${named(TOOLS[k][0])}>${svg(TOOLS[k][1])}</button>`)
+    .join('');
   if (list)
     $('kinds').innerHTML = list
       .map(
@@ -192,15 +215,19 @@ function refresh() {
       )
       .join('');
   $('kinds').hidden = !list;
-  $('brush').hidden = !shaping;
-  // each tool wears the picture of what it will make
-  for (const b of document.querySelectorAll<HTMLElement>('[data-t]')) {
-    const name = b.dataset.t as ToolName,
-      k = kinds[name],
-      icon = name === 'land' && shaping ? MODES[tool.mode][1] : k ? KINDS[name]![k]![1] : TOOLS[name][1];
+  $('brush').hidden = t !== 'land';
+  $('trades').hidden = t !== 'house';
+  $('trades')
+    .querySelectorAll<HTMLElement>('[data-u]')
+    .forEach((b) => press(b, b.dataset.u === String(trade.use ?? '')));
+  // the chosen one wears the picture of what it will make, the others that of all they hold
+  for (const b of document.querySelectorAll<HTMLElement>('[data-g]')) {
+    const name = b.dataset.g as Group,
+      worn = trade.use === undefined ? shown(t) : USES.find(([u]) => u === trade.use)![2],
+      icon = name === group ? (t === 'house' && !kinds.house ? worn : shown(t)) : FAMILIES[name][1];
     if (b.dataset.shows === icon) continue;
     b.dataset.shows = icon;
-    b.lastElementChild!.outerHTML = svg(icon, 30, name === 'land' && shaping ? 'class="mode"' : '');
+    b.lastElementChild!.outerHTML = svg(icon, 30, t === 'land' && name === group ? 'class="mode"' : '');
   }
   showPopup();
 }
@@ -237,18 +264,23 @@ export function startUi() {
     show();
   }
   $('light').innerHTML = SKIES.map(([n, i], k) => `<button data-l="${k}" ${named(n)}>${svg(i, 24)}</button>`).join('');
-  $('tools').innerHTML = Object.entries(TOOLS)
-    .map(([k, [n, i]]) => `<button data-t="${k}" ${named(n)}>${SHIELD}${svg(i, 30)}</button>`)
+  $('tools').innerHTML = Object.entries(FAMILIES)
+    .map(([k, [n, i]]) => `<button data-g="${k}" ${named(n)}>${SHIELD}${svg(i, 30)}</button>`)
     .join('');
   const dot = (d: number) => `<i class="dot" style="width:${d}px;height:${d}px"></i>`;
   $('sub').innerHTML =
-    '<div id="kinds" role="group" aria-label="Kind"></div><div id="brush">' +
+    '<div id="tabs" role="group" aria-label="Builders"></div>' +
+    `<div id="trades" class="row" role="group" aria-label="Used for"><button data-u="" ${named('Whatever suits the place')}>${svg(AUTO(TOOLS.house[1]), 32)}</button>` +
+    USES.filter(([u]) => u !== BARN)
+      .map(([u, n, i]) => `<button data-u="${u}" ${named(n)}>${svg(i, 32)}</button>`)
+      .join('') +
+    '</div><div id="kinds" role="group" aria-label="Kind"></div><div id="brush">' +
     Object.entries(MODES)
       .map(([k, [n, i]]) => `<button data-m="${k}" ${named(n)}>${svg(i)}</button>`)
       .join('') +
     `<label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label></div>`;
   $('sel').innerHTML =
-    `<div id="uses">${USES.map(([u, n, i]) => `<button data-u="${u}" ${named(n)}>${svg(i, 32)}</button>`).join('')}</div>` +
+    `<div id="uses" class="row">${USES.map(([u, n, i]) => `<button data-u="${u}" ${named(n)}>${svg(i, 32)}</button>`).join('')}</div>` +
     BUILDS.map(([n, i], k) => `<button data-k="${k}" ${named(n)}>${svg(i)}</button>`).join('') +
     '<hr>' +
     Object.entries(HOUSE)
@@ -257,28 +289,34 @@ export function startUi() {
     `<div id="roofs">${[0, 1, 2, 3].map((k) => `<button data-c="${k}" ${named('Roof ' + (k + 1))}><i></i></button>`).join('')}</div>`;
   const effects = Object.entries(EFFECTS) as [keyof typeof EFFECTS, [string, string]][];
   $('look').innerHTML =
+    LEVELS.map(
+      ([k, [name, icon]]) =>
+        `<label title="${name}">${svg(icon, 32)}<input data-level="${k}" aria-label="${name}" type="range" min="0" max="1" step=".01"></label>`,
+    ).join('') +
     effects
       .map(
         ([k, [n, i]]) =>
           `<label title="${n}">${svg(i, 32)}<input id="fx-${k}" aria-label="${n}" type="range" min="0" max="1" step=".01"></label>`,
       )
-      .join('') + '<div id="fps" hidden></div>';
+      .join('') +
+    '<div id="fps" hidden></div>';
 
   $('tools').onclick = (e) => {
-    const name = button(e)?.dataset.t as ToolName | undefined;
+    const name = button(e)?.dataset.g as Group | undefined;
     if (!name) return;
-    const again = name === tool.name;
+    const again = name === groupOf(tool.name);
     expanded = hasPanel(name) && !(again && expanded);
-    tool.name = name;
+    if (!again) tool.name = latest[name] ?? GROUPS[name][0]!;
     pick(null);
     ring.visible = false;
     refresh();
+    settle($('trades'));
     $('tools')
       .querySelector('[aria-pressed=true]')!
       .scrollIntoView({ behavior: calm ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
-    teach(name, again && !hasPanel(name));
+    teach(tool.name, again && !hasPanel(name));
   };
-  $('uses').onscroll = () => fade($('uses'));
+  for (const row of [$('uses'), $('trades')]) row.onscroll = () => fade(row);
   const bar = $('tools');
   bar.onscroll = fadeBar;
   // a mouse wheel pans the row too
@@ -287,10 +325,14 @@ export function startUi() {
   new ResizeObserver(placePopup).observe($('pop'));
   watch.change = showPopup;
   $('sub').onclick = (e) => {
-    const { m, kind } = button(e)?.dataset ?? {};
+    const { m, kind, t, u } = button(e)?.dataset ?? {};
     if (m) tool.mode = m as SculptMode;
     if (kind) kinds[tool.name] = +kind;
+    if (u) trade.use = +u;
+    else if (u === '') delete trade.use;
+    if (t) tool.name = t as ToolName;
     refresh();
+    if (t) teach(tool.name);
   };
   const size = $<HTMLInputElement>('size');
   size.oninput = () => (tool.size = +size.value);
@@ -306,6 +348,11 @@ export function startUi() {
         /* not saved */
       }
     };
+  }
+  for (const [k] of LEVELS) {
+    const loud = document.querySelector<HTMLInputElement>(`[data-level=${k}]`)!;
+    loud.value = String(levels[k]);
+    loud.oninput = () => setLevel(k, +loud.value);
   }
   $('fx').onclick = () => openPanel(!panelOpen());
   // held down, it also shows the speed in numbers
@@ -384,7 +431,7 @@ export function startUi() {
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
       e.preventDefault();
       stepBack();
-    } else if (/^[0-9]$/.test(e.key)) document.querySelectorAll<HTMLElement>('[data-t]')[(+e.key + 9) % 10]?.click();
+    } else if (/^[0-9]$/.test(e.key)) document.querySelectorAll<HTMLElement>('[data-g]')[(+e.key + 9) % 10]?.click();
   });
   expanded = true;
   changed();

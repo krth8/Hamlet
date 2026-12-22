@@ -22,8 +22,9 @@ import {
 import { mix, noise, rng, ss } from './math';
 import { curve } from './curves';
 import { st } from './village';
-import type { House, Pt, Stroke, Yard } from './types';
+import type { Fun, House, Pt, Stroke, Yard } from './types';
 import { bones, stretches } from './walls';
+import { worn } from './fun';
 import { dug, edge, outline, within } from './yards';
 
 const D = new Float32Array(N * N),
@@ -498,6 +499,19 @@ function till(y: Yard) {
     }
 }
 
+/** People wear down the grass where they sit and play */
+function wear(f: Fun) {
+  const p = { x: f.x, z: f.z, a: f.a, w: 0, d: 0 },
+    [i0, j0, i1, j1] = [f.x - PLAY, f.z - PLAY, f.x + PLAY, f.z + PLAY].map((v) => Math.round(gx(v)));
+  for (let j = Math.max(0, j0!); j <= Math.min(N - 1, j1!); j++)
+    for (let i = Math.max(0, i0!); i <= Math.min(N - 1, i1!); i++) {
+      const c = j * N + i;
+      if (!redo[tileOf(c)] || H[c]! < Math.max(0.2, W[c]!)) continue;
+      mask[c * 4] = Math.max(mask[c * 4]!, 200 * worn(f.k ?? 0, ...local(p, at(i), at(j))));
+    }
+}
+const PLAY = 5;
+
 /** Nothing grows where a wall stands */
 function clearFor(w: Stroke) {
   near(footing(w), 1.5, (c, d) => {
@@ -568,6 +582,12 @@ export function rebuildGround(): number[] {
       (y) => 'f' + y.k + y.p.join(),
       false,
     ),
+    plays = list(
+      st.fun,
+      (f, add) => tilesNear(f.x, f.z, PLAY + C, add),
+      (f) => 'u' + [f.x, f.z, f.a, f.k],
+      false,
+    ),
     walls = list(
       st.walls,
       (w, add) => footing(w).forEach((p) => tilesNear(p[0], p[1], 1.5 + C, add)),
@@ -614,6 +634,7 @@ export function rebuildGround(): number[] {
   falls = [...rivers.values()].flatMap((r) => r.falls);
   for (const h of houses) if (affected(h)) pad(h.item);
   for (const f of fields) if (affected(f)) till(f.item);
+  for (const f of plays) if (affected(f)) wear(f.item);
   for (const w of walls) if (affected(w)) clearFor(w.item);
   for (const p of paths) if (affected(p)) tread(p.item);
   return changed;

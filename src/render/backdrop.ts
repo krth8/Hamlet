@@ -107,15 +107,15 @@ shapes.pineNear = tree([
 ]);
 shapes.leafNear = tree([
   [trunk(), 0, 0.6, 0, 0.3, 1.5, WOOD],
-  [ball(1), 0, 1.95, 0, 1.9, 1.7, '#fff'],
-  [ball(1), 0.6, 1.7, 0.2, 1.3, 1.1, '#fff'],
-  [ball(1), -0.5, 1.75, -0.4, 1.3, 1.2, '#fff'],
+  [ball(2), 0, 1.95, 0, 1.9, 1.7, '#fff'],
+  [ball(2), 0.6, 1.7, 0.2, 1.3, 1.1, '#fff'],
+  [ball(2), -0.5, 1.75, -0.4, 1.3, 1.2, '#fff'],
 ]);
 shapes.pineFar = tree([
-  [cone(5), 0, 1.1, 0, 1.8, 1.9, '#fff'],
-  [cone(5), 0, 2.2, 0, 1.2, 1.7, '#fff'],
+  [cone(8), 0, 1.1, 0, 1.8, 1.9, '#fff'],
+  [cone(8), 0, 2.2, 0, 1.2, 1.7, '#fff'],
 ]);
-shapes.leafFar = tree([[ball(0), 0, 1.3, 0, 2.2, 2.3, '#fff']]);
+shapes.leafFar = tree([[ball(touch ? 1 : 2), 0, 1.35, 0, 2.25, 2.3, '#fff']]);
 
 const bark = () =>
     patch({

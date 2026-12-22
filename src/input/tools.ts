@@ -4,25 +4,52 @@ import { B, EDGE, H, W, pathAt, samp, tilesNear } from '../core/grid';
 import { clamp, noise } from '../core/math';
 import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
-import type { House, Lamp, Stroke } from '../core/types';
+import { JETTY } from '../core/fun';
+import type { Fun, House, Lamp, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
 import { suit } from '../world/suit';
 import { BARN, KEEP } from '../core/uses';
 import { grown, outline, within } from '../core/yards';
 import { MAX } from '../render/lamps';
 import { U } from '../render/stage';
+import { knock } from '../sound';
 import { run } from '../state';
 import { ct } from './camera';
 import type { Hit } from './pick';
-import { TREES, thingAt, type Thing } from './things';
+import { TREES, covers, settleAt, thingAt, type Thing } from './things';
 
 export type ToolName =
-  'look' | 'land' | 'stream' | 'bridge' | 'path' | 'house' | 'tower' | 'farm' | 'tree' | 'lamp' | 'erase';
+  | 'look'
+  | 'land'
+  | 'stream'
+  | 'bridge'
+  | 'path'
+  | 'house'
+  | 'tower'
+  | 'farm'
+  | 'barn'
+  | 'fun'
+  | 'tree'
+  | 'lamp'
+  | 'erase';
+/** What stands together in the toolbar, and the tools in each */
+export const GROUPS = {
+  look: ['look'],
+  land: ['land', 'stream', 'tree'],
+  roads: ['path', 'bridge', 'lamp'],
+  houses: ['house'],
+  castle: ['tower'],
+  farm: ['farm', 'barn', 'fun'],
+  erase: ['erase'],
+} satisfies Record<string, ToolName[]>;
+export type Group = keyof typeof GROUPS;
+export const groupOf = (t: ToolName) =>
+  (Object.keys(GROUPS) as Group[]).find((g) => (GROUPS[g] as ToolName[]).includes(t))!;
 export const tool = { name: 'land' as ToolName, mode: 'up' as SculptMode, size: 3.2 };
 /** The kind each builder makes, an index in KINDS. For houses 0 follows the neighbours and the styles come after. */
 export const kinds: Partial<Record<ToolName, number>> = {};
-/** The barn among the houses in KINDS */
-const BARNS = 4;
+/** What new houses are used for, see core/uses. Left open, it is whatever suits the place. */
+export const trade: { use?: number } = {};
 /** Among the kinds of castle building in KINDS, after the two walls */
 const ROUND = 2,
   GREAT = 3;
@@ -78,11 +105,11 @@ function neighbour(x: number, z: number, reach: number) {
 }
 /** New houses are built like the ones around them, so that styles gather in clumps */
 const styleAt = (x: number, z: number) =>
-  (tool.name === 'house' && kind() && kind() !== BARNS ? kind() - 1 : undefined) ??
-  neighbour(x, z, 12)?.k ??
-  localStyle(x, z);
+  (tool.name === 'house' && kind() ? kind() - 1 : undefined) ?? neighbour(x, z, 12)?.k ?? localStyle(x, z);
 
 function drawHouse(q0: Hit, great = false): Action {
+  const barn = tool.name === 'barn',
+    use = great ? KEEP : barn ? BARN : trade.use;
   // close to another house, line up with it so the two can grow together
   const next = neighbour(q0.x, q0.z, 2.5),
     square = Math.PI / 2,
@@ -102,13 +129,13 @@ function drawHouse(q0: Hit, great = false): Action {
     s: seed(),
     c: color(),
     k: great ? 1 : styleAt(q0.x, q0.z),
-    ...(great ? { u: KEEP } : kind() === BARNS ? { u: BARN } : {}),
+    ...(use === undefined ? {} : { u: use }),
     // just a house until it is let go of
     t: 0,
     y: 0,
   };
   // a barn is bigger than a cottage
-  if (h.u) [h.w, h.d] = great ? [5.4, 5] : [6.4, 4];
+  if (great || barn) [h.w, h.d] = great ? [5.4, 5] : [6.4, 4];
   if (great) h.n = 3;
   let placed = false;
   return {
@@ -250,11 +277,31 @@ function hang(q0: Hit, ui: Feedback): Action | null {
   };
 }
 
+function pitch(q0: Hit, ui: Feedback): Action {
+  const old = thingAt(q0);
+  if (old?.tool === 'fun') return { end: () => (ui.choose(old), false) };
+  const f: Fun = { x: 0, z: 0, a: 0, s: seed(), ...chosen(), born: now() },
+    turn = Math.round(ct.yaw / (Math.PI / 12)) * (Math.PI / 12);
+  if (!settleAt(f, q0.x, q0.z, turn)) {
+    ui.no(f.k === JETTY ? 'A jetty needs deep water close by.' : 'That needs dry land.');
+    return { end: () => false };
+  }
+  st.fun.push(f);
+  change();
+  return {
+    move(q) {
+      if (settleAt(f, q.x, q.z, turn)) change();
+    },
+    end: () => true,
+  };
+}
+
 function erase(q0: Hit): Action {
   let removed = 0;
   const total = () =>
     -st.cut.length +
     st.lamps.length +
+    st.fun.length +
     st.trees.length +
     st.houses.length +
     st.streams.length +
@@ -277,7 +324,8 @@ function erase(q0: Hit): Action {
         }),
       );
       st.lamps = st.lamps.filter((l) => Math.hypot(l.x - q.x, l.z - q.z) > 0.9);
-      st.bridges = st.bridges.filter(far(0.8));
+      st.fun = st.fun.filter((f) => !covers(f, q.x, q.z));
+      if (total() === before) st.bridges = st.bridges.filter(far(0.8));
       if (total() === before) st.walls = st.walls.filter(far(1.3));
       if (total() === before) st.yards = st.yards.filter(far(0.7));
       if (total() === before) st.yards = st.yards.filter((y) => !(grown(y) && within(outline(y) ?? [], q.x, q.z)));
@@ -318,14 +366,14 @@ function draw(q0: Hit, list: Stroke[], ui: Feedback, isBridge: boolean): Action 
       f.born = now();
       // a tap draws nothing, but may be meant for one that is there
       const old = placed ? null : thingAt(q0);
-      if (old?.tool === tool.name) ui.choose(old);
+      if (old && groupOf(old.tool) === groupOf(tool.name)) ui.choose(old);
       return placed;
     },
   };
 }
 
 /** Does this tool take hold of a house that is there already? A wall may well start at one. */
-export const grabs = () => tool.name === 'house' || (tool.name === 'tower' && kind() >= ROUND);
+export const grabs = () => tool.name === 'house' || tool.name === 'barn' || (tool.name === 'tower' && kind() >= ROUND);
 
 /** Start the current tool at a point. Null means the press should turn the camera instead. */
 export function begin(q: Hit, ui: Feedback): Action | null {
@@ -343,6 +391,7 @@ export function begin(q: Hit, ui: Feedback): Action | null {
     case 'land':
       return land(q);
     case 'house':
+    case 'barn':
       return drawHouse(q);
     case 'tower':
       return kind() === ROUND ? drawTower(q) : kind() === GREAT ? drawHouse(q, true) : draw(q, st.walls, ui, false);
@@ -350,6 +399,8 @@ export function begin(q: Hit, ui: Feedback): Action | null {
       return plant(q);
     case 'lamp':
       return hang(q, ui);
+    case 'fun':
+      return pitch(q, ui);
     case 'erase':
       return erase(q);
     case 'stream':
@@ -369,5 +420,6 @@ export function finish(a: Action, cancelled: boolean) {
   } else if (a.end()) {
     run.dirty = true;
     run.shadow = 3;
+    if (tool.name !== 'land') knock();
   } else unmark();
 }
