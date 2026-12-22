@@ -1,5 +1,5 @@
 import { hash, mix, noise, ss } from './math';
-import type { Pt } from './types';
+import type { Pt, Stroke } from './types';
 
 /** Half the size of the finest ring of wild land around the start area */
 export const NEAR = 84;
@@ -17,6 +17,8 @@ export const CLEARING = 0,
 /** Which landscape, and a number that gives each its own turns of the river and shapes of the hills */
 export type Land = [kind: number, seed: number];
 export let land: Land = [CLEARING, 0];
+/** Valleys with a higher number than this end in a waterfall. The older ones stay as they were when people settled there. */
+export const NEWER = 1e5;
 /** Grows each time the landscape is another, so that whatever was worked out from it can be forgotten */
 export let era = 0;
 /** Turns of the river and the like, 0 to a whole turn */
@@ -84,11 +86,25 @@ const brookAt = (k: number, u: number) =>
   BROOKS[k]![1] -
   u * 0.28 +
   Math.min(1, u / 20) * (5 * Math.sin(u * 0.085 + turns[3 + k]!) + 2 * Math.sin(u * 0.19 + turns[4]!));
+/** At the head of the valley a stream comes over a great wall: where that stands, how high it is, and the pool below */
+const WALL = -168,
+  DROP = 34,
+  POOL = 9;
+/** How far beside the waterfall a place is, and how far in from the edge of the wall, that curves around the pool */
+const fromFall = (x: number, z: number) => {
+  const side = x - bend(WALL);
+  return [side, WALL + side * side * 0.012 + (own(x, 0, 0.05, 13) - 0.5) * 9 * ss(6, 16, Math.abs(side)) - z] as const;
+};
+/** The course of the stream that falls, from the heights down to the pool */
+const fallAt = (t: number): Pt => [
+  bend(WALL) + Math.min(1, Math.max(0, t - 6) / 20) * 5 * Math.sin(t * 0.09),
+  WALL - t,
+];
 function valley(x: number, z: number): number {
   const off = x - bend(z),
     // it opens into a lake one way, and ends among peaks the other
     lake = ss(130, 240, z),
-    head = ss(150, 270, -z),
+    head = ss(172, 285, -z),
     d = mix(Math.abs(off) / Math.hypot(1, lean(z)), 230, head),
     side = d + (own(x, z, 0.017, 1) - 0.5) * 34 * ss(20, 60, d),
     ridge = crest(loose(x, z, 0.0098, 3)),
@@ -109,7 +125,30 @@ function valley(x: number, z: number): number {
           Math.max(0, Math.min(3.4, h - 1.6 - 0.07 * (u - 25)));
     }
   const w = 4.6 + 1.6 * own(x, z, 0.03, 9) + 70 * lake;
-  return mix(-1.7 - 2 * lake, h, ss(w * 0.55, w + 4.5, d));
+  h = mix(-1.7 - 2 * lake, h, ss(w * 0.55, w + 4.5, d));
+  if (z > WALL + 45 || land[1] <= NEWER) return h;
+  const [aside, t] = fromFall(x, z),
+    far = Math.abs(aside),
+    // open ground before the wall, and a high valley behind it
+    before = Math.min(h, 1.3 + 0.05 * far),
+    // the wall is made of blocks, each as wide as the water. They stand further out or in, and have a ledge of their own.
+    block = Math.round(aside / 7),
+    mine = (k: number) => (block ? hash(block + 50, land[1] + k) : [0, 0.8, 0.75][k]!),
+    in1 = t - 6 * mine(0),
+    share = 0.3 + 0.55 * mine(1),
+    ledge = 2 + 9 * mine(2),
+    behind =
+      1.3 +
+      DROP * (share * ss(-0.4, 1.4, in1) + (1 - share) * ss(ledge, ledge + 1.6, in1)) +
+      0.14 * Math.max(0, t - 13) +
+      0.5 * Math.max(0, far - 7) * ss(8, 22, t),
+    pool = Math.hypot(aside, t + POOL * 0.8);
+  h = mix(
+    h,
+    t < -0.5 ? before : behind,
+    ss(66, 24, far + (own(x, z, 0.05, 14) - 0.5) * 22) * ss(-45, -30, t) * ss(95, 60, t),
+  );
+  return mix(-1.9, h, ss(POOL * 0.6, POOL + 1.5, pool) * (t > 0 ? 0 : 1) + (t > 0 ? 1 : 0));
 }
 
 /* ---- fields: wide, gentle land with hedgerows ---- */
@@ -147,27 +186,32 @@ export const outlook = () => {
     a = kind === FIELDS ? turns[0]! + Math.PI / 2 : tarn();
   return kind === VALLEY ? 0.12 : kind === CLEARING ? 0.55 : Math.atan2(-Math.cos(a), -Math.sin(a));
 };
-/** Brooks that belong to the landscape, from their spring down to the water */
-export function brooks(): Pt[][] {
+/** Brooks that belong to the landscape, from their spring down to the water. Wide ones have a `w`. */
+export function brooks(): Pick<Stroke, 'p' | 'k' | 'w'>[] {
   const [kind] = land;
   if (kind === VALLEY)
-    return BROOKS.map(([side], k) =>
-      Array.from({ length: 13 }, (_, i): Pt => {
-        const u = LONG - (i * (LONG - 2)) / 12,
-          z = brookAt(k, u);
-        // the river bends too, so look for the place that is this far from it
-        return [bend(z) + side * u, z];
-      }),
-    );
+    return [
+      ...BROOKS.map(([side], k) => ({
+        p: Array.from({ length: 13 }, (_, i): Pt => {
+          const u = LONG - (i * (LONG - 2)) / 12,
+            z = brookAt(k, u);
+          // the river bends too, so look for the place that is this far from it
+          return [bend(z) + side * u, z];
+        }),
+      })),
+      ...(land[1] > NEWER ? [{ p: Array.from({ length: 15 }, (_, i) => fallAt(50 - i * 4)), k: 2, w: 1.3 }] : []),
+    ];
   if (kind === MOUNTAINS) {
     const a = tarn(),
       [c, s] = [Math.cos(a), Math.sin(a)];
     return [
-      Array.from({ length: 9 }, (_, i): Pt => {
-        const u = AWAY + 68 - i * 7.6,
-          w = Math.min(1, (u - AWAY) / 25) * 7 * Math.sin(u * 0.1 + turns[1]!);
-        return [c * u - s * w, s * u + c * w];
-      }),
+      {
+        p: Array.from({ length: 9 }, (_, i): Pt => {
+          const u = AWAY + 68 - i * 7.6,
+            w = Math.min(1, (u - AWAY) / 25) * 7 * Math.sin(u * 0.1 + turns[1]!);
+          return [c * u - s * w, s * u + c * w];
+        }),
+      },
     ];
   }
   return [];
@@ -180,7 +224,7 @@ export const alpine = (x: number, z: number) =>
     : land[0] === MOUNTAINS
       ? ss(60, 190, Math.hypot(x, z))
       : land[0] === VALLEY
-        ? ss(95, 220, Math.abs(x - bend(z)))
+        ? Math.max(ss(95, 220, Math.abs(x - bend(z))), land[1] > NEWER ? ss(WALL + 14, WALL - 2, z) : 0)
         : 0;
 const peaks = (x: number, z: number) => ss(130, 330, Math.hypot(x, z) + (noise(x * 0.012 + 3, z * 0.012) - 0.5) * 150);
 

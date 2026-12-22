@@ -1,15 +1,16 @@
+import { clearest, hidden } from '../src/core/outlook';
 import { afterAll, describe, expect, it } from 'vitest';
 import { woodsOf } from '../src/core/forest';
 import { B, HOME, W, opened, samp } from '../src/core/grid';
 import { newLand, startLand } from '../src/core/scenes';
-import { rebuildGround } from '../src/core/terrain';
+import { falls, rebuildGround } from '../src/core/terrain';
 import { canUndo, mark, pack, st, unpack } from '../src/core/village';
 import { sculpt } from '../src/core/sculpt';
-import { FIELDS, MOUNTAINS, VALLEY, brooks, setLand, wild } from '../src/core/wild';
+import { FIELDS, MOUNTAINS, NEWER, VALLEY, brooks, setLand, wild } from '../src/core/wild';
 import { current, discard, newSlot, picture, readSave, saveNow, slots, turnTo } from '../src/save';
 
 const KINDS = [MOUNTAINS, VALLEY, FIELDS],
-  SEEDS = [1, 5, 77, 1234, 99999];
+  SEEDS = [1, 5, 77, 1234, 99999, NEWER + 5, NEWER + 77];
 const each = (list: number[], fn: (seed: number, kind: number) => void) =>
   list.forEach((kind) =>
     SEEDS.forEach((seed) => {
@@ -45,7 +46,9 @@ describe('new land', () => {
   });
   it('sends brooks down to the river from both sides of the valley', () => {
     each([VALLEY], () => {
-      const all = brooks();
+      const all = brooks()
+        .slice(0, 4)
+        .map((b) => b.p);
       expect(all).toHaveLength(4);
       // which way they flow, seen across the valley
       const ways = all.map((p) => Math.sign(p[p.length - 1]![0] - p[0]![0]));
@@ -55,6 +58,21 @@ describe('new land', () => {
         expect(wild(...p[p.length - 1]!)).toBeLessThan(-0.35);
       }
     });
+  });
+  it('ends the valley in a great waterfall', () => {
+    for (const seed of SEEDS.slice(0, 3)) {
+      newLand([VALLEY, NEWER + seed]);
+      rebuildGround();
+      expect(st.streams).toHaveLength(5);
+      const high = falls.reduce((a, b) => (b.drop > a.drop ? b : a));
+      expect(high.drop).toBeGreaterThan(20);
+      expect(high.z).toBeLessThan(-150);
+      // it lands in water that runs on down the valley
+      expect(high.y).toBeLessThan(1.5);
+      const { p } = st.streams[4]!;
+      expect(wild(...p[0]!)).toBeGreaterThan(30);
+      expect(wild(...p[p.length - 1]!)).toBeLessThan(-0.35);
+    }
   });
   it('is empty but for its brooks, which run with water', () => {
     newLand([VALLEY, 5]);
@@ -118,5 +136,12 @@ describe('the shelf', () => {
     expect(slots().map((s) => s.id)).toEqual([first]);
     expect(readSave(second)).toBeNull();
     expect(readSave()!.s.lamps).toHaveLength(1);
+  });
+  it('are first seen from where nothing stands in the way', () => {
+    for (const kind of [MOUNTAINS, VALLEY, FIELDS])
+      for (const seed of [NEWER + 3, NEWER + 980]) {
+        setLand([kind, seed]);
+        expect(hidden(clearest(0.18, 74))).toBeLessThan(0.3);
+      }
   });
 });

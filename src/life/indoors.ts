@@ -6,13 +6,11 @@ import { seats, type Seat } from '../generators/inside';
 import { section } from '../generators/section';
 import { run } from '../state';
 import { being, give, live, type Being, type Task } from './being';
+import { CLOTH, HEADS, SKIN } from './people';
 
 /** Those who are seen in the house that is cut open: whoever went in there, and a few who never leave the house */
 export let indoors: Being[] = [];
-const r = Math.random,
-  CLOTH = ['#d98f7c', '#8fb0c9', '#9dbb86', '#e0bd78', '#b79ac4'],
-  HEADS = ['#a65f4e', '#5f7f98', '#7d9660', '#f0e6d2'],
-  SKIN = ['#f3cdb0', '#e8b894', '#d29c74', '#a9744f', '#7d5439'];
+const r = Math.random;
 const place = new Map<string, Seat>();
 let known: Seat[] = [],
   where = -1;

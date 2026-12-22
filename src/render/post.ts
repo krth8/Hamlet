@@ -357,7 +357,8 @@ const pLast = pass(null, (u) => {
   });
   c.addAssign(see(up[0]!, u).rgb.mul(bloom).mul(0.55));
   const l = dot(c, vec3(0.21, 0.72, 0.07)).toVar();
-  c.assign(mix(vec3(l), c, 1.1));
+  // calm colours, like old plant dyes
+  c.assign(mix(vec3(l), c, 0.86));
   c.mulAssign(mix(vec3(0.96, 0.98, 1.07), vec3(1.05, 1, 0.94), ss(0.05, 0.7, l)));
   c.mulAssign(r.mul(-0.75).add(1).mul(1.1));
   const e = sRGBTransferOETF(acesFilmicToneMapping(max(c, 0), 1))

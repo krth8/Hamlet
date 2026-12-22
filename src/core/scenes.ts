@@ -6,7 +6,7 @@ import { type Land, brooks, setLand } from './wild';
 /** Land where nobody has been yet, with its brooks */
 export function newLand(w: Land) {
   setLand(w);
-  const streams = brooks().map((p, i) => ({ p, s: w[1] * 7 + i }));
+  const streams = brooks().map((b, i) => ({ ...b, s: w[1] * 7 + i }));
   clearVillage();
   unpack({ t: [], s: { ...st, streams }, w });
 }

@@ -1,5 +1,6 @@
 import { view } from '../view';
 import { groundAt } from '../core/grid';
+import { crestAt } from '../render/rocks';
 import { clamp, mix, ss } from '../core/math';
 import { NEAR } from '../core/wild';
 import { sizePost } from '../render/post';
@@ -25,7 +26,10 @@ export function camera(dt: number) {
     y = Math.max(0, groundAt(cs.x, cs.z)) * mix(0.6, 1, near) + 1.3 * near,
     c = Math.cos(cs.pit);
   cam.position.set(cs.x + Math.sin(cs.yaw) * c * cs.d, y + Math.sin(cs.pit) * cs.d, cs.z + Math.cos(cs.yaw) * c * cs.d);
-  cam.position.y = Math.max(cam.position.y, Math.max(0, groundAt(cam.position.x, cam.position.z)) + 0.7);
+  cam.position.y = Math.max(
+    cam.position.y,
+    Math.max(0, groundAt(cam.position.x, cam.position.z), crestAt(cam.position.x, cam.position.z)) + 0.7,
+  );
   cam.lookAt(cs.x, y, cs.z);
   cam.updateMatrixWorld();
 }

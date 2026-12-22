@@ -233,6 +233,27 @@ describe('people', () => {
     build();
     expect(() => pass(60)).not.toThrow();
   });
+  it('have children who run after one another', () => {
+    village();
+    for (const h of st.houses) Object.assign(h, { n: 3 });
+    build();
+    const kids = () => people().filter((b) => b.look === 'child' || b.look === 'tot');
+    expect(kids().length).toBeGreaterThan(2);
+    let together = 0,
+      hops = 0;
+    pass(300, () => {
+      const about = kids().filter(out);
+      if (
+        about.some((a) => about.some((b) => a !== b && a.v > 1.2 && b.v > 1.2 && Math.hypot(a.x - b.x, a.z - b.z) < 5))
+      )
+        together++;
+      if (about.some((b) => b.act === 'play')) hops++;
+      for (const b of about)
+        if (st.houses.some((h) => !plans.get(h.s)!.pass && outside(h, b.x, b.z) < -0.6)) throw new Error('in a wall');
+    });
+    expect(together).toBeGreaterThan(10);
+    expect(hops).toBeGreaterThan(10);
+  });
   it('mostly stay in at night', () => {
     village();
     run.light = 2;

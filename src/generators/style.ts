@@ -49,7 +49,23 @@ export interface Style {
     number
   >;
 }
-export const STYLES: Style[] = [
+/** Take some of the strength out of a colour, towards a warm grey as light as itself */
+export function mute(hex: string, by: number): string {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)),
+    grey = c[0]! * 0.35 + c[1]! * 0.5 + c[2]! * 0.15;
+  return (
+    '#' +
+    c
+      .map((v, i) =>
+        Math.round(v + (grey * [1.03, 1, 0.93][i]! - v) * by)
+          .toString(16)
+          .padStart(2, '0')
+          .slice(-2),
+      )
+      .join('')
+  );
+}
+const RAW: Style[] = [
   {
     name: 'tale',
     stone: ['#bcab90', '#ab9a80', '#cbbc9f', '#a39785', '#c4a586', '#b3a99a'],
@@ -168,3 +184,8 @@ export const STYLES: Style[] = [
     },
   },
 ];
+export const STYLES = RAW.map((s) => ({
+  ...s,
+  roofs: s.roofs.map((l) => l.map((c) => mute(c, 0.36))),
+  doors: s.doors.map((c) => mute(c, 0.2)),
+}));

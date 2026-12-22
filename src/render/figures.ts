@@ -1,0 +1,1180 @@
+import * as T from 'three/webgpu';
+import { hash } from '../core/math';
+import type { Look } from '../life/being';
+
+/**
+ * The shapes of people and animals. All of them look carved with a knife: rings of a few corners, joined by flat
+ * triangles that each have a shade of their own.
+ */
+
+/** Which part of the body something belongs to, and so how it moves. Known to the shader in creatures.ts. */
+export const BODY = 0,
+  LEG = 1,
+  OTHER = 2,
+  HEAD = 3,
+  ARM = 4,
+  OTHER_ARM = 5,
+  /** in the right hand while working: a hoe, that also does as a hammer and a rod */
+  TOOL = 6,
+  /** in the left hand after dark. 8 is the top of it. */
+  LANTERN = 7,
+  WING = 9,
+  OTHER_WING = 10,
+  TAIL = 11,
+  /** always in the hand, and always upright */
+  HELD = 12,
+  OTHER_HELD = 13;
+/** From the shoulder to the elbow and to the hand, straight down, and how far ahead the hand is */
+export const ELBOW = 0.13,
+  REACH = 0.27,
+  AHEAD = 0.03,
+  /** where the right hand of a grown-up is */
+  HAND = [0.243, 0.44] as const;
+
+type Corner = readonly [x: number, y: number, z: number];
+type Mesh = T.Vector3[];
+/** A colour, or the number of one of the tints of whoever it belongs to */
+type Paint = string | 1 | 2 | 3;
+/** What a part of the body is, and what it turns about */
+type Joint = readonly [limb: number, y: number, z: number];
+
+const v3 = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
+/** Rings of as many corners each, one after the other, closed at both ends */
+function rings(list: T.Vector3[][], flip = false): Mesh {
+  const out: Mesh = [],
+    tri = (a: T.Vector3, b: T.Vector3, c: T.Vector3) => {
+      if (b.clone().sub(a).cross(c.clone().sub(a)).length() < 1e-7) return;
+      if (flip) out.push(a, c, b);
+      else out.push(a, b, c);
+    },
+    first = list[0]!,
+    last = list[list.length - 1]!,
+    n = first.length;
+  for (let i = 0; i + 1 < list.length; i++)
+    for (let k = 0; k < n; k++) {
+      const m = (k + 1) % n,
+        [a, b, c, d] = [list[i]![k]!, list[i]![m]!, list[i + 1]![m]!, list[i + 1]![k]!];
+      if ((i + k) % 2) {
+        tri(a, b, c);
+        tri(a, c, d);
+      } else {
+        tri(a, b, d);
+        tri(b, c, d);
+      }
+    }
+  for (let k = 1; k + 1 < n; k++) {
+    tri(first[0]!, first[k + 1]!, first[k]!);
+    tri(last[0]!, last[k]!, last[k + 1]!);
+  }
+  return out;
+}
+type Ring = readonly [at: number, w: number, d?: number, x?: number, z?: number];
+const round = (n: number, fn: (s: number, c: number) => T.Vector3) =>
+  Array.from({ length: n }, (_, k) => {
+    const a = ((k + 0.5) / n) * Math.PI * 2;
+    return fn(Math.sin(a), Math.cos(a));
+  });
+/** Standing up. Each ring: height, half its width and depth, and where its middle is */
+const up = (list: Ring[], n = 6) =>
+  rings(list.map(([y, w, d = w, x = 0, z = 0]) => round(n, (s, c) => v3(x + s * w, y, z + c * d))));
+/** Lying along z. Each ring: how far forward, half its width and height, and how high up and far aside its middle is */
+const lie = (list: Ring[], n = 6) =>
+  rings(
+    list.map(([z, w, h = w, y = 0, x = 0]) => round(n, (s, c) => v3(x + s * w, y + c * h, z))),
+    true,
+  );
+function rod(a: Corner, b: Corner, thick: number, end = thick, n = 4): Mesh {
+  const from = v3(...a),
+    to = v3(...b).sub(from),
+    q = new T.Quaternion().setFromUnitVectors(v3(0, 1, 0), to.clone().normalize());
+  return up(
+    [
+      [0, thick],
+      [to.length(), end],
+    ],
+    n,
+  ).map((v) => v.clone().applyQuaternion(q).add(from));
+}
+/** A thin plate with these corners, in order around its front */
+function plate(corners: Corner[], thick = 0.015): Mesh {
+  const f = corners.map((c) => v3(...c)),
+    n = f[1]!.clone().sub(f[0]!).cross(f[2]!.clone().sub(f[0]!)).normalize().multiplyScalar(thick);
+  return rings([f.map((p) => p.clone().sub(n)), f.map((p) => p.clone().add(n))]);
+}
+const box = (x: number, y: number, z: number, w: number, h: number, d: number) =>
+  plate(
+    [
+      [x - w / 2, y - h / 2, z],
+      [x + w / 2, y - h / 2, z],
+      [x + w / 2, y + h / 2, z],
+      [x - w / 2, y + h / 2, z],
+    ],
+    d / 2,
+  );
+/** The same plate on the other side of the body */
+const mirror = (side: number, corners: Corner[], thick?: number) => {
+  const c = corners.map(([x, y, z]): Corner => [x * side, y, z]);
+  return plate(side > 0 ? c : c.reverse(), thick);
+};
+
+const INK = '#2b2118',
+  IRON = '#7d868b',
+  WOOD = '#8f6a48',
+  BOOT = '#4f3a2b',
+  LINEN = '#efe4cb';
+
+class Figure {
+  private data = { position: [] as number[], normal: [] as number[], aColor: [] as number[], aLimb: [] as number[] };
+  /** how far corners stray from where they should be */
+  constructor(private rough = 0.006) {}
+  add(g: Mesh, paint: Paint, [limb, y, z]: Joint = [BODY, 0, 0], rough = this.rough) {
+    const { position, normal, aColor, aLimb } = this.data,
+      c = new T.Color(typeof paint === 'string' ? paint : '#fff'),
+      stray = (v: T.Vector3) => {
+        const [a, b, d] = [v.x, v.y, v.z].map((q) => Math.round(q * 500) / 7) as [number, number, number],
+          off = (p: number, q: number) => (hash(p, q) - 0.5) * 2 * rough;
+        // feet stay on the ground
+        return v3(v.x + off(a + d * 3, b), v.y + (v.y < 0.03 ? 0 : off(b + a * 3, d)), v.z + off(d + b * 3, a));
+      };
+    for (let i = 0; i < g.length; i += 3) {
+      const p = [stray(g[i]!), stray(g[i + 1]!), stray(g[i + 2]!)],
+        n = p[1]!.clone().sub(p[0]!).cross(p[2]!.clone().sub(p[0]!)).normalize(),
+        shade = 1 + (hash(i + g.length, Math.round(n.x * 90)) - 0.5) * 0.14;
+      for (const v of p) {
+        position.push(v.x, v.y, v.z);
+        normal.push(n.x, n.y, n.z);
+        aColor.push(c.r * shade, c.g * shade, c.b * shade);
+        aLimb.push(y, z, limb, typeof paint === 'string' ? 0 : paint);
+      }
+    }
+    return this;
+  }
+  done() {
+    const out = new T.BufferGeometry();
+    for (const [k, v] of Object.entries(this.data))
+      out.setAttribute(k, new T.Float32BufferAttribute(v, k === 'aLimb' ? 4 : 3));
+    return out;
+  }
+}
+
+/* ---- people ---- */
+interface Build {
+  /** length of the legs */
+  leg: number;
+  /** height and half the width of the hem of the coat, the waist and the shoulders */
+  hem: [number, number];
+  waist: [number, number];
+  shoulder: [number, number];
+  /** bottom of the head, how high it is and half its width */
+  head: [number, number, number];
+}
+const GROWN: Build = {
+    leg: 0.38,
+    hem: [0.27, 0.2],
+    waist: [0.48, 0.155],
+    shoulder: [0.77, 0.19],
+    head: [0.78, 0.34, 0.165],
+  },
+  STOUT: Build = { ...GROWN, waist: [0.48, 0.185], shoulder: [0.77, 0.21] },
+  CHILD: Build = {
+    leg: 0.36,
+    hem: [0.25, 0.205],
+    waist: [0.42, 0.155],
+    shoulder: [0.65, 0.175],
+    head: [0.66, 0.41, 0.205],
+  };
+interface Dress {
+  coat: Paint;
+  sleeve?: Paint;
+  hair?: string;
+  legs?: string;
+  hat: 'cap' | 'straw' | 'scarf' | 'helm' | 'feather' | 'none';
+  /** down to the feet */
+  long?: boolean;
+  apron?: string;
+  beard?: boolean;
+  /** in the colour of the hat */
+  cape?: boolean;
+  /** stands guard, with a spear and a shield */
+  armed?: boolean;
+  basket?: boolean;
+}
+function person(b: Build, o: Dress, f = new Figure(), lift = 0): Figure {
+  const n = 6,
+    deep = 0.78,
+    { coat, hair = '#6b4a32', legs = '#6d5a48' } = o,
+    [hy, hr] = o.long ? [0.05, b.hem[1] * 1.22] : b.hem,
+    [wy, wr] = b.waist,
+    [sy, sr] = b.shoulder,
+    [low, high, r] = b.head,
+    joint = (limb: number, y: number): Joint => [limb, y + lift, 0],
+    add = (g: Mesh, paint: Paint, j: Joint = [BODY, 0, 0], rough?: number) =>
+      f.add(lift ? g.map((v) => v.clone().setY(v.y + lift)) : g, paint, j, rough),
+    head = joint(HEAD, low);
+  add(
+    up([
+      [hy, hr, hr * 0.86],
+      [wy, wr, wr * deep],
+      [sy - 0.07, sr, sr * 0.72],
+      [sy, sr * 0.62, sr * 0.52],
+    ]),
+    coat,
+  );
+  add(
+    up([
+      [wy - 0.03, wr * 1.07, wr * deep * 1.1],
+      [wy + 0.025, wr * 1.06, wr * deep * 1.08],
+    ]),
+    '#5d4330',
+  );
+  // neck, head and nose
+  add(
+    up([
+      [low - 0.03, r * 0.42],
+      [low + 0.05, r * 0.42],
+    ]),
+    3,
+    head,
+  );
+  add(
+    up([
+      [low, r * 0.55, r * 0.6, 0, 0.012],
+      [low + high * 0.3, r * 0.96, r],
+      [low + high * 0.7, r, r * 0.98],
+      [low + high, r * 0.6, r * 0.62],
+    ]),
+    3,
+    head,
+  );
+  const face = r * 0.86,
+    brow = low + high * 0.8;
+  add(
+    rings([
+      [
+        v3(-r * 0.17, low + high * 0.36, face * 0.96),
+        v3(r * 0.17, low + high * 0.36, face * 0.96),
+        v3(0, low + high * 0.62, face * 0.96),
+      ],
+      [
+        v3(-0.008, low + high * 0.37, face + r * 0.36),
+        v3(0.008, low + high * 0.37, face + r * 0.36),
+        v3(0, low + high * 0.42, face + r * 0.32),
+      ],
+    ]),
+    3,
+    head,
+    0,
+  );
+  for (const e of [-1, 1]) add(box(e * r * 0.42, low + high * 0.54, face + 0.006, 0.027, 0.042, 0.02), INK, head, 0);
+  // hair, or the scarf over it
+  const back = -r * 0.24;
+  if (o.hat === 'scarf') {
+    add(
+      up([
+        [low - 0.005, r * 0.8, r * 0.62, 0, back * 1.5],
+        [low + high * 0.42, r * 1.1, r * 0.86, 0, back],
+        [low + high * 0.78, r * 1.12, r * 1.02, 0, back * 0.75],
+        [low + high * 1.08, r * 0.55, r * 0.55, 0, back * 0.6],
+      ]),
+      2,
+      head,
+    );
+    add(rod([0, low + high * 0.2, -r * 0.85], [0, low - high * 0.3, -r * 1.5], r * 0.34, r * 0.06), 2, head);
+  } else
+    add(
+      up([
+        [low + high * 0.42, r * 1.02, r * 0.84, 0, back],
+        [low + high * 0.74, r * 1.08, r * 0.96, 0, back * 0.8],
+        [low + high * 1.05, r * 0.6, r * 0.6, 0, back * 0.4],
+      ]),
+      hair,
+      head,
+    );
+  if (o.hat === 'none')
+    // a tuft that will not lie down
+    add(rod([r * 0.2, low + high, 0], [r * 0.5, low + high * 1.2, -r * 0.3], r * 0.28, 0.004), hair, head);
+  if (o.hat === 'straw') {
+    add(
+      up(
+        [
+          [brow - 0.02, r * 2],
+          [brow + 0.012, r * 1.9],
+          [brow + 0.03, r * 1.02],
+          [brow + high * 0.52, r * 0.62],
+        ],
+        7,
+      ),
+      2,
+      head,
+    );
+    add(
+      up(
+        [
+          [brow + 0.028, r * 1.09],
+          [brow + 0.07, r * 1.03],
+        ],
+        7,
+      ),
+      '#a65f4e',
+      head,
+    );
+  }
+  if (o.hat === 'cap')
+    add(
+      up([
+        [brow - 0.03, r * 1.1],
+        [brow + 0.03, r * 1.28, r * 1.26],
+        [brow + high * 0.3, r * 0.95, r * 0.95, r * 0.18, -0.02],
+        [brow + high * 0.42, r * 0.2, r * 0.2, r * 0.55, -0.05],
+      ]),
+      2,
+      head,
+    );
+  if (o.hat === 'helm') {
+    add(
+      up([
+        [brow - 0.045, r * 1.55],
+        [brow - 0.015, r * 1.5],
+        [brow + 0.01, r * 1.1],
+        [brow + high * 0.28, r * 0.72],
+        [brow + high * 0.44, r * 0.08],
+      ]),
+      2,
+      head,
+    );
+    add(box(0, low + high * 0.55, face + 0.03, 0.03, high * 0.4, 0.03), 2, head);
+  }
+  if (o.hat === 'feather') {
+    add(
+      up([
+        [brow - 0.02, r * 1.55],
+        [brow + 0.03, r * 1.75],
+        [brow + 0.035, r * 1.05],
+        [brow + high * 0.34, r * 0.95],
+      ]),
+      2,
+      head,
+    );
+    add(
+      plate(
+        [
+          [r * 0.9, brow + 0.05, 0],
+          [r * 1.15, brow + 0.12, -r * 0.7],
+          [r * 1.05, brow + 0.36, -r * 1.6],
+          [r * 0.95, brow + 0.22, -r * 0.7],
+        ],
+        0.01,
+      ),
+      '#f3ead2',
+      head,
+    );
+  }
+  if (o.beard)
+    add(
+      up(
+        [
+          [low - high * 0.42, r * 0.1, r * 0.1, 0, r * 0.75],
+          [low - 0.01, r * 0.62, r * 0.4, 0, r * 0.55],
+          [low + high * 0.34, r * 0.88, r * 0.5, 0, r * 0.5],
+        ],
+        5,
+      ),
+      hair,
+      head,
+    );
+  // something in front, and something behind
+  const front = (q: number) => q * 0.9 * deep + 0.022;
+  if (o.apron || o.armed) {
+    const paint = o.apron ?? 1;
+    add(
+      plate(
+        [
+          [-hr * 0.52, hy + 0.04, front(hr * 1.05)],
+          [hr * 0.52, hy + 0.04, front(hr * 1.05)],
+          [wr * 0.62, wy, front(wr * 1.1)],
+          [-wr * 0.62, wy, front(wr * 1.1)],
+        ],
+        0.012,
+      ),
+      paint,
+    );
+    add(
+      plate(
+        [
+          [-wr * 0.55, wy, front(wr * 1.1)],
+          [wr * 0.55, wy, front(wr * 1.1)],
+          [wr * 0.42, sy - 0.13, front(sr * 0.92)],
+          [-wr * 0.42, sy - 0.13, front(sr * 0.92)],
+        ],
+        0.012,
+      ),
+      paint,
+    );
+  }
+  if (o.cape) {
+    add(
+      plate(
+        [
+          [sr * 0.8, sy - 0.02, -sr * 0.42],
+          [-sr * 0.8, sy - 0.02, -sr * 0.42],
+          [-hr * 1.35, hy + 0.02, -hr * 1.25],
+          [hr * 1.35, hy + 0.02, -hr * 1.25],
+        ],
+        0.014,
+      ),
+      2,
+    );
+    add(
+      up([
+        [sy - 0.075, sr * 1.08, sr * 0.86],
+        [sy + 0.015, sr * 0.7, sr * 0.62],
+      ]),
+      LINEN,
+    );
+  }
+  // arms, in one piece with a joint at the elbow
+  const top = sy - 0.06,
+    hx = HAND[0],
+    hand = top - REACH;
+  for (const e of [1, -1]) {
+    const arm = joint(e > 0 ? ARM : OTHER_ARM, top),
+      part = (list: Ring[], paint: Paint) =>
+        add(
+          up(
+            list.map(([y, w, d, x, z]) => [y, w, d, e * x!, z]),
+            4,
+          ),
+          paint,
+          arm,
+          0.003,
+        );
+    part(
+      [
+        [hand + 0.05, 0.058, 0.058, hx - 0.006, 0.024],
+        [top - ELBOW, 0.063, 0.063, (sr + hx) / 2 + 0.008, 0.01],
+        [top - 0.01, 0.068, 0.068, sr + 0.004, 0],
+        [top + 0.03, 0.04, 0.045, sr - 0.03, 0],
+      ],
+      o.sleeve ?? coat,
+    );
+    part(
+      [
+        [hand - 0.03, 0.03, 0.034, hx, AHEAD],
+        [hand + 0.02, 0.044, 0.046, hx, AHEAD],
+        [hand + 0.055, 0.036, 0.036, hx - 0.004, 0.026],
+      ],
+      3,
+    );
+  }
+  // legs, with a joint at the knee
+  if (!lift)
+    for (const e of [1, -1]) {
+      const l: Joint = [e > 0 ? LEG : OTHER, b.leg, 0],
+        x = e * b.hem[1] * 0.42;
+      f.add(
+        up(
+          [
+            [0.06, 0.052, 0.054, x, -0.004],
+            [b.leg * 0.5, 0.06, 0.062, x, 0.012],
+            [b.leg + 0.04, 0.068, 0.07, x],
+          ],
+          5,
+        ),
+        legs,
+        l,
+        0.003,
+      );
+      f.add(
+        up(
+          [
+            [0.055, 0.058, 0.06, x, -0.004],
+            [0.12, 0.062, 0.064, x, 0],
+          ],
+          5,
+        ),
+        BOOT,
+        l,
+        0.003,
+      );
+      f.add(
+        lie(
+          [
+            [-0.06, 0.056, 0.05, 0.05, x],
+            [0.03, 0.062, 0.05, 0.05, x],
+            [0.125, 0.048, 0.026, 0.028, x],
+          ],
+          4,
+        ),
+        BOOT,
+        l,
+        0,
+      );
+    }
+  const right = joint(HELD, top),
+    left = joint(OTHER_HELD, top);
+  if (o.armed) {
+    const x = hx + 0.02,
+      z = 0.09;
+    add(rod([x, 0.02, z], [x, 1.45, z], 0.016), WOOD, right, 0);
+    add(
+      up(
+        [
+          [1.44, 0.03, 0.012, x, z],
+          [1.5, 0.05, 0.016, x, z],
+          [1.68, 0.003, 0.003, x, z],
+        ],
+        4,
+      ),
+      '#c9d1d6',
+      right,
+      0,
+    );
+    const s = hx + 0.07,
+      c = hand + 0.05;
+    add(
+      mirror(-1, [
+        [s, c - 0.22, 0.03],
+        [s, c - 0.02, -0.12],
+        [s, c + 0.18, -0.11],
+        [s, c + 0.21, 0.03],
+        [s, c + 0.18, 0.17],
+        [s, c - 0.02, 0.18],
+      ]),
+      1,
+      left,
+      0,
+    );
+    add(
+      mirror(-1, [
+        [s + 0.02, c - 0.02, 0.03 - 0.04],
+        [s + 0.02, c + 0.05, 0.03],
+        [s + 0.02, c - 0.02, 0.03 + 0.04],
+      ]),
+      LINEN,
+      left,
+      0,
+    );
+  }
+  if (o.basket) {
+    const x = -hx - 0.03;
+    add(
+      up([
+        [hand - 0.2, 0.07, 0.06, x, AHEAD],
+        [hand - 0.06, 0.105, 0.085, x, AHEAD],
+      ]),
+      '#c49a5e',
+      left,
+    );
+    add(
+      up(
+        [
+          [hand - 0.07, 0.08, 0.06, x, AHEAD],
+          [hand - 0.02, 0.04, 0.03, x, AHEAD],
+        ],
+        5,
+      ),
+      '#b5573f',
+      left,
+    );
+  }
+  // the hoe, and the lantern
+  const tool = joint(TOOL, top);
+  add(rod([hx, hand, -0.18], [hx, hand, 0.66], 0.018), WOOD, tool, 0);
+  add(box(hx, hand - 0.07, 0.65, 0.13, 0.17, 0.03), IRON, tool, 0);
+  add(
+    up(
+      [
+        [hand - 0.21, 0.055],
+        [hand - 0.08, 0.075],
+      ].map(([y, w]) => [y!, w!, w!, -hx, AHEAD]),
+      4,
+    ),
+    '#ffd27a',
+    joint(LANTERN, top),
+    0,
+  );
+  add(
+    up(
+      [
+        [hand - 0.085, 0.095],
+        [hand - 0.02, 0.012],
+      ].map(([y, w]) => [y!, w!, w!, -hx, AHEAD]),
+      4,
+    ),
+    '#39424a',
+    joint(LANTERN + 1, top),
+    0,
+  );
+  return f;
+}
+
+/* ---- on four legs ---- */
+interface Beast {
+  leg: number;
+  /** half its width and height, and its length */
+  w: number;
+  h: number;
+  l: number;
+  /** how far up and ahead the head is, and how thick the neck is at both ends */
+  neck: [number, number, number, number];
+  /** length, and half its width and height */
+  head: [number, number, number];
+  /** out, up, ahead, and how thick */
+  ear: [number, number, number, number];
+  thin: number;
+  /** up, back, and how thick at both ends */
+  tail: [number, number, number, number];
+  coat: Paint;
+  face?: Paint;
+  nose?: Paint;
+  belly?: Paint;
+  legs?: Paint;
+  hoof?: string;
+  brush?: Paint;
+  wool?: boolean;
+  mane?: string;
+  horns?: Paint;
+  saddle?: string;
+  eye?: number;
+  rough?: number;
+}
+function beast(o: Beast): { f: Figure; top: number } {
+  const f = new Figure(o.rough ?? 0.007),
+    { leg: L, w, h, l, coat } = o,
+    face = o.face ?? coat,
+    y = L + h * 0.75,
+    head: Joint = [HEAD, y + h * 0.3, l * 0.38],
+    body = (list: [number, number, number][]) => list.map(([z, a, b]): Ring => [z * l, a * w, b * h, y]);
+  if (o.wool)
+    f.add(
+      lie(
+        body([
+          [-0.56, 0.45, 0.5],
+          [-0.42, 0.95, 0.92],
+          [-0.24, 1.06, 1.1],
+          [-0.04, 0.96, 0.98],
+          [0.16, 1.1, 1.12],
+          [0.36, 0.98, 1],
+          [0.5, 0.5, 0.55],
+        ]),
+        8,
+      ),
+      coat,
+      undefined,
+      0.024,
+    );
+  else
+    f.add(
+      lie(
+        body([
+          [-0.52, 0.5, 0.55],
+          [-0.4, 0.92, 0.92],
+          [-0.12, 0.95, 0.98],
+          [0.2, 0.98, 1.05],
+          [0.4, 0.86, 1],
+          [0.52, 0.4, 0.6],
+        ]),
+      ),
+      coat,
+    );
+  if (o.belly)
+    f.add(
+      lie(
+        [
+          [-0.36, 0.5],
+          [-0.1, 0.72],
+          [0.24, 0.72],
+          [0.44, 0.4],
+        ].map(([z, a]): Ring => [z! * l, a! * w, h * 0.4, y - h * 0.66]),
+      ),
+      o.belly,
+    );
+  const [hl, hw, hh] = o.head,
+    ny = y + o.neck[0],
+    nz = l * 0.4 + o.neck[1];
+  f.add(rod([0, y + h * 0.12, l * 0.33], [0, ny, nz], o.neck[2], o.neck[3], 6), o.wool ? face : coat, head);
+  f.add(
+    lie([
+      [nz - hl * 0.32, hw * 0.6, hh * 0.65, ny],
+      [nz - hl * 0.08, hw, hh, ny + hh * 0.08],
+      [nz + hl * 0.24, hw * 0.82, hh * 0.8, ny - hh * 0.04],
+      [nz + hl * 0.52, hw * 0.52, hh * 0.52, ny - hh * 0.22],
+    ]),
+    face,
+    head,
+  );
+  f.add(
+    lie([
+      [nz + hl * 0.5, hw * 0.56, hh * 0.54, ny - hh * 0.22],
+      [nz + hl * 0.68, hw * 0.44, hh * 0.4, ny - hh * 0.24],
+    ]),
+    o.nose ?? face,
+    head,
+  );
+  const size = o.eye ?? 1;
+  for (const e of [-1, 1]) {
+    f.add(box(e * hw * 0.86, ny + hh * 0.24, nz + hl * 0.14, 0.022 * size, 0.042 * size, 0.034 * size), INK, head, 0);
+    const root: Corner = [e * hw * 0.6, ny + hh * 0.62, nz - hl * 0.12],
+      [a, b, c, thick] = o.ear;
+    f.add(rod(root, [root[0] + e * a, root[1] + b, root[2] + c], thick, 0.004, 3), face, head);
+  }
+  if (o.wool)
+    f.add(
+      up([
+        [ny + hh * 0.35, hw * 1.05, hw * 1.1, 0, nz - hl * 0.1],
+        [ny + hh * 1.05, hw * 0.95, hw * 0.9, 0, nz - hl * 0.14],
+        [ny + hh * 1.4, hw * 0.4, hw * 0.4, 0, nz - hl * 0.14],
+      ]),
+      coat,
+      head,
+      0.014,
+    );
+  if (o.mane)
+    f.add(
+      plate(
+        [
+          [0, y + h * 0.9, l * 0.26],
+          [0, y + h * 0.45, l * 0.4],
+          [0, ny + hh * 0.5, nz - hl * 0.02],
+          [0, ny + hh * 1.35, nz - hl * 0.1],
+          [0, ny + hh * 0.6, nz - hl * 0.5],
+        ],
+        0.03,
+      ),
+      o.mane,
+      head,
+    );
+  if (o.horns)
+    for (const e of [-1, 1]) {
+      const a: Corner = [e * hw * 0.4, ny + hh * 0.8, nz - hl * 0.1],
+        b: Corner = [e * 0.17, a[1] + 0.2, a[2] - 0.08],
+        tine = (from: Corner, to: Corner, thick: number) => f.add(rod(from, to, thick, 0.003), o.horns!, head);
+      f.add(rod(a, b, 0.018, 0.014), o.horns, head);
+      tine(b, [e * 0.15, b[1] + 0.2, b[2] + 0.04], 0.014);
+      tine(b, [e * 0.3, b[1] + 0.12, b[2] + 0.02], 0.012);
+      tine([a[0] * 1.5, a[1] + 0.09, a[2] - 0.03], [e * 0.13, a[1] + 0.17, a[2] + 0.12], 0.011);
+    }
+  for (const e of [1, -1])
+    for (const z of [0.36, -0.38]) {
+      const hip = L + 0.03,
+        x = e * w * 0.6,
+        at = z * l,
+        t = o.thin,
+        limb: Joint = [e * z > 0 ? LEG : OTHER, hip, at];
+      // hind legs bend the other way
+      f.add(
+        up(
+          [
+            [0.03, t * 0.85, t * 0.9, x, at],
+            [hip * 0.5, t, t * 1.1, x, at + (z < 0 ? -0.018 : 0.01)],
+            [L + h * 0.35, t * 1.5, t * 1.8, x, at],
+          ],
+          5,
+        ),
+        o.legs ?? coat,
+        limb,
+        0.003,
+      );
+      f.add(
+        up(
+          [
+            [0, t * 1.15, t * 1.35, x, at + 0.01],
+            [Math.min(0.055, L * 0.25), t * 0.95, t, x, at],
+          ],
+          4,
+        ),
+        o.hoof ?? '#4a382c',
+        limb,
+        0,
+      );
+    }
+  const [ty, tz, a, b] = o.tail,
+    from: Corner = [0, y + h * 0.5, -l * 0.48];
+  f.add(rod(from, [0, from[1] + ty, from[2] - tz], a, b), o.brush ?? coat, [TAIL, from[1], from[2]]);
+  if (o.saddle) {
+    f.add(
+      up([
+        [y + h * 0.55, w * 1.04, l * 0.2],
+        [y + h * 1.12, w * 0.72, l * 0.17],
+      ]),
+      o.saddle,
+    );
+    f.add(
+      up([
+        [y + h * 0.7, w * 1.07, l * 0.05],
+        [y + h * 1.1, w * 0.78, l * 0.05],
+      ]),
+      '#5d4330',
+    );
+  }
+  return { f, top: y + h };
+}
+const horse = () =>
+  beast({
+    leg: 0.48,
+    w: 0.21,
+    h: 0.23,
+    l: 1.02,
+    neck: [0.55, 0.16, 0.16, 0.09],
+    head: [0.47, 0.105, 0.13],
+    ear: [0, 0.14, 0, 0.032],
+    thin: 0.046,
+    tail: [-0.46, 0.09, 0.05, 0.07],
+    coat: '#a07350',
+    nose: '#c29a78',
+    mane: '#4a3427',
+    brush: '#4a3427',
+    saddle: '#a5503f',
+    legs: '#8f6443',
+  });
+function rider() {
+  const { f, top } = horse();
+  person(GROWN, { coat: 1, hat: 'cap' }, f, top - 0.36);
+  for (const e of [1, -1]) {
+    const x = 0.21;
+    f.add(rod([e * 0.09, top + 0.02, 0], [e * (x + 0.07), top - 0.2, 0.14], 0.07, 0.055), '#6d5a48');
+    f.add(rod([e * (x + 0.07), top - 0.2, 0.14], [e * (x + 0.08), top - 0.42, 0.06], 0.05, 0.045), '#6d5a48');
+    f.add(
+      lie(
+        [
+          [0, 0.04, 0.04, top - 0.45, e * (x + 0.08)],
+          [0.17, 0.035, 0.025, top - 0.46, e * (x + 0.08)],
+        ],
+        4,
+      ),
+      BOOT,
+    );
+  }
+  return f;
+}
+const deer = (horns: boolean) =>
+  beast({
+    leg: 0.43,
+    w: 0.15,
+    h: 0.165,
+    l: 0.74,
+    neck: [0.45, 0.12, 0.105, 0.06],
+    head: [0.31, 0.077, 0.088],
+    ear: [0.12, 0.07, -0.02, 0.035],
+    thin: 0.026,
+    tail: [0.03, 0.07, 0.045, 0.01],
+    coat: 1,
+    belly: 2,
+    nose: '#4a382c',
+    brush: 2,
+    horns: horns ? 3 : undefined,
+  }).f;
+
+/* ---- on two legs ---- */
+interface Fowl {
+  leg: number;
+  y: number;
+  w: number;
+  h: number;
+  l: number;
+  head: number;
+  neck: [number, number, number];
+  coat: Paint;
+  hood?: Paint;
+  wing: Paint;
+  beak: Paint;
+  /** broad and flat instead of pointed */
+  bill?: boolean;
+  tail?: Paint;
+  comb?: Paint;
+  /** how far wings that can fly reach */
+  span?: number;
+  lift?: number;
+}
+function fowl(o: Fowl): Figure {
+  const f = new Figure(0.004),
+    { leg: L, y, w, h, l, coat, hood = coat } = o,
+    head: Joint = [HEAD, y + h * 0.3, l * 0.3];
+  f.add(
+    lie([
+      [-0.5 * l, w * 0.3, h * 0.3, y + h * (o.lift ?? 0.5)],
+      [-0.28 * l, w * 0.85, h * 0.85, y + h * 0.1],
+      [0.08 * l, w, h, y],
+      [0.36 * l, w * 0.72, h * 0.8, y + h * 0.12],
+      [0.48 * l, w * 0.25, h * 0.35, y + h * 0.2],
+    ]),
+    coat,
+  );
+  if (o.tail)
+    f.add(
+      plate(
+        [
+          [0, y + h * 0.3, -l * 0.35],
+          [0, y + h * 1.1, -l * 0.32],
+          [0, y + h * 1.95, -l * 0.62],
+          [0, y + h * 1.2, -l * 0.8],
+        ],
+        0.03,
+      ),
+      o.tail,
+    );
+  const r = o.head,
+    ny = y + o.neck[0],
+    nz = l * 0.34 + o.neck[1];
+  f.add(rod([0, y + h * 0.2, l * 0.28], [0, ny, nz], o.neck[2], r * 0.62, 6), hood, head);
+  f.add(
+    lie([
+      [nz - r, r * 0.5, r * 0.5, ny],
+      [nz - r * 0.1, r, r, ny + r * 0.1],
+      [nz + r * 0.8, r * 0.6, r * 0.6, ny],
+    ]),
+    hood,
+    head,
+  );
+  f.add(
+    lie(
+      [
+        [nz + r * 0.7, r * (o.bill ? 0.55 : 0.38), r * 0.32, ny - r * 0.05],
+        [nz + r * (o.bill ? 1.9 : 1.6), r * (o.bill ? 0.5 : 0.05), r * (o.bill ? 0.12 : 0.05), ny - r * 0.15],
+      ],
+      4,
+    ),
+    o.beak,
+    head,
+    0,
+  );
+  for (const e of [-1, 1])
+    f.add(box(e * r * 0.88, ny + r * 0.25, nz + r * 0.2, 0.014, r * 0.34, r * 0.3), INK, head, 0);
+  if (o.comb) {
+    f.add(
+      plate(
+        [
+          [0, ny + r * 0.7, nz - r * 0.8],
+          [0, ny + r * 1.9, nz - r * 0.3],
+          [0, ny + r * 1.4, nz + r * 0.1],
+          [0, ny + r * 1.8, nz + r * 0.5],
+          [0, ny + r * 0.7, nz + r * 0.7],
+        ],
+        0.012,
+      ),
+      o.comb,
+      head,
+    );
+    f.add(
+      plate(
+        [
+          [0, ny - r * 0.3, nz + r * 0.8],
+          [0, ny - r * 1.4, nz + r * 0.9],
+          [0, ny - r * 0.6, nz + r * 0.3],
+        ],
+        0.012,
+      ),
+      o.comb,
+      head,
+    );
+  }
+  for (const e of [1, -1]) {
+    if (o.span)
+      f.add(
+        mirror(
+          e,
+          [
+            [w * 0.6, y + h * 0.5, l * 0.24],
+            [w + o.span * 0.55, y + h * 0.62, l * 0.22],
+            [w + o.span, y + h * 0.5, -l * 0.2],
+            [w * 0.6, y + h * 0.45, -l * 0.3],
+          ],
+          0.007,
+        ),
+        o.wing,
+        // wings turn about a point beside the middle, not ahead of it
+        [e > 0 ? WING : OTHER_WING, y + h * 0.5, e * w * 0.6],
+        0,
+      );
+    else
+      f.add(
+        mirror(
+          e,
+          [
+            [w * 1.02, y + h * 0.4, l * 0.22],
+            [w * 1.12, y - h * 0.25, l * 0.05],
+            [w * 0.9, y + h * 0.1, -l * 0.45],
+            [w * 0.9, y + h * 0.55, -l * 0.2],
+          ],
+          0.012,
+        ),
+        o.wing,
+      );
+    if (!L) continue;
+    const limb: Joint = [e > 0 ? LEG : OTHER, L + 0.02, 0],
+      x = e * w * 0.45;
+    f.add(
+      up(
+        [
+          [0.008, 0.01, 0.01, x],
+          [(L + 0.02) / 2, 0.011, 0.012, x, -0.004],
+          [L + h * 0.25, 0.018, 0.02, x],
+        ],
+        4,
+      ),
+      o.beak,
+      limb,
+      0,
+    );
+    f.add(
+      plate(
+        [
+          [x - h * 0.3, 0.01, h * 0.55],
+          [x + h * 0.3, 0.01, h * 0.55],
+          [x, 0.01, -h * 0.3],
+        ],
+        0.007,
+      ),
+      o.beak,
+      limb,
+      0,
+    );
+  }
+  return f;
+}
+function moth() {
+  const f = new Figure(0);
+  f.add(
+    lie(
+      [
+        [-0.06, 0.003, 0.003, 0.02],
+        [0, 0.011, 0.011, 0.02],
+        [0.05, 0.007, 0.007, 0.02],
+      ],
+      4,
+    ),
+    2,
+  );
+  for (const e of [1, -1]) {
+    const limb: Joint = [e > 0 ? WING : OTHER_WING, 0.02, 0];
+    f.add(
+      mirror(
+        e,
+        [
+          [0.007, 0.02, 0.02],
+          [0.09, 0.02, 0.09],
+          [0.13, 0.02, 0.05],
+          [0.085, 0.02, 0],
+          [0.007, 0.02, -0.007],
+        ],
+        0.003,
+      ),
+      1,
+      limb,
+    );
+    f.add(
+      mirror(
+        e,
+        [
+          [0.007, 0.02, 0],
+          [0.07, 0.02, -0.007],
+          [0.085, 0.02, -0.055],
+          [0.035, 0.02, -0.077],
+        ],
+        0.003,
+      ),
+      1,
+      limb,
+    );
+  }
+  return f;
+}
+
+export const FIGURES: Record<Look, () => T.BufferGeometry> = {
+  cap: () => person(GROWN, { coat: 1, hat: 'cap' }).done(),
+  hat: () => person(GROWN, { coat: 1, sleeve: '#e9dcc0', hat: 'straw', legs: '#6b5744' }).done(),
+  dress: () => person(GROWN, { coat: 1, hat: 'scarf', long: true, apron: LINEN, basket: true }).done(),
+  merchant: () => person(STOUT, { coat: 1, hat: 'feather', cape: true, hair: '#3a2a20' }).done(),
+  smith: () =>
+    person(STOUT, { coat: 1, hat: 'none', beard: true, hair: '#8c4a2e', apron: '#6b4731', legs: '#4c4038' }).done(),
+  child: () => person(CHILD, { coat: 1, hat: 'cap' }).done(),
+  tot: () => person(CHILD, { coat: 1, hat: 'none', hair: '#a9743f' }).done(),
+  guard: () => person(GROWN, { coat: '#77818a', hat: 'helm', armed: true, legs: '#565d63' }).done(),
+  horse: () => horse().f.done(),
+  rider: () => rider().done(),
+  stag: () => deer(true).done(),
+  doe: () => deer(false).done(),
+  sheep: () =>
+    beast({
+      leg: 0.21,
+      w: 0.22,
+      h: 0.205,
+      l: 0.66,
+      wool: true,
+      neck: [0.17, 0.1, 0.095, 0.085],
+      head: [0.31, 0.09, 0.098],
+      ear: [0.11, -0.02, -0.02, 0.035],
+      thin: 0.03,
+      tail: [-0.06, 0.07, 0.05, 0.03],
+      coat: 1,
+      face: 2,
+      legs: 2,
+      brush: 1,
+      eye: 0.8,
+    }).f.done(),
+  rabbit: () =>
+    beast({
+      leg: 0.06,
+      w: 0.08,
+      h: 0.088,
+      l: 0.24,
+      neck: [0.105, 0.02, 0.055, 0.05],
+      head: [0.15, 0.056, 0.06],
+      ear: [0.018, 0.12, -0.045, 0.022],
+      thin: 0.018,
+      tail: [0.03, 0.03, 0.034, 0.02],
+      coat: 1,
+      brush: 2,
+      nose: 2,
+      hoof: '#a08565',
+      eye: 0.6,
+      rough: 0.003,
+    }).f.done(),
+  hen: () =>
+    fowl({
+      leg: 0.077,
+      y: 0.155,
+      w: 0.108,
+      h: 0.1,
+      l: 0.3,
+      head: 0.055,
+      neck: [0.175, 0.03, 0.068],
+      coat: 1,
+      wing: 1,
+      tail: 1,
+      beak: 3,
+      comb: 2,
+    }).done(),
+  duck: () =>
+    fowl({
+      leg: 0,
+      y: 0.05,
+      w: 0.12,
+      h: 0.092,
+      l: 0.42,
+      head: 0.064,
+      neck: [0.19, 0.03, 0.054],
+      coat: 1,
+      hood: 2,
+      wing: 1,
+      beak: 3,
+      bill: true,
+      lift: 0.7,
+    }).done(),
+  bird: () =>
+    fowl({
+      leg: 0.035,
+      y: 0.075,
+      w: 0.052,
+      h: 0.05,
+      l: 0.22,
+      head: 0.046,
+      neck: [0.07, 0.015, 0.036],
+      coat: 1,
+      wing: 2,
+      beak: 3,
+      span: 0.26,
+      lift: 0.3,
+    }).done(),
+  moth: () => moth().done(),
+};

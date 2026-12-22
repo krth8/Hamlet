@@ -1,7 +1,8 @@
 import { view } from './view';
+import { clearest } from './core/outlook';
 import { newLand } from './core/scenes';
 import { st, unpack } from './core/village';
-import { VALLEY, outlook } from './core/wild';
+import { NEWER, VALLEY, land } from './core/wild';
 import { forgetChunks } from './generators/build';
 import { cs, ct, lim } from './input/camera';
 import { forgetBeings } from './life/life';
@@ -32,7 +33,7 @@ export function overlook() {
     mid = (k: 'x' | 'z') => (houses.length ? houses.reduce((s, h) => s + h[k], 0) / houses.length : 0),
     tall = view.w < view.h;
   Object.assign(ct, { x: mid('x'), z: mid('z') + 1, yaw: 0.55, pit: tall ? 0.72 : 0.62, d: tall ? 80 : 46 });
-  if (!houses.length) Object.assign(ct, { yaw: outlook(), pit: tall ? 0.24 : 0.2, d: tall ? 92 : 74 });
+  if (!houses.length) Object.assign(ct, clearest((tall ? 0.24 : 0.2) * (land[0] === VALLEY ? 0.6 : 1), tall ? 92 : 74));
   lim();
   Object.assign(cs, ct);
 }
@@ -66,7 +67,7 @@ export function visit(id: number): boolean {
 export function settle(kind: number = VALLEY) {
   saveNow();
   newSlot();
-  newLand([kind, 1 + Math.floor(Math.random() * 1e5)]);
+  newLand([kind, NEWER + 1 + Math.floor(Math.random() * 1e5)]);
   run.light = 0;
   arrive();
   saveNow();

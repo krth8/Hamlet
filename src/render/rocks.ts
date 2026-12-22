@@ -1,8 +1,8 @@
 import * as T from 'three/webgpu';
-import { TILES, middle } from '../core/grid';
+import { TILES, middle, tilesNear } from '../core/grid';
 import { around, mark } from '../core/marks';
-import { hash, noise, rng } from '../core/math';
-import { rocksOf } from '../core/rocks';
+import { hash, noise, rng, ss as ramp } from '../core/math';
+import { type Rock, rocksOf } from '../core/rocks';
 import { touch } from '../state';
 import { grassC, vn } from './glsl';
 import { Flocks } from './herd';
@@ -21,31 +21,24 @@ import {
   vec3,
 } from './tsl';
 
-/** A boulder with a few sides knocked flat */
+/** A boulder hewn flat on many sides */
 function boulder(seed: number, detail: number) {
   const g = new T.IcosahedronGeometry(0.5, detail),
     p = g.attributes.position as T.BufferAttribute,
     r = rng(seed),
     v = new T.Vector3(),
-    cuts = Array.from({ length: 7 }, () => new T.Vector3(r() - 0.5, r() * 0.9 - 0.3, r() - 0.5).normalize());
+    cuts = Array.from({ length: 9 }, () => new T.Vector3(r() - 0.5, r() * 0.9 - 0.3, r() - 0.5).normalize());
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
-    v.multiplyScalar(0.92 + 0.35 * noise(v.x * 4 + seed * 9, v.z * 4 + v.y * 5));
+    v.multiplyScalar(0.92 + 0.4 * noise(v.x * 4 + seed * 9, v.z * 4 + v.y * 5));
     for (const [k, c] of cuts.entries()) {
-      const over = v.dot(c) - 0.3 - 0.09 * hash(k, seed);
+      const over = v.dot(c) - 0.25 - 0.1 * hash(k, seed);
       if (over > 0) v.addScaledVector(c, -over);
     }
     p.setXYZ(i, v.x, v.y, v.z);
   }
+  // every side is a flat one
   g.computeVertexNormals();
-  // facets, but soft ones
-  const n = g.attributes.normal as T.BufferAttribute,
-    w = new T.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i).normalize();
-    w.fromBufferAttribute(n, i).addScaledVector(v, 0.7).normalize();
-    n.setXYZ(i, w.x, w.y, w.z);
-  }
   return g;
 }
 const near = boulder(3, 1),
@@ -59,7 +52,10 @@ const material = patch({
       up = normalWorldGeometry.y,
       q = vn(p.xz.mul(1.7).add(p.y)).toVar(),
       wob = q.sub(0.5),
-      band = vn(vec2(p.y.mul(3.4).add(q.mul(1.4)), p.x.add(p.z).mul(0.4))),
+      // thin layers up close, and broad ones that a whole mountainside shares
+      band = vn(vec2(p.y.mul(3.4).add(q.mul(1.4)), p.x.add(p.z).mul(0.4)))
+        .mul(0.6)
+        .add(vn(vec2(p.y.mul(0.55).add(q.mul(0.5)), p.x.sub(p.z).mul(0.06))).mul(0.4)),
       // moss and grass settle on top, and snow high up
       top = ss(0.62, 0.86, up.add(wob.mul(0.35))).toVar(),
       rock = mix(vec3(0.27, 0.25, 0.225), vec3(0.53, 0.49, 0.42), band.mul(0.55).add(q.mul(0.35)));
@@ -74,7 +70,7 @@ const material = patch({
 
 const fields: (T.InstancedMesh | undefined)[] = Array(TILES),
   stale = new Set<number>(),
-  REACH = touch ? 130 : 190,
+  REACH = touch ? 230 : 290,
   DETAIL = touch ? 35 : 60;
 /** With all of them in one herd, the GPU chooses what to show */
 const all = gpu ? new Flocks(touch ? 30000 : 60000, { material, near, simple: far, far: DETAIL, shadow: true }) : null,
@@ -105,20 +101,40 @@ function lay(t: number) {
     const a = hash(i, t),
       b = hash(t, i + 9);
     // leans out from the slope, half buried
-    V.set(Math.sin(k.fall), 0, Math.cos(k.fall)).multiplyScalar(Math.min(k.slope, 1.5) * 0.6);
+    V.set(Math.sin(k.fall), 0, Math.cos(k.fall)).multiplyScalar(Math.min(k.slope, k.size > 2.5 ? 0.8 : 1.5) * 0.6);
     L.setFromUnitVectors(UP, V.add(UP).normalize());
     Q.setFromEuler(E.set((a - 0.5) * 0.5, a * 40, (b - 0.5) * 0.5)).premultiply(L);
     Z.set(k.size * (1 + b * 0.5), k.size * (0.75 + a * 0.55), k.size * (0.85 + b * 0.3));
     if ((i + 1) * 16 > to.length) return;
-    M.compose(V.set(k.x, k.y + k.size * 0.08, k.z), Q, Z);
+    // in a wall they sit deep, so that none hang in the air
+    const deep = k.size * 0.32 * ramp(0.9, 2.5, k.slope);
+    V.set(k.x - Math.sin(k.fall) * deep, k.y + k.size * 0.08, k.z - Math.cos(k.fall) * deep);
+    M.compose(V, Q, Z);
     mark(to, i, M, tint.setRGB(1 + (a - 0.5) * 0.12, 1, 1 - (a - 0.5) * 0.12).multiplyScalar(0.88 + b * 0.3));
   });
   laid.add(t);
+  crags.set(
+    t,
+    list.filter((k) => k.size > 2.5),
+  );
   if (all) return all.done(t);
   if (!m) return;
   m.count = list.length;
   m.instanceMatrix.needsUpdate = true;
   m.boundingSphere = around(to, list.length, 0.75, m.boundingSphere ?? new T.Sphere());
+}
+/** The great ones in each tile that is laid out */
+const crags = new Map<number, Rock[]>();
+/** How high the top of a great rock stands at a place, for the camera to stay out of it */
+export function crestAt(x: number, z: number): number {
+  let top = -Infinity;
+  tilesNear(x, z, 12, (t) => {
+    for (const k of crags.get(t) ?? []) {
+      const d = Math.hypot(k.x - x, k.z - z) / (k.size * 0.8);
+      if (d < 1) top = Math.max(top, k.y + k.size * 0.75 * Math.sqrt(1 - d * d));
+    }
+  });
+  return top;
 }
 /** The ground in these tiles changed. Those already in view are redone at once. */
 export function tendRocks(changed: Iterable<number>) {
@@ -134,6 +150,7 @@ export function forgetRocks() {
   });
   all?.clear();
   laid.clear();
+  crags.clear();
 }
 /** Show the rocks around the camera. Tiles are worked out as they come near, at most one a frame. */
 export function detailRocks() {
