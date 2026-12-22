@@ -1,4 +1,4 @@
-import { treeId, woodsOf } from '../core/forest';
+import { type WildTree, treeId, woodsOf } from '../core/forest';
 import { EDGE, H, SIDE, TILE, TILES, W, opened, pathAt, samp, tilesNear } from '../core/grid';
 import { clamp, hash, noise } from '../core/math';
 import { outside } from '../core/terrain';
@@ -41,6 +41,22 @@ export function chartWoods() {
       woodsOf(t).forEach((w, k) => {
         if (!cut.has(treeId(t, k))) add(w.x, w.z, w.size);
       });
+}
+/** The wild trees left in a tile, with their names: not felled, and with nothing built where they stood */
+export function standing(t: number): [id: number, tree: WildTree][] {
+  const cut = new Set(st.cut),
+    left = woodsOf(t)
+      .map((w, k): [number, WildTree] => [treeId(t, k), w])
+      .filter(([id]) => !cut.has(id));
+  if (!opened[t]) return left;
+  return left
+    .map(([id, w]): [number, WildTree] => [id, { ...w, y: samp(H, w.x, w.z) }])
+    .filter(
+      ([, w]) =>
+        w.y > Math.max(0.35, samp(W, w.x, w.z) + 0.05) &&
+        pathAt(w.x, w.z) < 90 &&
+        !st.houses.some((h) => outside(h, w.x, w.z) < 0.6 * w.size),
+    );
 }
 /** 0 out in the open, 1 deep in the forest */
 export const shade = (x: number, z: number) => Math.min(1, gloom[cell(z) * M + cell(x)]!);

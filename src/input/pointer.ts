@@ -5,6 +5,7 @@ import { poke } from '../life/life';
 import type { House } from '../core/types';
 import { aim, type Hit } from './pick';
 import { ring, showRing } from './ring';
+import { thingAt } from './things';
 import { begin, finish, tool, type Action, type Feedback, grabs } from './tools';
 
 type Drag = { kind: 'tool'; act: Action; x: number; y: number } | { kind: 'orbit'; tap?: Hit } | { kind: 'pan' };
@@ -145,9 +146,12 @@ export function listen(ui: Feedback, changed: () => void) {
   const up = (e: PointerEvent) => {
     if (!down.delete(e.pointerId) || down.size) return;
     if (!pinch && drag?.kind === 'orbit' && drag.tap && went < 8) {
-      const { h, x, z } = drag.tap;
-      if (h) ui.peek(h);
-      else if (!poke(x, z)) ui.peek(null);
+      const { h, x, z } = drag.tap,
+        thing = thingAt(drag.tap);
+      // someone who stands there is greeted, and otherwise it is about what they stand on
+      if (thing && (h || !poke(x, z))) ui.choose(thing);
+      else if (h) ui.peek(h);
+      else if (!thing && !poke(x, z)) ui.peek(null);
     }
     if (!pinch) stop(e.type === 'pointercancel');
     pinch = null;

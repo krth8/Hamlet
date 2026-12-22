@@ -5,7 +5,7 @@ import { BARN, HOME } from '../core/uses';
 import { plans } from '../generators/build';
 import { styleOf } from '../generators/plan';
 import { STYLES } from '../generators/style';
-import { ring } from '../input/ring';
+import { ring, showMark } from '../input/ring';
 import { tool, type Feedback, type ToolName, kinds } from '../input/tools';
 import { FX } from '../render/post';
 import { U, setLight } from '../render/stage';
@@ -15,12 +15,14 @@ import { calm, run } from '../state';
 import {
   BUILDS,
   EFFECTS,
+  FULL,
   HOUSE,
   MODES,
   NO,
   SETTINGS,
   SHIELD,
   SKIES,
+  SMALL,
   USES,
   TOOLS,
   UNDO,
@@ -28,6 +30,7 @@ import {
   svg,
   KINDS,
 } from './icons';
+import type { Thing } from '../input/things';
 import { openHouse, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
 import { holdHouse, startKnobs } from './knobs';
@@ -41,6 +44,7 @@ const press = (b: Element, on: boolean) => b.setAttribute('aria-pressed', String
 const named = (name: string) => `aria-label="${name}" title="${name}"`;
 
 let selected: House | null = null,
+  chosen: Thing | null = null,
   expanded = false;
 
 /** Builders with several kinds to choose from, and the brush for the land */
@@ -62,8 +66,9 @@ function placePopup() {
 function showPopup() {
   const h = selected;
   $('sel').hidden = !h;
-  $('sub').hidden = !!h || !expanded || !hasPanel(tool.name);
-  $('pop').hidden = $('sel').hidden && $('sub').hidden && !teaching();
+  $('thing').hidden = !chosen;
+  $('sub').hidden = !!h || !!chosen || !expanded || !hasPanel(tool.name);
+  $('pop').hidden = $('sel').hidden && $('thing').hidden && $('sub').hidden && !teaching();
   document
     .querySelectorAll<HTMLElement>('[data-t]')
     .forEach(
@@ -71,6 +76,17 @@ function showPopup() {
         hasPanel(b.dataset.t as ToolName) &&
         b.setAttribute('aria-expanded', String(b.dataset.t === tool.name && !$('sub').hidden)),
     );
+  if (chosen) {
+    const { tool: t, kinds: list, now } = chosen;
+    $('thing').innerHTML =
+      list
+        .map((k) => {
+          const [n, i] = KINDS[t]![k]!;
+          return `<button data-kind="${k}" aria-pressed="${k === now()}" ${named(n)}>${svg(i)}</button>`;
+        })
+        .join('') +
+      (chosen.remove ? `<hr><button data-kind="del" ${named(HOUSE.del[0])}>${svg(HOUSE.del[1])}</button>` : '');
+  }
   if (h) {
     const style = styleOf(h);
     $('sel')
@@ -90,20 +106,27 @@ function showPopup() {
   }
   placePopup();
 }
-/** With `into` it is only looked into, and there are no handles in the way */
-function pick(h: House | null, into = false) {
+/** The chosen house has its front taken off, so that one sees who is home, and handles to change its size */
+function pick(h: House | null) {
   selected = h;
-  openHouse(into ? h : null);
-  $('sel').classList.toggle('peek', into);
-  holdHouse(into ? null : h);
+  chosen = null;
+  showMark(null);
+  openHouse(h, ct.yaw);
+  holdHouse(h);
   showPopup();
+  const row = $('uses'),
+    use = row.querySelector<HTMLElement>('[aria-pressed=true]');
+  if (use) row.scrollLeft = use.offsetLeft + use.offsetWidth / 2 - row.clientWidth / 2;
+  fade(row);
 }
-/** Fade the ends of the toolbar where there is more to see */
-function fadeBar() {
-  const t = $('tools'),
-    rest = t.scrollWidth - t.clientWidth - t.scrollLeft;
+/** Fade the ends of a row where there is more to see */
+function fade(t: HTMLElement) {
+  const rest = t.scrollWidth - t.clientWidth - t.scrollLeft;
   t.style.setProperty('--before', Math.min(28, Math.max(0, t.scrollLeft)) + 'px');
   t.style.setProperty('--after', Math.min(28, Math.max(0, rest)) + 'px');
+}
+function fadeBar() {
+  fade($('tools'));
   placePopup();
 }
 
@@ -115,7 +138,7 @@ export const ui: Feedback = {
   },
   peek(h) {
     if (h && h === opened()) h = null;
-    pick(h, !!h);
+    pick(h);
     if (!h) return;
     endLesson();
     // step up to the window
@@ -124,6 +147,14 @@ export const ui: Feedback = {
     ct.d = Math.min(ct.d, 13 + h.n * 2.2 + Math.max(h.w, h.d, h.r ?? 0));
     ct.pit = Math.min(ct.pit, 0.48);
     lim();
+  },
+  choose(t) {
+    pick(null);
+    expanded = false;
+    chosen = t;
+    showMark(t.mark);
+    // teaching is over once something is held
+    endLesson();
   },
   no(reason) {
     $('say').textContent = reason;
@@ -185,6 +216,24 @@ function openPanel(open: boolean) {
 export function startUi() {
   $('undo').innerHTML = svg(UNDO, 26);
   $('fx').innerHTML = svg(SETTINGS, 26);
+  // some phones only let films fill the screen, and then there is no button
+  if (document.fullscreenEnabled) {
+    const full = $('full'),
+      show = () => {
+        const on = !!document.fullscreenElement;
+        full.innerHTML = svg(on ? SMALL : FULL, 26);
+        full.setAttribute('aria-pressed', String(on));
+      };
+    full.hidden = false;
+    full.onclick = () =>
+      void (
+        document.fullscreenElement
+          ? document.exitFullscreen()
+          : document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      ).catch(() => (full.hidden = true));
+    document.addEventListener('fullscreenchange', show);
+    show();
+  }
   $('light').innerHTML = SKIES.map(([n, i], k) => `<button data-l="${k}" ${named(n)}>${svg(i, 24)}</button>`).join('');
   $('tools').innerHTML = Object.entries(TOOLS)
     .map(([k, [n, i]]) => `<button data-t="${k}" ${named(n)}>${SHIELD}${svg(i, 30)}</button>`)
@@ -227,6 +276,7 @@ export function startUi() {
       .scrollIntoView({ behavior: calm ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
     teach(name, again && !hasPanel(name));
   };
+  $('uses').onscroll = () => fade($('uses'));
   const bar = $('tools');
   bar.onscroll = fadeBar;
   // a mouse wheel pans the row too
@@ -284,6 +334,20 @@ export function startUi() {
       refresh();
     },
   );
+  $('thing').onclick = (e) => {
+    const k = button(e)?.dataset.kind,
+      t = chosen;
+    if (!k || !t || +k === t.now()) return;
+    mark();
+    if (k === 'del') {
+      t.remove?.();
+      pick(null);
+    } else t.set(+k, U.t.value);
+    showPopup();
+    run.dirty = true;
+    run.shadow = 2;
+    changed();
+  };
   $('sel').onclick = (e) => {
     const { a, c, k, u } = button(e)?.dataset ?? {},
       h = selected;

@@ -5,7 +5,20 @@ import type { Pt } from '../core/types';
 export const ACTS = ['stand', 'eat', 'rest', 'talk', 'work', 'wave', 'sit', 'craft', 'fish', 'sleep'] as const;
 export type Act = (typeof ACTS)[number];
 export type Look =
-  'sheep' | 'hen' | 'duck' | 'stag' | 'doe' | 'rabbit' | 'bird' | 'moth' | 'guard' | 'cap' | 'dress' | 'hat' | 'rider';
+  | 'sheep'
+  | 'hen'
+  | 'duck'
+  | 'stag'
+  | 'doe'
+  | 'rabbit'
+  | 'bird'
+  | 'moth'
+  | 'guard'
+  | 'cap'
+  | 'dress'
+  | 'hat'
+  | 'rider'
+  | 'horse';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
 export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
 export type Say = (typeof SAYS)[number];
@@ -172,4 +185,8 @@ function shove(b: Being, x: number, z: number) {
   b.z += z;
 }
 const girth = (b: Being) =>
-  (b.look === 'sheep' ? 1.2 : b.look === 'rider' || b.look === 'stag' || b.look === 'doe' ? 1.5 : 0.8) * b.size;
+  (b.look === 'sheep'
+    ? 1.2
+    : b.look === 'rider' || b.look === 'horse' || b.look === 'stag' || b.look === 'doe'
+      ? 1.5
+      : 0.8) * b.size;

@@ -12,6 +12,9 @@ export interface Hit {
   /** where the house was hit */
   wall: Pt | null;
   ok: boolean;
+  /** the line of sight, and how far along it the house or the ground is */
+  sight?: { o: T.Vector3; d: T.Vector3 };
+  far: number;
 }
 const ray = new T.Raycaster(),
   nd = new T.Vector2();
@@ -78,8 +81,10 @@ export function aim(e: PointerEvent): Hit {
         h: front ? hs : null,
         wall: front ? [o.x + d.x * ht, o.z + d.z * ht] : null,
         ok: Math.abs(x) < EDGE && Math.abs(z) < EDGE,
+        sight: { o: o.clone(), d: d.clone() },
+        far: front ? ht : b,
       };
     }
   }
-  return { x: 0, z: 0, h: hs, wall: null, ok: false };
+  return { x: 0, z: 0, h: hs, wall: null, ok: false, far: 0 };
 }

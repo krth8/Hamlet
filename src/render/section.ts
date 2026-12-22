@@ -8,9 +8,10 @@ import { run } from '../state';
 import { U, scene } from './stage';
 
 /** Look into a house, or close the one that is open */
-export function openHouse(h: House | null) {
+export function openHouse(h: House | null, yaw = 0) {
   if (section.h === h) return;
-  Object.assign(section, { h, since: U.t.value, sides: h ? section.sides : [] });
+  Object.assign(section, { h, since: U.t.value, sides: h ? sidesBy(yaw, h) : [] });
+  section.front = section.sides[0] ?? 0;
   run.dirty = true;
   run.shadow = 1;
 }

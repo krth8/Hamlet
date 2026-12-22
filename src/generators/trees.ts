@@ -6,19 +6,18 @@ import type { Tree } from '../core/types';
 import { F, put, setBorn } from './parts';
 import { TREE } from './style';
 
+/** A tree under water, on a path or where a house is now is not to be seen */
+export const stands = ([x, z, size]: Tree) =>
+  samp(H, x, z) >= Math.max(0.35, samp(W, x, z) + 0.05) &&
+  pathAt(x, z) <= 90 &&
+  !st.houses.some((h) => outside(h, x, z) < 0.7 * size);
 export function trees(list: Tree[]) {
   F.identity();
   for (const t of list) {
     const [x, z, size, k, b] = t,
       s = size * TREE,
       y = samp(H, x, z);
-    if (
-      y < 0.35 ||
-      y < samp(W, x, z) + 0.05 ||
-      st.houses.some((h) => outside(h, x, z) < 0.7 * size) ||
-      pathAt(x, z) > 90
-    )
-      continue;
+    if (!stands(t)) continue;
     setBorn(b);
     const r = rng((x * 991 + z * 577) | 0);
     if (k < 0.4) {

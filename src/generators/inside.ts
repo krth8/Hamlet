@@ -5,7 +5,7 @@ import type { Act } from '../life/being';
 import { P, RX, RY, RZ, T, any, begin, mul, now, spot } from './kit';
 import { setBorn } from './parts';
 import type { Plan } from './plan';
-import { cutAt, section } from './section';
+import { section } from './section';
 import { FH } from './style';
 import { DARK, GOLD, IRON, PALE, WOOD } from './trade';
 import { flowerpot, keg, mug, pot, stool, wheel } from './workshops';
@@ -587,14 +587,15 @@ export function interior(h: House, p: Plan) {
   begin(h, p, 0);
   setBorn(section.since, h.y);
   seats = [];
-  const q = section.sides[0]!,
+  const q = section.front,
     { style } = now,
     c = mul(now.m, RY((q * Math.PI) / 2)),
     along = q % 2 ? p.d : p.w,
     deep = q % 2 ? p.w : p.d,
     barn = p.kind === 'barn' || p.kind === 'shed',
     nave = p.use === CHAPEL,
-    cut = cutAt(p, q)!,
+    // the floors above reach halfway, so that one can see down to the one below
+    cut = p.r ? p.r * 0.1 : (deep / 2) * (q % 2 === (p.ridge ? 1 : 0) ? 0.1 : 0.3),
     boards = barn ? ['#a98a5e', '#b59668'] : ['#b48a5c', '#a87e52', '#bd9566'],
     stone = p.use === SMITHY || p.use === KEEP || nave;
   /** a floor, as rows of boards from one wall to the other */

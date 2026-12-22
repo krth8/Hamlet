@@ -7,7 +7,7 @@ import { guards } from './guards';
 import { live, type Being } from './being';
 import { stepIndoors } from './indoors';
 import { fowl, shoo } from './fowl';
-import { folk, greet, meet } from './people';
+import { folk, greet, meet, mount } from './people';
 import { forgetFlocks, sheep, startle } from './sheep';
 
 /** Everyone in the landscape. Nothing here is saved: the village says who there should be. */
@@ -49,6 +49,7 @@ export function forgetBeings() {
 export function stepLife(dt: number) {
   if ((wait -= dt) <= 0) settle();
   beings = live(beings, dt);
+  mount(beings);
   meet(beings, dt);
   wary(beings, dt);
   stepIndoors(beings, dt);

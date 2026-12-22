@@ -366,6 +366,34 @@ describe('horses', () => {
   });
 });
 
+describe('riders', () => {
+  it('get down outside, and leave the horse there while they are in', () => {
+    const line: Pt[] = [];
+    for (let x = -26; x <= 26; x += 4) line.push([x, 1.2]);
+    st.paths.push({ p: line, s: 5 });
+    for (let i = 0; i < 8; i++) st.houses.push(house(-24 + i * 6.8, -2.4, { s: 700 + i * 13, n: 3 }));
+    build();
+    let rode = 0,
+      waits = 0;
+    pass(900, () => {
+      for (const b of people()) {
+        const horse = beings.find((q) => q.id === 'q' + b.id);
+        if (b.look === 'rider') {
+          rode++;
+          expect(b.inside).toBe(false);
+          expect(Math.min(...st.houses.map((h) => outside(h, b.x, b.z)))).toBeGreaterThan(0.45);
+          expect(horse!.here).toBe(0);
+        } else if (horse && out(horse)) {
+          waits++;
+          expect(Math.min(...st.houses.map((h) => outside(h, horse.x, horse.z)))).toBeGreaterThan(0.45);
+        }
+      }
+    });
+    expect(rode).toBeGreaterThan(20);
+    expect(waits).toBeGreaterThan(100);
+  });
+});
+
 describe('a house cut open', () => {
   it('has rooms and people inside in every use, and nothing in front of the cut', () => {
     const all = [BARN, PUB, SHOP, BAKERY, SMITHY, MILL, FISHER, CHAPEL, HOME, KEEP, FLORIST, WEAVER, POTTER, JOINER];
@@ -389,6 +417,21 @@ describe('a house cut open', () => {
     build();
     pass(0.2);
     expect(indoors).toHaveLength(0);
+  });
+  it('keeps its rooms as they are when seen from another side', () => {
+    const h = house(0, 0, { n: 3 });
+    st.houses.push(h);
+    Object.assign(section, { h, sides: [0], front: 0, since: 1 });
+    build();
+    const was = seats,
+      whole = batches.block.count;
+    section.sides = sidesBy(3.4, h);
+    build();
+    expect(section.front).toBe(0);
+    expect(section.sides).not.toContain(0);
+    expect(seats).toBe(was);
+    expect(batches.block.count).not.toBe(whole);
+    section.h = null;
   });
   it('is whole again afterwards', () => {
     st.houses.push(house(0, 0, { n: 2 }));

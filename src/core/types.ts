@@ -22,6 +22,8 @@ export interface Stroke {
   p: Pt[];
   s: number;
   /** kind, an index in KINDS. Missing or 0: whatever suits the place */ k?: number;
+  /** for a path: the kind of bridge it makes over water */
+  b?: number;
   born?: number;
 }
 /** A fence, or land that is grown on. Its kind is an index in KINDS.farm */

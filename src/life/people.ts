@@ -1,4 +1,4 @@
-import { H, W, samp } from '../core/grid';
+import { H, W, pathAt, samp } from '../core/grid';
 import { clamp, hash, pick, rng } from '../core/math';
 import { outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
@@ -18,7 +18,8 @@ interface Person {
   home: Spot;
   /** land to work on: some places in each field */
   land: Pt[][];
-  horse: boolean;
+  /** a horse of their own, and where it stands at home */
+  horse: { b: Being; home: Spot } | null;
   child: boolean;
   /** what they do for a living at home, when it is not farming */
   works: Post | null;
@@ -50,23 +51,79 @@ const night = () => run.light === 2,
 
 /** Walking there and back, with something to do in between. Every errand is a list of tasks like this. */
 function go(b: Being, p: Person, to: Spot, there: Task[], from: Spot = p.home): Task[] | null {
-  let way = route(from, to),
+  const way = route(from, to),
     back = route(to, p.home);
   if (!way || !back) return null;
-  let ride = false;
-  if (p.horse && lengthOf(way) > 26) {
-    // a horse needs a way without stairs, there and back. Without one it stays at home.
-    const [w, b] = [route(from, to, true), route(to, p.home, true)];
-    if (w && b) [way, back, ride] = [w, b, true];
-  }
-  const pace = ride ? 2.7 + r() * 0.5 : (p.child ? 1.5 : 1) * (0.85 + hash(b.s, 3) * 0.35);
-  const start: Task = { route: way, pace, look: ride ? 'rider' : p.self };
+  const pace = (p.child ? 1.5 : 1) * (0.85 + hash(b.s, 3) * 0.35),
+    look = p.self,
+    walk = (route: Pt[]): Task => ({ route, pace, look }),
+    home = [walk(back), inside(p.home)];
+  const [first, ...rest] = there,
+    // the first thing to do may be right there, or a few steps further on
+    begin = first?.route ? there : rest,
+    arrive = first?.route ? {} : first;
+  const ride = p.horse && lengthOf(way) > 26 ? trip(p, p.horse, from, to) : null;
+  if (!ride) return [{ ...walk(way), ...arrive, route: way }, ...begin, ...home];
+  const saddle = { pace: 2.7 + r() * 0.5, look: 'rider' as const, act: 'stand' as const, time: 0.5 };
   return [
-    { ...start, ...(there[0]?.route ? {} : there[0]), route: way },
-    ...(there[0]?.route ? there : there.slice(1)),
-    { route: back, pace },
+    walk(ride.up),
+    { ...saddle, route: ride.out },
+    { ...walk(ride.off), ...arrive, route: ride.off },
+    ...begin,
+    walk(ride.on),
+    { ...saddle, route: ride.home },
+    walk(ride.in),
     inside(p.home),
   ];
+}
+/** Up to a horse, but not into it */
+const upTo = (way: Pt[], q: Spot): Pt[] => {
+  const [x, z] = way[way.length - 2] ?? way[0]!,
+    d = Math.hypot(x - q.x, z - q.z) || 1;
+  return [...way.slice(0, -1), [q.x + ((x - q.x) / d) * 0.85, q.z + ((z - q.z) / d) * 0.85]];
+};
+/** Room for a horse near a door, clear of the walls and the way in */
+function hitch(to: Spot): Spot | null {
+  // off the path if there is room, and else beside whoever goes by
+  let second: Spot | null = null;
+  for (let i = 0; i < 48; i++) {
+    const a = i * 2.4,
+      d = 1.6 + i * 0.055,
+      x = to.x + Math.cos(a) * d,
+      z = to.z + Math.sin(a) * d,
+      busy = pathAt(x, z) > 60;
+    if ((busy && second) || st.houses.some((h) => outside(h, x, z) < 0.9) || depth(x, z) > -0.1) continue;
+    if (!clear([to.x, to.z], [x, z])) continue;
+    const s = spot(x, z);
+    if (net(s) !== net(to)) continue;
+    if (!busy) return s;
+    second = s;
+  }
+  return second;
+}
+/**
+ * All the ways of an errand on horseback, or null when it has to be done on foot. A horse needs a way without stairs,
+ * there and back, and it waits outside: nobody rides in through a door.
+ */
+function trip(p: Person, horse: { b: Being; home: Spot }, from: Spot, to: Spot) {
+  const here = spot(horse.b.x, horse.b.z),
+    there = hitch(to);
+  if (!there || Math.hypot(here.x - from.x, here.z - from.z) > 12) return null;
+  const up = route(from, here),
+    out = route(here, there, true),
+    off = route(there, to),
+    on = route(to, there),
+    home = route(there, horse.home, true),
+    last = route(horse.home, p.home);
+  if (!up || !out || !off || !on || !home || !last) return null;
+  return {
+    up: upTo([[from.x, from.z], ...up], here),
+    out,
+    off,
+    on: upTo([[to.x, to.z], ...on], there),
+    home,
+    in: last,
+  };
 }
 /** In through a door, and out of sight for a while */
 const inside = (d: Spot, time = 6 + r() * 16): Task => ({
@@ -84,13 +141,8 @@ const visit: Errand = (b, p, from) => {
     const some = Array.from({ length: 6 }, () => pick(all, r)).sort(
         (m, n) => Math.hypot(m.x - from.x, m.z - from.z) - Math.hypot(n.x - from.x, n.z - from.z),
       ),
-      d = some[r() < (p.horse ? 0.55 : 0.2) ? 5 : 0]!,
-      tasks = go(b, p, d, [], from);
-    if (!tasks) return null;
-    // whoever comes on horseback stays outside with the horse
-    if (tasks[0]!.look === 'rider') Object.assign(tasks[0]!, { act: 'talk', time: 4 + r() * 4, face: d.into });
-    else tasks.splice(1, 0, inside(d), { route: [[d.x, d.z]] });
-    return tasks;
+      d = some[r() < (p.horse ? 0.55 : 0.2) ? 5 : 0]!;
+    return go(b, p, d, [inside(d), { route: [[d.x, d.z]] }], from);
   },
   fetch: Errand = (b, p, from) =>
     wells.length ? go(b, p, pick(wells, r), [{ act: 'work', time: 5 + r() * 3 }], from) : null,
@@ -212,6 +264,51 @@ function next(b: Being): Task {
   return { ...inside(p.home, 10 + r() * 10), route: [] };
 }
 
+/** The horse that belongs to someone, near their door. While they ride, the two are one. */
+function stable(id: string, home: Spot, old: Map<string, Being>): Person['horse'] {
+  const place = hitch(home);
+  if (!place) return null;
+  const was = old.get('q' + id),
+    b =
+      was ??
+      being({
+        id: 'q' + id,
+        look: 'horse',
+        s: home.h!.s + 5,
+        x: place.x,
+        z: place.z,
+        a: hash(home.h!.s, 12) * 6.283,
+        size: 1,
+        tints: ['#fff', '#fff', '#fff'],
+        next: () => ({ act: r() < 0.55 ? 'eat' : 'stand', time: 4 + r() * 9 }),
+      });
+  // something was built where it stood
+  if (st.houses.some((h) => outside(h, b.x, b.z) < 0.6)) Object.assign(b, { x: place.x, z: place.z, here: 0 });
+  return { b, home: place };
+}
+/** Into the saddle and out of it */
+export function mount(all: Being[]) {
+  for (const b of all) {
+    const p = people.get(b.id),
+      q = p?.horse?.b;
+    if (!p || !q) continue;
+    const rides = b.look === 'rider';
+    if (rides && !q.inside) {
+      Object.assign(b, { x: q.x, z: q.z, a: q.a });
+      Object.assign(q, { inside: true, route: [], time: Infinity });
+    } else if (!rides && q.inside) {
+      Object.assign(q, { x: b.x, z: b.z, a: b.a, inside: false, here: 1, v: 0, act: 'stand', time: 2 + r() * 4 });
+      const side: Pt = [b.x + Math.cos(b.a) * 0.75, b.z - Math.sin(b.a) * 0.75];
+      if (clear([b.x, b.z], side)) [b.x, b.z] = side;
+    }
+    if (rides) q.here = 0;
+    else if (b.inside && !b.route.length && Math.hypot(q.x - p.horse!.home.x, q.z - p.horse!.home.z) > 6)
+      // left behind somewhere, because the errand came to nothing: it finds its own way home
+      if (Math.hypot(b.x - p.home.x, b.z - p.home.z) < 2)
+        Object.assign(q, { x: p.horse!.home.x, z: p.horse!.home.z, here: 0 });
+  }
+}
+
 /** Who lives where. Those who still have a home keep it, and carry on unless something was built in their way. */
 export function folk(place: Place, things: Thing[], old: Map<string, Being>): Being[] {
   wells = things
@@ -270,8 +367,9 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>): Be
         horse = !child && (q() < 0.22 || (land.length > 0 && q() < 0.3)),
         was = old.get(id),
         works = i === 0 ? (trades.find((t) => t.h === h) ?? null) : null,
-        mine = { works, home, land: i < 2 ? land : [], horse, child, self },
-        p = people.get(id);
+        p = people.get(id),
+        mine = { works, home, land: i < 2 ? land : [], horse: horse ? stable(id, home, old) : null, child, self };
+      if (mine.horse) now.push(mine.horse.b);
       if (was && p) {
         Object.assign(p, mine);
         if (was.look !== 'rider') was.look = self;

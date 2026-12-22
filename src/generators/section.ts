@@ -2,24 +2,27 @@ import { Matrix4, Vector3 } from 'three/webgpu';
 import type { House } from '../core/types';
 import { setKnife, type Knife, type PartName } from './parts';
 import type { Plan, Side } from './plan';
+import { FH } from './style';
 
 /**
- * The one house that is cut open. `sides` are the walls towards the camera: a slice is taken off the house on the first
- * one, and only the wall itself on the second.
+ * The one house that is cut open. `sides` are the walls towards the camera, which are taken away and come back as it
+ * goes round. `front` is where it was opened from: the rooms are furnished to be seen from there, and stay like that.
  */
-export const section: { h: House | null; sides: Side[]; since: number } = { h: null, sides: [0], since: -99 };
+export const section: { h: House | null; sides: Side[]; front: Side; since: number } = {
+  h: null,
+  sides: [0],
+  front: 0,
+  since: -99,
+};
 /** Larger parts that were taken away, to be hinted at with a few lines */
 export let ghosts: Matrix4[] = [];
 
-/** How far out from the middle the house still stands on a side, or null when that side is whole */
-export function cutAt(p: Plan, s: Side): number | null {
-  const i = section.sides.indexOf(s),
-    half = (s % 2 ? p.w : p.d) / 2;
-  if (i < 0) return null;
-  // a pointed roof has nothing to show from the side
-  if (p.r) return i ? null : p.r * 0.1;
-  // along the ridge the cut goes just in front of it, and across it takes off a little more than the gable
-  return i ? half - 0.3 : s % 2 === (p.ridge ? 1 : 0) ? half * 0.1 : half * 0.3;
+/** How far out from the middle the house still stands on a side that is open: its walls, and its roof */
+function cutAt(p: Plan, s: Side): [walls: number, roof: number] {
+  const half = (s % 2 ? p.w : p.d) / 2;
+  if (p.r) return [p.r * 0.1, p.r * 0.1];
+  // a slope of the roof goes up to the ridge, but at a gable only the gable itself
+  return [half - 0.3, s % 2 === (p.ridge ? 1 : 0) ? half * 0.1 : half - 0.3];
 }
 
 const V = new Vector3(),
@@ -30,12 +33,12 @@ const LONG = new Set<PartName>(['stone', 'box', 'block', 'wall', 'slab', 'tile',
 /** Takes the front off every part of a house, and makes what is solid inside hollow */
 function knife(h: House, p: Plan): Knife {
   const planes = section.sides.flatMap((s) => {
-    const at = cutAt(p, s);
-    if (at === null) return [];
-    const a = h.a + (s * Math.PI) / 2,
+    const [at, roof] = cutAt(p, s),
+      a = h.a + (s * Math.PI) / 2,
       n = new Vector3(Math.sin(a), 0, Math.cos(a));
-    return [{ n, d: n.x * h.x + n.z * h.z + at, out: (p.r || (s % 2 ? p.w : p.d) / 2) - at }];
+    return [{ n, d: n.x * h.x + n.z * h.z + at, out: (p.r || (s % 2 ? p.w : p.d) / 2) - at, more: at - roof }];
   });
+  const eaves = p.n * FH - 0.05;
   const slice: Knife = (t, m0) => {
     const m = m0.clone();
     m.extractBasis(...X);
@@ -75,7 +78,8 @@ function knife(h: House, p: Plan): Knife {
     }
     // the filling under the tiles of a pointed roof
     if ((t === 'cone' || t === 'spire') && size[0]! > 1.6) return [];
-    for (const { n, d, out } of planes) {
+    for (const { n, d: wall, out, more } of planes) {
+      const d = y > eaves ? wall - more : wall;
       m.extractBasis(...X);
       const reach = X.map((x) => Math.abs(x.dot(n)) / 2),
         ext = reach.reduce((a, b) => a + b, 0),

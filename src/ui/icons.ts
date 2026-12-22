@@ -377,6 +377,9 @@ export const SKIES: Item[] = [
 ];
 export const UNDO = p('M11 7 5 13l6 6M5 13h14a7 7 0 0 1 0 14h-5'),
   SETTINGS = p('M5 10h12M23 10h4M5 22h4M15 22h12M20 7v6M12 19v6'),
+  FULL = p('M5 12V5h7M20 5h7v7M27 20v7h-7M12 27H5v-7'),
+  /** back into the window */
+  SMALL = p('M12 5v7H5M27 12h-7V5M20 27v-7h7M5 20h7v7'),
   PLUS = p('M16 6v20M6 16h20', 'none', 'stroke-width="4"'),
   /** a few houses on a hill */
   VILLAGE =

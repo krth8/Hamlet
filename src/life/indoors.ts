@@ -73,7 +73,7 @@ export function stepIndoors(all: Being[], dt: number) {
   for (const b of indoors) if (b.id.startsWith('inp') && !ids.has(b.id)) b.leaving = true;
   for (const b of here)
     if (!indoors.some((o) => o.id === 'in' + b.id)) {
-      const o = enter({ ...b, id: 'in' + b.id, look: b.look === 'rider' ? 'cap' : b.look });
+      const o = enter({ ...b, id: 'in' + b.id, look: b.look });
       if (o) indoors.push(o);
     }
   // never quite empty

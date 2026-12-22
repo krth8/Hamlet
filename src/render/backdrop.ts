@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
-import { type WildTree, grow, ringOf, treeId, woodsOf } from '../core/forest';
+import { type WildTree, grow, ringOf, woodsOf } from '../core/forest';
+import { standing } from '../world/nature';
 import { H, HOME, S, TILE, TILES, W, middle, opened, pathAt, samp } from '../core/grid';
 import { outside } from '../core/terrain';
 import { st } from '../core/village';
@@ -194,17 +195,7 @@ export function tendWoods(changed: Iterable<number>) {
   for (const t of todo) {
     if (still[t]) still[t]!.visible = !opened[t];
     if (!planted[t]) continue;
-    const left = woodsOf(t).filter((_, k) => !cut.has(treeId(t, k)));
-    const list = !opened[t]
-      ? left
-      : left
-          .map((w) => ({ ...w, y: samp(H, w.x, w.z) }))
-          .filter(
-            (w) =>
-              w.y > Math.max(0.35, samp(W, w.x, w.z) + 0.05) &&
-              pathAt(w.x, w.z) < 90 &&
-              !st.houses.some((h) => outside(h, w.x, w.z) < 0.6 * w.size),
-          );
+    const list = standing(t).map(([, w]) => w);
     for (const pine of [true, false]) {
       const { near, far } = planted[t]![pine ? 'pine' : 'leaf'];
       fill(

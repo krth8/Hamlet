@@ -176,14 +176,14 @@ const person = (kind: 'cap' | 'dress' | 'hat' | 'helm') => () =>
     }),
     ...(kind === 'dress' ? [{ g: tube(0, 0.29, 0, 0.15, 0.25, 0.4, 16), color: '#fff', tint: 1 } as Piece] : []),
   ]);
-/** Horse and rider in one */
-function horseman() {
+/** A horse with its saddle on, and whoever rides it as a part of it */
+function horse(rider: boolean) {
   const coat = '#a06f4b',
     mane = '#4f382a',
     neck = { limb: HEAD, y: 0.8, z: 0.4 };
   return assemble([
-    ...torso('cap', 0.52),
-    ...[1, -1].map((e): Piece => ({
+    ...(rider ? torso('cap', 0.52) : []),
+    ...(rider ? [1, -1] : []).map((e): Piece => ({
       g: tube(0, 0, 0, 0.07, 0.055, 0.42, 8)
         .rotateZ(e * 0.35)
         .rotateX(-0.5)
@@ -406,7 +406,8 @@ const SHAPES: Record<Look, () => T.BufferGeometry> = {
   cap: person('cap'),
   dress: person('dress'),
   hat: person('hat'),
-  rider: horseman,
+  rider: () => horse(true),
+  horse: () => horse(false),
   guard: person('helm'),
 };
 /** How far each sinks when it lies down */
@@ -584,7 +585,7 @@ const moving = (look: Look) => () => {
   return place(q, spot(), n);
 };
 const HOP: Partial<Record<Look, number>> = { rabbit: 0.11, bird: 0, moth: 0 },
-  EAT: Partial<Record<Look, number>> = { hen: 1.5, duck: 1.2, stag: 1.55, doe: 1.55 };
+  EAT: Partial<Record<Look, number>> = { hen: 1.5, duck: 1.2, stag: 1.55, doe: 1.55, horse: 1.45 };
 
 const CAP = touch ? 90 : 240;
 interface Crowd {
@@ -719,10 +720,11 @@ const M = new T.Matrix4(),
   Z = new T.Vector3(),
   UP = new T.Vector3(0, 1, 0),
   col = new T.Color();
-const SMALL = new Set<Look>(['sheep', 'hen', 'stag', 'doe', 'rabbit']),
+const SMALL = new Set<Look>(['sheep', 'horse', 'hen', 'stag', 'doe', 'rabbit']),
   WIDE: Partial<Record<Look, [number, number]>> = {
     sheep: [0.72, 1.05],
     rider: [0.8, 1.6],
+    horse: [0.7, 1.5],
     hen: [0.34, 0.42],
     duck: [0.36, 0.55],
     stag: [0.55, 1.15],

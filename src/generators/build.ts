@@ -118,8 +118,8 @@ function styleBy(s: Stroke, reach: number) {
 /** What the rules made of the village the last time */
 export let world: Answer & { place: Place } = { place: { areas: [], crossings: [], forts: [] }, things: [], herds: [] };
 /** Bridges are made of what the houses around them are: wood among log houses, stone elsewhere */
-function wooden(s: Stroke) {
-  if (s.k) return s.k === 2;
+function wooden(s: Stroke, k = s.k) {
+  if (k) return k === 2;
   const [x, z] = s.p[s.p.length >> 1]!;
   let near = 14,
     style = 0;
@@ -177,8 +177,8 @@ export function buildParts() {
       bridge(b.p, b.s, b.born, wooden(b)),
     );
   for (const p of st.paths)
-    chunk('p' + p.s, [p.p, p.born, p.k, wooden(p)].join() + '|' + along(p.p, 0.3), () => {
-      if (p.k !== 3) autoBridges(p, wooden(p));
+    chunk('p' + p.s, [p.p, p.born, p.k, wooden(p, p.b ?? 0)].join() + '|' + along(p.p, 0.3), () => {
+      if (p.k !== 3) autoBridges(p, wooden(p, p.b ?? 0));
       path(p);
     });
   for (const l of st.lamps)
@@ -193,9 +193,10 @@ export function buildParts() {
     const p = plan(h);
     plans.set(h.s, p);
     const sig = [lod, h.x, h.z, h.a, h.born, h.y.toFixed(3), JSON.stringify(p), open && section.sides].join(),
+      room = [h.x, h.z, h.a, h.y.toFixed(3), JSON.stringify(p), section.front, section.since].join(),
       make = () => (h.r ? tower(h, p, lod) : p.use === KEEP ? keep(h, p, lod) : house(h, p, lod));
     chunk('h' + h.s, sig, open ? () => carve(h, p, make) : make);
-    if (open) chunk('inside', sig, () => interior(h, p));
+    if (open) chunk('inside', room, () => interior(h, p));
   }
   for (const y of st.yards) {
     const style = y.k ? 0 : styleBy(y, 14);

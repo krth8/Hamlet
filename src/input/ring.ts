@@ -1,7 +1,8 @@
 import * as T from 'three/webgpu';
 import { H, samp } from '../core/grid';
-import type { House } from '../core/types';
+import type { House, Pt } from '../core/types';
 import { world } from '../generators/plan';
+import { floorAt } from '../world/roads';
 import { scene } from '../render/stage';
 
 const STEPS = 72;
@@ -40,6 +41,21 @@ export function showOutline(h: House | null) {
       v = h.r ? s * k : Math.max(-d, Math.min(d, s * k)),
       [x, z] = world(h, u, v);
     outlinePos.setXYZ(i, x, Math.max(0, samp(H, x, z)) + 0.1, z);
+  }
+  outlinePos.needsUpdate = true;
+}
+
+/** A line along or around something else that is chosen */
+export function showMark(p: Pt[] | null) {
+  outline.visible = !!p;
+  if (!p?.length) return;
+  for (let i = 0; i <= STEPS; i++) {
+    const u = (i / STEPS) * (p.length - 1),
+      k = Math.min(p.length - 2, Math.floor(u)),
+      [a, b] = [p[Math.max(0, k)]!, p[Math.max(0, k) + 1] ?? p[0]!],
+      x = a[0] + (b[0] - a[0]) * (u - k),
+      z = a[1] + (b[1] - a[1]) * (u - k);
+    outlinePos.setXYZ(i, x, floorAt(x, z) + 0.12, z);
   }
   outlinePos.needsUpdate = true;
 }

@@ -14,6 +14,7 @@ import { U } from '../render/stage';
 import { run } from '../state';
 import { ct } from './camera';
 import type { Hit } from './pick';
+import { TREES, thingAt, type Thing } from './things';
 
 export type ToolName =
   'look' | 'land' | 'stream' | 'bridge' | 'path' | 'house' | 'tower' | 'farm' | 'tree' | 'lamp' | 'erase';
@@ -40,6 +41,8 @@ export interface Feedback {
   select(h: House | null): void;
   /** look into a house, or no longer into any */
   peek(h: House | null): void;
+  /** something else than a house was tapped, to be made into another kind */
+  choose(t: Thing): void;
   /** that cannot be done here. The reason is only spoken. */
   no(reason: string): void;
 }
@@ -185,15 +188,6 @@ function grab(h: House, q0: Hit, ui: Feedback): Action {
   };
 }
 
-/** The number that says what sort of tree it is, for each kind */
-const TREES = [
-  () => Math.random(),
-  () => Math.random() * 0.39,
-  () => 0.41 + Math.random() * 0.38,
-  () => 0.81 + Math.random() * 0.06,
-  () => 1 + Math.random() * 0.5,
-  () => 0.89 + Math.random() * 0.1,
-];
 /** The forest among the trees in KINDS: a wide brush */
 const FOREST = 6;
 /** A tree for a forest: the tallest in the middle, bushes along the edge, and pines in clumps and up high */
@@ -235,6 +229,8 @@ function plant(q: Hit): Action {
 }
 
 function hang(q0: Hit, ui: Feedback): Action | null {
+  const old = thingAt(q0);
+  if (old?.tool === 'lamp') return { end: () => (ui.choose(old), false) };
   const dry = (q: Hit) => samp(H, q.x, q.z) > Math.max(0, samp(W, q.x, q.z)) && !q.h;
   if (!dry(q0) || st.lamps.length >= MAX) {
     ui.no(st.lamps.length >= MAX ? 'There is no room for more lanterns.' : 'Lanterns need dry land.');
@@ -320,6 +316,9 @@ function draw(q0: Hit, list: Stroke[], ui: Feedback, isBridge: boolean): Action 
         ui.no('Draw a longer bridge.');
       }
       f.born = now();
+      // a tap draws nothing, but may be meant for one that is there
+      const old = placed ? null : thingAt(q0);
+      if (old?.tool === tool.name) ui.choose(old);
       return placed;
     },
   };
