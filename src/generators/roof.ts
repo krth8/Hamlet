@@ -1,5 +1,6 @@
 import type { Matrix4 } from 'three/webgpu';
 import { clamp } from '../core/math';
+import { blocks } from './masonry';
 import { P, RX, RY, T, any, mul, now, spot } from './kit';
 
 export interface RoofShape {
@@ -27,6 +28,7 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
     norse = style.name === 'norse',
     stone = style.name === 'stone',
     turf = style.turf === plan.color && !o.small,
+    straw = style.thatch === plan.color,
     colors = turf || style.turf !== plan.color ? now.roof : style.roofs[1]!,
     hip = o.hip ?? 0,
     eave = o.eave ?? style.eave,
@@ -49,51 +51,24 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
   // fill the gable ends
   const step = lod ? (lod > 1 ? 0.7 : 0.4) : 0.15,
     fillTop = hip === 1 ? 0 : o.rise * (1 - hip);
-  for (let h = 0; h < fillTop; h += step) {
+  /** width of the gable at a height above the walls */
+  const wideAt = (h: number) => {
     let a = 0,
       b = 1;
     for (let i = 0; i < 12; i++) {
       const k = (a + b) / 2;
-      if (y(k) > top + h + step * 0.75) a = k;
+      if (y(k) > top + h) a = k;
       else b = k;
     }
-    const wide = Math.min(d, 2 * a * reach);
+    return Math.min(d, 2 * a * reach);
+  };
+  for (let h = 0; h < fillTop; h += step) {
+    const wide = wideAt(h + step * 0.75);
     if (wide < 0.08) continue;
     for (const e of o.one ? [1] : [-1, 1]) {
-      P(m, 'box', e * (w / 2 - 0.11), top + h + step / 2, 0, 0.2, step + 0.01, wide, stone ? style.far : now.wall);
-      if (lod) continue;
-      if (stone) {
-        const r = spot(61 + e, Math.round(h * 20));
-        for (let z = -wide / 2; z < wide / 2 - 0.02;) {
-          let k = 0.26 + r() * 0.34;
-          if (wide / 2 - z - k < 0.2) k = wide / 2 - z;
-          // around the attic window
-          if (o.window && Math.abs(h + step / 2 - o.window) < 0.32 && Math.abs(z + k / 2) < 0.26 + k / 2) {
-            const to = z < -0.26 ? -0.26 : 0.26;
-            if (z >= -0.26 && z < 0.26) {
-              z = 0.26;
-              continue;
-            }
-            k = to - z;
-          }
-          P(
-            m,
-            'stone',
-            (e * w) / 2,
-            top + h + step / 2,
-            z + k / 2,
-            0.16,
-            step - 0.01,
-            k - 0.02,
-            any(style.stone, r),
-            0,
-            0,
-            0,
-            0.9 + r() * 0.2,
-          );
-          z += k;
-        }
-      } else if (norse)
+      const color = stone ? (lod ? style.far : style.mortar) : now.wall;
+      P(m, 'box', e * (w / 2 - 0.11), top + h + step / 2, 0, 0.2, step + 0.01, wide, color);
+      if (norse && !lod)
         P(
           m,
           'stone',
@@ -111,17 +86,44 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
         );
     }
   }
+  if (stone && !lod)
+    for (const e of o.one ? [1] : [-1, 1]) {
+      const g = mul(m, T(0, top, 0), RY((e * Math.PI) / 2), T(0, 0, w / 2)),
+        hole = o.window ? [{ u: 0, y: o.window, w: 0.5, h: 0.62 }] : [];
+      for (const { x, y: h, w: k, h: tall, r } of blocks(-d / 2, d / 2, 0, fillTop, now.h.s + 61 + e, hole)) {
+        const wide = wideAt(h + tall * 0.2) / 2,
+          a = Math.max(-wide, x - k / 2),
+          b = Math.min(wide, x + k / 2);
+        if (b - a > 0.09)
+          P(
+            g,
+            'block',
+            (a + b) / 2,
+            h,
+            0,
+            b - a - 0.035,
+            tall - 0.035,
+            0.1 + r() * 0.14,
+            any(style.stone, r),
+            (r() - 0.5) * 0.06,
+            (r() - 0.5) * 0.06,
+            (r() - 0.5) * 0.07,
+            0.9 + r() * 0.2,
+          );
+      }
+    }
 
-  const [course, tileW] = turf ? [0.42, 0.42] : style.tile,
+  const [course, tileW] = turf ? [0.42, 0.42] : straw ? [0.8, 1.15] : style.tile,
     run = Math.hypot(reach, y(0) - y(1)),
     rows = lod ? (o.small || lod > 1 ? 1 + +(f > 0.3) : 3) : Math.max(3, Math.round(run / course)),
-    part = turf ? 'box' : 'slab';
+    part = turf ? 'box' : straw ? 'thatch' : 'slab';
   /** one course of tiles, centred in a frame that looks out from the ridge */
   const lay = (g: Matrix4, i: number, a: number, len: number, long: number, sx: number, key: number) => {
     const t = (i + 0.5) / rows,
       h = y(t),
       z = t * reach;
-    if (lod) return P(g, part, 0, h + 0.05, z, long, turf ? 0.22 : 0.13, len + 0.05, colors[0]!, a);
+    if (lod)
+      return P(g, part, 0, h + 0.05, z, long, turf || straw ? 0.24 : 0.13, len + (straw ? 0.2 : 0.05), colors[0]!, a);
     const r = spot(key, i),
       n = Math.max(1, Math.round(long / tileW)),
       k = long / n,
@@ -144,7 +146,7 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
       );
     }
     /** where one tile ends and the next begins, never quite where it should */
-    const seam = (q: number) => clamp((q - (i % 2) * 0.5) * k + (turf ? 0 : (r() - 0.5) * k * 0.26), 0, long);
+    const seam = (q: number) => clamp((q - (i % 2) * 0.5) * k + (turf ? 0 : (r() - 0.5) * k * 0.44), 0, long);
     for (let q = 0, from = 0; q <= n; q++) {
       const start = from,
         to = q === n ? long : seam(q + 1),
@@ -154,7 +156,27 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
       if (size < 0.05) continue;
       const low = sx ? dip(sx * x, t) : 0,
         lean = sx ? ((sag * 8 * x) / L / L) * (1 - t * 0.9) : 0,
-        shade = 0.92 + r() * 0.16;
+        shade = 0.89 + r() * 0.2;
+      if (straw) {
+        // bundles lie thickly over each other, and hang a little over the eaves
+        const last = i === rows - 1;
+        P(
+          g,
+          'thatch',
+          x,
+          h + low + (o.small ? 0.1 : 0.14) + (q % 2) * 0.012,
+          z + (last ? 0.05 : 0.1),
+          size + 0.16,
+          o.small ? 0.16 : last ? 0.34 : 0.2,
+          len + 0.34,
+          any(colors, r),
+          a - (o.small ? 0.03 : last ? 0.08 : 0.045),
+          0,
+          lean,
+          0.97 + r() * 0.05,
+        );
+        continue;
+      }
       if (turf) {
         P(
           g,
@@ -190,15 +212,15 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
           g,
           'tile',
           x,
-          h + low + 0.1 + r() * 0.025,
+          h + low + 0.095 + r() * 0.045,
           // now and then one has slipped
-          z + (r() < 0.05 ? 0.09 : (r() - 0.5) * 0.05),
-          size - 0.008,
-          stone ? 0.085 : 0.075,
-          len * (1.42 + r() * 0.14),
+          z + (r() < 0.05 ? 0.1 : (r() - 0.5) * 0.09),
+          size - 0.014,
+          0.07 + r() * 0.035,
+          len * (1.36 + r() * 0.26),
           moss ? any(['#a3ab7c', '#b0b083'], r) : any(colors, r),
           a - LAP + (r() - 0.5) * 0.07,
-          (r() - 0.5) * 0.12,
+          (r() - 0.5) * 0.07,
           lean + (r() - 0.5) * 0.06,
           shade,
         );
@@ -213,11 +235,11 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
         len = reach / rows / Math.cos(a),
         e = half(t);
       lay(g, i, a, len, 2 * e, s ? -1 : 1, 70 + s);
-      if (t < th || (lod && o.small)) continue;
+      if (t < th || straw || (lod && o.small)) continue;
       // edges: coping stones, or boards
       for (const q of [-1, 1])
         if (stone && !o.small && !lod)
-          P(g, 'stone', q * (w / 2 + 0.02), y(t) + 0.12, t * reach, 0.3, 0.2, len + 0.02, style.stone[2]!, a);
+          P(g, 'block', q * (w / 2 + 0.02), y(t) + 0.12, t * reach, 0.3, 0.2, len + 0.02, style.stone[2]!, a);
         else
           P(
             g,
@@ -246,7 +268,33 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
     }
   const ridge = 2 * (L / 2 - cut),
     n = lod ? 1 : Math.max(1, Math.round(ridge / 0.34));
-  if (ridge > 0.2)
+  if (ridge > 0.2 && straw) {
+    // a second coat over the top, cut in a wavy line
+    const bundles = lod ? 1 : Math.max(1, Math.round(ridge / 0.55)),
+      a = slope(0.05),
+      down = o.small ? 0.3 : 0.62;
+    for (const s of [0, 1])
+      for (let k = 0; k < bundles; k++) {
+        const g = mul(m, RY(s * Math.PI)),
+          x = ((k + 0.5) / bundles - 0.5) * ridge,
+          low = dip(x);
+        P(
+          g,
+          'thatch',
+          x,
+          y(0) + low + (o.small ? 0.17 : 0.27) - Math.sin(a) * down * 0.42,
+          Math.cos(a) * down * 0.42,
+          ridge / bundles + 0.08,
+          o.small ? 0.12 : 0.18,
+          down + (k % 2) * 0.12,
+          colors[k % 2 ? 3 : 1]!,
+          a,
+          0,
+          0,
+          0.9,
+        );
+      }
+  } else if (ridge > 0.2)
     for (let k = 0; k < n; k++) {
       const x = ((k + 0.5) / n - 0.5) * ridge;
       P(
@@ -287,26 +335,27 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
 export function leanRoof(m: Matrix4, w: number, out: number, high: number, low: number) {
   const { style, lod } = now,
     turf = style.turf === now.plan.color,
+    straw = style.thatch === now.plan.color,
     a = Math.atan((high - low) / out),
     len = out / Math.cos(a) + 0.22,
     g = mul(m, T(0, high, 0), RX(a));
   P(g, 'box', 0, 0, len / 2, w, 0.09, len, '#5b4231');
-  if (lod) return P(g, turf ? 'box' : 'slab', 0, 0.07, len / 2, w, 0.12, len, now.roof[0]!);
+  if (lod) return P(g, turf ? 'box' : straw ? 'thatch' : 'slab', 0, 0.07, len / 2, w, 0.12, len, now.roof[0]!);
   const rows = Math.max(2, Math.round(len / 0.3)),
-    n = Math.max(2, Math.round(w / (turf ? 0.4 : style.tile[1])));
+    n = Math.max(2, Math.round(w / (turf ? 0.4 : straw ? 0.7 : style.tile[1])));
   for (let i = 0; i < rows; i++) {
     const r = spot(85, i);
     for (let k = 0; k < n; k++) {
       const x = ((k + 0.5 + (i % 2 ? 0.12 : -0.12)) / n - 0.5) * w;
       P(
         g,
-        turf ? 'stone' : 'tile',
+        turf ? 'stone' : straw ? 'thatch' : 'tile',
         x,
         turf ? 0.1 : 0.11 + r() * 0.02,
         ((i + 0.5) * len) / rows,
-        w / n - (turf ? -0.03 : 0.012),
-        turf ? 0.14 : 0.075,
-        (len / rows) * (turf ? 1.05 : 1.42),
+        w / n + (turf ? 0.03 : straw ? 0.08 : -0.012),
+        turf || straw ? 0.14 : 0.075,
+        (len / rows) * (turf ? 1.05 : straw ? 1.7 : 1.42),
         any(now.roof, r),
         turf ? 0 : -LAP,
         turf ? 0 : (r() - 0.5) * 0.12,

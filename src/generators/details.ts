@@ -21,13 +21,41 @@ export function windowAt(m: Matrix4, u: number, y: number, w = 0.56, h = 0.78, o
     return;
   }
   P(m, 'glass', u, y, 0.01, w, h, 0.08, 0);
-  const bars = Math.max(1, Math.round(w / 0.3) - 1);
-  for (let i = 1; i <= bars; i++)
-    P(m, 'box', u + (i / (bars + 1) - 0.5) * w, y, 0.045, name === 'stone' ? 0.03 : 0.05, h, 0.07, trim);
-  P(m, 'box', u, y + 0.08, 0.05, w, 0.045, 0.07, trim);
+  if (name === 'tale') {
+    // small panes in lead, set on their points
+    const step = 0.2;
+    for (const e of [-1, 1])
+      for (let c = -Math.floor((w + h) / 2 / step) * step; c < (w + h) / 2; c += step) {
+        // the stretch of the line y = e * x + c inside the window
+        const lo = Math.max(-w / 2, Math.min((-h / 2 - c) * e, (h / 2 - c) * e)),
+          hi = Math.min(w / 2, Math.max((-h / 2 - c) * e, (h / 2 - c) * e)),
+          x = (lo + hi) / 2;
+        if (hi - lo > 0.05)
+          P(
+            m,
+            'box',
+            u + x,
+            y + e * x + c,
+            0.05,
+            (hi - lo) * Math.SQRT2,
+            0.016,
+            0.02,
+            '#4d4b48',
+            0,
+            0,
+            (e * Math.PI) / 4,
+          );
+      }
+    P(m, 'box', u, y, 0.05, 0.05, h, 0.07, trim);
+  } else {
+    const bars = Math.max(1, Math.round(w / 0.3) - 1);
+    for (let i = 1; i <= bars; i++)
+      P(m, 'box', u + (i / (bars + 1) - 0.5) * w, y, 0.045, name === 'stone' ? 0.03 : 0.05, h, 0.07, trim);
+    P(m, 'box', u, y + 0.08, 0.05, w, 0.045, 0.07, trim);
+  }
   if (name === 'stone') {
-    P(m, 'stone', u, y + h / 2 + 0.1, 0.04, w + 0.36, 0.2, 0.2, style.stone[2]!);
-    P(m, 'stone', u, y - h / 2 - 0.05, 0.07, w + 0.24, 0.1, 0.24, style.stone[2]!);
+    P(m, 'block', u, y + h / 2 + 0.1, 0.04, w + 0.36, 0.2, 0.2, style.stone[2]!);
+    P(m, 'block', u, y - h / 2 - 0.05, 0.07, w + 0.24, 0.1, 0.24, style.stone[2]!);
     for (const s of [-1, 1]) P(m, 'box', u + (s * w) / 2, y, 0.05, 0.07, h, 0.1, trim);
   } else {
     for (const s of [-1, 1]) P(m, 'box', u + (s * w) / 2, y, 0.06, 0.09, h + 0.06, 0.13, trim);
@@ -76,7 +104,7 @@ export function doorAt(m: Matrix4, u: number, y = 0, steps = true, wide = 0.82) 
         const a = (Math.PI * (i + 0.5)) / 9;
         P(
           m,
-          'stone',
+          'block',
           u + Math.cos(a) * (wide / 2 + 0.11),
           y + 1.4 + Math.sin(a) * 0.34,
           0.05,
@@ -94,7 +122,7 @@ export function doorAt(m: Matrix4, u: number, y = 0, steps = true, wide = 0.82) 
         for (let i = 0; i < 5; i++)
           P(
             m,
-            'stone',
+            'block',
             u + s * (wide / 2 + 0.12),
             y + 0.14 + i * 0.27,
             0.05,
@@ -116,7 +144,7 @@ export function doorAt(m: Matrix4, u: number, y = 0, steps = true, wide = 0.82) 
       g = ground(m, u, z + 0.1);
     if (i && top < g + 0.04) break;
     const h = Math.max(0.16, top - g + 0.1);
-    P(m, lod ? 'box' : 'stone', u, top - h / 2 + 0.04, z, wide + 0.4, h, 0.3, style.stone[i % 2 ? 1 : 2]!);
+    P(m, lod ? 'box' : 'block', u, top - h / 2 + 0.04, z, wide + 0.4, h, 0.3, style.stone[i % 2 ? 1 : 2]!);
   }
 }
 
@@ -132,7 +160,7 @@ export function dormer(m: Matrix4, x: number, y: number, z: number) {
     for (const s of [-1, 1])
       if (stone)
         for (let i = 0; i < 4; i++)
-          P(g, 'stone', s * (w / 2 - 0.08), 0.08 + i * 0.23, 0.02, 0.24, 0.21, 0.16, style.stone[(i * 2 + 1) % 5]!);
+          P(g, 'block', s * (w / 2 - 0.08), 0.08 + i * 0.23, 0.02, 0.24, 0.21, 0.16, style.stone[(i * 2 + 1) % 5]!);
       else P(g, 'stone', (s * w) / 2, 0.42, 0, 0.13, 0.96, 0.14, style.wood);
   windowAt(g, 0, 0.42, 0.56, 0.64, { flowers: style.name === 'tale' && now.h.s % 3 === 0 });
   roof(mul(g, T(0, 0, -deep / 2), RY(-Math.PI / 2)), deep, w, 0.9, {
@@ -154,13 +182,13 @@ export function chimneyAt(m: Matrix4, x: number, z: number, y0: number, y1: numb
   if (lod) P(g, 'wall', 0, h / 2, 0, k, h, k, style.far);
   else {
     const r = spot(220);
-    P(g, 'box', 0, h / 2, 0, k - 0.1, h, k - 0.1, '#8d7c64');
+    P(g, 'box', 0, h / 2, 0, k - 0.1, h, k - 0.1, style.mortar);
     for (let y = 0, i = 0; y < h - 0.1; y += 0.2, i++)
       for (const a of [-1, 1])
         for (const b of [-1, 1])
           P(
             g,
-            'stone',
+            'block',
             a * k * 0.24,
             y + 0.1,
             b * k * 0.24,
@@ -173,9 +201,9 @@ export function chimneyAt(m: Matrix4, x: number, z: number, y0: number, y1: numb
             0,
             0.9 + r() * 0.2,
           );
-    P(g, 'stone', 0, h - 0.25, 0, k + 0.1, 0.1, k + 0.1, style.stone[1]!);
+    P(g, 'block', 0, h - 0.25, 0, k + 0.1, 0.1, k + 0.1, style.stone[1]!);
   }
-  P(g, 'stone', 0, h + 0.05, 0, k + 0.2, 0.13, k + 0.2, style.stone[2]!);
+  P(g, 'block', 0, h + 0.05, 0, k + 0.2, 0.13, k + 0.2, style.stone[2]!);
   if (lod < 2) for (const s of k > 0.7 ? [-0.18, 0.18] : [0]) P(g, 'cyl', s, h + 0.28, 0, 0.24, 0.36, 0.24, '#b5573d');
 }
 
@@ -190,8 +218,8 @@ export function ivy(m: Matrix4, x: number, y: number, wide: number, high: number
       s = (0.2 + r() * 0.18) * (lod ? 1.8 : 1);
     if (Math.abs(u) > (wide / 2) * (1 - (v / high) ** 2 * 0.7)) continue;
     P(m, 'bud', x + u, y + v, 0.1 + r() * 0.08, s, s, s * 0.8, any(['#5f8a3a', '#739c45', '#4f7a35', '#86a94f'], r));
-    if (roses && !lod && r() < 0.28)
-      P(m, 'bud', x + u, y + v, 0.24, 0.13, 0.13, 0.13, any(['#e9899a', '#f6e3dc', '#d8556a'], r));
+    if (roses && !lod && r() < 0.34)
+      P(m, 'bud', x + u, y + v, 0.25, 0.14, 0.14, 0.14, any(['#e58a94', '#f2c4bd', '#d9697a'], r));
   }
 }
 

@@ -166,7 +166,7 @@ export function buildParts() {
       for (const [x, z, s, a] of banks) {
         const y = samp(H, x, z);
         if (!st.houses.some((h) => outside(h, x, z) < 0.1))
-          put('stone', x, y + s * 0.15, z, s * 1.3, s * 0.8, s, STONE[((a * 9) | 0) % 5], 0, 0.2, a, 0.1, 0.85);
+          put('block', x, y + s * 0.15, z, s * 1.3, s * 0.8, s, STONE[((a * 9) | 0) % 5], 0, 0.2, a, 0.1, 0.85);
       }
     });
   }

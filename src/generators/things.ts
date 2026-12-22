@@ -124,7 +124,7 @@ const BUILD: Record<Thing['what'], (r: Rand) => void> = {
       for (let k = 0; k < 10; k++) {
         const a = ((k + (row % 2) * 0.5) / 10) * 6.283;
         put(
-          'stone',
+          'block',
           Math.sin(a) * 0.56,
           0.08 + row * 0.23,
           Math.cos(a) * 0.56,

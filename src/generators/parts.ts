@@ -3,8 +3,10 @@ import { calm } from '../state';
 
 export type PartName =
   | 'stone'
+  | 'block'
   | 'box'
   | 'tile'
+  | 'thatch'
   | 'glass'
   | 'gable'
   | 'cyl'
@@ -40,9 +42,14 @@ export class Batch {
   }
 }
 export const batches: Record<PartName, Batch> = {
+  // beams, boards and anything else with straight edges
   stone: new Batch(60000),
+  // hewn stone: lumpy, and never quite square
+  block: new Batch(70000),
   box: new Batch(40000),
   tile: new Batch(40000),
+  // a bundle of straw on a roof, ragged at its foot
+  thatch: new Batch(9000),
   glass: new Batch(7000),
   gable: new Batch(200),
   cyl: new Batch(4000),

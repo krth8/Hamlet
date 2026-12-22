@@ -2,6 +2,7 @@ import type { Matrix4 } from 'three/webgpu';
 import type { House } from '../core/types';
 import * as D from './details';
 import { P, RX, RY, T, any, begin, clear, faces, ground, mul, now, spot } from './kit';
+import { UNIT, blocks } from './masonry';
 import { setBorn } from './parts';
 import type { Plan } from './plan';
 import { LAP, roof } from './roof';
@@ -22,38 +23,32 @@ export function drum(
 ) {
   const { style, lod } = now;
   if (lod) return P(m, 'drum', 0, (y0 + y1) / 2, 0, R * 2 + 0.14, y1 - y0, R * 2 + 0.14, style.far);
-  P(m, 'cyl', 0, (y0 + y1) / 2, 0, R * 2 - 0.1, y1 - y0, R * 2 - 0.1, '#8d806c');
-  for (let y = y0, row = 0; y < y1 - 0.05; row++) {
-    const r = spot(500, row),
-      h = Math.min(y1 - y, 0.2 + r() * 0.1),
-      n = Math.round((R * 6.283) / 0.44);
-    for (let k = 0; k < n; k++) {
-      const a = ((k + (row % 2) * 0.5 + r() * 0.16) / n) * 6.283;
-      if (
-        open.some(
-          (o) => Math.abs(turned(a - o[0])) * R < o[2] / 2 + 0.16 && Math.abs(y + h / 2 - o[1]) < o[3] / 2 + 0.06,
-        )
-      )
-        continue;
-      const g = mul(m, RY(a));
-      if (y + h < -0.25 && y + h < ground(g, 0, R) - 0.1) continue;
-      P(
-        g,
-        'stone',
-        0,
-        y + h / 2,
-        R - 0.02,
-        (6.283 * R) / n - 0.03,
-        h - 0.02,
-        0.18 + r() * 0.08,
-        any(style.stone, r),
-        0,
-        0,
-        0,
-        0.9 + r() * 0.2,
-      );
-    }
-    y += h;
+  P(m, 'cyl', 0, (y0 + y1) / 2, 0, R * 2 - 0.02, y1 - y0, R * 2 - 0.02, style.mortar);
+  const around = R * 2 * Math.PI,
+    loop = Math.max(1, Math.round(around / UNIT / 5)),
+    unit = around / loop / 5,
+    gaps = open.flatMap(([a, y, w, h]) =>
+      // an opening may lie across the place where the pattern meets itself
+      [-1, 0, 1].map((k) => ({ u: (a / (2 * Math.PI) + k) * around, y, w: w + 0.1, h: h + 0.1 })),
+    );
+  for (const { x, y, w, h, r } of blocks(0, around, y0, y1, now.h.s + 3, gaps, { unit, loop })) {
+    const g = mul(m, RY(x / R));
+    if (y + h / 2 < -0.25 && y + h / 2 < ground(g, 0, R) - 0.1) continue;
+    P(
+      g,
+      'block',
+      0,
+      y,
+      R - 0.03,
+      w - 0.03,
+      h - 0.035,
+      0.14 + r() * 0.13,
+      any(style.stone, r),
+      (r() - 0.5) * 0.06,
+      (r() - 0.5) * 0.06,
+      (r() - 0.5) * 0.07,
+      0.9 + r() * 0.2,
+    );
   }
 }
 /** A pointed roof that bends out at the bottom */
@@ -68,23 +63,24 @@ export function spire(m: Matrix4, R: number, y0: number, rise: number) {
   }
   P(m, 'cone', 0, y0 + rise * 0.46, 0, R * (1.9 - f * 0.7), rise * 0.92, R * (1.9 - f * 0.7), '#5b4231');
   P(m, 'cyl', 0, y0 + 0.02, 0, R * 1.9, 0.08, R * 1.9, '#5b4231');
-  const rows = Math.round(Math.hypot(rise, R) / 0.3);
+  const straw = style.thatch === now.plan.color,
+    rows = Math.round(Math.hypot(rise, R) / (straw ? 0.45 : 0.3));
   for (let i = 0; i < rows; i++) {
     const t = (i + 0.5) / rows,
       q = R * t,
       a = Math.atan((rise / R) * (1 + f - 2 * f * t)),
       len = R / rows / Math.cos(a),
-      n = Math.max(5, Math.round((q * 6.283) / 0.3)),
+      n = Math.max(5, Math.round((q * 6.283) / (straw ? 0.6 : 0.3))),
       r = spot(520, i);
     for (let k = 0; k < n; k++)
       P(
         mul(m, RY(((k + (i % 2) * 0.5) / n) * 6.283), T(0, y(t), q), RX(a - LAP + (r() - 0.5) * 0.07)),
-        'tile',
+        straw ? 'thatch' : 'tile',
         0,
         0.08 + r() * 0.02,
         (r() - 0.5) * 0.05,
-        ((6.283 * q) / n) * (0.94 + r() * 0.1),
-        0.075,
+        ((6.283 * q) / n) * (straw ? 1.12 : 0.94 + r() * 0.1),
+        straw ? 0.2 : 0.07 + r() * 0.03,
         len * (1.42 + r() * 0.14),
         any(now.roof, r),
         0,
@@ -134,14 +130,14 @@ export function tower(h: House, p: Plan, lod = 0) {
   } else if (lod) P(m, 'drum', 0, top - 0.1, 0, R * 2 + 0.5, 0.24, R * 2 + 0.5, style.far);
   else
     for (let k = 0, n = Math.round((R * 6.283) / 0.4); k < n; k++)
-      P(mul(m, RY((k / n) * 6.283)), 'stone', 0, top - 0.1, R + 0.1, 0.36, 0.24, 0.34, style.stone[k % 5]!);
+      P(mul(m, RY((k / n) * 6.283)), 'block', 0, top - 0.1, R + 0.1, 0.36, 0.24, 0.34, style.stone[k % 5]!);
   if (!tale && h.s % 3 === 0) {
     // an open top with battlements
     if (lod) P(m, 'drum', 0, top + 0.25, 0, R * 2 + 0.3, 0.5, R * 2 + 0.3, style.far);
     for (let k = 0, n = Math.max(6, Math.round(R * 5)); !lod && k < n; k++) {
       const g = mul(m, RY((k / n) * 6.283));
-      P(g, 'stone', 0, top + 0.18, R + 0.06, (6.283 * R) / n + 0.02, 0.34, 0.3, any(style.stone));
-      P(g, 'stone', 0, top + 0.52, R + 0.06, ((6.283 * R) / n) * 0.55, 0.36, 0.3, any(style.stone));
+      P(g, 'block', 0, top + 0.18, R + 0.06, (6.283 * R) / n + 0.02, 0.34, 0.3, any(style.stone));
+      P(g, 'block', 0, top + 0.52, R + 0.06, ((6.283 * R) / n) * 0.55, 0.36, 0.3, any(style.stone));
     }
     return flag(m, top - 0.2);
   }

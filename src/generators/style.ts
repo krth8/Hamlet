@@ -1,4 +1,5 @@
 /** Colours shared by bridges, lamps and banks */
+export const MORTAR = '#c2b69e';
 export const STONE = ['#b9ab92', '#a99a83', '#c6b99f', '#9c9484', '#b3a08a'],
   WOOD = '#5b3d29';
 /** Trees are drawn this much larger than their stored size, to stand taller than a cottage */
@@ -16,9 +17,13 @@ export interface Style {
   stone: string[];
   /** the average of the stones, for walls seen from afar */
   far: string;
+  /** what the stones are set in */
+  mortar: string;
   roofs: string[][];
   /** the roof colour that is grass instead of tiles */
   turf: number;
+  /** the roof colour that is straw */
+  thatch: number;
   wall: string[];
   wood: string;
   trim: string;
@@ -47,19 +52,21 @@ export interface Style {
 export const STYLES: Style[] = [
   {
     name: 'tale',
-    stone: ['#b7a78e', '#a3937b', '#c9bb9f', '#958a78', '#b9a184'],
+    stone: ['#bcab90', '#ab9a80', '#cbbc9f', '#a39785', '#c4a586', '#b3a99a'],
     far: '#b0a189',
+    mortar: '#c9bda4',
     roofs: [
-      ['#d98f75', '#cf8069', '#e5a289', '#c4745f'],
-      ['#8fb1b7', '#80a4ad', '#a3c1c4', '#7598a3'],
-      ['#e3bf80', '#d9b273', '#edce98', '#cda468'],
-      ['#b996aa', '#ab879d', '#c8a9ba', '#9d7a91'],
+      ['#c8714f', '#b96243', '#d5845f', '#b0583c', '#c97d58'],
+      ['#7f8b8e', '#747f84', '#8d9695', '#6b777d', '#94795f'],
+      ['#c8a266', '#bd965a', '#d2ae74', '#b18a52'],
+      ['#9d7355', '#86855c', '#b07f5b', '#8d6a50', '#7b7a57'],
     ],
     turf: -1,
-    wall: ['#f3e6cb', '#f1d9b4', '#efcdbb', '#dbe4d3', '#d6e2e4', '#f2ebdc'],
-    wood: '#5a3823',
-    trim: '#6b4429',
-    doors: ['#7aa394', '#c67a6b', '#7698b5', '#d6a866'],
+    thatch: 2,
+    wall: ['#f0e2c4', '#ecd8b2', '#eed3b8', '#e3e2cb', '#f1e8d2'],
+    wood: '#87623f',
+    trim: '#916a47',
+    doors: ['#8f6844', '#6f9486', '#b56a55', '#6f8da6', '#a0764a'],
     low: ['stone', 'patchy', 'patchy', 'timber'],
     high: ['timber', 'timber', 'timber', 'plaster', 'planks'],
     rise: [0.72, 0.95],
@@ -84,15 +91,17 @@ export const STYLES: Style[] = [
   },
   {
     name: 'stone',
-    stone: ['#d3bf93', '#c4ad80', '#dfcfa8', '#b7a27a', '#cdb58a', '#bfae8c'],
+    stone: ['#cdb891', '#bfa981', '#d8c7a3', '#b5a283', '#cfae88', '#bbae96', '#c9a98d'],
     far: '#cbb68c',
+    mortar: '#ddd0b2',
     roofs: [
-      ['#a8a694', '#9a9988', '#b9b5a2', '#96997e'],
-      ['#98a4b0', '#8a97a5', '#abb5bd', '#8d9a8f'],
-      ['#cbae8b', '#bd9f7d', '#d9bf9e', '#a9a37e'],
-      ['#c4977f', '#b48873', '#d2a88f', '#a59b7c'],
+      ['#97745a', '#838260', '#ab8061', '#8b6d56', '#77785a'],
+      ['#858c92', '#787f86', '#959b9c', '#7e8a80', '#9a7c62'],
+      ['#c3a27c', '#b5946f', '#d0b18b', '#a39a72'],
+      ['#bf7d5d', '#b07052', '#cb8d6b', '#9c8a66'],
     ],
     turf: -1,
+    thatch: -1,
     wall: ['#e7dabb', '#ecd9b4', '#e2d6c2'],
     wood: '#8a7556',
     trim: '#efe6cf',
@@ -123,6 +132,7 @@ export const STYLES: Style[] = [
     name: 'norse',
     stone: ['#9b978d', '#86837b', '#aeaaa0', '#77756f'],
     far: '#928f86',
+    mortar: '#b4b0a5',
     roofs: [
       ['#7f9a45', '#8ea750', '#6d8a3c', '#a3ac58'],
       ['#7d6d63', '#716259', '#8b7a6e', '#665850'],
@@ -130,6 +140,7 @@ export const STYLES: Style[] = [
       ['#a3aaa6', '#959d9a', '#b4b9b2', '#889089'],
     ],
     turf: 0,
+    thatch: -1,
     wall: ['#8a6a50', '#b56a58', '#7c6452', '#c99e68', '#7f9790', '#9a7a5c'],
     wood: '#4a3325',
     trim: '#e9dfc8',

@@ -214,7 +214,7 @@ function portal(p: Plan, low: Face[]) {
       const a = (Math.PI * (i + 0.5)) / n;
       P(
         g,
-        'stone',
+        'block',
         u + Math.cos(a) * (half + 0.1),
         y + Math.sin(a) * (half + 0.1),
         0.06,
@@ -232,7 +232,7 @@ function portal(p: Plan, low: Face[]) {
       for (let i = 0; i < Math.floor(y / 0.27) + 1; i++)
         P(
           g,
-          'stone',
+          'block',
           u + e * (half + 0.1),
           y - 0.14 - i * 0.27,
           0.06,

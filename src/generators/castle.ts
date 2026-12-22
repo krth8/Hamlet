@@ -2,6 +2,7 @@ import type { Matrix4 } from 'three/webgpu';
 import type { House } from '../core/types';
 import { GATE, TOWER, type Corner, type Fort, type Stretch } from '../world/fort';
 import * as D from './details';
+import { blocks } from './masonry';
 import { P, RY, T, any, begin, clear, faces, ground, mul, now, spot } from './kit';
 import { setBorn } from './parts';
 import type { Plan } from './plan';
@@ -20,12 +21,12 @@ function teeth(m: Matrix4, x0: number, x1: number, y: number, z: number) {
     len = x1 - x0,
     n = Math.max(1, Math.round(len / 0.78)),
     r = spot(800, Math.round(x0 * 9 + y));
-  P(m, 'stone', (x0 + x1) / 2, y + 0.2, z, len, 0.42, 0.26, lod ? style.far : style.stone[0]!);
+  P(m, 'block', (x0 + x1) / 2, y + 0.2, z, len, 0.42, 0.26, lod ? style.far : style.stone[0]!);
   for (let i = 0; i < n; i++) {
     const x = x0 + ((i + 0.5) / n) * len;
     P(
       m,
-      'stone',
+      'block',
       x,
       y + 0.6,
       z,
@@ -38,11 +39,11 @@ function teeth(m: Matrix4, x0: number, x1: number, y: number, z: number) {
       0,
       0.95 + r() * 0.1,
     );
-    if (!lod) P(m, 'stone', x, y + 0.84, z, (len / n) * 0.64, 0.08, 0.36, style.stone[2]!);
+    if (!lod) P(m, 'block', x, y + 0.84, z, (len / n) * 0.64, 0.08, 0.36, style.stone[2]!);
   }
   if (lod) return;
   for (let i = 0, k = Math.round(len / 0.52); i < k; i++)
-    P(m, 'stone', x0 + ((i + 0.5) / k) * len, y - 0.14, z - 0.02, 0.2, 0.26, 0.34, any(style.stone, r), 0, 0.25);
+    P(m, 'block', x0 + ((i + 0.5) / k) * len, y - 0.14, z - 0.02, 0.2, 0.26, 0.34, any(style.stone, r), 0, 0.25);
 }
 function ringOfTeeth(m: Matrix4, R: number, y: number) {
   const { style, lod } = now;
@@ -51,9 +52,9 @@ function ringOfTeeth(m: Matrix4, R: number, y: number) {
   for (let k = 0, n = Math.max(6, Math.round(R * 6)); k < n; k++) {
     const g = mul(m, RY((k / n) * 6.283)),
       wide = (6.283 * R) / n;
-    P(g, 'stone', 0, y - 0.12, R + 0.04, wide * 0.55, 0.26, 0.3, any(style.stone), 0, 0.25);
-    P(g, 'stone', 0, y + 0.18, R + 0.06, wide + 0.02, 0.36, 0.26, any(style.stone));
-    P(g, 'stone', 0, y + 0.55, R + 0.06, wide * 0.55, 0.42, 0.28, any(style.stone));
+    P(g, 'block', 0, y - 0.12, R + 0.04, wide * 0.55, 0.26, 0.3, any(style.stone), 0, 0.25);
+    P(g, 'block', 0, y + 0.18, R + 0.06, wide + 0.02, 0.36, 0.26, any(style.stone));
+    P(g, 'block', 0, y + 0.55, R + 0.06, wide * 0.55, 0.42, 0.28, any(style.stone));
   }
 }
 /** A long banner hanging down a wall */
@@ -83,30 +84,25 @@ function stones(
 ) {
   const { style } = now,
     e = Math.sign(z);
-  for (let y = y0, row = 0; y < y1 - 0.2; y += 0.4, row++) {
-    const r = spot(820 + seed, row);
-    for (let x = x0 + (row % 2) * 0.36; x < x1 - 0.2; x += 0.74) {
-      const wide = Math.min(0.72, x1 - x),
-        g = low(x + wide / 2),
-        q = r(),
-        s = r();
-      if (y + 0.4 < g - 0.25 || q > (y < g + 0.5 ? 0.9 : 0.42)) continue;
-      P(
-        m,
-        'stone',
-        x + wide / 2,
-        y + 0.2,
-        z - e * 0.02,
-        wide - 0.04 - s * 0.08,
-        0.37,
-        0.16,
-        any(style.stone, r),
-        0,
-        0,
-        0,
-        0.92 + s * 0.14,
-      );
-    }
+  for (const { x, y, w, h, r } of blocks(x0, x1, y0, y1 - 0.12, 820 + seed, [], { unit: 0.27 })) {
+    const g = low(x),
+      s = r();
+    if (y + h / 2 < g - 0.25 || r() > (y < g + 0.6 ? 0.92 : 0.6)) continue;
+    P(
+      m,
+      'block',
+      x,
+      y,
+      z - e * 0.03,
+      w - 0.045,
+      h - 0.045,
+      0.14 + s * 0.13,
+      any(style.stone, r),
+      (r() - 0.5) * 0.05,
+      (r() - 0.5) * 0.05,
+      (r() - 0.5) * 0.06,
+      0.9 + r() * 0.18,
+    );
   }
 }
 
@@ -144,14 +140,14 @@ function curtain(s: Stretch, k: number, cloth: string) {
         y = top(x),
         low = Math.min(...[-0.5, 0, 0.5].flatMap((e) => [-0.5, 0.5].map((z) => ground(m, x + e * bay, z)))) - 0.4,
         r = spot(840 + k, Math.round(x * 3));
-      P(m, 'box', x, (low + y) / 2, 0, bay + 0.01, y - low, 1, style.far);
-      P(m, 'stone', x, y + 0.03, -0.05, bay + 0.02, 0.12, 1.16, style.stone[2]!, 0, 0, 0, 0.96 + r() * 0.08);
+      P(m, 'box', x, (low + y) / 2, 0, bay + 0.01, y - low, 1, lod ? style.far : style.mortar);
+      P(m, 'block', x, y + 0.03, -0.05, bay + 0.02, 0.12, 1.16, style.stone[2]!, 0, 0, 0, 0.96 + r() * 0.08);
       teeth(m, x - bay / 2, x + bay / 2, y + 0.06, 0.5);
       if (lod) continue;
       for (const z of [-0.5, 0.5])
         stones(m, x - bay / 2, x + bay / 2, low, y, z, (u) => ground(m, u, z), k * 40 + i * 2 + (z > 0 ? 1 : 0));
       if (i % 2 && bay > 1.2) {
-        P(m, 'stone', x, y - 1.05, 0.5, 0.36, 0.8, 0.14, style.stone[2]!);
+        P(m, 'block', x, y - 1.05, 0.5, 0.36, 0.8, 0.14, style.stone[2]!);
         P(m, 'box', x, y - 1.05, 0.56, 0.11, 0.6, 0.06, '#3f3a36');
       }
     }
@@ -171,7 +167,7 @@ function gatehouse(m: Matrix4, y0: number, y1: number, cloth: string) {
   for (const e of [-1, 1]) {
     const x = e * (half + side / 2),
       low = Math.min(...[-1, 1].flatMap((z) => [-0.5, 0.5].map((u) => ground(m, x + u, z)))) - 0.4;
-    P(m, 'box', x, (low + y1) / 2, 0, side, y1 - low, deep, style.far);
+    P(m, 'box', x, (low + y1) / 2, 0, side, y1 - low, deep, lod ? style.far : style.mortar);
     if (!lod)
       for (const z of [-deep / 2, deep / 2])
         stones(m, x - side / 2, x + side / 2, low, y1, z, (u) => ground(m, u, z), 900 + (e + 1) * 2 + (z > 0 ? 1 : 0));
@@ -180,7 +176,7 @@ function gatehouse(m: Matrix4, y0: number, y1: number, cloth: string) {
       for (const z of [-1, 1])
         P(
           m,
-          'stone',
+          'block',
           e * (GATE - (i % 2 ? 0.2 : 0.13)),
           y,
           z * (deep / 2 - (i % 2 ? 0.13 : 0.2)),
@@ -190,14 +186,24 @@ function gatehouse(m: Matrix4, y0: number, y1: number, cloth: string) {
           any(style.stone),
         );
   }
-  P(m, 'box', 0, (crown + y1) / 2, 0, half * 2 + 0.02, y1 - crown, deep, style.far);
+  P(m, 'box', 0, (crown + y1) / 2, 0, half * 2 + 0.02, y1 - crown, deep, lod ? style.far : style.mortar);
   // the shoulders over the arch, and its stones
   for (const e of [-1, 1])
     for (let i = 0; i < 4; i++) {
       const a = ((i + 0.5) / 4) * (Math.PI / 2),
         w = half - Math.cos(a) * half + 0.02,
         h = half / 4;
-      P(m, 'box', e * (half - w / 2), arch + (i + 0.5) * h, 0, w, h + 0.02, deep - 0.05, style.far);
+      P(
+        m,
+        'box',
+        e * (half - w / 2),
+        arch + (i + 0.5) * h,
+        0,
+        w,
+        h + 0.02,
+        deep - 0.05,
+        lod ? style.far : style.mortar,
+      );
     }
   if (!lod)
     for (const z of [-1, 1])
@@ -205,7 +211,7 @@ function gatehouse(m: Matrix4, y0: number, y1: number, cloth: string) {
         const a = (Math.PI * (i + 0.5)) / 11;
         P(
           m,
-          'stone',
+          'block',
           Math.cos(a) * (half + 0.12),
           arch + Math.sin(a) * (half + 0.12),
           z * (deep / 2),
@@ -226,7 +232,7 @@ function gatehouse(m: Matrix4, y0: number, y1: number, cloth: string) {
     if (!lod) P(g, 'cone', i * 0.3, crown - 0.86, 0, 0.1, 0.16, 0.1, IRON, Math.PI);
   }
   for (const y of [crown - 0.55, crown - 0.15]) P(g, 'box', 0, y, 0, half * 2, 0.07, 0.06, IRON);
-  P(m, 'stone', 0, y1 + 0.03, 0, GATE * 2 + 0.1, 0.12, deep + 0.1, style.stone[2]!);
+  P(m, 'block', 0, y1 + 0.03, 0, GATE * 2 + 0.1, 0.12, deep + 0.1, style.stone[2]!);
   const box = faces(m, GATE * 2, deep);
   for (const f of box) teeth(f.m, -f.len / 2, f.len / 2, y1 + 0.06, -0.02);
   for (const s of [0, 2]) {

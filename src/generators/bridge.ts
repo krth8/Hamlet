@@ -3,7 +3,7 @@ import { H, W, samp } from '../core/grid';
 import { clamp, mix, pick, rng } from '../core/math';
 import type { Pt, Rand, Stroke } from '../core/types';
 import { frame, put, setBorn } from './parts';
-import { STONE } from './style';
+import { MORTAR, STONE } from './style';
 
 /** Where a bridge goes and how high it is: along it, `t` runs from 0 to 1 */
 export function deck(pts: Pt[]) {
@@ -55,17 +55,17 @@ export function bridge(line: Pt[], seed: number, b?: number, wood = false) {
     if (Math.abs(q) < 1) u = Math.max(u, wl - 0.15 + (dm - 0.42 - wl + 0.15) * Math.sqrt(1 - q * q));
     u = Math.min(u, y - 0.3);
     frame(p[0], 0, p[1], ry);
-    if (y - 0.12 > u) put('box', 0, (y - 0.1 + u) / 2, 0, wid * 2 - 0.12, y - 0.1 - u, 0.37, '#8d806c', dl);
+    if (y - 0.12 > u) put('box', 0, (y - 0.1 + u) / 2, 0, wid * 2 - 0.12, y - 0.1 - u, 0.37, MORTAR, dl);
     for (const e of [-1, 1]) {
       for (let v = y - 0.16, row = 0; v > u - 0.05; v -= 0.23, row++)
         put(
-          'stone',
+          'block',
           e * (wid - 0.04),
           v,
           row % 2 ? 0.08 : -0.08,
-          0.17 + r() * 0.06,
-          0.215,
-          0.36,
+          0.15 + r() * 0.12,
+          0.17 + r() * 0.055,
+          0.27 + r() * 0.09,
           pick(STONE, r),
           dl + 0.1 + r() * 0.1,
           0,
@@ -74,7 +74,7 @@ export function bridge(line: Pt[], seed: number, b?: number, wood = false) {
           0.9 + r() * 0.2,
         );
       put(
-        'stone',
+        'block',
         e * (wid - 0.02),
         y + 0.17,
         0,
@@ -89,11 +89,11 @@ export function bridge(line: Pt[], seed: number, b?: number, wood = false) {
         0.98 + r() * 0.14,
       );
       if (i % 5 == 0 || i == n - 1)
-        put('stone', e * (wid - 0.02), y + 0.26, 0, 0.32, 0.62, 0.32, STONE[2], dl + 0.35, 0, 0, 0, 1.05);
+        put('block', e * (wid - 0.02), y + 0.26, 0, 0.32, 0.62, 0.32, STONE[2], dl + 0.35, 0, 0, 0, 1.05);
     }
     for (const e of [-1, 0, 1])
       put(
-        'stone',
+        'block',
         e * 0.4,
         y - 0.02,
         e ? 0.05 : -0.06,
@@ -128,7 +128,7 @@ export function bridge(line: Pt[], seed: number, b?: number, wood = false) {
       frame(x, y, z, ry);
       for (const e of [-1, 1])
         put(
-          'stone',
+          'block',
           e * (wid + 0.03),
           0,
           0,

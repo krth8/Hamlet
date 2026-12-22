@@ -47,27 +47,29 @@ function stairs(f: Stroke) {
     i = j;
     if (!dry[j]) continue;
     frame((x0 + x1) / 2, 0, (z0 + z1) / 2, turn);
-    // two or three stones make a step
-    const wide = 1.36 + r() * 0.16,
-      parts = r() < 0.55 ? 2 : 3;
-    for (let k = 0, u = -wide / 2; k < parts; k++) {
-      const w = k === parts - 1 ? wide / 2 - u : (wide / parts) * (0.75 + r() * 0.5),
-        deep = run + 0.12 + r() * 0.07,
-        tall = top - low + 0.22;
+    // a few stones of all sizes make a step, none quite level with the next
+    const wide = 1.3 + r() * 0.24,
+      tall = top - low + 0.22,
+      odd = Array.from({ length: 2 + Math.floor(r() * 3) }, () => 0.45 + r()),
+      all = odd.reduce((n, v) => n + v, 0);
+    let u = -wide / 2;
+    for (const v of odd) {
+      const w = (v / all) * wide,
+        deep = run + 0.1 + r() * 0.16;
       put(
-        'stone',
+        'block',
         u + w / 2,
-        top - tall / 2 + (r() - 0.5) * 0.03,
-        0,
-        w - 0.02,
+        top - tall / 2 + (r() - 0.6) * 0.055,
+        (r() - 0.5) * 0.09,
+        w - 0.03,
         tall,
         deep,
         pick(TREADS, r),
         wait,
-        0,
+        (r() - 0.5) * 0.05,
+        (r() - 0.5) * 0.14,
         (r() - 0.5) * 0.06,
-        (r() - 0.5) * 0.03,
-        0.94 + r() * 0.14,
+        0.9 + r() * 0.2,
       );
       u += w;
     }
@@ -76,7 +78,7 @@ function stairs(f: Stroke) {
       if (r() < 0.5) {
         const s = 0.24 + r() * 0.22;
         put(
-          'stone',
+          'block',
           e * (wide / 2 + s * 0.4),
           (top + low) / 2 + s * 0.12,
           (r() - 0.5) * 0.2,

@@ -182,7 +182,7 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
     for (let k = 0; k < 9; k++)
       P(
         g,
-        'stone',
+        'block',
         -1.05 + (k % 3) * 0.3,
         h + 0.12 + Math.floor(k / 3) * 0.22,
         0.4,

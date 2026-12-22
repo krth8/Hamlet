@@ -106,7 +106,7 @@ function fence(line: Pt[], kind: number, seed: number) {
     if (kind === STONES) {
       for (let row = 0; row < 3; row++)
         put(
-          'stone',
+          'block',
           (r() - 0.5) * 0.06,
           0.06 + row * 0.2,
           (row % 2 ? 0.1 : -0.1) + (r() - 0.5) * 0.05,
@@ -122,7 +122,7 @@ function fence(line: Pt[], kind: number, seed: number) {
         );
       if (r() < 0.75)
         put(
-          'stone',
+          'block',
           0,
           0.68,
           0,
@@ -194,7 +194,7 @@ function gateway(a: Pt, b: Pt, kind: number, wait: number, r: Rand) {
     if (kind === STONES)
       for (let k = 0; k < 4; k++)
         put(
-          'stone',
+          'block',
           0,
           0.12 + k * 0.27,
           0,

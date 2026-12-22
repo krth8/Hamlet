@@ -113,11 +113,11 @@ describe('paths and rocks', () => {
       s: 1,
     });
     build();
-    expect(batches.stone.count).toBe(0);
+    expect(batches.block.count).toBe(0);
     cliff();
     const before = samp(B, -3, 0.5) - samp(B, -3, -0.5);
     build();
-    expect(batches.stone.count).toBeGreaterThan(12);
+    expect(batches.block.count).toBeGreaterThan(12);
     expect(Math.abs(samp(H, -3, 0.5) - samp(H, -3, -0.5))).toBeLessThanOrEqual(Math.abs(before) + 0.05);
     const once = H.slice();
     st.houses.push({ ...cottage(-14, 5), s: 9 });
@@ -245,7 +245,7 @@ describe('generators', () => {
       s: 1,
     });
     build();
-    expect(batches.stone.count).toBe(0);
+    expect(batches.block.count).toBe(0);
     st.streams.push({
       p: [
         [0, -8],
@@ -255,7 +255,7 @@ describe('generators', () => {
       s: 2,
     });
     build();
-    expect(batches.stone.count).toBeGreaterThan(100);
+    expect(batches.block.count).toBeGreaterThan(100);
   });
 });
 

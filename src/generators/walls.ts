@@ -1,5 +1,6 @@
 import type { Matrix4 } from 'three/webgpu';
 import { P, any, faces, ground, now, spot } from './kit';
+import { blocks } from './masonry';
 import type { Plan } from './plan';
 import type { Wall } from './style';
 
@@ -82,47 +83,72 @@ function rubble(
     if (patchy) core(m, w + 0.04, d + 0.04, 0.4, y1, now.wall, pass);
     return;
   }
-  core(m, w - 0.06, d - 0.06, y0, y1, patchy ? now.wall : '#8f8064', pass);
+  core(m, w - 0.02, d - 0.02, y0, y1, patchy ? now.wall : style.mortar, pass);
   for (const f of faces(m, w, d)) {
-    for (let y = y0, row = 0; y < y1 - 0.06; row++) {
-      const r = spot(f.s + 1 + Math.round(y1 * 7), row),
-        h = Math.min(y1 - y, 0.17 + r() * 0.13);
+    // the corners are shared, so the stones of two sides take turns at reaching around them
+    const end = f.len / 2 + 0.05;
+    for (const { x, y, w: k, h, r } of blocks(-end, end, y0, y1, now.h.s + f.s * 7, gaps[f.s])) {
       // nothing is seen of the stones under the ground
-      const deep = (u: number) => y + h < -0.25 && y + h < ground(f.m, u, 0.1) - 0.1;
-      for (const [a, b] of runs(f.len + 0.06, y + h / 2, gaps[f.s]))
-        for (let u = a, i = 0; u < b - 0.02; i++) {
-          let k = i ? 0.24 + r() * 0.4 : row % 2 ? 0.52 : 0.3;
-          if (b - u - k < 0.24) k = b - u;
-          const x = u + k / 2;
-          u += k;
-          if (deep(x)) continue;
-          if (patchy && y > 0.42 && Math.abs(x) < f.len / 2 - 0.3)
-            if (Math.sin(x * 2.1 + f.s * 3 + now.h.s) * Math.sin(y * 2.6 + f.s) < 0.5) continue;
-          P(
-            f.m,
-            'stone',
-            x,
-            y + h / 2,
-            0,
-            k - 0.025,
-            h - 0.02,
-            0.15 + r() * 0.08,
-            any(style.stone, r),
-            0,
-            0,
-            (r() - 0.5) * 0.03,
-            0.9 + r() * 0.2,
-          );
-        }
-      y += h;
+      if (y + h / 2 < -0.25 && y + h / 2 < ground(f.m, x, 0.1) - 0.1) continue;
+      if (patchy && y > 0.5 && Math.abs(x) < f.len / 2 - 0.3)
+        if (Math.sin(x * 2.1 + f.s * 3 + now.h.s) * Math.sin(y * 2.6 + f.s) < 0.5) continue;
+      P(
+        f.m,
+        'block',
+        x,
+        y,
+        0,
+        k - 0.035,
+        h - 0.035,
+        // some stand further out of the mortar than others
+        0.1 + r() * 0.15,
+        any(style.stone, r),
+        (r() - 0.5) * 0.06,
+        (r() - 0.5) * 0.06,
+        (r() - 0.5) * 0.07,
+        0.9 + r() * 0.2,
+      );
     }
   }
 }
 
-function plaster(m: Matrix4, w: number, d: number, y0: number, y1: number) {
+/** Where the plaster has come off, the stones behind it show */
+function worn(m: Matrix4, w: number, d: number, y0: number, y1: number, gaps: Gaps) {
+  const { style, lod } = now;
+  if (lod || style.name !== 'tale') return;
+  for (const f of faces(m, w, d)) {
+    const r = spot(f.s + 51, Math.round(y0 * 3));
+    if (r() > 0.55) continue;
+    const u = (r() - 0.5) * f.len * 0.8,
+      v = y0 + r() * (y1 - y0) * 0.7,
+      wide = 0.35 + r() * 0.35;
+    for (const b of blocks(-f.len / 2 + 0.2, f.len / 2 - 0.2, y0 + 0.1, y1 - 0.15, now.h.s + f.s * 7, gaps[f.s], {
+      unit: 0.19,
+    }))
+      if (Math.hypot((b.x - u) / 1.3, b.y - v) < wide)
+        P(
+          f.m,
+          'block',
+          b.x,
+          b.y,
+          0,
+          b.w - 0.03,
+          b.h - 0.03,
+          0.05 + b.r() * 0.03,
+          any(style.stone, b.r),
+          0,
+          0,
+          (b.r() - 0.5) * 0.06,
+          1.04,
+        );
+  }
+}
+
+function plaster(m: Matrix4, w: number, d: number, y0: number, y1: number, gaps: Gaps) {
   const { style, lod } = now;
   P(m, 'box', 0, (y0 + y1) / 2, 0, w, y1 - y0, d, now.wall);
   if (lod > 1) return;
+  worn(m, w, d, y0, y1, gaps);
   // dressed stones up the corners
   const step = lod ? 0.6 : 0.3;
   for (const f of faces(m, w, d))
@@ -130,7 +156,7 @@ function plaster(m: Matrix4, w: number, d: number, y0: number, y1: number) {
       for (const e of [-1, 1])
         P(
           f.m,
-          'stone',
+          'block',
           e * (f.len / 2 - (i % 2 ? 0.16 : 0.09)),
           y + step / 2,
           0,
@@ -149,6 +175,7 @@ function timber(m: Matrix4, w: number, d: number, y0: number, y1: number, gaps: 
   const { style, lod } = now,
     h = y1 - y0;
   P(m, 'box', 0, y0 + h / 2, 0, w, h, d, now.wall);
+  worn(m, w, d, y0, y1, gaps);
   for (const f of faces(m, w, d)) {
     const r = spot(f.s + 11, Math.round(y0)),
       n = Math.max(2, Math.round(f.len / 1.05)),
@@ -271,6 +298,6 @@ export function storey(
   if (foot) rubble(m, w + 0.1, d + 0.1, y0 - foot, y0 + sill, gaps, pass, false);
   if (kind === 'logs') logs(m, w, d, y0 + sill, y1, gaps, pass);
   else if (kind === 'planks') planks(m, w, d, y0 + sill, y1, gaps, pass);
-  else if (kind === 'plaster') plaster(m, w, d, y0 + sill, y1);
+  else if (kind === 'plaster') plaster(m, w, d, y0 + sill, y1, gaps);
   else timber(m, w, d, y0 + sill, y1, gaps, !!o.over);
 }

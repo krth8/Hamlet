@@ -2,6 +2,8 @@ import * as T from 'three/webgpu';
 import { noise } from '../core/math';
 import { changedFrom } from '../generators/build';
 import { batches, partNames, type PartName } from '../generators/parts';
+import { FLAT, UNIT } from '../generators/masonry';
+import { vn } from './glsl';
 import { dress, patch, type Gloss, type Look } from './patch';
 import { U, glassMat, glow, scene } from './stage';
 import {
@@ -88,7 +90,9 @@ const part: Bit = varyingProperty('vec3', 'vPart'),
   face: Bit = varyingProperty('vec3', 'vFace'),
   size: Bit = varyingProperty('vec3', 'vSize'),
   axes: Bit[] = [0, 1, 2].map((i) => varyingProperty('vec3', 'vAxis' + i)),
-  shadeOf: Bit = varyingProperty('float', 'vShade');
+  shadeOf: Bit = varyingProperty('float', 'vShade'),
+  /** a number that belongs to this part alone */
+  own: Bit = varyingProperty('float', 'vOwn');
 
 /** New parts pop up: from nothing to a little too big, and back */
 function grown(p: Bit) {
@@ -116,6 +120,27 @@ const stand =
     }
     return place(p, I, n);
   };
+/** Pulls every corner a little out of place, by `far` at most, another way for each part. Call it from `stand`. */
+const uneven = (far: Bit) => (p: Bit, I: Bit) => {
+  const at = I.element(3).xyz,
+    side = sign(positionGeometry).toVar();
+  own.assign(fract(dot(at, vec3(3.17, 5.71, 4.43))));
+  const k = side.x.mul(1.7).add(side.y.mul(3.1)).add(side.z.mul(5.3)).add(own.mul(61)).toVar(),
+    long = vec3(length(I.element(0).xyz), length(I.element(1).xyz), length(I.element(2).xyz));
+  p.addAssign(
+    fract(sin(k.mul(vec3(12.99, 78.23, 37.72))).mul(4375.85))
+      .sub(0.5)
+      .mul(2)
+      .mul(min(vec3(far), long.mul(0.12)))
+      .div(long.max(1e-3)),
+  );
+  return 1;
+};
+/** Two takes of noise over the surface of a part, `fine` grains to the metre */
+const grain = (fine: number): Bit => {
+  const q = part.mul(size).mul(fine).add(own.mul(90)).toVar();
+  return vec2(vn(q.xy.add(q.z.mul(0.7))), vn(q.zy.add(q.x.mul(0.7)).add(31)));
+};
 /** From the space of the part to that of the camera */
 const seen = (n: Bit): Bit => normalize(axes[0].mul(n.x).add(axes[1].mul(n.y)).add(axes[2].mul(n.z)));
 const rims = (wide: number): Bit =>
@@ -133,15 +158,35 @@ const pop: Look = { at: stand(), color: () => shadeOf },
       return shadeOf.mul(max(e.x, max(e.y, e.z)).mul(-0.3).add(1));
     },
   };
-/** Where the straight sides of a tile end and its rounded foot begins, and how long the foot is */
-const FOOT = 0.18,
-  TOE = 0.5 - FOOT;
-/** A roof tile with a rounded foot at +z. The underside and the hidden end are left out. */
+/** Hewn stone: round at the edges, with dents and lighter chips */
+const hewn: Look = {
+  at: stand(uneven(0.028), true),
+  normal() {
+    const g = grain(7).sub(0.5).toVar(),
+      round = rims(0.075);
+    return seen(face.add(sign(part).mul(round).mul(0.7)).add(vec3(g.x, g.y, g.x.sub(g.y)).mul(0.38)));
+  },
+  color() {
+    const g = grain(4.5).toVar(),
+      e = rims(0.03).toVar(),
+      pit = ss(0.7, 0.86, grain(19).x);
+    return shadeOf
+      .mul(g.x.mul(0.2).add(g.y.mul(0.1)).add(0.86))
+      .mul(max(e.x, max(e.y, e.z)).mul(-0.16).add(1))
+      .mul(pit.mul(-0.13).add(1));
+  },
+};
+/** A roof tile, square with its corners worn off at the foot (+z). The underside and the hidden end are left out. */
 function shingle() {
-  const line: [number, number][] = [[0.5, -0.5]];
-  for (let i = 0; i <= 6; i++) line.push([Math.cos((i / 6) * Math.PI) * 0.5, FOOT + Math.sin((i / 6) * Math.PI) * TOE]);
-  line.push([-0.5, -0.5]);
-  const p: number[] = [],
+  const line: [number, number][] = [
+      [0.5, -0.5],
+      [0.5, 0.44],
+      [0.42, 0.5],
+      [-0.42, 0.5],
+      [-0.5, 0.44],
+      [-0.5, -0.5],
+    ],
+    p: number[] = [],
     n: number[] = [];
   for (let i = 1; i < line.length - 1; i++)
     for (const [x, z] of [line[0]!, line[i + 1]!, line[i]!]) {
@@ -150,7 +195,8 @@ function shingle() {
     }
   for (let i = 0; i < line.length - 1; i++) {
     const [a, b] = line[i]!,
-      [c, d] = line[i + 1]!;
+      [c, d] = line[i + 1]!,
+      l = Math.hypot(d - b, a - c);
     for (const [x, y, z] of [
       [a, -0.5, b],
       [a, 0.5, b],
@@ -160,7 +206,6 @@ function shingle() {
       [c, -0.5, d],
     ] as const) {
       p.push(x, y, z);
-      const l = Math.hypot(d - b, a - c);
       n.push((d - b) / l, 0, (a - c) / l);
     }
   }
@@ -170,27 +215,79 @@ function shingle() {
   return g;
 }
 /** Soft and a little domed, like baked clay, with an edge that catches the light */
-const clay: Look = (() => {
-  const foot = () => {
-    const low = max(0, part.z.sub(FOOT)).div(TOE).toVar(),
-      side = part.x.mul(2).toVar(),
-      v = vec2(side, low).toVar();
-    return { low, side, v, rim: max(0, length(v).oneMinus()).mul(size.x).mul(0.5) };
-  };
-  return {
-    at: stand(undefined, true),
-    // the course above shades the top of the tile
-    color: () =>
-      shadeOf
-        .mul(mix(0.78, 1.04, ss(-0.45, 0.25, part.z)))
-        .mul(ss(0, 0.02, foot().rim).oneMinus().mul(face.y).mul(-0.2).add(1)),
-    normal() {
-      const { low, side, v, rim } = foot(),
-        out = normalize(v.add(vec2(1e-4, 0))).mul(ss(0, 0.05, rim).oneMinus().mul(0.8));
-      return seen(face.add(vec3(side.mul(0.22).add(out.x), 0, low.mul(0.2).add(out.y)).mul(face.y)));
-    },
-  };
-})();
+const clay: Look = {
+  at: stand(uneven(0.03), true),
+  // the course above shades the top of the tile
+  color() {
+    const e = rims(0.02).toVar(),
+      g = grain(6).toVar();
+    return shadeOf
+      .mul(mix(0.78, 1.04, ss(-0.45, 0.25, part.z)))
+      .mul(max(e.x, e.z).mul(face.y).mul(-0.18).add(1))
+      .mul(g.x.mul(0.16).add(0.92));
+  },
+  normal() {
+    const g = grain(6).sub(0.5).toVar(),
+      edge = sign(part).mul(rims(0.05)).mul(0.8);
+    return seen(
+      face
+        .add(vec3(part.x.mul(0.36), 0, part.z.max(0).mul(0.3)).mul(face.y))
+        .add(vec3(edge.x, 0, edge.z))
+        .add(vec3(g.x, 0, g.y).mul(0.4)),
+    );
+  },
+};
+/** A flat bundle of straw, thinner towards the ridge, whose foot at +z is cut unevenly */
+function bundle() {
+  const g = new T.BoxGeometry(1, 1, 1, 30, 1, 1),
+    p = g.attributes.position!;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      foot = p.getZ(i) > 0;
+    if (foot)
+      p.setZ(
+        i,
+        0.5 -
+          0.13 * Math.abs(Math.sin(x * 97 + 1.3) * Math.cos(x * 31)) -
+          (p.getY(i) < 0 ? 0.1 : 0) -
+          Math.abs(x) * 0.05,
+      );
+    else p.setY(i, p.getY(i) * 0.5);
+  }
+  // the coats melt into one another
+  const flat = g.toNonIndexed(),
+    n = flat.attributes.normal!;
+  for (let i = 0; i < n.count; i++) if (n.getZ(i) > 0.5) n.setXYZ(i, 0, 0.75, 0.66);
+  return flat;
+}
+const straws: Look = {
+  at: stand(uneven(0.015), true),
+  color() {
+    const q = part.mul(size).toVar(),
+      // straws lie down the roof, side by side, in tufts that bend a little
+      x = q.x.add(vn(vec2(q.x.mul(3), q.z.mul(4).add(own.mul(50)))).mul(0.07)).toVar(),
+      a = vn(vec2(x.mul(85).add(own.mul(70)), q.z.mul(3.2))).toVar(),
+      b = vn(vec2(x.mul(24).add(own.mul(30)), q.z.mul(2.1).add(9))).toVar(),
+      wear = vn(vec2(q.x.mul(2.2).add(own.mul(20)), q.z.mul(2.6)));
+    return shadeOf
+      .mul(a.mul(0.42).add(b.mul(0.34)).add(wear.mul(0.16)).add(0.56))
+      .mul(ss(0.5, -0.4, part.y).mul(abs(face.z)).mul(-0.3).add(1));
+  },
+  normal() {
+    const q = part.mul(size).toVar();
+    return seen(
+      face.add(
+        vec3(
+          vn(vec2(q.x.mul(30).add(own.mul(70)), q.z.mul(2)))
+            .sub(0.5)
+            .mul(0.55),
+          0,
+          0,
+        ),
+      ),
+    );
+  },
+};
 const leaf: Look = {
   color: () => shadeOf,
   at: stand((p, I) => {
@@ -316,17 +413,50 @@ const pane: Look = {
       .add(U.sunC.mul(pow(s, 60).mul(1.4).add(pow(s, 8).mul(0.22))));
   },
 };
-/** Bricks and tiles painted on one flat surface. The kind says how the pattern wraps. */
+/** Stones and tiles painted on one flat surface. The kind says how the pattern wraps. */
 const clad = (kind: 'wall' | 'slab' | 'drum' | 'spire'): Look => ({
   at: stand(undefined, true),
   color() {
     const up = part.y.add(0.5).mul(size.y),
       turn = atan(part.x, part.z),
-      [zx, zy] = kind === 'slab' ? [0.31, 0.33] : kind === 'spire' ? [0.33, 0.3] : [0.47, 0.245];
+      own2 = (v: Bit): Bit => fract(sin(dot(v, vec2(12.99, 78.23))).mul(43758.5));
+    if (kind === 'wall' || kind === 'drum') {
+      // the same large and small squares as up close
+      const q = (
+          kind === 'wall'
+            ? vec2(select(abs(face.x).greaterThan(0.5), part.z.mul(size.z), part.x.mul(size.x)), up).div(
+                vec2(UNIT, UNIT * FLAT),
+              )
+            : vec2(
+                turn
+                  .div(2 * Math.PI)
+                  .mul(floor(size.x.mul(Math.PI / UNIT / 5).add(0.5)).max(1))
+                  .mul(5),
+                up.div(UNIT * FLAT),
+              )
+        ).toVar(),
+        cell = floor(q).toVar(),
+        k = floor(cell.x.add(cell.y.mul(3)).mod(5).add(0.5)).toVar(),
+        small = k.equal(2),
+        // which quarter of a large square this is
+        corner = select(
+          small,
+          vec2(0),
+          vec2(select(k.equal(1).or(k.equal(4)), 1, 0), select(k.greaterThan(2.5), 1, 0)),
+        ),
+        from = cell.sub(corner).toVar(),
+        wide = select(small, 1, 2),
+        at = q.sub(from).toVar(),
+        f = min(at, vec2(wide).sub(at))
+          .mul(vec2(UNIT, UNIT * FLAT))
+          .toVar(),
+        far = ss(0.25, 0.9, fwidth(q.y)),
+        joint = ss(0.02, 0.045, min(f.x, f.y)).oneMinus();
+      return shadeOf.mul(mix(mix(own2(from).mul(0.3).add(0.82), 1.16, joint), 0.99, far));
+    }
+    const [zx, zy] = kind === 'slab' ? [0.31, 0.33] : [0.33, 0.3];
     let q: Bit;
-    if (kind === 'wall') q = vec2(select(abs(face.x).greaterThan(0.5), part.z.mul(size.z), part.x.mul(size.x)), up);
-    else if (kind === 'drum') q = vec2(turn.mul(size.x).mul(0.5), up);
-    else if (kind === 'slab') q = vec2(part.x.mul(size.x), part.z.mul(size.z).add(9));
+    if (kind === 'slab') q = vec2(part.x.mul(size.x), part.z.mul(size.z).add(9));
     else {
       const down = size.y.sub(up).toVar();
       q = vec2(
@@ -342,32 +472,22 @@ const clad = (kind: 'wall' | 'slab' | 'drum' | 'spire'): Look => ({
     q = q.div(vec2(zx, zy)).toVar();
     const far = ss(0.25, 0.9, fwidth(q.y)).toVar();
     q.x.addAssign(floor(q.y).mod(2).mul(0.5));
+    // no seam is quite where it should be
+    q.x.addAssign(sin(q.x.mul(2.4).add(floor(q.y).mul(5.1))).mul(0.16));
     const f = float(0.5)
-      .sub(abs(fract(q).sub(0.5)))
-      .toVar();
-    // rounded feet, like the tiles seen up close
-    if (kind === 'slab')
-      f.y.assign(
-        min(
-          f.y,
-          max(
-            0,
-            fract(q.y)
-              .oneMinus()
-              .sub(pow(abs(fract(q.x).mul(2).sub(1)).max(1e-4), 3).mul(0.4)),
-          ),
-        ),
-      );
-    const gap = ss(0.02, 0.05, min(f.x.mul(zx), f.y.mul(zy))).oneMinus(),
-      own = fract(sin(dot(floor(q), vec2(12.99, 78.23))).mul(43758.5));
-    return shadeOf.mul(mix(own.mul(0.3).add(0.84).mul(gap.mul(-0.38).add(1)), 0.92, far));
+        .sub(abs(fract(q).sub(0.5)))
+        .toVar(),
+      gap = ss(0.02, 0.05, min(f.x.mul(zx), f.y.mul(zy))).oneMinus();
+    return shadeOf.mul(mix(own2(floor(q)).mul(0.3).add(0.84).mul(gap.mul(-0.38).add(1)), 0.92, far));
   },
 });
 const box = () => new T.BoxGeometry(1, 1, 1);
 /** Shape, shader and how it glints */
 const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
   stone: [box(), bevel, [0.1, 18]],
-  tile: [shingle(), clay, [0.2, 22]],
+  block: [box(), hewn, [0.09, 14]],
+  thatch: [bundle(), straws, [0.08, 10, 1]],
+  tile: [shingle(), clay, [0.13, 18]],
   box: [box(), pop, [0.08, 16]],
   glass: [box(), pane],
   gable: [gable, pop],
