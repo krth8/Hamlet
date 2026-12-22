@@ -456,20 +456,55 @@ input::-moz-range-thumb {
   display: flex;
   justify-content: center;
   gap: 4px;
-  width: 100%;
-  margin-bottom: 4px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid var(--hair);
-}
-#tabs:not(:has(~ :not([hidden]))) {
-  margin: 0;
-  padding: 0;
-  border: 0;
+  align-self: stretch;
+  /* a darker strip out to the hairline, which the chosen tab rises from */
+  margin: -1px -3px 5px;
+  padding: 5px 6px 0;
+  background: #d9c598;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 7px 7px 0 0;
 }
 #sub #tabs button {
-  width: 58px;
+  width: 64px;
+  height: 42px;
+  border: 2px solid #0000;
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
 }
-#sub #tabs [aria-pressed='true'],
+#sub #tabs [aria-pressed='true'] {
+  z-index: 1;
+  height: 44px;
+  margin-bottom: -2px;
+  color: inherit;
+  background: var(--paper);
+  border-color: var(--ink);
+}
+/* nothing under them to open */
+#tabs:not(:has(~ :not([hidden]))) {
+  margin-bottom: -1px;
+  border-bottom: 0;
+  border-radius: 7px;
+}
+/* what is not chosen steps back */
+#tools svg:last-child,
+#tabs svg {
+  transition:
+    transform 0.4s cubic-bezier(0.3, 1.35, 0.5, 1),
+    filter 0.2s,
+    opacity 0.2s;
+}
+#tools [aria-pressed='false'] svg:last-child,
+#tabs [aria-pressed='false'] svg {
+  filter: grayscale(0.85);
+  opacity: 0.55;
+}
+@media (hover: hover) {
+  #tools button:hover svg:last-child,
+  #tabs button:hover svg {
+    filter: none;
+    opacity: 1;
+  }
+}
 #sub #trades [aria-pressed='true'] {
   color: inherit;
   background: #dda63f88;
