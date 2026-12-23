@@ -7,9 +7,9 @@ export type Season = Exclude<YearMode, 'auto'>;
 export const SKYMODES = ['auto', 'fair', 'rain'] as const;
 export type SkyMode = (typeof SKYMODES)[number];
 export type Sky = Exclude<SkyMode, 'auto'>;
-/** Seconds: from one shower to the next, and how long each season is */
-const BETWEEN = 200,
-  LONG: Record<Season, number> = { summer: 800, autumn: 500, winter: 500 },
+/** Seconds: from one shower to the next, about one in a day, and how long each season is */
+const BETWEEN = 1300,
+  LONG: Record<Season, number> = { summer: 2700, autumn: 1800, winter: 1800 },
   r = Math.random;
 let year: YearMode = 'auto',
   sky: SkyMode = 'auto',
@@ -25,12 +25,14 @@ export const skyNow = (): Sky => (run.falls ? 'rain' : 'fair');
 function become(s: Season, falls = run.falls) {
   run.winter = s === 'winter';
   run.autumn = s === 'autumn';
+  // most of them are light ones
+  if (falls && !run.falls) run.pour = sky === 'rain' ? 1 : 0.35 + 0.65 * r() ** 1.5;
   run.falls = falls;
   // people mind the rain, but not the snow
   run.rain = falls && !run.winter;
 }
 const lasts = (s: Season) => LONG[s] * (0.85 + r() * 0.3),
-  wait = () => (run.falls ? 45 + r() * 40 : BETWEEN * (0.6 + r()) * (run.autumn || run.winter ? 0.6 : 1));
+  wait = () => (run.falls ? 50 + r() * 50 : BETWEEN * (0.6 + r()) * (run.autumn || run.winter ? 0.6 : 1));
 /** The player chooses: one season for good, or one after the other */
 export function turnYear(to: YearMode) {
   year = to;
@@ -40,6 +42,7 @@ export function turnYear(to: YearMode) {
 export function turnSky(to: SkyMode) {
   sky = to;
   if (to !== 'auto') become(season(), to === 'rain');
+  if (to === 'rain') run.pour = 1;
   shower = wait();
 }
 export const packSky = () => [YEARMODES.indexOf(year), YEARMODES.indexOf(season()), SKYMODES.indexOf(sky)] as const;

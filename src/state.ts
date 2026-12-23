@@ -10,6 +10,8 @@ export const run = {
   winter: false,
   autumn: false,
   falls: false,
+  /** how hard, from 0 to 1 */
+  pour: 1,
   /** it rains */
   rain: false,
   /** seconds, the same as the shaders have */

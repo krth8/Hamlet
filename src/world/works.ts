@@ -117,7 +117,12 @@ function* all(st: Village, k: Known): Generator<[string, Seen]> {
   for (const l of st.lamps)
     yield [
       'l' + l.s,
-      { sig: [r(l.x), r(l.z), l.k].join(), born: l.born ?? -99, at: [l.x, l.z], of: () => LAMP[l.k ?? 0]! },
+      {
+        sig: [r(l.x), r(l.z), l.k, r((l.a ?? 0) * 4)].join(),
+        born: l.born ?? -99,
+        at: [l.x, l.z],
+        of: () => LAMP[l.k ?? 0]!,
+      },
     ];
   for (const f of st.fun)
     yield [

@@ -1,6 +1,7 @@
 import { GAP, along, bend, joints, nearestOn, round, supple } from '../core/bend';
 import { treeId, woodsOf } from '../core/forest';
 import { curve } from '../core/curves';
+import { facing, lampTurn } from '../core/facing';
 import { outside } from '../core/terrain';
 import { clamp } from '../core/math';
 import { EDGE, samp, H, W, tilesNear } from '../core/grid';
@@ -18,6 +19,7 @@ import {
   from,
   gradeOf,
   isWork,
+  longOf,
   moor,
   plot,
   rim,
@@ -348,12 +350,22 @@ const FOOT: Pt[] = [
   [0, 0],
   ...Array.from({ length: 12 }, (_, i): Pt => [Math.sin(i * 2.4) * (1 + i / 5), Math.cos(i * 2.4) * (1 + i / 5)]),
 ];
+const ASIDE = [2.5, 5].flatMap((d) => upTo(8).map((k): Pt => [Math.sin(k * 0.785) * d, Math.cos(k * 0.785) * d]));
 export const settleAt = (f: Fun, x: number, z: number, a = f.a) => !fitAt(f, x, z, a);
 /** The same, but where it cannot be it is seen as a ghost with what it needs. True when it is in its place. */
 export function tryAt(f: Fun, x: number, z: number, a = f.a): boolean {
   const need = fitAt(f, x, z, a);
-  if (need) haunt({ ...f, x, z, a }, need, settleAt);
-  else lay();
+  // the shore may be good a few steps to the side
+  if (need && ashore(f)) for (const [u, v] of ASIDE) if (settleAt(f, x + u, z + v)) return (lay(), true);
+  if (need) {
+    // it is held as it would stand: at the shore if it has come to one, and else turned to what it is looking for
+    const at = (ashore(f) && moor(x, z, longOf(f))) || {
+      x,
+      z,
+      a: isWork(f) || ashore(f) ? (facing(f, x, z, a) ?? a) : a,
+    };
+    haunt({ ...f, ...at }, need, settleAt);
+  } else lay();
   return !need;
 }
 /** Is a point on what stands there? */
@@ -389,8 +401,11 @@ const leisure = (f: Fun): Thing => ({
       kind: 'move',
       at: () => on(f.x, f.z),
       pull() {
-        const { x, z } = f;
-        return (dx, dz) => void tryAt(f, x + dx, z + dz);
+        const { x, z, a } = f,
+          // turned by hand it stays as it is, and else it goes on looking to what is around it
+          own = facing(f, x, z, a),
+          free = own === null || Math.cos(own - a) > 0.999;
+        return (dx, dz) => void tryAt(f, x + dx, z + dz, (free ? facing(f, x + dx, z + dz, a) : null) ?? a);
       },
     },
     ...(ashore(f)
@@ -464,7 +479,8 @@ export function thingAt(q: Hit): Thing | null {
     for (const [x, z] of p) t = Math.min(t, meets(sight, x, z, height(x, z), tall, r + slack));
     return t;
   };
-  for (const l of st.lamps)
+  for (const l of st.lamps) {
+    const arm = (): Pt => [l.x + Math.cos(lampTurn(l)) * 1.5, l.z - Math.sin(lampTurn(l)) * 1.5];
     add(meets(sight, l.x, l.z, samp(H, l.x, l.z), 2.1, 0.4 + slack), -0.5, () => ({
       tool: 'lamp',
       kinds: [0, 1, 2],
@@ -491,8 +507,17 @@ export function thingAt(q: Hit): Thing | null {
             };
           },
         },
+        {
+          kind: 'turn',
+          at: () => on(...arm()),
+          pull() {
+            const [x, z] = arm();
+            return (dx, dz) => void (l.a = Math.atan2(-(z + dz - l.z), x + dx - l.x));
+          },
+        },
       ],
     }));
+  }
   for (const f of st.fun) {
     const k = f.k ?? 0,
       tall = k === MAYPOLE ? 4.4 : k === STAGE ? 2.4 : k === CAMP ? 1.2 : k === QUARRY ? 1.6 : 0;

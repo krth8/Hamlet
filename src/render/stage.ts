@@ -262,13 +262,13 @@ function tinge() {
 }
 /** Clouds gather in a few seconds. It takes longer for everything to be wet, and much longer to dry. */
 export function turnRain(dt: number) {
-  const goal = +run.falls,
+  const goal = run.falls ? run.pour : 0,
     soak = +run.rain,
     k = U.rain.value,
     w = U.wet.value;
   if (w !== soak) U.wet.value = T.MathUtils.clamp(w + (soak ? dt / 9 : -dt / 45), 0, 1);
   if (k === goal) return;
-  U.rain.value = calm || dt === Infinity ? goal : T.MathUtils.clamp(k + (Math.sign(goal - k) * dt) / 5, 0, 1);
+  U.rain.value = calm || dt === Infinity ? goal : towards(k, goal, dt / 5);
   tinge();
 }
 /** The drawn style wants a little more of both */
@@ -335,7 +335,7 @@ function cast() {
   U.night.value = now.w;
   (glow.value as T.Color).set('#33505c').lerp(LAMP, now.w);
 }
-/** Shadows cost the most of all this, so the sun goes in steps too small to be seen: a sixth of a degree, or a third */
+/** Shadows cost the most of all this, so the sun goes in steps too small to be seen: a twentieth of a degree, or a tenth */
 const PACE = touch ? 0.5 : 0.25;
 let since = 0;
 function follow(dt: number) {

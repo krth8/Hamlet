@@ -1,5 +1,6 @@
 import { round, rub } from '../core/bend';
 import { curve } from '../core/curves';
+import { askew, facing, lineUp, squared, wayBy } from '../core/facing';
 import { treeId, woodsOf } from '../core/forest';
 import { B, EDGE, H, W, pathAt, samp, tilesNear } from '../core/grid';
 import { fitHouse, fitLine, levelOf } from './fits';
@@ -167,16 +168,22 @@ const styleAt = (x: number, z: number) =>
 /** What goes with the use of a house. Homes come in all colours. */
 export const roofFor = (h: House) => fittingRoof(h.u ?? h.t ?? 0, STYLES.indexOf(styleOf(h)));
 
+/** As seen from the camera, in steps */
+const looking = () => Math.round(ct.yaw / (Math.PI / 12)) * (Math.PI / 12);
+/** A new house beside a path keeps clear of it. Only one that is put right on it has it go through. */
+function setBack(h: House) {
+  const way = wayBy(h.x, h.z, h.d / 2 + 0.9);
+  if (!way || way.d < 0.7 || askew(h.a, way.a) > 0.2) return;
+  const by = h.d / 2 + 0.9 - way.d,
+    to = { ...h, x: h.x - Math.sin(way.a) * by, z: h.z - Math.cos(way.a) * by };
+  if (!fitHouse(to)) Object.assign(h, { x: to.x, z: to.z });
+}
+
 function drawHouse(q0: Hit, ui: Feedback, great = false): Action {
   const use = great ? KEEP : trade.use,
     barn = use === BARN;
-  // close to another house, line up with it so the two can grow together
-  const next = neighbour(q0.x, q0.z, 2.5),
-    square = Math.PI / 2,
-    a0 =
-      next && !next.r
-        ? next.a + Math.round((ct.yaw - next.a) / square) * square
-        : Math.round(ct.yaw / (Math.PI / 12)) * (Math.PI / 12),
+  // in line with the house next to it, so the two can grow together, or with the path it stands at
+  const a0 = lineUp(q0.x, q0.z) ?? looking(),
     c = Math.cos(a0),
     s = Math.sin(a0);
   const h: House = {
@@ -221,7 +228,10 @@ function drawHouse(q0: Hit, ui: Feedback, great = false): Action {
       it.put(tryHouse(h));
     },
     end() {
-      if (!placed) it.put(tryHouse(h));
+      if (!placed) {
+        setBack(h);
+        it.put(tryHouse(h));
+      }
       if (!it.settle()) return false;
       h.t = suit(h);
       h.c = roofFor(h) ?? h.c;
@@ -243,7 +253,7 @@ function drawTower(q0: Hit, ui: Feedback): Action {
     w: 0,
     d: 0,
     r: 1.2,
-    a: ct.yaw,
+    a: lineUp(q0.x, q0.z) ?? ct.yaw,
     n: 2,
     s: seed(),
     c: color(),
@@ -275,7 +285,11 @@ function grab(h: House, q0: Hit, ui: Feedback): Action {
   const ox = h.x - q0.x,
     oz = h.z - q0.z;
   // one that stands where none should is left to be moved any way at all
-  const free = !!fitHouse(h);
+  const free = !!fitHouse(h),
+    // turned by hand it stays as it is, and else it lines up with what it comes to
+    a0 = h.a,
+    own = lineUp(h.x, h.z, h.s),
+    turns = own === null || askew(own, a0) < 0.02;
   let moving = false,
     went = false;
   return {
@@ -284,9 +298,12 @@ function grab(h: House, q0: Hit, ui: Feedback): Action {
       if (!moving) return;
       const x = clamp(q.x + ox, -EDGE, EDGE),
         z = clamp(q.z + oz, -EDGE, EDGE);
+      const to = turns ? lineUp(x, z, h.s) : null,
+        a = to === null ? h.a : squared(to, h.a);
       // it stays where it last could be, and only its ghost goes on
-      if (!free && !tryHouse({ ...h, x, z })) return;
+      if (!free && !tryHouse({ ...h, x, z, a })) return;
       lay();
+      h.a = a;
       h.x = x;
       h.z = z;
       went = true;
@@ -379,9 +396,9 @@ function pitch(q0: Hit, ui: Feedback): Action {
       ...(tool.name === 'work' ? { k: FISHERY + kind() } : chosen()),
       born: now(),
     },
-    turn = Math.round(ct.yaw / (Math.PI / 12)) * (Math.PI / 12);
+    turn = looking();
   const it = newcomer('fun', f, ui),
-    put = (q: Hit) => it.put(tryAt(f, q.x, q.z, turn));
+    put = (q: Hit) => it.put(tryAt(f, q.x, q.z, facing(f, q.x, q.z, turn) ?? turn));
   put(q0);
   return { move: put, end: it.settle, cancel: it.cancel };
 }

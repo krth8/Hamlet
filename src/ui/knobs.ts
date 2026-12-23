@@ -14,6 +14,7 @@ import { run } from '../state';
 import { fitHouse } from '../input/fits';
 import { tryHouse } from '../input/tools';
 import { lay, release } from '../input/wraith';
+import { askew, lineUp, squared } from '../core/facing';
 import { HANDLES, svg } from './icons';
 
 /** Handles around the chosen house: one on each wall, one on the roof and one that turns it. */
@@ -140,7 +141,10 @@ export function startKnobs(changed: () => void) {
         const a = around(e, h);
         if (a === null) return;
         const step = Math.PI / 36;
-        h.a = Math.round((drag.a + a - drag.from) / step) * step;
+        const to = drag.a + a - drag.from,
+          line = lineUp(h.x, h.z, h.s);
+        // it catches where it is in line with what is around it
+        h.a = line !== null && askew(line, to) < step ? squared(line, to) : Math.round(to / step) * step;
       } else {
         const p = level(e, h.y + 0.2);
         if (!p) return;

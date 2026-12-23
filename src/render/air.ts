@@ -18,11 +18,13 @@ import {
   cameraProjectionMatrix,
   cameraViewMatrix,
   cos,
+  cross,
   float,
   fract,
   instanceIndex,
   length,
   mix,
+  normalize,
   positionGeometry,
   pow,
   shared,
@@ -34,12 +36,16 @@ import {
   vec3,
   vec4,
 } from './tsl';
-/** Soft round spots that always face the camera. `size` is in metres. */
+/**
+ * Soft round spots that always face the camera. `size` is in metres. With `way` they are streaks, and lie that way in the
+ * land instead of straight up on the screen.
+ */
 export function spots(
   n: number,
   extra: Record<string, number>,
   corner: (at: Bit) => { at: Bit; size: Bit; pass: Bit },
   color: (pass: Bit, uv: Bit) => Bit,
+  way?: T.Vector3,
 ) {
   const g = Object.assign(new T.InstancedBufferGeometry(), { instanceCount: n }),
     add = (name: string, size: number) => {
@@ -60,6 +66,12 @@ export function spots(
     const c = corner(attribute('aAt', 'vec3'));
     pass.assign(c.pass);
     const v = cameraViewMatrix.mul(vec4(c.at, 1)).toVar();
+    if (way) {
+      const long = cameraViewMatrix.mul(vec4(way.x, way.y, way.z, 0)).xyz.toVar(),
+        wide = normalize(cross(v.xyz, long)),
+        by = positionGeometry.xy.mul(c.size).mul(0.5).toVar();
+      return cameraProjectionMatrix.mul(vec4(v.xyz.add(wide.mul(by.x)).add(long.mul(by.y)), 1));
+    }
     return cameraProjectionMatrix.mul(vec4(v.xy.add(positionGeometry.xy.mul(c.size).mul(0.5)), v.zw));
   })();
   m.fragmentNode = Fn(() => color(pass, positionGeometry.xy))();
@@ -245,7 +257,7 @@ const streaks = spots(
     q.assign(fract(q.sub(sky.xy.div(wide))).sub(0.5));
     return {
       at: vec3(q.x.mul(wide).add(sky.x), fall.mul(wide.mul(0.5)), q.y.mul(wide).add(sky.y)),
-      size: vec2(0.0019, fract(s.mul(41)).mul(0.022).add(0.026)).mul(sky.z),
+      size: vec2(0.0019, fract(s.mul(41)).mul(0.028).add(0.032)).mul(sky.z),
       pass: ss(0, 0.06, fall)
         .mul(ss(0.5, 0.35, length(q)))
         // the heavier it rains the more of them there are
@@ -259,6 +271,8 @@ const streaks = spots(
       mix(vec3(0.86, 0.92, 0.95), vec3(0.3, 0.4, 0.62), U.night.mul(U.night)),
       a.mul(ss(1, 0.2, abs(q.x))).mul(ss(1, 0.1, abs(q.y))),
     ),
+  // the way they are blown while they fall
+  new T.Vector3(-0.1, 1, 0).normalize(),
 );
 for (let i = 0; i < streaks.at.count; i++) streaks.at.setXYZ(i, hash(i, 13), hash(i, 14), hash(i, 15));
 for (let i = 0; i < flakes.at.count; i++) flakes.at.setXYZ(i, hash(i, 3), hash(i, 4), hash(i, 5));

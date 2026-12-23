@@ -1,3 +1,4 @@
+import { lampTurn } from '../core/facing';
 import { H, samp } from '../core/grid';
 import { pick, rng } from '../core/math';
 import type { Lamp } from '../core/types';
@@ -8,14 +9,13 @@ import { STONE } from './style';
 const FLAMES = [1.66, 0.62, 1.02],
   /** how far out from its post a lantern hangs */
   REACH = 0.46,
-  turn = (l: Lamp) => l.s % 7,
   IRON = '#39424a',
   WOOD = '#6b5140';
 const height = (l: Lamp) => FLAMES[l.k ?? 0]!;
 /** Where the light comes from */
 export function flame(l: Lamp): [x: number, y: number, z: number] {
   const out = l.k ? 0 : REACH,
-    a = turn(l);
+    a = lampTurn(l);
   return [l.x + Math.cos(a) * out, samp(H, l.x, l.z) + height(l), l.z - Math.sin(a) * out];
 }
 export function lamp(l: Lamp) {
@@ -23,7 +23,7 @@ export function lamp(l: Lamp) {
     r = rng(l.s),
     any = () => pick(STONE, r);
   setBorn(l.born);
-  frame(l.x, samp(H, l.x, l.z), l.z, turn(l));
+  frame(l.x, samp(H, l.x, l.z), l.z, lampTurn(l));
   if (l.k === 1) {
     // a low stone lantern
     put('stone', 0, 0.05, 0, 0.5, 0.2, 0.5, any());

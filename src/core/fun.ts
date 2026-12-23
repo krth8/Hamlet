@@ -337,7 +337,17 @@ export function moor(x: number, z: number, long = JETTY_LONG): Pick<Fun, 'x' | '
       }
   }
   if (!shore) return null;
+  // straight out from the shore
+  let [u, v] = [0, 0];
+  for (let k = 0; k < 48; k++)
+    for (const d of [0.8, 1.6, 2.4]) {
+      const [s, c] = [Math.sin((k / 48) * Math.PI * 2), Math.cos((k / 48) * Math.PI * 2)],
+        e = depth(shore[0] + s * d, shore[1] + c * d) > 0 ? 1 : -1;
+      [u, v] = [u + e * s, v + e * c];
+    }
+  const out = Math.atan2(u, v);
   let deep = 0,
+    most = -Infinity,
     a = 0;
   for (let k = 0; k < 48; k++) {
     const t = (k / 48) * Math.PI * 2;
@@ -347,7 +357,9 @@ export function moor(x: number, z: number, long = JETTY_LONG): Pick<Fun, 'x' | '
       const w = depth(shore[0] + Math.sin(t) * d, shore[1] + Math.cos(t) * d);
       sum += w > 0.05 ? clamp(w, 0, 0.9) : -1;
     }
-    if (sum > deep) [deep, a] = [sum, t];
+    // a little less deep is better than along the shore
+    const good = sum + 1.6 * Math.cos(t - out);
+    if (sum > 1.2 && good > most) [most, deep, a] = [good, sum, t];
   }
   return deep > 1.2 ? { x: shore[0], z: shore[1], a } : null;
 }

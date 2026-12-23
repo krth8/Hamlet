@@ -106,7 +106,7 @@ it('has seasons and weather that come and go, or stay as they were chosen', () =
   turnSky('auto');
   const seen = new Set<string>(),
     order: string[] = [];
-  for (let i = 0; i < 9000; i++)
+  for (let i = 0; i < 60000; i++)
     if (stepWeather(1)) {
       seen.add(season() + skyNow());
       if (order.at(-1) !== season()) order.push(season());

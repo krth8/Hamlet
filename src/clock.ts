@@ -3,8 +3,8 @@ import { run } from './state';
 /** What the time of day can be, in the order of the buttons. `auto` goes around by itself. */
 export const DAYMODES = ['auto', 'day', 'evening', 'night'] as const;
 export type DayMode = (typeof DAYMODES)[number];
-/** Seconds for a whole day */
-export const DAY = 600;
+/** Seconds for a whole day: long enough that nobody sees the shadows move in steps */
+export const DAY = 1800;
 /** The hour each of the three is held at. The light of these is the best there is, see LIGHTS in stage.ts. */
 export const HOURS = [15.5, 19, 22.5] as const;
 const START = 9.5;

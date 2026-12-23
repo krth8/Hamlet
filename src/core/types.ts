@@ -43,6 +43,8 @@ export interface Lamp {
   z: number;
   s: number;
   /** kind, an index in KINDS */ k?: number;
+  /** which way it was turned by hand. Left out it looks to the path or whatever is near, see core/facing. */
+  a?: number;
   born?: number;
 }
 /** Somewhere to spend an idle hour. Its kind is in core/fun, and an index in KINDS.fun */

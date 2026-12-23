@@ -13,6 +13,7 @@ import { answer, type Answer, type Thing } from '../world/rules';
 import { autoBridges, bridge } from './bridge';
 import { house } from './house';
 import { lamp } from './lamp';
+import { lampTurn } from '../core/facing';
 import { path } from './path';
 import { body, edge, offSide, world as outTo, plan, type Plan } from './plan';
 import { F, batches, partNames, put, setBorn, type PartName } from './parts';
@@ -196,7 +197,7 @@ export function buildParts() {
       },
     );
   for (const l of st.lamps)
-    chunk('l' + l.s, [l.x, l.z, l.k, l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
+    chunk('l' + l.s, [l.x, l.z, l.k, lampTurn(l), l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
   for (const f of st.fun) chunk('u' + f.s, [f.x, f.z, f.a, f.k, f.g, f.born, groundUnder(f)].join(), () => fun(f));
   plans.clear();
   const crossings = meetings();
