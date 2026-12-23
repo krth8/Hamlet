@@ -263,6 +263,10 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
           }
     });
   label('net');
+  if (sew(link)) {
+    for (const n of nodes) n.net = -1;
+    label('net');
+  }
   across();
   label('land');
   doors = st.houses.flatMap((h) => {
@@ -276,12 +280,52 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
     });
   });
 }
+/** Roads are often drawn a piece at a time. Ends this near to another piece were meant to meet it. */
+const SEAM = 4;
+/** Join the pieces, so that carts and riders come along as well. True if there were any. */
+function sew(link: (a: number, b: number) => void) {
+  // nets that are one by now
+  const one = new Map<number, number>(),
+    root = (n: number): number => (one.has(n) ? root(one.get(n)!) : n);
+  let any = false;
+  nodes.forEach((n, i) => {
+    if (n.to.length > 1) return;
+    const other = close
+      .near(n.x, n.z, SEAM)
+      .filter((o) => root(o.net) !== root(n.net) && !o.gate)
+      .sort((a, b) => Math.hypot(a.x - n.x, a.z - n.z) - Math.hypot(b.x - n.x, b.z - n.z))
+      .find((o) => clear([n.x, n.z], [o.x, o.z]));
+    if (!other) return;
+    link(i, other.i);
+    one.set(root(n.net), root(other.net));
+    any = true;
+  });
+  return any;
+}
+/** A piece that ends right beside the next one is no end of the road: it goes on ahead from there */
+function goesOn(i: number) {
+  let [was, at] = [-1, i];
+  // which way it points, a little back from the end
+  for (let k = 0; k < 5; k++) {
+    const on = nodes[at]!.to.find(([j]) => j !== was)?.[0];
+    if (on === undefined) break;
+    [was, at] = [at, on];
+  }
+  const n = nodes[i]!,
+    [u, v] = [n.x - nodes[at]!.x, n.z - nodes[at]!.z],
+    l = Math.hypot(u, v) || 1;
+  return close.near(n.x, n.z, SEAM).some((o) => {
+    const [x, z] = [o.x - n.x, o.z - n.z];
+    return o.i !== i && o.net === n.net && x * u + z * v > 0.45 * l * Math.hypot(x, z);
+  });
+}
 /** Where roads end out in the open, by the part of the net they are in. This is where travellers come from. */
 export function roadEnds(): Spot[][] {
   const by = new Map<number, Spot[]>();
   nodes.forEach((n, node) => {
     if (n.to.filter(([j]) => nodes[j]!.net === n.net).length !== 1 || wet(n.x, n.z)) return;
     if (st.houses.some((h) => outside(h, n.x, n.z) < 3)) return;
+    if (goesOn(node)) return;
     const s = { x: n.x, z: n.z, node };
     if (by.has(n.net)) by.get(n.net)!.push(s);
     else by.set(n.net, [s]);

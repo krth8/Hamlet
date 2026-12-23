@@ -18,7 +18,7 @@ import { out } from '../src/life/being';
 import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
 import { run } from '../src/state';
 import { turnSky, turnYear } from '../src/weather';
-import { fenced } from '../src/world/roads';
+import { fenced, roadEnds, route } from '../src/world/roads';
 import { fort } from '../src/world/fort';
 
 const build = () => {
@@ -73,6 +73,43 @@ it('brings travellers along a long road, from one end to the other, with nothing
   // those who are out there already walk on to where they were going
   pass(140);
   expect(onRoad()).toHaveLength(0);
+});
+it.each([
+  [1.2, 0],
+  [2.5, 0],
+  [3.5, 0],
+  [-2, 1.2],
+  [-2, 2],
+])('takes a road for one that was drawn in pieces, %s apart and %s to the side', (gap, aside) => {
+  const long = (52 - 3 * gap) / 4;
+  for (let i = 0; i < 4; i++) {
+    const a = -26 + i * (long + gap);
+    st.paths.push({ p: [a, a + long / 2, a + long].map((x): Pt => [x, i % 2 ? aside : 0]), s: 5 + i });
+  }
+  build();
+  expect(roadEnds().map((l) => l.map((e) => Math.sign(e.x) * Math.round(Math.abs(e.x) / 2)))).toEqual([[-13, 13]]);
+  const ends = new Map<string, Set<number>>();
+  pass(150, () => {
+    for (const b of onRoad())
+      if (Math.abs(b.x) > 22) ends.set(b.id, (ends.get(b.id) ?? new Set<number>()).add(Math.sign(b.x)));
+  });
+  expect([...ends.values()].filter((e) => e.size === 2).length).toBeGreaterThan(1);
+  const [a, b] = roadEnds()[0]!;
+  expect(route(a!, b!, true)?.length).toBeGreaterThan(20);
+});
+it('keeps roads apart that are far from each other or have a fence between them', () => {
+  st.paths.push({ p: [-20, -10, -5].map((x): Pt => [x, 0]), s: 5 }, { p: [5, 10, 20].map((x): Pt => [x, 0]), s: 6 });
+  build();
+  expect(roadEnds()).toHaveLength(2);
+  st.paths = [
+    { p: [-20, -10, -1.5].map((x): Pt => [x, 0]), s: 5 },
+    { p: [1.5, 10, 20].map((x): Pt => [x, 0]), s: 6 },
+  ];
+  build();
+  expect(roadEnds()).toHaveLength(1);
+  st.yards.push({ p: [-8, -3, 3, 8].map((z): Pt => [0, z]), s: 9 });
+  build();
+  expect(roadEnds()).toHaveLength(2);
 });
 it('has nobody on a short path, and few set out at night', () => {
   st.paths.push({ p: [-5, 0, 5].map((x): Pt => [x, 0]), s: 5 });

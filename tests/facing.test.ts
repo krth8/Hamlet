@@ -144,3 +144,14 @@ it('finds the shore for a fishery wherever along it that it is held', () => {
   }
   expect(stood).toBeGreaterThan(8);
 });
+it('draws a path all the way to the one it goes on from', () => {
+  tool.name = 'path';
+  st.paths = [{ p: [-20, -14, -8].map((x): Pt => [x, 10]), s: 1 }];
+  const g = begin(hit(-6.5, 10.8), ui)!;
+  for (let x = -5.5; x < 4; x++) g.move!(hit(x, 11), 0);
+  g.end();
+  const p = st.paths[1]!.p;
+  expect(p[0]).toEqual([-8, 10]);
+  // far from anything it ends where the hand let go
+  expect(p[p.length - 1]![0]).toBeCloseTo(3.5, 1);
+});

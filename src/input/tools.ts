@@ -529,6 +529,22 @@ function erase(q0: Hit): Action {
   return { move: wipe, end: () => removed > 0 };
 }
 
+/** A path that begins or ends close to another one is drawn all the way to it: to its end if that is near */
+function meet(f: Stroke) {
+  const others = st.paths.filter((o) => o !== f && o.p.length > 1);
+  for (const last of [false, true]) {
+    const [x, z] = f.p[last ? f.p.length - 1 : 0]!,
+      far = (q: Pt) => Math.hypot(q[0] - x, q[1] - z),
+      nearest = (l: Pt[]) => l.reduce<Pt | null>((a, b) => (far(b) < (a ? far(a) : 2.2) ? b : a), null),
+      to =
+        nearest(others.flatMap((o) => [o.p[0]!, o.p[o.p.length - 1]!])) ??
+        nearest(others.flatMap((o) => curve(o.p, 0.3)));
+    // it is there already, or it leads to a door
+    if (!to || far(to) < 0.3 || st.houses.some((h) => outside(h, x, z) < 0.5)) continue;
+    if (last) f.p.push([...to]);
+    else f.p.unshift([...to]);
+  }
+}
 function draw(q0: Hit, key: 'streams' | 'paths' | 'yards' | 'walls' | 'bridges', ui: Feedback): Action {
   const stops = key === 'paths' || key === 'yards';
   const f: Stroke = { p: [(stops && q0.wall) || [q0.x, q0.z]], s: seed(), ...chosen(), born: -99 };
@@ -550,6 +566,7 @@ function draw(q0: Hit, key: 'streams' | 'paths' | 'yards' | 'walls' | 'bridges',
     end() {
       f.born = now();
       if (drawn && key === 'paths') {
+        meet(f);
         const soft = flowing(f.p),
           hits = (p: Pt[]) => st.houses.filter((h) => p.some((q) => outside(h, ...q) < -0.1)).length;
         // but not through a house that it went around
