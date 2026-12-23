@@ -166,7 +166,7 @@ describe('work', () => {
       { p: square(12, 8, 4), s: 11, k: ORCHARD },
     );
     build();
-    const seen = watch(700),
+    const seen = watch(1100),
       on = (k: number) => {
         const p = world.place.areas.find((a) => a.yard.k === k)!.p;
         return new Set(seen.filter((o) => within(p, ...o.at)).map((o) => o.act));

@@ -1,6 +1,7 @@
+import { st } from '../core/village';
 import { ARCHERY, CAMP, JETTY, MAYPOLE, PICNIC, PLAYGROUND, STAGE } from '../core/fun';
 import { EDGE } from '../core/grid';
-import { roomsIn } from './census';
+import { bedsIn, roomsIn } from './census';
 import { pick } from '../core/math';
 import { outside } from '../core/terrain';
 import type { Pt } from '../core/types';
@@ -24,6 +25,12 @@ let here: Being[] = [],
   count = 0;
 const r = Math.random,
   MOST = touch ? 16 : 34;
+/** How many the village can take: a few for every small place, and more where there are many to visit or a show to see */
+function most() {
+  let n = venues.some((v) => v.k === STAGE) ? 10 : 4;
+  for (const h of st.houses) n += bedsIn(h) * 0.35 + roomsIn(h);
+  return Math.min(MOST, Math.round(n));
+}
 /** How many come at a time */
 const PARTY: Record<number, number> = {
   [CAMP]: 4,
@@ -79,7 +86,7 @@ function party(v: Venue): Being[] {
   let from: Spot = start;
   let detours = 4;
   const out: Being[] = [],
-    n = Math.min(MOST - here.length, stage ? 6 + Math.floor(r() * 3) : 1 + Math.ceil(r() * (PARTY[v.k]! - 1)));
+    n = Math.min(most() - here.length, stage ? 6 + Math.floor(r() * 3) : 1 + Math.ceil(r() * (PARTY[v.k]! - 1)));
   for (let i = 0; i < n; i++) {
     const cast = stage && i < 2,
       // children never travel alone
@@ -165,7 +172,7 @@ function lodge(): Being[] {
   const out: Being[] = [],
     pack = pick(PACKS, r),
     into = to.d.into!,
-    n = Math.min(to.free, MOST - here.length, 1 + Math.floor(r() * 3));
+    n = Math.min(to.free, most() - here.length, 1 + Math.floor(r() * 3));
   for (let i = 0; i < n; i++) {
     const id = 'v' + ++count,
       b = being({
@@ -254,7 +261,7 @@ export function arrive(dt: number, all: Being[]): Being[] {
   }
   // in the evening and in bad weather most of them come
   if ((bed -= dt) <= 0) {
-    const come = here.length < MOST - 3 ? lodge() : [];
+    const come = here.length < most() ? lodge() : [];
     bed = come.length ? (run.light !== 0 || run.rain ? 14 : 40) + r() * 25 : 5;
     here.push(...come);
     all.push(...come);
@@ -262,8 +269,9 @@ export function arrive(dt: number, all: Being[]): Being[] {
   }
   if (run.rain) return [];
   // one party at a time, since finding the way takes a while
-  if ((wait -= dt) > 0 || here.length > MOST - 3) return [];
+  if ((wait -= dt) > 0) return [];
   wait = 0.4;
+  if (here.length >= most()) return [];
   const v = venues.find((o) => o.due <= 0 && PARTY[o.k] && o.lure(run.light) > 0 && !lasts(o.show));
   if (!v) return [];
   const free = v.seats.some((s) => !s.whose);

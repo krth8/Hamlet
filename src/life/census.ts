@@ -19,7 +19,7 @@ export function bedsIn(h: House): number {
   // hands on a farm sleep in the loft
   if (p.kind === 'barn') return Math.min(3, fields.get(h.s) ?? 0);
   if (p.use === CHAPEL) return 1;
-  return clamp(Math.round((h.n * (h.r ? 8 : h.w * h.d)) / 12), 1, 4 + p.grade);
+  return clamp(Math.round((h.n * (h.r ? 8 : h.w * h.d)) / 16), 1, 4 + p.grade);
 }
 /** Rooms for travellers */
 export function roomsIn(h: House): number {

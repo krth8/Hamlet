@@ -72,7 +72,7 @@ export function hutOf(f: Fun): Box {
   return { u: h.u + (side * w * g) / 2, v: h.v - (d * g) / 2, w: h.w + w * g, d: h.d + d * g };
 }
 /** How many work there. At a fishery it depends on the boats as well. */
-export const crewOf = (f: Fun) => 3 + 2 * gradeOf(f);
+export const crewOf = (f: Fun) => 2 + 2 * gradeOf(f);
 export const /** where fish hangs to dry, and where what has been made is piled up */
   RACK = { u: -2, v: -1.7, long: 2 },
   PILES: Record<number, Pt[]> = {
