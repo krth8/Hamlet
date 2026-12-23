@@ -68,7 +68,7 @@ export const reset = () => {
 
 const packed: { v: number; text: string }[] = [];
 /** Only sculpted tiles are saved, as centimetres above or below the wild landscape. */
-export function pack(light: number, winter = false, sky?: number): Saved {
+export function pack(light: number, winter = false, clock?: Saved['c']): Saved {
   const tiles: [number, string][] = [];
   for (let t = 0; t < TILES; t++) {
     if (!opened[t] || !edited[t]) continue;
@@ -85,7 +85,7 @@ export function pack(light: number, winter = false, sky?: number): Saved {
     w: land[0] ? land : undefined,
     l: light,
     n: winter || undefined,
-    k: sky,
+    c: clock,
     v: 3,
   };
 }

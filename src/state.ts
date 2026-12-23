@@ -4,9 +4,13 @@ export const run = {
   dirty: true,
   /** seconds left of shadow-map refreshes */
   shadow: 9,
+  /** 0: day, 1: evening, 2: night. Set in clock.ts. */
   light: 0,
+  /** all three are set in weather.ts: the season, and what comes down just now, which is snow in the winter */
   winter: false,
-  /** it rains just now. This is not saved. */
+  autumn: false,
+  falls: false,
+  /** it rains */
   rain: false,
   /** seconds, the same as the shaders have */
   time: 0,

@@ -5,12 +5,14 @@ import { clamp, noise } from '../core/math';
 import { touch } from '../state';
 import { SPROUTS, chartWoods, sprouts, type SproutKind } from '../world/nature';
 import { Herd } from './herd';
+import { wither } from './fall';
 import { patch } from './patch';
 import { U, gpu, scene } from './stage';
 import {
   type Bit,
   attribute,
   cos,
+  fract,
   mix,
   normalGeometry,
   normalViewGeometry,
@@ -19,6 +21,7 @@ import {
   sin,
   spot,
   ss,
+  step,
   tint,
   varyingProperty,
   vec2,
@@ -198,6 +201,7 @@ const beds = Object.fromEntries(
       side: T.DoubleSide,
       // no corner shadow on thin leaves, like the grass
       thin: kind !== 'bush',
+      turns: kind === 'bush',
       snow: kind === 'bush' ? [0.05, 0.6] : false,
       color: () => tone,
       // leaves are seen from both sides but always lit from above
@@ -211,6 +215,9 @@ const beds = Object.fromEntries(
             .mul(mix(vec3(1), tint(), attribute('aOwn', 'float')))
             .mul(ss(0, 0.45, p.y).mul(0.42).add(0.72)),
         );
+        if (kind === 'fern' || kind === 'reed') tone.assign(wither(tone));
+        // most flowers are over by autumn
+        if (kind === 'flower') p.mulAssign(U.fall.mul(step(0.35, fract(o.x.mul(7.3).add(o.y.mul(3.1))))).oneMinus());
         // summer's own things sink into the snow, and reeds stand there like straw
         if (SUMMER.has(kind)) p.mulAssign(U.snow.oneMinus());
         if (kind === 'reed') tone.assign(mix(tone, vec3(0.5, 0.42, 0.27), U.snow.mul(0.8)));

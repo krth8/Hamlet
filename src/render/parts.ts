@@ -537,7 +537,9 @@ for (const k of partNames) {
   const { matrix } = batches[k],
     [g, f, gloss] = shapes[k],
     lit = k !== 'glass',
-    material: T.Material = lit ? patch({ ...f, gloss, tinted: true }) : dress(glassMat, { ...f, tinted: true }),
+    material: T.Material = lit
+      ? patch({ ...f, gloss, tinted: true, turns: k === 'leaf' })
+      : dress(glassMat, { ...f, tinted: true }),
     // corn is brush marks, like grass
     corny = k === 'straw';
   if (corny) material.depthWrite = false;

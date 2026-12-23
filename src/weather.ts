@@ -1,56 +1,69 @@
 import { run } from './state';
 
-/** What the weather can be, in the order of the buttons. `auto` goes through all of it by itself. */
-export const SKYMODES = ['auto', 'fair', 'rain', 'snow'] as const;
+/** The seasons and the weather, in the order of the buttons. `auto` goes through all of them by itself. */
+export const YEARMODES = ['auto', 'summer', 'autumn', 'winter'] as const;
+export type YearMode = (typeof YEARMODES)[number];
+export type Season = Exclude<YearMode, 'auto'>;
+export const SKYMODES = ['auto', 'fair', 'rain'] as const;
 export type SkyMode = (typeof SKYMODES)[number];
 export type Sky = Exclude<SkyMode, 'auto'>;
-/** Seconds: from one shower to the next, and how long there is no snow and then snow */
+/** Seconds: from one shower to the next, and how long each season is */
 const BETWEEN = 200,
-  SUMMER = 660,
-  WINTER = 330,
+  LONG: Record<Season, number> = { summer: 800, autumn: 500, winter: 500 },
   r = Math.random;
-let mode: SkyMode = 'auto',
+let year: YearMode = 'auto',
+  sky: SkyMode = 'auto',
   /** until a shower comes or goes, and until the season turns */
   shower = 0,
-  season = 0;
+  left = 0;
 
-export const sky = (): Sky => (run.winter ? 'snow' : run.rain ? 'rain' : 'fair');
-export const skyMode = () => mode;
-function begin() {
-  shower = BETWEEN * (0.6 + r());
-  season = (run.winter ? WINTER : SUMMER) * (0.8 + r() * 0.4);
+export const yearMode = () => year;
+export const skyMode = () => sky;
+export const season = (): Season => (run.winter ? 'winter' : run.autumn ? 'autumn' : 'summer');
+/** What it is just now. In the winter what falls is snow. */
+export const skyNow = (): Sky => (run.falls ? 'rain' : 'fair');
+function become(s: Season, falls = run.falls) {
+  run.winter = s === 'winter';
+  run.autumn = s === 'autumn';
+  run.falls = falls;
+  // people mind the rain, but not the snow
+  run.rain = falls && !run.winter;
 }
-/** The player chooses: one kind of weather for good, or whatever comes */
+const lasts = (s: Season) => LONG[s] * (0.85 + r() * 0.3),
+  wait = () => (run.falls ? 45 + r() * 40 : BETWEEN * (0.6 + r()) * (run.autumn || run.winter ? 0.6 : 1));
+/** The player chooses: one season for good, or one after the other */
+export function turnYear(to: YearMode) {
+  year = to;
+  if (to !== 'auto') become(to);
+  left = lasts(season());
+}
 export function turnSky(to: SkyMode) {
-  mode = to;
-  if (to !== 'auto') {
-    run.winter = to === 'snow';
-    run.rain = to === 'rain';
-  }
-  begin();
+  sky = to;
+  if (to !== 'auto') become(season(), to === 'rain');
+  shower = wait();
 }
-/** As it is saved. Villages from before this was a choice keep the snow they had. */
-export const packSky = () => SKYMODES.indexOf(mode);
-export function unpackSky(winter: boolean, saved = winter ? 3 : 0) {
-  turnSky(SKYMODES[saved] ?? 'auto');
-  if (mode === 'auto') {
-    run.winter = winter;
-    run.rain = false;
-    begin();
-  }
+export const packSky = () => [YEARMODES.indexOf(year), YEARMODES.indexOf(season()), SKYMODES.indexOf(sky)] as const;
+/** `old` is what was chosen when snow was a kind of weather: 0 auto, 1 fair, 2 rain, 3 snow */
+export function unpackSky(saved?: readonly number[], winter = false, old = winter ? 3 : 0) {
+  const [y, s, k] = saved ?? [old === 3 ? 3 : 0, winter ? 3 : 1, old === 3 ? 0 : old];
+  become((YEARMODES[s!] ?? 'summer') as Season, false);
+  turnYear(YEARMODES[y!] ?? 'auto');
+  turnSky(SKYMODES[k!] ?? 'auto');
 }
-/** True when the weather has just changed by itself */
+/** True when any of it has just changed by itself */
 export function stepWeather(dt: number): boolean {
-  if (mode !== 'auto') return false;
-  if ((season -= dt) <= 0) {
-    run.winter = !run.winter;
-    run.rain = false;
-    begin();
-    return true;
+  let turned = false;
+  if (year === 'auto' && (left -= dt) <= 0) {
+    const s = YEARMODES[(YEARMODES.indexOf(season()) % 3) + 1] as Season;
+    become(s);
+    left = lasts(s);
+    turned = true;
   }
-  if (run.winter || (shower -= dt) > 0) return false;
-  run.rain = !run.rain;
-  shower = run.rain ? 45 + r() * 40 : BETWEEN * (0.7 + r());
-  return true;
+  if (sky === 'auto' && (shower -= dt) <= 0) {
+    become(season(), !run.falls);
+    shower = wait();
+    turned = true;
+  }
+  return turned;
 }
-begin();
+unpackSky();

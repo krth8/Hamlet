@@ -10,7 +10,7 @@ import { setOut } from '../src/life/carts';
 import { buy, has, market, stores } from '../src/life/goods';
 import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
 import { run } from '../src/state';
-import { turnSky } from '../src/weather';
+import { turnSky, turnYear } from '../src/weather';
 
 const pass = (seconds: number, look?: () => void) => {
   for (let i = 0; i < seconds * 10; i++) {
@@ -28,6 +28,7 @@ beforeEach(() => {
   forgetBeings();
   startLand(false);
   run.light = 0;
+  turnYear('summer');
   turnSky('fair');
   [MILL, HOME, BAKERY, HOME, SHOP].forEach((u, i) =>
     st.houses.push({ x: i * 9 - 18, z: -5, w: 4.6, d: 4, a: 0, n: 2, s: 300 + i * 7, c: 0, k: 0, y: 0, u }),

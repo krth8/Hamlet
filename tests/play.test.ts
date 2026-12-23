@@ -8,7 +8,8 @@ import { out } from '../src/life/being';
 import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
 import { run } from '../src/state';
 import { startSite } from '../src/life/sites';
-import { packSky, sky, skyMode, stepWeather, turnSky, unpackSky } from '../src/weather';
+import { DAY, dayMode, packDay, stepDay, turnDay, unpackDay } from '../src/clock';
+import { packSky, season, skyMode, skyNow, stepWeather, turnSky, turnYear, unpackSky, yearMode } from '../src/weather';
 
 const pass = (seconds: number, look?: () => void) => {
   for (let i = 0; i < seconds * 10; i++) {
@@ -92,27 +93,56 @@ describe('summer', () => {
     expect(abroad().length).toBeGreaterThan(before * 0.5);
   });
 });
-it('has weather that comes and goes, or stays as it was chosen', () => {
+it('has seasons and weather that come and go, or stay as they were chosen', () => {
+  turnYear('summer');
   turnSky('rain');
-  expect([sky(), stepWeather(1e5)]).toEqual(['rain', false]);
-  turnSky('snow');
-  expect([sky(), run.rain, stepWeather(1e5)]).toEqual(['snow', false, false]);
+  expect([skyNow(), run.rain, stepWeather(1e5)]).toEqual(['rain', true, false]);
+  // what falls in the winter is snow, and nobody runs for shelter
+  turnYear('winter');
+  expect([season(), skyNow(), run.falls, run.rain]).toEqual(['winter', 'rain', true, false]);
   turnSky('fair');
-  expect([sky(), stepWeather(1e5)]).toEqual(['fair', false]);
+  expect([skyNow(), run.falls, stepWeather(1e5)]).toEqual(['fair', false, false]);
+  turnYear('auto');
   turnSky('auto');
-  const seen = new Set<string>();
-  for (let i = 0; i < 3000; i++) if (stepWeather(1)) seen.add(sky());
-  expect([...seen].sort()).toEqual(['fair', 'rain', 'snow']);
-  // a village from before there was a choice
-  unpackSky(true);
-  expect([sky(), skyMode()]).toEqual(['snow', 'snow']);
-  unpackSky(false);
-  expect([sky(), skyMode()]).toEqual(['fair', 'auto']);
+  const seen = new Set<string>(),
+    order: string[] = [];
+  for (let i = 0; i < 9000; i++)
+    if (stepWeather(1)) {
+      seen.add(season() + skyNow());
+      if (order.at(-1) !== season()) order.push(season());
+    }
+  expect(seen.size).toBe(6);
+  expect(order.join()).toContain('winter,summer,autumn,winter');
+});
+it('remembers what was chosen, and opens villages from before there was as much to choose', () => {
+  turnYear('autumn');
   turnSky('rain');
-  unpackSky(false, packSky());
-  expect(sky()).toBe('rain');
-  unpackSky(true, 0);
-  expect([sky(), skyMode()]).toEqual(['snow', 'auto']);
+  const kept = packSky();
+  unpackSky();
+  expect([yearMode(), season(), skyMode()]).toEqual(['auto', 'summer', 'auto']);
+  unpackSky(kept);
+  expect([yearMode(), season(), skyMode(), skyNow()]).toEqual(['autumn', 'autumn', 'rain', 'rain']);
+  unpackSky(undefined, true);
+  expect([yearMode(), season(), skyMode()]).toEqual(['winter', 'winter', 'auto']);
+  unpackSky(undefined, true, 0);
+  expect([yearMode(), season()]).toEqual(['auto', 'winter']);
+  unpackSky(undefined, false, 2);
+  expect([yearMode(), skyMode()]).toEqual(['auto', 'rain']);
+  turnDay('night');
+  const day = packDay();
+  unpackDay();
+  expect([dayMode(), run.light]).toEqual(['auto', 0]);
+  unpackDay(day);
+  expect([dayMode(), run.light, stepDay(1e3)]).toEqual(['night', 2, false]);
+  // it goes on from the light it was left in
+  unpackDay(undefined, 1);
+  expect([dayMode(), run.light]).toEqual(['auto', 1]);
+});
+it('goes through a whole day in ten minutes', () => {
+  unpackDay();
+  const seen = [0];
+  for (let i = 0; i < DAY; i++) if (stepDay(1)) seen.push(run.light);
+  expect(seen).toEqual([0, 1, 2, 0]);
 });
 it('does up a house now and then: a scaffold, people on it, and then it is gone', () => {
   const parts = () => [...toys('scaffold'), ...toys('ladder')];

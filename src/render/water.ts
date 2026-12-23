@@ -198,6 +198,7 @@ function water(creek: boolean) {
       rings.assign(
         max(drops(p.mul(1.9)), drops(askew(p, 2.7)))
           .mul(U.rain)
+          .mul(U.snow.oneMinus())
           .mul(ss(75, 25, away))
           .mul(steep.oneMinus()),
       ),

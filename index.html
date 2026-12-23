@@ -22,11 +22,22 @@
     <div id="grips" role="group" aria-label="Shape" hidden></div>
     <div id="need" role="img" hidden></div>
     <div id="top">
-      <button id="home" class="p" aria-label="Hamlets" title="Hamlets" aria-expanded="false"></button>
       <div id="heaven">
-        <div id="light" class="dial" role="group" aria-label="Light"></div>
-        <div id="sky" class="dial" role="group" aria-label="Weather"></div>
+        <button
+          id="now"
+          class="p"
+          aria-label="Time, season and weather"
+          title="Time, season and weather"
+          aria-expanded="false"
+          aria-controls="dials"
+        ></button>
+        <div id="dials" class="p" hidden>
+          <div id="day" class="dial" role="group" aria-label="Time of day"></div>
+          <div id="year" class="dial" role="group" aria-label="Season"></div>
+          <div id="sky" class="dial" role="group" aria-label="Weather"></div>
+        </div>
       </div>
+      <button id="home" class="p" aria-label="Hamlets" title="Hamlets" aria-expanded="false"></button>
       <button id="full" class="p" aria-label="Full screen" title="Full screen" aria-pressed="false" hidden></button>
       <button id="undo" class="p" aria-label="Undo" title="Undo"></button>
       <button id="fx" class="p" aria-label="Settings" title="Settings" aria-expanded="false"></button>

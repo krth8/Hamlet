@@ -2,6 +2,7 @@ import * as T from 'three/webgpu';
 import { C, H, N, SIDE, TILE, band, gx, mask, opened } from '../core/grid';
 import { clamp, noise, rng, ss } from '../core/math';
 import { touch } from '../state';
+import { wither } from './fall';
 import { drop, hAt, inTile, mAt, open, painted, vn } from './glsl';
 import { Order, assign, player, stir } from './herd';
 import { gloss, patch } from './patch';
@@ -208,6 +209,7 @@ function sow(shape: T.BufferGeometry) {
             root.mul(root).mul(mix(0.95, 1.55, up)),
           ),
         );
+        tone.assign(wither(tone));
         // dry straws come up through the snow
         tone.assign(mix(tone, mix(SNOW, vec3(0.5, 0.47, 0.34), up), U.snow));
         tone.mulAssign(U.wet.mul(-0.2).add(1));

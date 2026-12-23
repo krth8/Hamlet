@@ -42,6 +42,7 @@ import { rebuild } from './rebuild';
 import { readSave } from './save';
 import { pacer } from './core/pace';
 import { run, touch } from './state';
+import { stepDay, unpackDay } from './clock';
 import { stepWeather, unpackSky } from './weather';
 import { overlook } from './travel';
 import { placeSign } from './ui/sign';
@@ -105,11 +106,13 @@ export function step(now: number) {
   haze(cs.d);
   turnLight(dt);
   turnSeason(dt);
+  // the sun waits where it is while the light is on its way there
+  const hour = !turning() && stepDay(dt);
   if (stepWeather(dt)) {
     // some animals come and go with the snow
     run.dirty = true;
     showSky();
-  }
+  } else if (hour) showSky();
   turnRain(dt);
   chartSnow(cs.x, cs.z);
   fallout(cs.x, cs.z, cs.d);
@@ -122,7 +125,15 @@ export function step(now: number) {
   stepLife(dt);
   stepSound(
     dt,
-    { x: cs.x, z: cs.z, d: cs.d, yaw: cs.yaw, light: run.light, winter: run.winter, rain: U.rain.value },
+    {
+      x: cs.x,
+      z: cs.z,
+      d: cs.d,
+      yaw: cs.yaw,
+      light: run.light,
+      winter: run.winter,
+      rain: U.rain.value * (1 - U.snow.value),
+    },
     () => beings,
   );
   drawCreatures();
@@ -162,8 +173,8 @@ async function start() {
   const saved = readSave();
   if (saved) {
     unpack(saved);
-    run.light = saved.l ?? 0;
-    unpackSky(!!saved.n, saved.k);
+    unpackDay(saved.c?.day, saved.l);
+    unpackSky(saved.c?.sky, saved.n, saved.k);
   } else demo();
   await ready(2);
   buildBackdrop();

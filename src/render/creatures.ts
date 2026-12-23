@@ -743,6 +743,7 @@ function crowd(look: Shape): Crowd {
   const m = patch({
     gloss: [0.1, 12, 1],
     snow: false,
+    turns: look === 'oak',
     at: moving(look),
     color: () => tone,
     shines: () => (look === 'blaze' ? tone.mul(3.4) : vec3(5, 2.4, 0.5).mul(lit)),

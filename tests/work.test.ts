@@ -13,7 +13,7 @@ import { felled } from '../src/world/felled';
 import { wet } from '../src/world/roads';
 import { harbour } from '../src/world/waters';
 import { run } from '../src/state';
-import { turnSky } from '../src/weather';
+import { turnSky, turnYear } from '../src/weather';
 
 const build = () => {
   rebuildGround();
@@ -44,6 +44,7 @@ beforeEach(() => {
   forgetBeings();
   run.light = 0;
   run.winter = false;
+  turnYear('summer');
   turnSky('fair');
   startLand(false);
   build();

@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import { clock, dayMode } from '../clock';
 import { calm, run, touch } from '../state';
 import { type Bit, Fn, shared, texture, vec2 } from './tsl';
 const LAMP = new T.Color('#ffc35c').multiplyScalar(1.7);
@@ -59,7 +60,9 @@ export const U = {
   night: shared(0),
   /** 1 when snow lies on everything */
   snow: shared(0),
-  /** how hard it rains, and how wet everything is, which it stays for a while */
+  /** how far autumn has come */
+  fall: shared(0),
+  /** how hard it rains or snows, and how wet everything is, which it stays for a while */
   rain: shared(0),
   wet: shared(0),
   /** places swept for skating: middle and size */
@@ -79,6 +82,7 @@ export const U = {
   in0: shared(new T.Vector4()),
   in1: shared(new T.Vector4()),
 };
+/** The three the player can hold time at, and by them all others are made. See HOURS in clock.ts. */
 export const LIGHTS = [
   {
     sun: [-0.75, 0.72, 0.5],
@@ -116,6 +120,42 @@ export const LIGHTS = [
     w: 1,
     moon: true,
   },
+];
+type Hour = (typeof LIGHTS)[number];
+const [NOON, DUSK, DARKEST] = LIGHTS as [Hour, Hour, Hour],
+  HORIZON = 0.07,
+  /** nothing shines as one body sets and the other rises, on the other side */
+  FIRST = { i: 0, h: '#7a86c4', hi: 2, g: '#3d4a74', hor: '#a08aa8', top: '#33457c', w: 0.8 },
+  LAST = { i: 0, h: '#9088ba', hi: 1.95, g: '#4a4a6c', hor: '#c98f96', top: '#44528e', w: 0.8 };
+/** The light around the clock. In between it goes evenly from one to the next. */
+const DAYLIGHT: [hour: number, light: Hour][] = [
+  [0, { ...DARKEST, sun: [0.42, 0.78, -0.5] }],
+  [2, { ...DARKEST, sun: [-0.15, 0.8, -0.55] }],
+  [5.1, { ...DARKEST, ...FIRST, sun: [-0.9, HORIZON, -0.42] }],
+  [5.1, { ...NOON, ...FIRST, c: '#ffab78', sun: [0.95, HORIZON, 0.3] }],
+  [
+    6.8,
+    {
+      ...NOON,
+      sun: [0.88, 0.32, 0.38],
+      c: '#ffc08e',
+      i: 3.1,
+      h: '#cfc8dc',
+      hi: 1.32,
+      hor: '#f3d6ba',
+      top: '#8aaac8',
+      w: 0.22,
+    },
+  ],
+  [9, { ...NOON, sun: [0.68, 0.66, 0.5], c: '#ffe0b4', i: 3.3 }],
+  [12.3, { ...NOON, sun: [0.02, 0.92, 0.56], c: '#ffecc8', i: 3.1 }],
+  [15.5, NOON],
+  [17.4, { ...NOON, sun: [-0.88, 0.5, 0.42], c: '#ffcf94', hor: '#e6dcc4', w: 0.12 }],
+  [19, DUSK],
+  [20.5, { ...DUSK, ...LAST, c: '#ff8a5c', sun: [-0.96, HORIZON, 0.28] }],
+  [20.5, { ...DARKEST, ...LAST, sun: [0.95, HORIZON, -0.2] }],
+  [22.5, DARKEST],
+  [24, { ...DARKEST, sun: [0.42, 0.78, -0.5] }],
 ];
 const reach = { x: NaN, z: NaN, size: 0 };
 /** Keep the shadows where the camera looks, over a wider area the further out it is. */
@@ -160,7 +200,7 @@ interface Light {
   /** which of the two is up */
   moon: boolean;
 }
-const read = (L: (typeof LIGHTS)[number]): Light => ({
+const read = (L: Hour): Light => ({
   sun: new T.Vector3(...(L.sun as [number, number, number])).normalize(),
   c: new T.Color(L.c),
   h: new T.Color(L.h),
@@ -172,13 +212,31 @@ const read = (L: (typeof LIGHTS)[number]): Light => ({
   w: L.w,
   moon: L.moon,
 });
+const TINTS = ['c', 'h', 'g', 'hor', 'top'] as const,
+  /** the same, ready to be mixed */
+  HOURLY = DAYLIGHT.map(([h, L]) => [h, read(L)] as const);
+/** Makes `to` into what the light is at an hour */
+function lightAt(hour: number, to: Light): Light {
+  const n = HOURLY.findIndex(([h], i) => i > 0 && hour < h),
+    [h0, a] = HOURLY[n < 0 ? HOURLY.length - 2 : n - 1]!,
+    [h1, b] = HOURLY[n < 0 ? HOURLY.length - 1 : n]!,
+    k = T.MathUtils.clamp((hour - h0) / (h1 - h0), 0, 1);
+  for (const q of TINTS) to[q].lerpColors(a[q], b[q], k);
+  // both rise from the horizon and sink to it, rather than cutting the corner under it
+  to.sun.lerpVectors(a.sun, b.sun, k).normalize();
+  // they are at full strength long before they are high up
+  to.i = a.i && b.i ? T.MathUtils.lerp(a.i, b.i, k) : (a.i || b.i) * Math.min(1, (a.i ? 1 - k : k) * 2.2);
+  to.hi = T.MathUtils.lerp(a.hi, b.hi, k);
+  to.w = T.MathUtils.lerp(a.w, b.w, k);
+  to.moon = a.moon;
+  return to;
+}
 const now = read(LIGHTS[0]!);
 let from = read(LIGHTS[0]!),
   goal = from,
   progress = 1;
 /** True while the sun or moon is moving */
 export const turning = () => progress < 1;
-const HORIZON = 0.07;
 
 /** How much of the sun comes through the clouds. The moon is only a little dimmed, or nothing would be seen. */
 const bright = () => 1 - U.rain.value * (0.62 - 0.3 * now.w),
@@ -204,10 +262,11 @@ function tinge() {
 }
 /** Clouds gather in a few seconds. It takes longer for everything to be wet, and much longer to dry. */
 export function turnRain(dt: number) {
-  const goal = +run.rain,
+  const goal = +run.falls,
+    soak = +run.rain,
     k = U.rain.value,
     w = U.wet.value;
-  if (w !== goal) U.wet.value = T.MathUtils.clamp(w + (goal ? dt / 9 : -dt / 45), 0, 1);
+  if (w !== soak) U.wet.value = T.MathUtils.clamp(w + (soak ? dt / 9 : -dt / 45), 0, 1);
   if (k === goal) return;
   U.rain.value = calm || dt === Infinity ? goal : T.MathUtils.clamp(k + (Math.sign(goal - k) * dt) / 5, 0, 1);
   tinge();
@@ -221,29 +280,32 @@ export function balance() {
 const WHITE = new T.Color('#c3cfe0');
 /** Snow throws light back up */
 const shine = () => hemi.groundColor.copy(now.g).lerp(WHITE, U.snow.value * (0.5 - 0.35 * now.w));
-/** Snow comes and goes over a few seconds */
+const towards = (v: number, goal: number, by: number) =>
+  calm || by === Infinity ? goal : v + T.MathUtils.clamp(goal - v, -by, by);
+/** Snow comes and goes over a few seconds. The leaves take longer to turn, and those that hang on in the winter are few. */
 export function turnSeason(dt: number) {
-  const goal = +run.winter,
-    s = U.snow.value;
-  if (s === goal) return;
-  U.snow.value = calm || dt === Infinity ? goal : T.MathUtils.clamp(s + (Math.sign(goal - s) * dt) / 4, 0, 1);
+  const white = +run.winter,
+    gold = run.autumn ? 1 : run.winter ? 0.45 : 0;
+  if (U.fall.value !== gold) U.fall.value = towards(U.fall.value, gold, dt / 7);
+  if (U.snow.value === white) return;
+  U.snow.value = towards(U.snow.value, white, dt / 4);
   shine();
 }
 /** Go to the chosen time of day, at once or by moving the sun there. */
 export function setLight(instant = false) {
   from = { ...now, sun: now.sun.clone() };
-  for (const k of ['c', 'h', 'g', 'hor', 'top'] as const) from[k] = now[k].clone();
-  goal = read(LIGHTS[run.light]!);
+  for (const k of TINTS) from[k] = now[k].clone();
+  goal = lightAt(clock.hour, read(LIGHTS[0]!));
   progress = 0;
   if (instant || calm) turnLight(Infinity);
 }
 /** Move the light a step. Between day and night one body sets before the other rises. */
 export function turnLight(dt: number) {
-  if (progress >= 1) return;
+  if (progress >= 1) return follow(dt);
   const swap = from.moon !== goal.moon;
   progress = Math.min(1, progress + dt / (swap ? 4.5 : 2.5));
   const k = T.MathUtils.smoothstep(progress, 0, 1);
-  for (const q of ['c', 'h', 'g', 'hor', 'top'] as const) now[q].lerpColors(from[q], goal[q], k);
+  for (const q of TINTS) now[q].lerpColors(from[q], goal[q], k);
   now.hi = T.MathUtils.lerp(from.hi, goal.hi, k);
   now.w = T.MathUtils.lerp(from.w, goal.w, k);
   if (swap) {
@@ -262,10 +324,24 @@ export function turnLight(dt: number) {
     now.i = T.MathUtils.lerp(from.i, goal.i, k);
     now.sun.lerpVectors(from.sun, goal.sun, k).normalize();
   }
+  cast();
+  run.shadow = Math.max(run.shadow, progress < 1 ? 0.1 : 1);
+}
+/** Everything that is lit by it */
+function cast() {
   U.sun.value.copy(now.sun);
   aimSun();
   tinge();
   U.night.value = now.w;
   (glow.value as T.Color).set('#33505c').lerp(LAMP, now.w);
-  run.shadow = Math.max(run.shadow, progress < 1 ? 0.1 : 1);
+}
+/** Shadows cost the most of all this, so the sun goes in steps too small to be seen: a sixth of a degree, or a third */
+const PACE = touch ? 0.5 : 0.25;
+let since = 0;
+function follow(dt: number) {
+  if (dayMode() !== 'auto' || (since += dt) < PACE) return;
+  since = 0;
+  lightAt(clock.hour, now);
+  cast();
+  redrawShadows();
 }

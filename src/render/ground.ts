@@ -4,6 +4,7 @@ import { touch } from '../state';
 import { sendTile } from './fields';
 import { askew, cob, drop, drops, fb, grassC, h21, mAt, node, painted, run, vn } from './glsl';
 import { grain } from './grain';
+import { wither } from './fall';
 import { gloss, own, patch, shine, tilt } from './patch';
 import { SNOW, bare } from './snow';
 import { U, cam, scene } from './stage';
@@ -13,6 +14,7 @@ import {
   abs,
   cameraViewMatrix,
   clamp,
+  cos,
   float,
   floor,
   fract,
@@ -28,6 +30,7 @@ import {
   positionWorld,
   property,
   select,
+  sin,
   sqrt,
   ss,
   step,
@@ -77,7 +80,7 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
     const q = bk.a.toVar(),
       wob = q.sub(0.5).toVar(),
       fine = vn(p.mul(9)).toVar(),
-      col = bk.rgb.mul(bk.rgb).toVar(),
+      col = wither(bk.rgb.mul(bk.rgb)).toVar(),
       up = at.y,
       // twice, turned and at sizes that do not fit together, so that it never seems to repeat
       close =
@@ -159,6 +162,55 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
       const rough = close.xy.mul(mix(0.85, 0.45, bald)).mul(stone.mul(-0.6).add(1));
       dome.addAssign(vec3(rough.x, 0, rough.y));
     }
+    // autumn: leaves lie in drifts, on paths as well
+    if (kind !== 'far')
+      If(U.fall.greaterThan(0), () => {
+        const lp = p
+            .mul(3.6)
+            .add(run(p.mul(2.2)).mul(0.9))
+            .toVar(),
+          at = floor(lp).toVar(),
+          luck = h21(at.add(33)).toVar(),
+          turn = luck.mul(40),
+          d = fract(lp)
+            .sub(0.5)
+            .add(
+              vec2(h21(at.add(5)), h21(at.add(7)))
+                .sub(0.5)
+                .mul(0.45),
+            )
+            .toVar(),
+          e = vec2(
+            d.x.mul(cos(turn)).sub(d.y.mul(sin(turn))),
+            d.x
+              .mul(sin(turn))
+              .add(d.y.mul(cos(turn)))
+              .mul(1.8),
+          ),
+          leaf = ss(0.24, 0.16, length(e))
+            .mul(
+              step(
+                h21(at),
+                ss(0.35, 0.75, vn(p.mul(0.23).add(9)))
+                  .mul(0.6)
+                  .add(0.06)
+                  .mul(U.fall),
+              ),
+            )
+            .mul(max(rk, beach).oneMinus())
+            .mul(mud.oneMinus());
+        col.assign(
+          mix(
+            col,
+            mix(
+              mix(vec3(0.62, 0.36, 0.06), vec3(0.5, 0.17, 0.045), step(0.45, luck)),
+              vec3(0.27, 0.14, 0.06),
+              step(0.72, luck),
+            ),
+            leaf.mul(0.9),
+          ),
+        );
+      });
     // winter: thin where people walk and where it is steep, and none by the water's edge
     const white = float(0).toVar();
     If(U.snow.greaterThan(0), () => {

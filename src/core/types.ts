@@ -77,6 +77,8 @@ export interface Saved {
   n?: boolean;
   /** what the player chose for the weather, see weather.ts */
   k?: number;
+  /** time of day, see clock.ts, and seasons and weather, see weather.ts. Before these there were only `n` and `k`. */
+  c?: { day: readonly number[]; sky: readonly number[] };
   /** 3: tiles. 2: one tile in a wide landscape. Before that, an island. */
   v?: number;
 }

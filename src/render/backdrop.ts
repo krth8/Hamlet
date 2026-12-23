@@ -118,15 +118,17 @@ shapes.pineFar = tree([
 ]);
 shapes.leafFar = tree([[ball(touch ? 1 : 2), 0, 1.35, 0, 2.25, 2.3, '#fff']]);
 
-const bark = () =>
+const bark = (pine: boolean) =>
     patch({
+      turns: !pine,
       vertexColors: true,
       tinted: true,
       gloss: [0.1, 12, 1],
       snow: [0.1, 0.62],
       at: () => place(positionGeometry, spot(), normalGeometry),
     }),
-  leaves = bark();
+  needles = bark(true),
+  leaves = bark(false);
 /** Every mesh with trees in it */
 const trees: T.InstancedMesh[] = [];
 /** Woods that swap to detailed trees when the camera comes close */
@@ -142,7 +144,7 @@ const herds = gpu
   ? (['pine', 'leaf'] as const).map(
       (k) =>
         new Flocks(k === 'pine' ? 20000 : 9000, {
-          material: bark(),
+          material: bark(k === 'pine'),
           near: shapes[k + 'Near']!,
           simple: shapes[k + 'Far']!,
           far: DETAIL * 1.3,
@@ -182,7 +184,7 @@ function fill(m: T.InstancedMesh, list: WildTree[]) {
   m.instanceMatrix.needsUpdate = true;
 }
 function forest(shape: string, list: WildTree[]) {
-  const m = new T.InstancedMesh(shapes[shape]!, leaves, list.length);
+  const m = new T.InstancedMesh(shapes[shape]!, shape.startsWith('pine') ? needles : leaves, list.length);
   fill(m, list);
   // a tree is up to three and a half of its own sizes high
   m.boundingSphere = around(m.instanceMatrix.array as Float32Array, list.length, 3.5, new T.Sphere());
@@ -206,7 +208,7 @@ function plant(t: number) {
     const list = woodsOf(t).filter((w) => w.pine === pine),
       kind = pine ? 'pine' : 'leaf',
       far = forest(kind + (ringOf(t) > 1 ? 'Far' : 'Near'), list),
-      near = new T.InstancedMesh(shapes[kind + 'Near']!, leaves, 0);
+      near = new T.InstancedMesh(shapes[kind + 'Near']!, pine ? needles : leaves, 0);
     near.instanceMatrix = far.instanceMatrix;
     near.count = list.length;
     near.boundingSphere = far.boundingSphere;

@@ -1,4 +1,5 @@
 import { view } from './view';
+import { unpackDay } from './clock';
 import { unpackSky } from './weather';
 import { clearest } from './core/outlook';
 import { newLand } from './core/scenes';
@@ -12,7 +13,7 @@ import { renewBackdrop } from './render/backdrop';
 import { draw } from './render/post';
 import { forgetFields } from './render/fields';
 import { forgetRocks } from './render/rocks';
-import { cv, setLight } from './render/stage';
+import { cv, setLight, turnRain, turnSeason } from './render/stage';
 import { newSlot, picture, readSave, saveNow, turnTo } from './save';
 import { calm, run } from './state';
 
@@ -52,6 +53,8 @@ function arrive() {
   // glide the last bit in
   if (!calm) cs.d *= 1.35;
   setLight(true);
+  turnSeason(Infinity);
+  turnRain(Infinity);
   run.dirty = true;
   run.shadow = 3;
 }
@@ -62,8 +65,8 @@ export function visit(id: number): boolean {
   saveNow();
   turnTo(id);
   unpack(saved);
-  run.light = saved.l ?? 0;
-  unpackSky(!!saved.n, saved.k);
+  unpackDay(saved.c?.day, saved.l);
+  unpackSky(saved.c?.sky, saved.n, saved.k);
   arrive();
   return true;
 }
@@ -72,8 +75,8 @@ export function settle(kind: number = VALLEY) {
   saveNow();
   newSlot();
   newLand([kind, NEWER + 1 + Math.floor(Math.random() * 1e5)]);
-  run.light = 0;
-  unpackSky(false);
+  unpackDay();
+  unpackSky();
   arrive();
   saveNow();
 }

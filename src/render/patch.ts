@@ -3,6 +3,7 @@ import './fields';
 import { lamps } from './lamps';
 import { vn } from './glsl';
 import { SNOW, bare } from './snow';
+import { turn } from './fall';
 import { U } from './stage';
 import {
   type Bit,
@@ -146,6 +147,8 @@ export interface Look {
   /** how level it has to be for snow to begin to lie on it, and to hide it. False: snow never does. */
   snow?: [begins: number, full: number] | false;
   vertexColors?: boolean;
+  /** what is green on it turns yellow and brown in autumn */
+  turns?: boolean;
 }
 /** 1 in the rooms of the house that is cut open */
 const within = (p: Bit): Bit => {
@@ -168,6 +171,7 @@ export function dress<M extends T.NodeMaterial>(m: M, o: Look): M {
     tilt.assign(vec3(0));
     const c = vec3(o.color ? o.color() : 1).toVar();
     if (o.tinted) c.mulAssign(tint());
+    if (o.turns) turn(c, positionWorld);
     // the material has no light of its own to give in the case of window panes, and no snow either
     if (o.snow !== false && m instanceof Lambert)
       If(U.snow.greaterThan(0), () => {

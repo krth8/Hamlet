@@ -190,12 +190,47 @@ const sky = shared(new T.Vector3()),
           .mul(ss(1, 0.85, fall))
           .mul(ss(0.5, 0.35, length(q)))
           .mul(U.snow)
+          // the more it snows the more of them there are
+          .mul(ss(s.sub(0.15), s, U.rain))
           .mul(0.85),
       };
     },
     (a, q) =>
       vec4(mix(vec3(0.97, 0.98, 1), vec3(0.45, 0.55, 0.8), U.night.mul(U.night)), a.mul(ss(1, 0.35, length(q)))),
   );
+/** Leaves on the wind in the same way, a few at a time and now and then */
+const leaves = spots(
+  touch ? 40 : 70,
+  { aS: 1 },
+  (p) => {
+    const s = attribute('aS', 'float'),
+      wide = sky.z.mul(1.2).toVar(),
+      t = U.t.mul(fract(s.mul(23)).mul(0.4).add(0.8)).toVar(),
+      q = p.xz.add(vec2(t.mul(0.05).add(sin(t.mul(1.7).add(s.mul(60))).mul(0.02)), t.mul(0.02))).toVar();
+    q.assign(fract(q.sub(sky.xy.div(wide))).sub(0.5));
+    const fall = fract(p.y.sub(t.mul(0.045))).toVar(),
+      // turning over as they come down
+      flat = abs(sin(t.mul(3.1).add(s.mul(90))))
+        .mul(0.75)
+        .add(0.25);
+    return {
+      at: vec3(q.x.mul(wide).add(sky.x), fall.mul(wide.mul(0.3)), q.y.mul(wide).add(sky.y)),
+      size: vec2(1, flat)
+        .mul(sky.z)
+        .mul(fract(s.mul(41)).mul(0.003).add(0.0065)),
+      pass: ss(0, 0.1, fall)
+        .mul(ss(1, 0.85, fall))
+        .mul(ss(0.5, 0.35, length(q)))
+        .mul(ss(0.6, 1, U.fall)),
+    };
+  },
+  (a, q) =>
+    vec4(
+      mix(vec3(0.86, 0.55, 0.16), vec3(0.2, 0.19, 0.3), U.night.mul(U.night)),
+      a.mul(ss(1, 0.7, length(vec2(q.x, q.y.mul(1.3))))),
+    ),
+);
+for (let i = 0; i < leaves.at.count; i++) leaves.at.setXYZ(i, hash(i, 23), hash(i, 24), hash(i, 25));
 /** Rain in the same way, only straight down, in streaks, and in a hurry */
 const streaks = spots(
   touch ? 380 : 700,
@@ -215,6 +250,7 @@ const streaks = spots(
         .mul(ss(0.5, 0.35, length(q)))
         // the heavier it rains the more of them there are
         .mul(ss(s.sub(0.15), s, U.rain))
+        .mul(U.snow.oneMinus())
         .mul(0.34),
     };
   },
@@ -227,11 +263,12 @@ const streaks = spots(
 for (let i = 0; i < streaks.at.count; i++) streaks.at.setXYZ(i, hash(i, 13), hash(i, 14), hash(i, 15));
 for (let i = 0; i < flakes.at.count; i++) flakes.at.setXYZ(i, hash(i, 3), hash(i, 4), hash(i, 5));
 export function fallout(x: number, z: number, dist: number) {
-  flakes.mesh.visible = U.snow.value > 0;
-  streaks.mesh.visible = U.rain.value > 0;
+  flakes.mesh.visible = U.snow.value * U.rain.value > 0;
+  streaks.mesh.visible = U.rain.value > 0 && U.snow.value < 1;
+  leaves.mesh.visible = U.fall.value > 0.6;
   sky.value.set(x, z, clamp(dist, 14, 120));
 }
-for (const p of [smoke, flies, spray, flakes, streaks]) {
+for (const p of [smoke, flies, spray, flakes, streaks, leaves]) {
   seeds(p.rest.aS!);
   p.mesh.renderOrder = 3;
 }

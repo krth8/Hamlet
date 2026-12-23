@@ -1,4 +1,16 @@
-import { SKYMODES, sky, skyMode, turnSky, type SkyMode } from '../weather';
+import { DAYMODES, dayMode, turnDay, type DayMode } from '../clock';
+import {
+  SKYMODES,
+  YEARMODES,
+  season,
+  skyMode,
+  skyNow,
+  turnSky,
+  turnYear,
+  yearMode,
+  type SkyMode,
+  type YearMode,
+} from '../weather';
 import { view } from '../view';
 import { mark, canUndo, st, undo } from '../core/village';
 import type { House } from '../core/types';
@@ -23,6 +35,10 @@ import {
   NO,
   SETTINGS,
   SKIES,
+  SNOWS,
+  SUMMER,
+  AUTUMN,
+  type Item,
   SOUND,
   SNOW,
   FAIR,
@@ -216,22 +232,81 @@ export function changed() {
   save();
 }
 
-const SKY: Record<SkyMode, [string, string]> = {
-  auto: ['Weather comes and goes', TURNS],
-  fair: ['Fair weather', FAIR],
-  rain: ['Rain', RAIN],
-  snow: ['Winter', SNOW],
-};
+/** The three dials: what each can be set to, what it is set to, and what that comes to right now */
+interface Dial {
+  id: string;
+  modes: readonly string[];
+  items: () => Item[];
+  mode(): string;
+  now(): string;
+  turn(to: string): void;
+}
+const DIALS: Dial[] = [
+  {
+    id: 'day',
+    modes: DAYMODES,
+    items: () => [['The day goes by', TURNS], ...SKIES],
+    mode: dayMode,
+    now: () => DAYMODES[run.light + 1]!,
+    turn(to) {
+      turnDay(to as DayMode);
+      setLight();
+    },
+  },
+  {
+    id: 'year',
+    modes: YEARMODES,
+    items: () => [
+      ['The seasons go by', TURNS],
+      ['Summer', SUMMER],
+      ['Autumn', AUTUMN],
+      ['Winter', SNOW],
+    ],
+    mode: yearMode,
+    now: season,
+    turn: (to) => turnYear(to as YearMode),
+  },
+  {
+    id: 'sky',
+    modes: SKYMODES,
+    items: () => [
+      ['Weather comes and goes', TURNS],
+      ['Fair weather', FAIR],
+      run.winter ? ['Snowfall', SNOWS] : ['Rain', RAIN],
+    ],
+    mode: skyMode,
+    now: skyNow,
+    turn: (to) => turnSky(to as SkyMode),
+  },
+];
 /** The coin lies on what the player chose. When that is to let it come and go, a dot shows what it is right now. */
 export function showSky() {
-  const now = skyMode(),
-    box = $('sky');
-  box.dataset.now = sky();
-  box.style.setProperty('--at', String(SKYMODES.indexOf(now)));
-  box.querySelectorAll<HTMLElement>('[data-k]').forEach((b) => {
-    press(b, b.dataset.k === now);
-    b.classList.toggle('now', now === 'auto' && b.dataset.k === sky());
-  });
+  for (const d of DIALS) {
+    const box = $(d.id),
+      [mode, now] = [d.mode(), d.now()];
+    box.dataset.now = now;
+    box.style.setProperty('--at', String(d.modes.indexOf(mode)));
+    d.items().forEach(([name, icon], k) => {
+      const b = box.children[k] as HTMLElement;
+      if (b.title !== name) {
+        b.title = b.ariaLabel = name;
+        b.innerHTML = svg(icon, 24);
+      }
+      press(b, d.modes[k] === mode);
+      b.classList.toggle('now', mode === 'auto' && d.modes[k] === now);
+    });
+  }
+  // on the button that holds them: the time, and the weather if there is any, or else the season
+  const [, year, sky] = DIALS as [Dial, Dial, Dial],
+    small = sky.now() === 'rain' ? sky : year,
+    b = $('now');
+  b.dataset.light = String(run.light);
+  b.innerHTML =
+    svg(SKIES[run.light]![1], 28) + `<i>${svg(small.items()[small.modes.indexOf(small.now())]![1], 17)}</i>`;
+}
+export function openDials(open: boolean) {
+  $('dials').hidden = !open;
+  $('now').setAttribute('aria-expanded', String(open));
 }
 function refresh() {
   const t = tool.name,
@@ -239,10 +314,7 @@ function refresh() {
     { things, made } = shelf(group);
   latest[group] = t;
   document.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => press(b, b.dataset.g === group));
-  document.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => press(b, +b.dataset.l! === run.light));
   showSky();
-  $('light').dataset.at = String(run.light);
-  $('light').style.setProperty('--at', String(run.light));
   $('pop').dataset.of = group;
   $('things').style.setProperty('--n', String(Math.min(things.length, 7)));
   $('things').style.setProperty('--few', String(things.length > 7 ? 5 : Math.min(things.length, 4)));
@@ -283,7 +355,6 @@ export function startUi() {
     document.addEventListener('fullscreenchange', show);
     show();
   }
-  $('light').innerHTML = SKIES.map(([n, i], k) => `<button data-l="${k}" ${named(n)}>${svg(i, 24)}</button>`).join('');
   $('tools').innerHTML = Object.entries(FAMILIES)
     .map(([k, [n, i]]) => `<button data-g="${k}" ${named(n)}>${svg(i, 38)}</button>`)
     .join('');
@@ -372,27 +443,27 @@ export function startUi() {
   $('fx').onpointerdown = () => (hold = setTimeout(() => ($('fps').hidden = !$('fps').hidden), 700));
   $('fx').onpointerup = $('fx').onpointerleave = () => clearTimeout(hold);
   $('fx').oncontextmenu = (e) => e.preventDefault();
-  $('sky').innerHTML = SKYMODES.map(
-    (k) => `<button data-k="${k}" ${named(SKY[k][0])}>${svg(SKY[k][1], 24)}</button>`,
-  ).join('');
-  $('sky').onclick = (e) => {
-    const k = button(e)?.dataset.k as SkyMode | undefined;
-    if (!k) return;
-    turnSky(k);
-    // some animals come and go with it
-    run.dirty = true;
-    refresh();
-    save();
-  };
-  $('light').onclick = (e) => {
-    const pressed = button(e)?.dataset.l;
-    if (!pressed) return;
-    // straight to the one pressed, or on to the next from the one already there
-    run.light = +pressed === run.light ? (run.light + 1) % SKIES.length : +pressed;
-    setLight();
-    refresh();
-    save();
-  };
+  for (const d of DIALS) {
+    $(d.id).innerHTML = d.modes.map((k) => `<button data-k="${k}"></button>`).join('');
+    $(d.id).onclick = (e) => {
+      const k = button(e)?.dataset.k;
+      if (!k) return;
+      d.turn(k);
+      // some animals come and go with it
+      run.dirty = true;
+      refresh();
+      save();
+    };
+  }
+  $('now').onclick = () => openDials($('dials').hidden);
+  // they fold away once something else is touched
+  addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!$('dials').hidden && !(e.target as Element).closest?.('#heaven')) openDials(false);
+    },
+    { capture: true },
+  );
 
   startKnobs(changed);
   startGrips(changed);

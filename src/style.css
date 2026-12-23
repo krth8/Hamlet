@@ -110,24 +110,52 @@ svg {
 .slimmer #top > button {
   width: 40px;
 }
-.slimmer .dial {
-  --w: 36px;
-  --coin: 36px;
-  --pad: 4px;
+.slimmer #now {
+  width: 40px;
 }
-/* the second hangs below the row */
+/* what time it is, with the season or the rain in its corner. The dials hang below it. */
 #heaven {
   position: relative;
+}
+#now {
+  width: 48px;
+  transition: background-color 0.6s;
+}
+#home {
   margin-right: auto;
 }
-#sky {
+#now[data-light='1'] {
+  background: #edbb74;
+}
+#now[data-light='2'] {
+  background: #7f9ab6;
+}
+#now i {
   position: absolute;
-  top: 54px;
+  right: -7px;
+  bottom: -7px;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+#dials {
+  position: absolute;
+  top: 60px;
   left: 0;
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+}
+#dials[hidden] {
+  display: none;
 }
 .dial {
   --at: 0;
-  --n: 3;
+  --n: 4;
   --w: 44px;
   --coin: 40px;
   --pad: 0px;
@@ -143,23 +171,28 @@ svg {
   box-shadow: 0 3px 0 #2b211866;
   transition: background-color 0.6s;
 }
-#light[data-at='1'] {
+#day[data-now='evening'] {
   background: #edbb74;
 }
-#light[data-at='2'] {
+#day[data-now='night'] {
   background: #5f7d9c;
 }
+#year[data-now='summer'] {
+  background: #cddcae;
+}
+#year[data-now='autumn'] {
+  background: #ecc78d;
+}
+#year[data-now='winter'] {
+  background: #dbe8f0;
+}
 #sky {
-  --n: 4;
-  background: #cfe0dc;
+  --n: 3;
 }
 #sky[data-now='rain'] {
   background: #a9bac0;
 }
-#sky[data-now='snow'] {
-  background: #dbe8f0;
-}
-#sky .now::after {
+.dial .now::after {
   content: '';
   position: absolute;
   bottom: 2px;
