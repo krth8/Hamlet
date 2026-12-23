@@ -97,6 +97,7 @@ export const USES: [use: number, ...Item][] = [
   [9, 'Home', P.timbered],
   [1, 'Barn', P.barn],
   [2, 'Pub', P.mug],
+  [15, 'Inn', P.inn],
   [3, 'Shop', P.shop],
   [4, 'Bakery', P.loaf],
   [5, 'Smithy', P.anvil],
@@ -272,7 +273,21 @@ export const SNOW = p(
   FULL = p('M5 12V5h7M20 5h7v7M27 20v7h-7M12 27H5v-7'),
   /** back into the window */
   SMALL = p('M12 5v7H5M27 12h-7V5M20 27v-7h7M5 20h7v7'),
-  PLUS = p('M16 6v20M6 16h20', 'none', 'stroke-width="4"'),
+  /** another one, by chance */
+  DICE =
+    p('M7 9 18 5l9 6-1 12-11 5-9-7Z', '#fbf4df') +
+    p('m7 9 9 6 11-4M16 15l-1 13', 'none') +
+    [
+      [17, 9.5],
+      [10, 16],
+      [12.5, 22],
+      [19.5, 22],
+      [23.5, 15.5],
+    ]
+      .map(([x, y]) => disc(x!, y!, 1.1, '#2b2118'))
+      .join(''),
+  PEN = p('m6 26 2-7L21 6l5 5L13 24Zm12-17 5 5M8 19l5 5', '#fbf4df', 'stroke-width="2.4"'),
+  BIN = p('M8 10h16l-1.500 17h-13ZM6 10h20M12 10V6h8v4M13.500 15v7M18.500 15v7', 'none', 'stroke-width="2.6"'),
   /** a few houses on a hill */
   VILLAGE =
     p('M1 27c5-4 10-5 15-4s10 1 15-1v7H1Z', GREEN) +
@@ -290,44 +305,4 @@ export const SNOW = p(
 
 const fir = (x: number, y: number, k = 1) =>
   p(`M${x} ${y - 9 * k}l${4 * k} ${8 * k}h-${8 * k}Z`, '#5f7a3c') + p(`M${x} ${y - k}v${2 * k}`);
-const SKY = '<path d="M0 0h96v64H0Z" fill="#cfe0dc" stroke="none"/>';
 /** Three kinds of land to begin on, 96 x 64 */
-export const LANDS = {
-  mountains:
-    SKY +
-    p('M-4 50 18 14l12 16L48 5l20 27 9-11 24 32v14H-4Z', '#a9a59c') +
-    p('m18 14-7 11 5-2 3 4 4-4 4 1ZM48 5 37 21l6-2 4 5 5-6 7 2ZM77 21l-6 8 6-1 4 3 3-2Z', '#fbf6e8') +
-    p('M-4 50c16-9 30-8 44-4s36 6 60-2v24H-4Z', GREEN) +
-    p('M36 57c4-5 24-6 30-1 3 4-8 6-16 6s-17-1-14-5Z', BLUE) +
-    p('M61 27c4 6-3 9 0 14 2 4-3 7-3 12', 'none', `style="stroke:${BLUE};stroke-width:3"`) +
-    fir(14, 56) +
-    fir(24, 59, 0.8) +
-    fir(82, 57),
-  valley:
-    SKY +
-    p('M26 30 40 13l9 9 10-12 14 20Z', '#a9a59c') +
-    p('m40 13-5 6 4-1 3 2 2-2ZM59 10l-6 7 5-1 3 2 3-2Z', '#fbf6e8') +
-    p('M-4 33h104v35H-4Z', '#a8b85c') +
-    p('M-4 14c16 4 30 12 44 20l-4 34H-4Z', '#8aa648') +
-    p('M100 12C84 16 68 25 56 34l6 34h38Z', GREEN) +
-    p('M44 32h10c4 9-10 12-2 19 4 4 10 8 14 14H24c4-8 18-10 14-18-3-6 8-8 6-15Z', BLUE) +
-    p(
-      'M12 24c4 8 14 6 17 14 1 4 6 5 11 8M86 22c-4 9-13 6-16 13-2 5-8 5-17 7',
-      'none',
-      `style="stroke:${BLUE};stroke-width:2.6"`,
-    ) +
-    fir(10, 47) +
-    fir(20, 55, 0.9) +
-    fir(80, 48) +
-    fir(89, 55),
-  fields:
-    SKY +
-    p('M-4 26c18-9 34-8 52-4s34 0 52-5v50H-4Z', '#a8b85c') +
-    p('M-4 32c14-4 22-5 32-4L18 45-4 48Z', '#ddb95a') +
-    p('M28 28c12 1 20 3 32 2l2 15c-14 2-28 2-44 0Z', '#94a94c') +
-    p('M60 30c14-1 26-4 40-7v18c-12 3-24 5-38 4Z', '#d9c376') +
-    p('M-4 48c36-6 66-1 104-7v26H-4Z', GREEN) +
-    p('M-4 58c20-5 34 2 52-2s34-1 52-5v9c-20 3-32 1-50 5s-34-1-54 3Z', BLUE) +
-    [22, 29, 36, 64, 71, 78].map((x, i) => disc(x, 45 + (i % 2), 3.4, '#6b8c42')).join('') +
-    [6, 90].map((x) => disc(x, 41, 5, '#7c9a3f')).join(''),
-};

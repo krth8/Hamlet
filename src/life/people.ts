@@ -3,13 +3,13 @@ import { clamp, hash, pick, rng } from '../core/math';
 import { outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
-import { FISHER, FLORIST, PUB, SHOP, SMITHY, WEAVER } from '../core/uses';
+import { FISHER, FLORIST, PUB, SHOP, SMITHY, WEAVER, isPub } from '../core/uses';
 import { FIELD, GARDEN, dug, grown, within } from '../core/yards';
 import { posts, type Posts } from '../generators/trade';
 import { fruitTrees } from '../generators/yard';
 import { plans } from '../generators/build';
 import { spots, type Place } from '../world/place';
-import { clear, doors, housesBy, lengthOf, net, route, spot, wet, type Spot } from '../world/roads';
+import { toWall, clear, doors, housesBy, lengthOf, net, route, spot, wet, type Spot } from '../world/roads';
 import type { Thing } from '../world/rules';
 import { run, touch } from '../state';
 import { move, newGame, type Game } from './games';
@@ -20,7 +20,7 @@ import { CLOTH, HEADS, SKIN } from './dress';
 import { shade } from '../world/nature';
 import { FARM, FOLD, buy, market, open, type Store } from './goods';
 import { workStores } from './work';
-import { being, give, out, type Being, type Kit, type Look, type Say, type Task } from './being';
+import { being, give, out, type Act, type Being, type Kit, type Look, type Say, type Task } from './being';
 
 /** Someone who lives in the village: a being with a home, work and things to do one after the other */
 interface Person {
@@ -32,6 +32,8 @@ interface Person {
   child: boolean;
   /** what they do for a living at home, when it is not farming */
   works: Post | null;
+  /** which of those who work there: the first one keeps the place */
+  hand: number;
   todo: Task[];
   /** a game that is going on */
   game?: Game;
@@ -248,7 +250,18 @@ const visit: Errand = (b, p, from) => {
     corners.length ? go(b, p, pick(corners, r), [{ act: 'stand', time: 5 + r() * 8 }], from) : null,
   /** out to whatever stands outside one's own door */
   tend: Errand = (b, p, from) => {
-    const w = p.works!;
+    const w = p.works!,
+      help = p.hand ? w.hands[p.hand - 1] : null;
+    if (help) {
+      const [act, kit] = pick(HELP, r);
+      return go(
+        b,
+        p,
+        w.way,
+        [{ route: [help.at], act, kit, time: 14 + r() * 20, face: help.face }, { route: [[w.way.x, w.way.z]] }],
+        from,
+      );
+    }
     if (w.use === FISHER && w.shore && r() < 0.7) {
       const way = spot(...w.shore),
         [x, z] = w.shore;
@@ -261,7 +274,7 @@ const visit: Errand = (b, p, from) => {
       [
         {
           route: [w.keeper.at],
-          act: w.use === SMITHY ? 'craft' : w.use === PUB ? 'talk' : 'stand',
+          act: w.use === SMITHY ? 'craft' : isPub(w.use) ? 'talk' : 'stand',
           time: 18 + r() * 25,
           face: w.keeper.face,
         },
@@ -273,7 +286,7 @@ const visit: Errand = (b, p, from) => {
   /** buy something, or sit down with a drink when it is a pub */
   call = (pub: boolean): Errand => {
     return (b, p, from) => {
-      const all = trades.filter((t) => (t.use === PUB) === pub && t.h !== p.home.h);
+      const all = trades.filter((t) => isPub(t.use) === pub && t.h !== p.home.h);
       if (!all.length) return null;
       const t = r() < 0.65 ? all.reduce((m, n) => (far(m, from) < far(n, from) ? m : n)) : pick(all, r),
         i = t.guests.findIndex((_, k) => (t.taken[k] ?? 0) < clock);
@@ -389,6 +402,12 @@ function* friends(g: Game) {
   for (const b of children) if (people.get(b.id)?.game === g && out(b) && Math.hypot(b.x - g.x, b.z - g.z) < 6) yield b;
 }
 let children: Being[] = [];
+/** What there is to do for those who do not stand behind the counter */
+const HELP: [Act, Kit][] = [
+  ['sweep', 'broom'],
+  ['pick', 'basket'],
+  ['scoop', 'basket'],
+];
 /** How many have made plans in this frame, and how many may */
 let planning = 0;
 const PLANS = 2;
@@ -451,7 +470,7 @@ function next(b: Being): Task {
                 : play
               : day && p.land.length && wish < 0.6
                 ? toil
-                : p.works && wish < (day ? 0.62 : evening() && p.works.use === PUB ? 0.6 : 0.15)
+                : p.works && wish < (day ? 0.62 : evening() && isPub(p.works.use) ? 0.6 : 0.15)
                   ? tend
                   : !p.child && r() < (day ? 0.12 : 0.6)
                     ? call(true)
@@ -591,12 +610,15 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
           ? land.length
             ? 1
             : 0
-          : clamp(Math.round((h.n * (h.r ? 8 : h.w * h.d)) / 12), 1, 4);
+          : clamp(Math.round((h.n * (h.r ? 8 : h.w * h.d)) / 12), 1, 4 + plans.get(h.s)!.grade),
+      place = trades.find((t) => t.h === h) ?? null,
+      // a large one has more hands than one
+      staff = place ? 1 + place.hands.length : 0;
     for (let i = 0; i < n && now.length < MOST; i++) {
       const id = 'p' + h.s + '_' + i,
         q = rng(h.s * 31 + i * 7),
-        child = i > 0 && q() < (i > 1 ? 0.75 : 0.35),
-        trade = i === 0 ? trades.find((t) => t.h === h)?.use : undefined,
+        child = i >= Math.max(1, staff) && q() < (i > 1 ? 0.75 : 0.35),
+        trade = i < staff ? place!.use : undefined,
         self: Look = child
           ? q() < 0.5
             ? 'child'
@@ -612,10 +634,11 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
                   : 'dress',
         horse = !child && (q() < 0.22 || (land.length > 0 && q() < 0.3)),
         was = old.get(id),
-        works = i === 0 ? (trades.find((t) => t.h === h) ?? null) : null,
+        works = i < staff ? place : null,
         p = people.get(id),
         mine = {
           works,
+          hand: i,
           home,
           land: i < 2 && !child ? land : [],
           horse: horse ? stable(id, home, old) : null,
@@ -627,7 +650,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
         Object.assign(p, mine);
         if (was.look !== 'rider' && !p.idling) was.look = self;
         const stuck = [[was.x, was.z] as Pt, ...was.route.slice(0, 12)].some(
-          ([x, z]) => wet(x, z) || housesBy(x, z).some((o) => !plans.get(o.s)?.pass && outside(o, x, z) < -0.35),
+          ([x, z]) => wet(x, z) || housesBy(x, z).some((o) => !plans.get(o.s)?.pass && toWall(o, x, z) < -0.35),
         );
         if (p.idling && !stillThere(was)) {
           // the place they were at was moved or taken away
@@ -643,7 +666,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
           }
         } else if (stuck && !(p.idling && was.pose)) {
           p.todo = [];
-          if (wet(was.x, was.z) || housesBy(was.x, was.z).some((o) => outside(o, was.x, was.z) < 0))
+          if (wet(was.x, was.z) || housesBy(was.x, was.z).some((o) => toWall(o, was.x, was.z) < 0))
             Object.assign(was, { x: home.x, z: home.z, here: 0 });
           give(was, {});
         }

@@ -13,6 +13,10 @@ export const BARN = 1,
   FLORIST = 11,
   WEAVER = 12,
   POTTER = 13,
-  JOINER = 14;
+  JOINER = 14,
+  /** where travellers sleep */
+  INN = 15;
+/** Where one sits down with a drink */
+export const isPub = (use: number) => use === PUB || use === INN;
 /** Those with something standing outside for people to gather at */
-export const TRADES = [PUB, SHOP, BAKERY, SMITHY, MILL, FISHER, FLORIST, WEAVER, POTTER, JOINER];
+export const TRADES = [PUB, SHOP, BAKERY, SMITHY, MILL, FISHER, FLORIST, WEAVER, POTTER, JOINER, INN];

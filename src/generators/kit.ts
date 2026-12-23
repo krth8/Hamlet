@@ -4,7 +4,7 @@ import { rng } from '../core/math';
 import type { House, Rand } from '../core/types';
 import { F, put, type PartName } from './parts';
 import { coat } from './marks';
-import { inside, world, type Plan, type Side } from './plan';
+import { body, inside, world, type Plan, type Side } from './plan';
 import { STYLES, painted, type Style } from './style';
 
 /** Frames: a house is built from pieces, and each piece only knows its own frame. */
@@ -32,7 +32,9 @@ export const now = {} as {
   r: Rand;
   h: House;
 };
-export function begin(h: House, plan: Plan, lod: number) {
+export function begin(whole: House, plan: Plan, lod: number) {
+  // its own middle, and not that of all its ground
+  const h = body(whole, plan);
   const style = STYLES[plan.style]!,
     r = rng(h.s * 31 + 5);
   Object.assign(now, {

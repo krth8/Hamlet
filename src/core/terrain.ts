@@ -521,10 +521,10 @@ function wear(f: Fun) {
     for (let i = Math.max(0, i0!); i <= Math.min(N - 1, i1!); i++) {
       const c = j * N + i;
       if (!redo[tileOf(c)] || H[c]! < Math.max(0.2, W[c]!)) continue;
-      mask[c * 4] = Math.max(mask[c * 4]!, 200 * worn(f.k ?? 0, ...local(p, at(i), at(j))));
+      mask[c * 4] = Math.max(mask[c * 4]!, 200 * worn(f.k ?? 0, ...local(p, at(i), at(j)), f.g));
     }
 }
-const PLAY = 5;
+const PLAY = 5.6;
 
 /** Nothing grows where a wall stands */
 function clearFor(w: Stroke) {

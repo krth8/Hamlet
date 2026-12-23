@@ -16,6 +16,7 @@ import {
   STAGE,
   ashore,
   from,
+  gradeOf,
   isWork,
   moor,
   plot,
@@ -343,6 +344,7 @@ export function tryAt(f: Fun, x: number, z: number, a = f.a): boolean {
 export const covers = (f: Fun, x: number, z: number) => (ashore(f) ? within(rim(f), x, z) : outside(plot(f), x, z) < 0);
 /** How far out the handle for turning is */
 const HANDLE = [3.2, 2.6, 1.6, 0, 2.2, 3.4, 3.2, 0, 3.1, 3.7];
+const reachOf = (f: Fun) => HANDLE[f.k ?? 0]! + (isWork(f) ? gradeOf(f) * 0.7 : 0);
 const leisure = (f: Fun): Thing => ({
   tool: isWork(f) ? 'work' : 'fun',
   kinds: isWork(f)
@@ -380,13 +382,33 @@ const leisure = (f: Fun): Thing => ({
       : [
           {
             kind: 'turn' as const,
-            at: () => on(...from(f, 0, HANDLE[f.k ?? 0]!)),
+            at: () => on(...from(f, 0, reachOf(f))),
             pull() {
-              const [x, z] = from(f, 0, HANDLE[f.k ?? 0]!);
+              const [x, z] = from(f, 0, reachOf(f));
               return (dx: number, dz: number) => void (f.a = Math.atan2(x + dx - f.x, z + dz - f.z));
             },
           },
         ]),
+    // a small place becomes a great one, where more people work
+    ...(isWork(f)
+      ? [
+          {
+            kind: 'side' as const,
+            out: [Math.cos(f.a), -Math.sin(f.a)] as Pt,
+            at: () => on(...from(f, plot(f).w / 2 + 0.6, ashore(f) ? -1.6 : 0)),
+            pull() {
+              const g = gradeOf(f),
+                [c, s] = [Math.cos(f.a), -Math.sin(f.a)];
+              return (dx: number, dz: number) => {
+                const now = clamp(Math.round(g + (dx * c + dz * s) / 1.1), 0, 2);
+                if (now === gradeOf(f)) return;
+                if (now) f.g = now;
+                else delete f.g;
+              };
+            },
+          },
+        ]
+      : []),
   ],
 });
 

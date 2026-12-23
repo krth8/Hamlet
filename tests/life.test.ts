@@ -28,7 +28,7 @@ import { out } from '../src/life/being';
 import { beings, poke, settle, stepLife } from '../src/life/life';
 import { chartWoods, sprouts } from '../src/world/nature';
 import { beside, fort } from '../src/world/fort';
-import { clear, doors, fenced, floorAt, route } from '../src/world/roads';
+import { clear, doors, fenced, floorAt, route, toWall } from '../src/world/roads';
 import { section, sidesBy } from '../src/generators/section';
 import { seats } from '../src/generators/inside';
 import { indoors } from '../src/life/indoors';
@@ -207,7 +207,7 @@ describe('people', () => {
     pass(300, () => {
       for (const b of people().filter(out)) {
         steps++;
-        if (st.houses.some((h) => !plans.get(h.s)!.pass && outside(h, b.x, b.z) < -0.6)) wrong++;
+        if (st.houses.some((h) => !plans.get(h.s)!.pass && toWall(h, b.x, b.z) < -0.6)) wrong++;
         if (samp(W, b.x, b.z) - samp(H, b.x, b.z) > 0.12 && Math.abs(b.z - 4.5) > 2.5) wrong++;
       }
     });
@@ -249,7 +249,7 @@ describe('people', () => {
         together++;
       if (about.some((b) => b.act === 'play')) hops++;
       for (const b of about)
-        if (st.houses.some((h) => !plans.get(h.s)!.pass && outside(h, b.x, b.z) < -0.6)) throw new Error('in a wall');
+        if (st.houses.some((h) => !plans.get(h.s)!.pass && toWall(h, b.x, b.z) < -0.6)) throw new Error('in a wall');
     });
     expect(together).toBeGreaterThan(10);
     expect(hops).toBeGreaterThan(10);

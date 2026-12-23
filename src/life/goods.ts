@@ -1,5 +1,5 @@
 import type { House, Pt } from '../core/types';
-import { BAKERY, FISHER, JOINER, KEEP, MILL, POTTER, PUB, SHOP, WEAVER } from '../core/uses';
+import { BAKERY, FISHER, INN, JOINER, KEEP, MILL, POTTER, PUB, SHOP, WEAVER } from '../core/uses';
 import type { Spot } from '../world/roads';
 import { run } from '../state';
 
@@ -35,6 +35,7 @@ const MAKES: Record<number, { good: Good; of?: Good; byHand?: boolean }> = {
   SELLS: Record<number, Good[]> = {
     [KEEP]: ['stone', 'wood'],
     [PUB]: ['bread', 'fish'],
+    [INN]: ['bread', 'fish'],
     [SHOP]: ['bread', 'cloth', 'fish', 'pots', 'chests'],
   },
   FULL = 4,

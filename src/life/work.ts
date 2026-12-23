@@ -1,15 +1,20 @@
 import {
   BENCH,
+  BENCH2,
   BUCK,
+  BUCK2,
   CRANE,
   FACE,
   FISHERY,
-  HUTS,
   LOGGING,
   PIER_LONG,
-  PILES,
   QUARRY,
   RACK,
+  crewOf,
+  faceOf,
+  gradeOf,
+  pilesOf,
+  racksOf,
   doorOf,
   from,
   isWork,
@@ -379,15 +384,14 @@ function next(s: Site, h: Hand): Task {
 }
 function logger(s: Site, h: Hand): Task[] {
   // one of them stays and saws, the others go out
-  if (h.job === 0 || r() < 0.12) {
+  // and one more at the second trestle of a great place
+  const second = h.job === 5;
+  if (h.job === 0 || second || r() < 0.12) {
     if (s.raw > 0) {
-      const spots: Pt[] = [
-          [BUCK.u + 0.15, BUCK.v + 0.62],
-          [BUCK.u + 0.15, BUCK.v - 0.62],
-        ],
-        [u, v] = spots[h.job ? 1 : 0]!;
+      const { u: a, v: b } = second ? BUCK2 : BUCK,
+        [u, v]: Pt = [a + 0.15, h.job && !second ? b - 0.62 : b + 0.62];
       return [
-        at(s, h, u, v, [u, BUCK.v], { act: 'saw', kit: 'saw', time: 13 + r() * 5 }),
+        at(s, h, u, v, [u, b], { act: 'saw', kit: 'saw', time: 13 + r() * 5 }),
         then(() => {
           if (s.raw > 0) s.raw--;
           else return;
@@ -400,21 +404,23 @@ function logger(s: Site, h: Hand): Task[] {
       ? [at(s, h, -0.95, 1.05, [-0.95, 1.55], { act: 'chop', kit: 'axe', time: 9 + r() * 8 })]
       : [at(s, h, 0.2, 1.4, [0.2, 0.7], { act: 'sweep', kit: 'broom', time: 6 + r() * 5 })];
   }
-  const rest = (): Task => at(s, h, -0.5, 0.2 + h.job * 0.5, [0.6, 1], { act: 'talk', time: 5 + r() * 5 });
+  const rest = (): Task => at(s, h, -0.5, 0.2 + (h.job % 5) * 0.45, [0.6, 1], { act: 'talk', time: 5 + r() * 5 });
   return woodsman(s, h) ?? [rest(), indoors(s, h, 8 + r() * 8)];
 }
 function mason(s: Site, h: Hand): Task[] {
-  const c = s.crane;
-  if (h.job === 0) {
+  const c = s.crane,
+    face = faceOf(s.f),
+    second = h.job === 3;
+  if (h.job === 0 || second) {
     // up with a block, around and down with it
-    if (!c.hand && s.raw < 3 && r() < 0.65)
+    if (!second && !c.hand && s.raw < 3 + gradeOf(s.f) && r() < 0.65)
       return [
         at(s, h, CRANE.u, CRANE.v + 0.75, [CRANE.u, CRANE.v], { time: 0.2 }),
         then(() => void (c.hand = h)),
         { act: 'draw', face: yard(s, CRANE.u, CRANE.v), time: 1, hold: () => c.hand === h },
       ];
     if (s.raw > 0) {
-      const { u, v } = BENCH;
+      const { u, v } = second ? BENCH2 : BENCH;
       return [
         at(s, h, u, v + 0.62, [u, v], { act: 'craft', kit: 'hammer', time: 12 + r() * 6 }),
         then(() => {
@@ -427,11 +433,11 @@ function mason(s: Site, h: Hand): Task[] {
   }
   if (r() < 0.12) return [indoors(s, h, 6 + r() * 8)];
   // at the face with a pick, and then away with what came loose
-  const u = FACE.u + (h.job ? (h.job === 1 ? -0.9 : 0.75) : 0) + (r() - 0.5) * 0.5,
+  const u = face.u + ([0, -0.2, 0.17, 0.33, -0.36, 0.05, -0.1][h.job] ?? 0) * face.w + (r() - 0.5) * 0.5,
     v = FACE.v + 0.75,
     to: Pt = [1.45, 1.55];
   const tasks = [at(s, h, u, v, [u, FACE.v - 1], { act: 'chop', kit: 'pick', time: 11 + r() * 8 })];
-  if (h.job === 2 || r() < 0.3)
+  if (h.job === 2 || h.job === 5 || r() < 0.3)
     tasks.push(
       { act: 'scoop', kit: 'shovel', time: 4, face: yard(s, u, FACE.v - 1) },
       at(s, yard(s, u, v), ...to, [2.2, 2.2], { kit: 'barrow', pace: 0.8, time: 0.4 }),
@@ -442,7 +448,7 @@ function mason(s: Site, h: Hand): Task[] {
 }
 function fisher(s: Site, h: Hand): Task[] {
   const b = h.boat;
-  if (frozen() && h.job < 3) {
+  if (frozen() && h.job < ICE.length) {
     // out on the ice, to a hole of their own
     const p = ICE[h.job]!,
       end = yard(s, 0, PIER_LONG - 0.2),
@@ -466,12 +472,12 @@ function fisher(s: Site, h: Hand): Task[] {
   }
   if (r() < 0.2) return [indoors(s, h, 6 + r() * 8)];
   // plenty to do on land
-  const jobs: (() => Task)[] = [
-    () =>
-      at(s, h, RACK.u + 0.75, RACK.v + r() - 0.5, [RACK.u, RACK.v], { act: 'pick', kit: 'basket', time: 8 + r() * 5 }),
-    () => at(s, h, -0.75, -0.75, [-0.8, 0.4], { act: 'weed', time: 12 + r() * 8 }),
-    () => at(s, h, 0.2, 1.2 + r() * 1.6, [0, 6], { act: 'sweep', kit: 'broom', time: 6 + r() * 5 }),
-  ];
+  const rack = pick(racksOf(s.f), r),
+    jobs: (() => Task)[] = [
+      () => at(s, h, rack + 0.6, RACK.v + r() - 0.5, [rack, RACK.v], { act: 'pick', kit: 'basket', time: 8 + r() * 5 }),
+      () => at(s, h, -0.75, -0.75, [-0.8, 0.4], { act: 'weed', time: 12 + r() * 8 }),
+      () => at(s, h, 0.2, 1.2 + r() * 1.6, [0, 6], { act: 'sweep', kit: 'broom', time: 6 + r() * 5 }),
+    ];
   if (!b && !frozen())
     jobs.push(() => at(s, h, 0.3, PIER_LONG - 1.6, [9, PIER_LONG], { act: 'fish', time: 16 + r() * 16 }));
   return [pick(jobs, r)()];
@@ -678,7 +684,7 @@ function found(f: Fun, sig: string): Site {
       : f.k === LOGGING
         ? (['logs', '#9a7350'] as const)
         : (['blocks', STONE] as const);
-  for (const [i, p] of PILES[f.k!]!.entries()) {
+  for (const [i, p] of pilesOf(f).entries()) {
     const q = from(f, ...p),
       a = f.a + (f.k === LOGGING ? Math.PI / 2 : i * 0.5);
     s.piles.push(
@@ -691,13 +697,13 @@ function found(f: Fun, sig: string): Site {
       ),
     );
   }
-  let n = 3;
+  let n = crewOf(f);
   if (f.k === FISHERY) {
     s.lake = lakeAt(f);
     if (s.lake) {
       s.boats.push(boat(s, 1));
       if (s.lake.at.length > ROOMY) s.boats.push(boat(s, -1));
-      n = s.boats.length * 2 + 1;
+      n = s.boats.length * 2 + 1 + gradeOf(f);
       // something jumps now and then
       for (let k = 0; k < 2; k++) s.props.push(leaper(s, k));
     }
@@ -720,7 +726,7 @@ function found(f: Fun, sig: string): Site {
       [x, z] = doorOf(f);
     h.b = being({
       id: 'j' + ++count,
-      look: DRESS[f.k!]![i]!,
+      look: DRESS[f.k!]![i % DRESS[f.k!]!.length]!,
       s: Math.floor(r() * 9999),
       x,
       z,
@@ -802,7 +808,7 @@ function stepCrane(s: Site, dt: number) {
 }
 const sign = (f: Fun) => {
   const l = f.k === FISHERY ? lakeAt(f, true) : null;
-  return [f.x, f.z, f.a, f.k, groundUnder(f), !!l, f.k === FISHERY && run.winter].join();
+  return [f.x, f.z, f.a, f.k, f.g, groundUnder(f), !!l, f.k === FISHERY && run.winter].join();
 };
 /** Those at work now. A place that was moved or changed begins anew. */
 export function keepWork(): Being[] {
@@ -871,7 +877,7 @@ export function stepWork(all: Being[], dt: number) {
   stepTrees(dt);
   for (const s of sites) {
     const much = stocked(s);
-    s.piles.forEach((p, i) => (p.inside = much < 1 + i * 2));
+    s.piles.forEach((p, i) => (p.inside = much < Math.min(7.5, 1 + i * 2)));
     for (const o of s.boats) stepBoat(s, o, dt);
     if (s.f.k === QUARRY) stepCrane(s, dt);
   }

@@ -3,6 +3,7 @@ import type { House } from '../core/types';
 import { st } from '../core/village';
 import { plans } from '../generators/build';
 import { ghosts, section, sidesBy } from '../generators/section';
+import { body } from '../generators/plan';
 import { FH } from '../generators/style';
 import { run } from '../state';
 import { U, scene } from './stage';
@@ -62,7 +63,8 @@ export function stepSection(yaw: number, dt: number) {
       run.shadow = Math.max(run.shadow, 0.3);
     }
     if (p) {
-      U.in0.value.set(h.x, h.y + 0.03, h.z, h.a);
+      const b = body(h, p);
+      U.in0.value.set(b.x, b.y + 0.03, b.z, b.a);
       U.in1.value.set(p.w / 2 + 0.2, p.n * FH + p.rise, p.d / 2 + 0.2, 0);
     }
   }

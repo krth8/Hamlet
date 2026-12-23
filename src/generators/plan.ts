@@ -6,7 +6,8 @@ import { joined, local, outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
 import { grown } from '../core/yards';
-import { BARN, CHAPEL, HOME, JOINER, KEEP, MILL, PUB, SMITHY, TRADES } from '../core/uses';
+import { BAKERY, BARN, CHAPEL, HOME, INN, JOINER, KEEP, MILL, PUB, SHOP, SMITHY, TRADES, WEAVER } from '../core/uses';
+import { gradeOfHouse, roofed, shapeOf, strip, turretSize, type Shape } from './shape';
 import { FH, STYLES } from './style';
 
 /** Sides are numbered 0 +z, 1 +x, 2 -z, 3 -x. On a side, u runs to the right as seen from outside. */
@@ -33,6 +34,17 @@ export const inside = (b: Block, x: number, y: number, z: number) => {
  * water, slopes and neighbours around it. It is plain data, and the building is made again only when it changes.
  */
 export interface Plan {
+  shape: Shape;
+  /** how well it does, see shape.ts */
+  grade: number;
+  /** where the middle of the house itself is, seen from the middle of its ground. `w` and `d` are its own, without `beside`. */
+  at: Pt;
+  /** what stands beside it on side `s`: `size` out from the wall, `within` of which is on its ground */
+  beside: { s: Side; size: number; within: number } | null;
+  /** walls that have something in front of them, floors `from` to `to` */
+  shut: { s: Side; u: number; half: number; from: number; to: number }[];
+  /** a covered walk along the first floor of a pub */
+  gallery: { s: Side; u: number; w: number } | null;
   kind: 'shed' | 'cottage' | 'town' | 'barn' | 'hall' | 'tower';
   style: number;
   /** what it is used for, see core/uses. 0: a home like any other */
@@ -63,7 +75,7 @@ export interface Plan {
   decks: Side[];
   wheel: { s: Side; u: number; y: number } | null;
   /** a wing with its own gable */
-  wing: { s: Side; u: number; w: number; out: number } | null;
+  wing: { s: Side; u: number; w: number; out: number; /** a floor higher than the house */ tall?: boolean } | null;
   lean: Side;
   oriel: { s: Side; u: number } | null;
   /** a balcony, or in the norse style a gallery along the whole side */
@@ -88,6 +100,22 @@ const luck = (h: House) => {
   const r = rng(h.s * 7 + 13);
   return Array.from({ length: 16 }, r);
 };
+/** The house itself, without what stands beside it on its ground */
+export function body(h: House, p: Pick<Plan, 'at' | 'w' | 'd'>): House {
+  // walls of a castle are built in a frame of their own
+  if (h.r || !p.at) return h;
+  const [x, z] = world(h, ...p.at);
+  return { ...h, x, z, w: p.w, d: p.d };
+}
+/** From the middle of the house to where its ground ends on a side */
+export const edge = (p: Plan, s: Side) => p.r || (s % 2 ? p.w : p.d) / 2 + (p.beside?.s === s ? p.beside.within : 0);
+/** All that a roof covers, seen from the middle of the house */
+export function covered(p: Pick<Plan, 'shape' | 'beside' | 'w' | 'd'>) {
+  const b = roofed(p.shape) ? p.beside : null;
+  if (!b) return { x: 0, z: 0, w: p.w, d: p.d };
+  const [x, z] = offSide(b.s, 0, b.size / 2);
+  return { x, z, w: p.w + (b.s % 2 ? b.size : 0), d: p.d + (b.s % 2 ? 0 : b.size) };
+}
 const riseOf = (h: House, v: number[]) => {
   const s = styleOf(h);
   return h.r
@@ -169,27 +197,32 @@ function paths(h: House, length: (s: Side) => number) {
   return { doors, pass };
 }
 
-export function plan(h: House, all: House[] = st.houses): Plan {
+/** How far towards the front something round stands from the middle of its wall */
+export const roundAt = (w: number, d: number, s: Side, size: number) =>
+  Math.max(0, (s % 2 ? d : w) / 2 - size / 1.3 + 0.1);
+
+export function plan(whole: House, all: House[] = st.houses): Plan {
+  let h = whole;
   const use = h.r ? 0 : h.u === HOME ? 0 : (h.u ?? h.t ?? 0),
     trade = TRADES.includes(use);
   const v = luck(h),
     s = styleOf(h),
     { odds } = s,
-    r = h.r ?? 0,
-    w = r ? r * 2 : h.w,
-    d = r ? r * 2 : h.d,
-    box = r ? { ...h, w, d, r: undefined } : h,
+    r = h.r ?? 0;
+  let w = r ? r * 2 : h.w,
+    d = r ? r * 2 : h.d;
+  const box = r ? { ...h, w, d, r: undefined } : h,
     area = w * d,
     long = Math.max(w, d),
     span = Math.min(w, d),
     length = (q: Side) => (q % 2 ? d : w),
     half = (q: Side) => (q % 2 ? w : d) / 2;
-  const others = all.filter((o) => o !== h && Math.abs(o.x - h.x) < 26 && Math.abs(o.z - h.z) < 26),
+  const others = all.filter((o) => o !== whole && Math.abs(o.x - h.x) < 26 && Math.abs(o.z - h.z) < 26),
     around = others.filter((o) => outside(o, h.x, h.z) < long / 2 + 9).length,
     busy = around >= 3,
     alone = !others.some((o) => outside(o, h.x, h.z) < 15),
     near = others
-      .filter((o) => joined(h, o))
+      .filter((o) => joined(whole, o))
       .map((o): Block => ({
         x: o.x,
         z: o.z,
@@ -220,8 +253,8 @@ export function plan(h: House, all: House[] = st.houses): Plan {
       }),
     );
 
-  const { doors, pass } = paths(box as House, length),
-    front = pass && doors.length < 1 ? pass.axis : doors[0]![0];
+  const { doors, pass } = paths(box as House, length);
+  let front = pass && doors.length < 1 ? pass.axis : doors[0]![0];
 
   // water and slopes
   let soaked = 0,
@@ -263,47 +296,212 @@ export function plan(h: House, all: House[] = st.houses): Plan {
                 ? 'town'
                 : 'cottage';
 
+  // how it is put together: something may stand beside it, where there is room, and the house itself takes what is left
+  let shape = shapeOf(h, use, STYLES.indexOf(s), kind),
+    beside: Plan['beside'] = null;
+  const shut: Plan['shut'] = [],
+    at0: Pt = [0, 0],
+    back = (front + 2) % 4,
+    turn = v[4]! < 0.5 ? 1 : 3;
+  for (const q of shape === 'catslide'
+    ? [back]
+    : shape === 'arcade' || shape === 'gallery'
+      ? [front]
+      : [(front + turn) % 4, (front + 4 - turn) % 4, back]) {
+    const len = q % 2 ? w : d,
+      want = strip(shape, len, q % 2 ? d : w);
+    if (!want || beside) continue;
+    const within = clamp(len - want.least, 0, want.size),
+      more = want.size - within;
+    if (
+      pass ||
+      stilts ||
+      wetSides.includes(q) ||
+      (doors.some((o) => o[0] === q) && shape !== 'arcade' && shape !== 'gallery')
+    )
+      continue;
+    if (
+      within < 0.35 ||
+      others.some((o) => [-0.4, 0, 0.4].some((k) => outside(o, ...at(q, k * length(q), 0.2)) < 0.25))
+    )
+      continue;
+    if (more > 0.05 && !clear(q, 0, length(q) * 0.85, more + 0.2)) continue;
+    beside = { s: q, size: want.size, within };
+  }
+  if (strip(shape, 5, 5) && !beside) shape = 'plain';
+  if (beside) {
+    const { s: q, within } = beside,
+      [x, z] = offSide(q, 0, -within / 2);
+    at0[0] = x;
+    at0[1] = z;
+    const [cx, cz] = world(h, x, z);
+    if (q % 2) w -= within;
+    else d -= within;
+    h = { ...h, x: cx, z: cz, w, d };
+    if (wheel) wheel.u -= onSide(wheel.s, x, z)[0];
+    for (const o of doors) {
+      const room = Math.max(0, length(o[0]) / 2 - 0.75);
+      let [lo, hi] = [-room, room];
+      // the turret stands in the corner between these two
+      if (shape === 'turret' && o[0] === front) {
+        const e = onSide(front, ...offSide(q, 0, 1))[0];
+        if (e > 0) hi = Math.max(lo, hi - turretSize(w, d) * 0.8);
+        else lo = Math.min(hi, lo + turretSize(w, d) * 0.8);
+      }
+      o[1] = clamp(o[1] - onSide(o[0], x, z)[0], lo, hi);
+    }
+    const all = { s: q, u: 0, half: 99, from: 0, to: 99 };
+    if (shape === 'catslide') shut.push(all);
+    else if (shape === 'gallery') shut.push({ ...all, from: 1 });
+    else if (shape === 'oven' || shape === 'kiln') {
+      // it stands towards the front
+      const u = onSide(q, ...offSide(front, 0, roundAt(w, d, q, beside.size)))[0];
+      shut.push({ ...all, u, half: beside.size / 1.3 + 0.2, to: 0 }, { ...all, u, half: 0.75, from: 1 });
+    } else if (shape === 'belfry') shut.push({ ...all, half: beside.size / 1.6 + 0.15 });
+    else if (shape === 'glasshouse' || shape === 'boatshed') shut.push({ ...all, to: 0 });
+    else if (shape === 'turret') {
+      const R = beside.size / 0.7,
+        e = onSide(front, ...offSide(q, 0, 1))[0];
+      shut.push(
+        { ...all, s: front, u: (e * length(front)) / 2, half: R + 0.1 },
+        { ...all, u: (onSide(q, ...offSide(front, 0, 1))[0] * length(q)) / 2, half: R + 0.1 },
+      );
+    }
+  }
+  const cover = covered({ shape, beside, w, d }),
+    plain = shape === 'plain';
+
   // in a crowd, houses that are nearly square turn their gables to the street
-  const square = long / span < 1.3,
-    ridge: 0 | 1 = square && (busy ? v[2]! < 0.8 : v[2]! < 0.3) ? (front % 2 ? 0 : 1) : w >= d ? 0 : 1,
-    rise = use === KEEP ? 0.6 : riseOf(h, v),
+  const side: 0 | 1 = front % 2 ? 1 : 0,
+    out: 0 | 1 = beside && beside.s % 2 ? 0 : 1,
+    square = long / span < 1.3,
+    ridge: 0 | 1 =
+      shape === 'stepped' || shape === 'boatshed' || shape === 'glasshouse'
+        ? ((1 - side) as 0 | 1)
+        : shape === 'catslide' || shape === 'arcade' || shape === 'gallery' || shape === 'turret' || use === PUB
+          ? side
+          : beside
+            ? out
+            : plain && square && (busy ? v[2]! < 0.8 : v[2]! < 0.3)
+              ? ((1 - side) as 0 | 1)
+              : w >= d
+                ? 0
+                : 1,
+    across = ridge ? cover.w : cover.d,
+    rise =
+      use === KEEP
+        ? 0.6
+        : shape === 'gambrel'
+          ? clamp(across * 0.66, 1.7, 2.7)
+          : shape === 'forge'
+            ? clamp(across * 0.46, 1.1, 1.9)
+            : shape === 'stepped'
+              ? clamp(across * 0.85, 1.6, 2.7)
+              : r
+                ? riseOf(h, v)
+                : Math.min(
+                    3.4,
+                    mix(...s.rise, v[0]!) *
+                      Math.min(
+                        across,
+                        shape === 'arcade' || shape === 'gallery' ? 4.6 : 9,
+                        (ridge ? cover.d : cover.w) * 1.25,
+                      ) *
+                      (use === MILL || shape === 'glasshouse' ? 1.18 : 1),
+                  ),
     along = ridge ? d : w,
     eaves: Side[] = ridge ? [1, 3] : [0, 2],
     ends: Side[] = ridge ? [0, 2] : [1, 3],
     free = (q: Side, u: number, half: number) =>
       !doors.some((o) => o[0] === q && Math.abs(o[1] - u) < half + 0.65) &&
       !(pass && pass.axis === q % 2 && Math.abs((q === 0 || q === 3 ? pass.u : -pass.u) - u) < half + 0.9) &&
-      !(wheel && wheel.s === q);
+      !(wheel && wheel.s === q) &&
+      !(beside && beside.s === q);
 
   let wing: Plan['wing'] = null;
   const wide = clamp(along * 0.42, 2.1, 3);
-  if (!r && !use && kind !== 'shed' && along > 4.3 && v[3]! < odds.wing)
+  if (!r && !use && plain && kind !== 'shed' && along > 4.3 && v[3]! < odds.wing)
     for (const q of [front, ...eaves])
       for (const e of v[4]! < 0.5 ? [1, -1] : [-1, 1]) {
         const u = e * (along / 2 - wide / 2 - 0.25);
         if (!wing && eaves.includes(q) && free(q, u, wide / 2) && clear(q, u, wide, 1.3))
           wing = { s: q, u, w: wide, out: mix(0.6, 1.2, v[5]!) };
       }
+  // a pub turns the gable of a taller part to the street, and has a gallery along the rest
+  let gallery: Plan['gallery'] = null;
+  if (use === PUB && !stilts && along > 3.4) {
+    const wide = clamp(along * 0.44, 1.7, 2.7);
+    for (const e of v[4]! < 0.5 ? [1, -1] : [-1, 1]) {
+      const u = e * (along / 2 - wide / 2),
+        rest = along - wide;
+      if (wing || others.some((o) => outside(o, ...at(front, u, 0.3)) < 0.3)) continue;
+      // the door makes way when it can
+      const door = doors.find((o) => o[0] === front);
+      if (door && !pass)
+        door[1] = clamp(
+          door[1],
+          e > 0 ? -along / 2 + 0.7 : u + wide / 2 + 0.7,
+          e > 0 ? u - wide / 2 - 0.7 : along / 2 - 0.7,
+        );
+      if (!free(front, u, wide / 2 - 0.1)) continue;
+      wing = { s: front, u, w: wide, out: clear(front, u, wide, 0.9) ? 0.55 : 0.14, tall: true };
+      if (h.n > 1 && rest > 1.5) gallery = { s: front, u: (-e * wide) / 2, w: rest };
+    }
+  }
   let lean: Side = -1;
-  if (!r && !use && !stilts && kind !== 'shed' && v[6]! < odds.lean + (alone ? 0.2 : 0))
+  if (
+    !r &&
+    !use &&
+    (plain || shape === 'gambrel') &&
+    !stilts &&
+    kind !== 'shed' &&
+    v[6]! < odds.lean + (alone ? 0.2 : 0)
+  )
     for (const q of [...ends, eaves.find((e) => e !== front)!])
       if (lean < 0 && q !== wing?.s && free(q, 0, length(q) * 0.36) && clear(q, 0, length(q) * 0.8, 1.6)) lean = q;
 
   const view = wetSides.find((q) => !(wheel?.s === q)) ?? front;
   let balcony: Side = -1;
-  if (!r && h.n > 1 && s.name === 'norse' ? v[7]! < odds.gallery : wetSides.length > 0 && !r && h.n > 1)
-    if (view !== wing?.s && view !== lean && !others.some((o) => outside(o, ...at(view, 0, 1)) < 0.4)) balcony = view;
+  if (gallery) balcony = -1;
+  else if (!r && h.n > 1 && s.name === 'norse' ? v[7]! < odds.gallery : wetSides.length > 0 && !r && h.n > 1)
+    if (
+      view !== wing?.s &&
+      view !== lean &&
+      view !== beside?.s &&
+      shape !== 'arcade' &&
+      shape !== 'gallery' &&
+      !others.some((o) => outside(o, ...at(view, 0, 1)) < 0.4)
+    )
+      balcony = view;
   let oriel: Plan['oriel'] = null;
-  if (!r && h.n > 1 && v[8]! < odds.oriel && balcony < 0)
+  if (!r && h.n > 1 && plain && !gallery && v[8]! < odds.oriel && balcony < 0)
     for (const q of [front, ...ends]) {
       const u = length(q) > 4 ? (v[9]! < 0.5 ? 1 : -1) * length(q) * 0.24 : 0;
       if (!oriel && q !== wing?.s && !others.some((o) => outside(o, ...at(q, u, 0.7)) < 0.3)) oriel = { s: q, u };
     }
 
-  const hip = r || use || kind === 'shed' ? 0 : v[10]! < odds.hip ? (kind === 'hall' ? 1 : 0.42) : 0;
+  const hip =
+    shape === 'oven'
+      ? 0.42
+      : shape === 'forge' && use === SMITHY
+        ? 1
+        : r || use || !(plain || shape === 'turret') || kind === 'shed'
+          ? 0
+          : v[10]! < odds.hip
+            ? kind === 'hall'
+              ? 1
+              : 0.42
+            : 0;
   const dormers: Plan['dormers'] = [];
-  if (!r && use !== CHAPEL && kind !== 'shed' && kind !== 'barn' && rise > 1.35 && v[11]! < odds.dormer) {
-    const room = along - (hip ? span * 0.5 : 0.9),
+  if (
+    !r &&
+    ![CHAPEL, PUB, BAKERY, SMITHY].includes(use) &&
+    kind !== 'shed' &&
+    kind !== 'barn' &&
+    rise > 1.35 &&
+    v[11]! < (shape === 'gambrel' ? 0.9 : odds.dormer)
+  ) {
+    const room = (ridge ? cover.d : cover.w) - (hip ? span * 0.5 : 0.9) - (shape === 'turret' ? 1.2 : 0),
       n = clamp(Math.floor(room / 1.9), 0, 4);
     for (const q of eaves) {
       if (q !== front && (eaves.includes(front) || v[12]! < 0.4)) continue;
@@ -312,6 +510,7 @@ export function plan(h: House, all: House[] = st.houses): Plan {
         const u = ((i + 0.5) / n - 0.5) * room;
         if (wing?.s === q && Math.abs(wing.u - e * u) < wing.w / 2 + 0.75) continue;
         if (n > 2 && i % 2 !== (v[13]! < 0.5 ? 0 : 1)) continue;
+        if (shape === 'catslide' && q === beside?.s) continue;
         dormers.push({ e, u });
       }
     }
@@ -319,11 +518,24 @@ export function plan(h: House, all: House[] = st.houses): Plan {
   let chimney: Plan['chimney'] = null;
   if (!r && use !== CHAPEL && use !== KEEP && kind !== 'barn' && kind !== 'shed') {
     const e = v[14]! < 0.5 ? 1 : -1,
-      gable = s.name === 'stone' && !hip,
+      gable = s.name === 'stone' && !hip && plain,
       x = gable ? e * (along / 2 - 0.36) : e * along * (hip ? 0.12 : 0.27),
       z = gable ? 0 : -span * 0.16 * (front === eaves[0] || !eaves.includes(front) ? 1 : -1),
       top = h.n * FH + rise + (s.name === 'tale' ? 0.75 : 0.85) + (TALLER[use] ?? 0);
-    chimney = ridge ? [z, -x, top] : [x, z, top];
+    chimney = ridge ? [z + cover.x, -x + cover.z, top] : [x + cover.x, z + cover.z, top];
+    if (beside && shape === 'oven') {
+      const [cx, cz] = offSide(beside.s, 0, half(beside.s) + (beside.size / 1.3) * 0.3),
+        [fx, fz] = offSide(front, 0, roundAt(w, d, beside.s, beside.size));
+      chimney = [cx + fx, cz + fz, Math.max(4.7, h.n * FH + rise * 0.75)];
+    }
+    // over the hearth, see trade.ts
+    if (beside && use === SMITHY)
+      chimney = [...offSide(beside.s, -0.75, half(beside.s) + 0.45), top] as [number, number, number];
+    // on the lower part, away from the tall one
+    if (wing?.tall) {
+      const [cx, cz] = offSide(front, -Math.sign(wing.u) * along * 0.33, -span * 0.16);
+      chimney = [cx, cz, top];
+    }
   }
   // what belongs to a trade stands where there is room, close to the door if possible
   let stall: Plan['stall'] = null;
@@ -335,35 +547,56 @@ export function plan(h: House, all: House[] = st.houses): Plan {
           for (const u of q === ds
             ? [0.6 + wide * 0.8, -0.6 - wide * 0.8].map((e) => du + e).sort((a, b) => Math.abs(a) - Math.abs(b))
             : [0, length(q) * 0.3, -length(q) * 0.3]) {
-            if (stall || wheel?.s === q || pass?.axis === q % 2) continue;
+            if (stall || wheel?.s === q || pass?.axis === q % 2 || beside?.s === q) continue;
+            if (wing?.s === q && Math.abs(wing.u - u) < (wing.w + wide) / 2) continue;
+            if (beside && Math.abs(u) + wide / 2 > length(q) / 2 + (shape === 'turret' ? -0.3 : 0.2)) continue;
             if (big && Math.abs(u) + wide / 2 > length(q) / 2 + 0.25) continue;
             if (doors.some((o) => o[0] === q && Math.abs(o[1] - u) < wide / 2 + 0.6)) continue;
             if (clear(q, u, wide, out) && (!big || clear(q, u, wide, out / 2))) stall = { s: q, u, wide: big };
           }
       };
+    // under the roof that is there for it
+    if (beside && (shape === 'forge' || shape === 'loft'))
+      stall = { s: beside.s, u: 0, wide: use !== WEAVER && length(beside.s) > 2.9 };
+    if (beside && (use === SHOP || use === INN)) {
+      const room = length(front) / 2 - 1,
+        u = du > 0 ? du - 1.75 : du + 1.75;
+      if (Math.abs(u) <= room + 0.15) stall = { s: front, u, wide: false };
+    }
     // some want a roof over the place where they work, or room for tables, and make do with less where there is none
     if (use === PUB) find(3.2, 3.6, true);
-    if (use === SMITHY || use === JOINER) find(3, 2.2, true);
-    find(2, 2, false);
+    if (!stall && (use === SMITHY || use === JOINER)) find(3, 2.2, true);
+    if (!stall) find(2, 2, false);
   }
   const end = (e: 1 | -1) => at(ridge ? (e > 0 ? 2 : 0) : e > 0 ? 1 : 3, 0, 1.2),
     room = (e: 1 | -1) => Math.min(9, ...others.map((o) => outside(o, ...end(e)))),
     sail: Plan['sail'] =
-      use === MILL
-        ? room(1) >= room(-1)
+      shape === 'belfry' && beside
+        ? beside.s === (ridge ? 2 : 1)
           ? 1
           : -1
-        : ends.includes(front)
-          ? front === (ridge ? 2 : 1)
+        : use === MILL
+          ? room(1) >= room(-1)
             ? 1
             : -1
-          : v[14]! < 0.5
-            ? 1
-            : -1;
+          : ends.includes(front)
+            ? front === (ridge ? 2 : 1)
+              ? 1
+              : -1
+            : v[14]! < 0.5
+              ? 1
+              : -1;
   let garden: Side = -1;
   if (alone && !trade && use !== KEEP && !r && !stilts)
     for (const q of [1, 3, 2, 0].map((k) => (k + front) % 4))
-      if (garden < 0 && q !== lean && q !== wing?.s && !doors.some((o) => o[0] === q) && !(wheel?.s === q))
+      if (
+        garden < 0 &&
+        q !== lean &&
+        q !== wing?.s &&
+        q !== beside?.s &&
+        !doors.some((o) => o[0] === q) &&
+        !(wheel?.s === q)
+      )
         if (clear(q, 0, length(q) * 0.9, 3)) garden = q;
 
   let ground = 7;
@@ -376,6 +609,12 @@ export function plan(h: House, all: House[] = st.houses): Plan {
     (t) => Math.abs(t[0] - h.x) < long / 2 + 3.5 && Math.abs(t[1] - h.z) < long / 2 + 3.5,
   ).length;
   return {
+    shape,
+    grade: use && use !== KEEP ? gradeOfHouse(whole) : 0,
+    at: at0,
+    beside,
+    shut,
+    gallery,
     kind,
     style: STYLES.indexOf(s),
     use,
@@ -403,7 +642,14 @@ export function plan(h: House, all: House[] = st.houses): Plan {
     balcony,
     dormers,
     hip,
-    porch: !r && (!use || use === CHAPEL) && !busy && v[15]! < odds.porch && !stilts,
+    porch:
+      !r &&
+      shape !== 'arcade' &&
+      shape !== 'gallery' &&
+      (!use || use === CHAPEL) &&
+      !busy &&
+      v[15]! < odds.porch &&
+      !stilts,
     chimney,
     garden,
     mossy: trees > 3 || noise(h.x * 0.1, h.z * 0.1) > 0.7,

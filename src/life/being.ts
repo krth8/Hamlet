@@ -243,6 +243,8 @@ export const busyWith = (b: Being) => b.halt?.act ?? b.act;
 /** Can be met and spoken to */
 export const out = (b: Being) => b.here > 0.9 && !b.leaving && !b.inside;
 
+/** How fast the legs go for the way that is covered. The longer they are, the fewer steps it takes. */
+const STRIDE: Partial<Record<Look, number>> = { rider: 3.5, horse: 3.5, stag: 4.6, doe: 4.6 };
 /** Move everyone on. Returns those who are still there. */
 export function live(all: Being[], dt: number): Being[] {
   for (const b of all) {
@@ -284,7 +286,7 @@ export function live(all: Being[], dt: number): Being[] {
     b.settled = mix(b.settled, b.route.length && !b.halt ? 0 : 1, Math.min(1, dt * 5));
     b.x += Math.sin(b.a) * b.v * dt;
     b.z += Math.cos(b.a) * b.v * dt;
-    b.step += (b.v * dt * 7) / b.size;
+    b.step += (b.v * dt * (STRIDE[b.look] ?? 7)) / b.size;
   }
   apart(all, dt);
   return all.filter((b) => b.here > 0 || !b.leaving);

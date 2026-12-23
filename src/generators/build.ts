@@ -11,11 +11,10 @@ import { meetings, survey, type Place } from '../world/place';
 import { suit } from '../world/suit';
 import { answer, type Answer, type Thing } from '../world/rules';
 import { autoBridges, bridge } from './bridge';
-import { form } from './forms';
 import { house } from './house';
 import { lamp } from './lamp';
 import { path } from './path';
-import { offSide, world as outTo, plan, type Plan } from './plan';
+import { body, edge, offSide, world as outTo, plan, type Plan } from './plan';
 import { F, batches, partNames, put, setBorn, type PartName } from './parts';
 import { STONE } from './style';
 import { tower } from './tower';
@@ -198,7 +197,7 @@ export function buildParts() {
     );
   for (const l of st.lamps)
     chunk('l' + l.s, [l.x, l.z, l.k, l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
-  for (const f of st.fun) chunk('u' + f.s, [f.x, f.z, f.a, f.k, f.born, groundUnder(f)].join(), () => fun(f));
+  for (const f of st.fun) chunk('u' + f.s, [f.x, f.z, f.a, f.k, f.g, f.born, groundUnder(f)].join(), () => fun(f));
   plans.clear();
   const crossings = meetings();
   // houses from before, or put there by a scene
@@ -210,9 +209,7 @@ export function buildParts() {
     plans.set(h.s, p);
     const sig = [lod, h.x, h.z, h.a, h.born, h.y.toFixed(3), JSON.stringify(p), open && section.sides].join(),
       room = [h.x, h.z, h.a, h.y.toFixed(3), JSON.stringify(p), section.front, section.since].join(),
-      sketch = (globalThis as { sketches?: Record<number, string> }).sketches?.[h.s],
-      make = () =>
-        sketch ? form(h, p, sketch) : h.r ? tower(h, p, lod) : p.use === KEEP ? keep(h, p, lod) : house(h, p, lod);
+      make = () => (h.r ? tower(h, p, lod) : p.use === KEEP ? keep(h, p, lod) : house(h, p, lod));
     chunk('h' + h.s, sig, open ? () => carve(h, p, make) : make);
     if (open) chunk('inside', room, () => interior(h, p));
   }
@@ -237,7 +234,7 @@ export function buildParts() {
     forts,
     st.houses.flatMap((h) => {
       const p = plans.get(h.s)!;
-      return p.doors.map(([s, u]) => outTo(h, ...offSide(s, u, (p.r || (s % 2 ? p.w : p.d) / 2) + 0.55)));
+      return p.doors.map(([s, u]) => outTo(body(h, p), ...offSide(s, u, edge(p, s) + 0.55)));
     }),
   );
   world = { place, ...answer(place) };

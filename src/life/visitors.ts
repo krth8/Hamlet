@@ -1,17 +1,26 @@
 import { ARCHERY, CAMP, JETTY, MAYPOLE, PICNIC, PLAYGROUND, STAGE } from '../core/fun';
 import { EDGE } from '../core/grid';
+import { INN } from '../core/uses';
+import { plans } from '../generators/build';
 import { pick } from '../core/math';
 import { outside } from '../core/terrain';
 import type { Pt } from '../core/types';
-import { clear, doors, fenced, housesBy, route, spot, wet, type Spot } from '../world/roads';
+import { clear, doors, fenced, housesBy, route, spot, toWall, wet, type Spot } from '../world/roads';
 import { run, touch } from '../state';
-import { being, give, out, type Being, type Look, type Task } from './being';
+import { being, give, out, type Being, type Kit, type Look, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
 import { guests, leave, stillThere, venues, type Venue } from './leisure';
 import { CAST, lasts, newShow } from './shows';
 
 /** People from elsewhere who come to a place, stay for a while and leave again. They live nowhere in the village. */
-const trips = new Map<string, { todo: Task[]; from: Spot; homeward: boolean }>();
+interface Trip {
+  todo: Task[];
+  from: Spot;
+  homeward: boolean;
+  /** where they have a bed, and where its door was */
+  inn?: { s: number; into: Pt };
+}
+const trips = new Map<string, Trip>();
 let here: Being[] = [],
   count = 0;
 const r = Math.random,
@@ -116,6 +125,68 @@ function party(v: Venue): Being[] {
   }
   return out;
 }
+/** The inns there are, and how many can sleep in each */
+const inns = () =>
+  doors.flatMap((d) => {
+    const p = d.h && d.into && plans.get(d.h.s);
+    return p && p.use === INN ? [{ d, beds: Math.min(9, 2 + Math.round((p.w * p.d * p.n) / 9)) }] : [];
+  });
+const stillOpen = (t: Trip) =>
+  inns().some(
+    ({ d }) => d.h!.s === t.inn!.s && Math.hypot(d.into![0] - t.inn!.into[0], d.into![1] - t.inn!.into[1]) < 0.3,
+  );
+/** Travellers who want a bed for the night, or somewhere to be while it rains. They go on when it is day and dry again. */
+export const lodgers = () => here.filter((b) => trips.get(b.id)?.inn);
+function lodge(): Being[] {
+  const late = run.light !== 0 || run.rain;
+  if (!late && r() < 0.6) return [];
+  const all = inns().flatMap(({ d, beds }) => {
+      const free = beds - here.filter((b) => trips.get(b.id)?.inn?.s === d.h!.s).length;
+      return free > 0 ? [{ d, free }] : [];
+    }),
+    to = all.length ? pick(all, r) : null,
+    start = to && origin(to.d);
+  if (!to || !start) return [];
+  const [there, on] = [way(start, to.d), origin(to.d)],
+    away = on && way(to.d, on);
+  if (!there || !away) return [];
+  const out: Being[] = [],
+    pack = pick(PACKS, r),
+    into = to.d.into!,
+    n = Math.min(to.free, MOST - here.length, 1 + Math.floor(r() * 3));
+  for (let i = 0; i < n; i++) {
+    const id = 'v' + ++count,
+      b = being({
+        id,
+        look: pick(ADULTS, r),
+        s: Math.floor(r() * 9999),
+        x: start.x + (r() - 0.5) * 1.2,
+        z: start.z + (r() - 0.5) * 1.2,
+        a: 0,
+        size: 0.93 + r() * 0.15,
+        tints: [pick(CLOTH, r), pick(HEADS, r), pick(SKIN, r)],
+        next,
+      }),
+      pace = 0.95 + r() * 0.2,
+      kit = i ? undefined : pack;
+    trips.set(id, {
+      from: on!,
+      homeward: false,
+      inn: { s: to.d.h!.s, into },
+      todo: [
+        { route: [...there, into], pace, kit },
+        // breakfast first, and then one after the other
+        { inside: true, time: (late ? 12 : 30) + r() * 25 + i * 2, hold: () => run.light !== 0 || run.rain },
+        { from: into, route: [[to.d.x, to.d.z]], pace: 0.8, time: 1 + r() * 3, act: 'stand' },
+        { route: away, pace, kit },
+      ],
+    });
+    give(b, { inside: true, time: 0.1 + i * 1.1 + r() * 0.5 });
+    out.push(b);
+  }
+  return out;
+}
+const PACKS: (Kit | undefined)[] = ['basket', undefined, 'basket'];
 const ADULTS: Look[] = ['cap', 'dress', 'cap', 'dress', 'hat', 'merchant'],
   KNIGHTS = ['#c4513f', '#5f86a3'];
 
@@ -124,8 +195,9 @@ export function visitors(): Being[] {
   here = here.filter((b) => !b.leaving && trips.has(b.id));
   for (const b of here) {
     const t = trips.get(b.id)!,
-      walled = housesBy(b.x, b.z).some((h) => outside(h, b.x, b.z) < 0);
-    if (t.homeward || (stillThere(b) && !walled)) continue;
+      walled = housesBy(b.x, b.z).some((h) => toWall(h, b.x, b.z) < 0);
+    if (t.homeward) continue;
+    if (t.inn ? stillOpen(t) && !wet(b.x, b.z) : stillThere(b) && !walled) continue;
     t.homeward = true;
     const back = b.pose || walled || wet(b.x, b.z) ? null : way(spot(b.x, b.z), t.from);
     t.todo = [];
@@ -143,7 +215,8 @@ export function forgetVisitors() {
   here = [];
   trips.clear();
 }
-let wait = 0;
+let wait = 0,
+  bed = 8;
 /** Who comes now, if anyone. The village itself fills its places too, so the more live there the fewer come. */
 export function arrive(dt: number, all: Being[]): Being[] {
   if (here.length) {
@@ -154,7 +227,7 @@ export function arrive(dt: number, all: Being[]): Being[] {
   for (const v of venues) v.due -= dt;
   if (run.rain) {
     // the day is spoilt: they go home, one after the other
-    const b = here.find((o) => !trips.get(o.id)?.homeward && !wet(o.x, o.z));
+    const b = here.find((o) => !trips.get(o.id)?.homeward && !trips.get(o.id)?.inn && !wet(o.x, o.z));
     if (b) {
       const t = trips.get(b.id)!,
         back = b.inside ? null : way(spot(b.x, b.z), t.from);
@@ -166,8 +239,16 @@ export function arrive(dt: number, all: Being[]): Being[] {
       else b.leaving = true;
     }
     for (const v of venues) if (v.show) v.show.phase = 'over';
-    return [];
   }
+  // in the evening and in bad weather most of them come
+  if ((bed -= dt) <= 0) {
+    const come = here.length < MOST - 3 ? lodge() : [];
+    bed = come.length ? (run.light !== 0 || run.rain ? 14 : 40) + r() * 25 : 5;
+    here.push(...come);
+    all.push(...come);
+    if (come.length) return come;
+  }
+  if (run.rain) return [];
   // one party at a time, since finding the way takes a while
   if ((wait -= dt) > 0 || here.length > MOST - 3) return [];
   wait = 0.4;

@@ -7,7 +7,8 @@ import { falls, rebuildGround } from '../src/core/terrain';
 import { canUndo, mark, pack, st, unpack } from '../src/core/village';
 import { sculpt } from '../src/core/sculpt';
 import { FIELDS, MOUNTAINS, NEWER, VALLEY, brooks, setLand, wild } from '../src/core/wild';
-import { current, discard, newSlot, picture, readSave, saveNow, slots, turnTo } from '../src/save';
+import { freshName, nameOf, since } from '../src/ui/names';
+import { current, discard, facts, newSlot, picture, rename, readSave, saveNow, slots, turnTo } from '../src/save';
 
 const KINDS = [MOUNTAINS, VALLEY, FIELDS],
   SEEDS = [1, 5, 77, 1234, 99999, NEWER + 5, NEWER + 77];
@@ -136,6 +137,34 @@ describe('the shelf', () => {
     expect(slots().map((s) => s.id)).toEqual([first]);
     expect(readSave(second)).toBeNull();
     expect(readSave()!.s.lamps).toHaveLength(1);
+  });
+  it('knows what each is called and what was there', () => {
+    startLand(false);
+    const id = newSlot('Oakbury');
+    newLand([FIELDS, 5]);
+    saveNow();
+    // one from before such things were written down
+    expect(facts(slots()[0]!)).toEqual({ land: FIELDS, houses: 0 });
+    picture('data:,');
+    rename(id, '  Fernmere ');
+    rename(id, '  ');
+    expect(slots()[0]).toMatchObject({ name: 'Fernmere', land: FIELDS, houses: 0 });
+    const all = Array.from({ length: 510 }, (_, i) => nameOf(i));
+    expect(new Set(all).size).toBe(510);
+
+    expect(
+      freshName(
+        [nameOf(51)],
+        (() =>
+          (
+            (k) => () =>
+              k++ / 10
+          )(1))(),
+      ),
+    ).not.toBe(nameOf(51));
+    expect(Math.max(...all.map((n) => n.length))).toBeLessThan(16);
+    const now = Date.UTC(2026, 5, 20, 12);
+    expect([0, 1, 5].map((d) => since(now - d * 864e5, now))).toEqual(['Today', 'Yesterday', '5 days ago']);
   });
   it('are first seen from where nothing stands in the way', () => {
     for (const kind of [MOUNTAINS, VALLEY, FIELDS])

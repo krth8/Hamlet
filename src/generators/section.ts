@@ -1,7 +1,7 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
 import type { House } from '../core/types';
 import { setKnife, type Knife, type PartName } from './parts';
-import type { Plan, Side } from './plan';
+import { body, type Plan, type Side } from './plan';
 import { FH } from './style';
 
 /**
@@ -31,12 +31,20 @@ const V = new Vector3(),
 const LONG = new Set<PartName>(['stone', 'box', 'block', 'wall', 'slab', 'tile', 'thatch', 'glass', 'trunk']);
 
 /** Takes the front off every part of a house, and makes what is solid inside hollow */
-function knife(h: House, p: Plan): Knife {
+function knife(whole: House, p: Plan): Knife {
+  const h = body(whole, p);
   const planes = section.sides.flatMap((s) => {
     const [at, roof] = cutAt(p, s),
       a = h.a + (s * Math.PI) / 2,
       n = new Vector3(Math.sin(a), 0, Math.cos(a));
-    return [{ n, d: n.x * h.x + n.z * h.z + at, out: (p.r || (s % 2 ? p.w : p.d) / 2) - at, more: at - roof }];
+    return [
+      {
+        n,
+        d: n.x * h.x + n.z * h.z + at,
+        out: (p.r || (s % 2 ? p.w : p.d) / 2) + (p.beside?.s === s ? p.beside.size : 0) - at,
+        more: at - roof,
+      },
+    ];
   });
   const eaves = p.n * FH - 0.05;
   const slice: Knife = (t, m0) => {

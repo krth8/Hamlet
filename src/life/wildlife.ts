@@ -4,7 +4,7 @@ import { outside } from '../core/terrain';
 import type { Pt } from '../core/types';
 import { st } from '../core/village';
 import { plans } from '../generators/build';
-import { world } from '../generators/plan';
+import { body, world } from '../generators/plan';
 import { FH } from '../generators/style';
 import { chartWoods, meadow, shade } from '../world/nature';
 import { clear, floorAt } from '../world/roads';
@@ -132,9 +132,10 @@ export function wildlife(old: Map<string, Being>): Being[] {
     const p = plans.get(h.s);
     if (!p || p.kind === 'shed' || h.r) return [];
     const top = h.y + h.n * FH + p.rise + 0.1,
-      along = (p.ridge ? h.d : h.w) / 2 - 0.5;
+      b = body(h, p),
+      along = (p.ridge ? p.d : p.w) / 2 - 0.5;
     return [-0.8, -0.2, 0.55].map((k): [number, number, number] => {
-      const [x, z] = p.ridge ? world(h, 0, k * along) : world(h, k * along, 0);
+      const [x, z] = p.ridge ? world(b, 0, k * along) : world(b, k * along, 0);
       return [x, top, z];
     });
   });

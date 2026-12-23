@@ -142,8 +142,8 @@ export function taproom(g: Matrix4, color: number) {
 }
 
 /** The roof over a forge, and what leans against its posts */
-export function workshop(g: Matrix4) {
-  shelter(g, 2.9, 2.1);
+export function workshop(g: Matrix4, roofed = false) {
+  if (!roofed) shelter(g, 2.9, 2.1);
   if (now.lod) return;
   flags(g, 2.7, 2);
   // a cart wheel waiting for its iron band
@@ -315,7 +315,7 @@ export function potter(g: Matrix4, c: Matrix4) {
   const r = spot(760),
     y = (x: number, z: number) => ground(g, x, z);
   for (let k = 0; k < 7; k++) pot(c, -0.64 + k * 0.21, 0, k % 2 ? 0.14 : -0.1, 0.15 + r() * 0.07, r);
-  kiln(g, 1.45, 0.62, y(1.45, 0.62));
+  if (!now.plan.beside) kiln(g, 1.45, 0.62, y(1.45, 0.62));
   for (const [x, z, s] of [
     [-1.15, 1.2, 0.34],
     [-1.4, 0.75, 0.42],

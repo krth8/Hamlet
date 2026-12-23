@@ -5,7 +5,23 @@ import { P, RY, T, any, begin, clear, faces, ground, mul, now, spot, type Face }
 import { setBorn } from './parts';
 import type { Plan, Side } from './plan';
 import { leanRoof, roof } from './roof';
-import { BAKERY, CHAPEL, FLORIST, POTTER, SMITHY } from '../core/uses';
+import {
+  BAKERY,
+  BARN,
+  CHAPEL,
+  FISHER,
+  FLORIST,
+  INN,
+  JOINER,
+  MILL,
+  POTTER,
+  PUB,
+  SHOP,
+  SMITHY,
+  WEAVER,
+} from '../core/uses';
+import { annex, broken, floorAt, steps, tavern } from './forms';
+import { roofed } from './shape';
 import { FH, type Wall } from './style';
 import { crown, stack } from './marks';
 import { trade } from './trade';
@@ -20,6 +36,20 @@ interface Window extends D.WindowOptions {
   h: number;
 }
 
+/** What suits each trade, on the ground floor and above it, in every building style */
+const FIT: Partial<Record<number, Record<'tale' | 'stone' | 'norse', [low: Wall, high: Wall]>>> = {
+  [SHOP]: { tale: ['stone', 'timber'], stone: ['stone', 'plaster'], norse: ['logs', 'planks'] },
+  [PUB]: { tale: ['stone', 'timber'], stone: ['stone', 'timber'], norse: ['stone', 'logs'] },
+  [BAKERY]: { tale: ['patchy', 'plaster'], stone: ['patchy', 'plaster'], norse: ['stone', 'planks'] },
+  [SMITHY]: { tale: ['stone', 'planks'], stone: ['stone', 'stone'], norse: ['stone', 'logs'] },
+  [MILL]: { tale: ['stone', 'planks'], stone: ['stone', 'stone'], norse: ['stone', 'planks'] },
+  [FISHER]: { tale: ['stone', 'planks'], stone: ['stone', 'planks'], norse: ['planks', 'planks'] },
+  [FLORIST]: { tale: ['plaster', 'timber'], stone: ['patchy', 'plaster'], norse: ['planks', 'planks'] },
+  [WEAVER]: { tale: ['patchy', 'timber'], stone: ['stone', 'plaster'], norse: ['logs', 'planks'] },
+  [POTTER]: { tale: ['patchy', 'plaster'], stone: ['patchy', 'stone'], norse: ['stone', 'planks'] },
+  [INN]: { tale: ['stone', 'timber'], stone: ['stone', 'plaster'], norse: ['logs', 'logs'] },
+  [JOINER]: { tale: ['planks', 'planks'], stone: ['stone', 'planks'], norse: ['logs', 'planks'] },
+};
 /** What each floor is made of */
 function materials(p: Plan): Wall[] {
   const { style } = now,
@@ -28,9 +58,23 @@ function materials(p: Plan): Wall[] {
     return Array<Wall>(p.n).fill(style.name === 'stone' && r() < 0.6 ? 'stone' : 'planks');
   // a chapel is built to last
   if (p.use === CHAPEL && style.name !== 'norse') return Array<Wall>(p.n).fill('stone');
-  let low = any(style.low, r);
-  const high = any(style.high, r),
+  let low = any(style.low, r),
+    high = any(style.high, r),
     top = any(style.high, r);
+  const fit = FIT[p.use]?.[style.name];
+  // a trade in a house of one floor shows what the rest of it would have been, unless there is fire in it
+  if (fit)
+    [low, high, top] = [
+      p.n > 1 || [SMITHY, BAKERY, POTTER, MILL].includes(p.use) ? fit[0] : fit[p.use === FISHER ? 1 : 0],
+      fit[1],
+      fit[1],
+    ];
+  else if (p.shape === 'stepped') low = high = top = 'stone';
+  else if (p.shape === 'turret' && style.name === 'tale') low = 'stone';
+  else if (p.shape === 'gambrel' && style.name === 'tale') [low, high, top] = ['planks', 'planks', 'planks'];
+  // it stands on posts, so what is above is light
+  else if (p.shape === 'arcade' && style.name === 'stone') high = top = 'plaster';
+  else if (p.shape === 'arcade' && style.name === 'tale') [low, high, top] = ['stone', 'timber', 'timber'];
   if (p.pass && style.name !== 'norse') low = 'stone';
   if (p.stilts && low !== 'logs') low = 'planks';
   // the storey under the roof may be of something else
@@ -70,7 +114,12 @@ export function house(h: House, p: Plan, lod = 0) {
     holy = p.use === CHAPEL,
     flowers = r() < odds.flowers || p.use === FLORIST,
     /** floors reach out over the one below, but not far up */
-    grow = (f: number) => (barn ? 0 : style.jetty * 2 * Math.min(f, 2)),
+    grow = (f: number) => (barn || p.shape === 'turret' || p.wing?.tall ? 0 : style.jetty * 2 * Math.min(f, 2)),
+    /** the walls of a floor, which may reach out over open ground */
+    box = (f: number) => {
+      const b = floorAt(p, f);
+      return { m: b.m, w: b.w + grow(f), d: b.d + grow(f) };
+    },
     passGap = (s: Side) =>
       p.pass && p.pass.axis === s % 2 ? { u: s === 0 || s === 3 ? p.pass.u : -p.pass.u, w: p.pass.w } : null;
 
@@ -78,7 +127,7 @@ export function house(h: House, p: Plan, lod = 0) {
   const windows: Window[] = [];
   for (let s = 0; s < 4; s++)
     for (let f = 0; f < n; f++) {
-      const len = (s % 2 ? d : w) + grow(f);
+      const len = s % 2 ? box(f).d : box(f).w;
       if (barn && r() < 0.5) continue;
       for (const q of spread(len, s * 9 + (f ? 1 : 0))) {
         const half = q.w / 2 + 0.2,
@@ -87,6 +136,8 @@ export function house(h: House, p: Plan, lod = 0) {
         const gap = passGap(s);
         if (f === 0 && gap && hit(gap.u, gap.w + 0.35)) continue;
         if (p.wing?.s === s && hit(p.wing.u, p.wing.w)) continue;
+        if (p.shut.some((o) => o.s === s && f >= o.from && f <= o.to && Math.abs(o.u - q.u) < o.half + half)) continue;
+        if (f === 1 && p.gallery?.s === s && Math.abs(q.u - p.gallery.u) < 0.8 + q.w / 2) continue;
         if (f === 0 && (p.lean === s || p.wheel?.s === s)) continue;
         if (f > 0 && p.oriel?.s === s && hit(p.oriel.u, 1.4)) continue;
         if (f === 1 && p.balcony === s && Math.abs(q.u) < 0.8 + q.w / 2) continue;
@@ -105,7 +156,12 @@ export function house(h: House, p: Plan, lod = 0) {
     }
   // an oven or a hearth stands against the wall
   const hot =
-    p.stall && (p.use === SMITHY ? p.stall.u - 0.75 : p.use === BAKERY || p.use === POTTER ? p.stall.u + 1.3 : null);
+    p.stall &&
+    (p.use === SMITHY
+      ? p.stall.u - 0.75
+      : (p.use === BAKERY || p.use === POTTER) && !p.beside
+        ? p.stall.u + 1.3
+        : null);
   if (hot !== null)
     for (let i = windows.length; i--;) {
       const o = windows[i]!;
@@ -136,13 +192,14 @@ export function house(h: House, p: Plan, lod = 0) {
           });
       }
     }
-    storey(walls[f]!, m, w + grow(f), d + grow(f), f * FH, (f + 1) * FH, gaps, {
+    const b = box(f);
+    storey(walls[f]!, b.m, b.w, b.d, f * FH, (f + 1) * FH, gaps, {
       foot: f || p.stilts ? 0 : p.base,
       pass: f ? null : p.pass,
       over: grow(f) > grow(f - 1) && f > 0,
     });
   }
-  const at = (f: number): Face[] => faces(m, w + grow(f), d + grow(f)),
+  const at = (f: number): Face[] => faces(box(f).m, box(f).w, box(f).d),
     low = at(0),
     high = at(n - 1);
   for (const o of windows) D.windowAt(at(o.f)[o.s]!.m, o.u, o.y, o.w, o.h, o);
@@ -168,27 +225,40 @@ export function house(h: House, p: Plan, lod = 0) {
   }
 
   // the main roof
-  const attic = !p.hip && p.rise > 1.3 && !barn && p.use !== CHAPEL ? p.rise * 0.32 : undefined;
-  const W = w + grow(n - 1),
-    K = d + grow(n - 1),
+  const own = p.shape === 'gambrel' || p.shape === 'stepped';
+  const attic = !p.hip && p.rise > 1.3 && !barn && p.use !== CHAPEL && !own ? p.rise * 0.32 : undefined;
+  const under = floorAt(p, n - 1, roofed(p.shape)),
+    W = under.w + grow(n - 1),
+    K = under.d + grow(n - 1),
     top = n * FH,
-    rf = p.ridge ? mul(m, RY(Math.PI / 2)) : m,
+    rf = p.ridge ? mul(under.m, RY(Math.PI / 2)) : under.m,
     [along, across] = p.ridge ? [K, W] : [W, K],
-    surface = roof(rf, along, across, top, { rise: p.rise, hip: p.hip, window: attic }),
+    surface =
+      p.shape === 'gambrel'
+        ? null
+        : roof(rf, along, across, top, { rise: p.rise, hip: p.hip, window: attic, end: own ? 0 : undefined }),
     reach = across / 2 + style.eave;
+  if (!surface) broken(p, rf, along, across, top, barn);
+  if (p.shape === 'stepped') steps(p, rf, along, across, top);
+  annex(p, low, walls, top);
+  if (p.use === PUB) tavern(p, low[p.wing?.s ?? p.front]!.m, top);
   for (const q of p.dormers) {
     // where the front of the dormer stands on the roof
     const t = Math.min(0.78, (across / 2 - 0.15) / reach),
       g = q.e > 0 ? rf : mul(rf, RY(Math.PI));
-    D.dormer(g, q.e * q.u, surface(t) + 0.02, t * reach);
+    if (surface) D.dormer(g, q.e * q.u, surface(t) + 0.02, t * reach);
+    else D.dormer(g, q.e * q.u, top + 0.3, across / 2 + 0.02);
   }
-  if (p.chimney) {
+  if (p.chimney && p.shape !== 'oven') {
     const [x, z, y] = p.chimney;
     if (!stack(m, p, x, z, top - 0.1, y))
       D.chimneyAt(m, x, z, top - (style.name === 'stone' && !p.hip ? 0.1 : -0.3), y);
   }
   crown(p, rf, along, top);
-  if (attic) for (const s of p.ridge ? [0, 2] : [1, 3]) D.windowAt(high[s]!.m, 0, top + attic, 0.42, 0.5);
+  const ends = faces(under.m, W, K);
+  if (attic)
+    for (const s of p.ridge ? [0, 2] : [1, 3])
+      if (p.shape !== 'loft' || s !== p.beside!.s) D.windowAt(ends[s]!.m, 0, top + attic, 0.42, 0.5);
   if (barn) for (const s of p.ridge ? [0, 2] : [1, 3]) hatch(high[s]!.m, top);
 
   if (p.use > 1) trade(p, low, rf, along, across, top, n > 1 ? at(1) : undefined);
@@ -296,11 +366,32 @@ function wing(p: Plan, walls: Wall[], flowers: boolean) {
     deep = 1.4,
     ext = q.out + deep,
     g = mul(f.m, T(q.u, 0, q.out - ext / 2)),
-    n = p.n,
-    grow = (i: number) => style.jetty * 2 * Math.min(i, 2),
+    n = p.n + (q.tall ? 1 : 0),
+    grow = (i: number) => (q.tall ? 0 : style.jetty * 2 * Math.min(i, 2)),
+    // the part that is higher than the house goes all the way through it
+    through = q.s % 2 ? p.w : p.d,
     wide = q.w > 2.4 ? 1.1 : 0.9;
   for (let i = 0; i < n; i++) {
     const y = i * FH + 1.1;
+    if (i === p.n) {
+      const long = through + q.out,
+        t = mul(f.m, T(q.u, 0, q.out - long / 2)),
+        rise = Math.min(2.4, q.w * 0.9),
+        // the outer side, where there is no roof against it
+        side = q.u > 0 ? 1 : 3;
+      storey(walls[i - 1]!, t, q.w, long, i * FH, (i + 1) * FH, {
+        0: [{ u: 0, y, w: wide + 0.24, h: 1 }],
+        [side]: [{ u: 0, y, w: 0.76, h: 1 }],
+      });
+      for (const [s, k] of [
+        [0, wide],
+        [side, 0.56],
+      ] as const)
+        D.windowAt(faces(t, q.w, long)[s]!.m, 0, y, k, 0.84, { flowers });
+      roof(mul(t, RY(-Math.PI / 2)), long, q.w, n * FH, { rise, window: rise * 0.34 });
+      D.windowAt(faces(t, q.w, long)[0]!.m, 0, n * FH + rise * 0.34, 0.4, 0.48);
+      return;
+    }
     storey(
       walls[i]!,
       g,

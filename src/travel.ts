@@ -71,9 +71,9 @@ export function visit(id: number): boolean {
   return true;
 }
 /** Leave this village on the shelf and start on empty land. No two are quite alike. */
-export function settle(kind: number = VALLEY) {
+export function settle(kind: number = VALLEY, name?: string) {
   saveNow();
-  newSlot();
+  newSlot(name);
   newLand([kind, NEWER + 1 + Math.floor(Math.random() * 1e5)]);
   unpackDay();
   unpackSky();

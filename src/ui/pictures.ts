@@ -1986,7 +1986,245 @@ function meadow() {
   }
 }
 
+/** Houses known by their outline, and all else left out. Each has its gable to us, `deep` steps long. */
+const Z1 = 1.25,
+  shaped = (gable: [number, number][], wall: string, slopes: [number, number, string][], deep = 2.7) => {
+    const [x, y] = gable.reduce((m, p) => (p[0] > m[0] || (p[0] === m[0] && p[1] > m[1]) ? p : m));
+    poly(
+      [
+        [x, 0, Z1],
+        [x, 0, Z1 - deep],
+        [x, y, Z1 - deep],
+        [x, y, Z1],
+      ],
+      dark(wall),
+    );
+    poly(
+      gable.map(([a, b]): At => [a, b, Z1]),
+      wall,
+    );
+    // from the eaves up to the ridge
+    for (const [i, j, c] of slopes) {
+      const [a, b] = [gable[i]!, gable[j]!];
+      poly(
+        [
+          [a[0], a[1], Z1 + 0.2],
+          [a[0], a[1], Z1 - deep - 0.15],
+          [b[0], b[1], Z1 - deep - 0.15],
+          [b[0], b[1], Z1 + 0.2],
+        ],
+        c,
+      );
+      for (const k of [0.33, 0.67]) {
+        const [u, v] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+        line([
+          [u, v, Z1 + 0.2],
+          [u, v, Z1 - deep - 0.15],
+        ]);
+      }
+    }
+  },
+  F1 = front(Z1);
+function catslide() {
+  ground();
+  shaped(
+    [
+      [-1.5, 0],
+      [1.7, 0],
+      [2, 0.55],
+      [-0.4, 3.1],
+      [-1.75, 1.75],
+      [-1.5, 1.7],
+    ],
+    CREAM,
+    [[2, 3, RED]],
+  );
+  rod(
+    [
+      [2, 0.55, Z1],
+      [-0.4, 3.15, Z1],
+      [-1.8, 1.7, Z1],
+    ],
+    WOOD,
+    4,
+  );
+  door(F1, -0.85, 0.36, 1.25, '#4f7a78');
+  pane(F1, 0.35, 0.45, 0.32, 0.6);
+  pane(F1, -0.4, 1.65, 0.28, 0.6);
+}
+function stepped() {
+  ground();
+  poly(
+    [
+      [1.5, 0, Z1],
+      [1.5, 0, -1.4],
+      [1.5, 1.6, -1.4],
+      [1.5, 1.6, Z1],
+    ],
+    dark(STONE),
+  );
+  poly(
+    [
+      [1.65, 1.5, Z1],
+      [1.65, 1.5, -1.5],
+      [0, 3.1, -1.5],
+      [0, 3.1, Z1],
+    ],
+    RED,
+  );
+  poly(
+    [
+      [-1.5, 0],
+      [1.5, 0],
+      [1.5, 1.95],
+      [1.12, 1.95],
+      [1.12, 2.4],
+      [0.75, 2.4],
+      [0.75, 2.85],
+      [0.38, 2.85],
+      [0.38, 3.35],
+      [-0.38, 3.35],
+      [-0.38, 2.85],
+      [-0.75, 2.85],
+      [-0.75, 2.4],
+      [-1.12, 2.4],
+      [-1.12, 1.95],
+      [-1.5, 1.95],
+    ].map(([a, b]): At => [a!, b!, Z1]),
+    STONE,
+  );
+  door(F1, -0.65, 0.36, 1.25, '#8c4a36');
+  pane(F1, 0.6, 0.55, 0.32, 0.6);
+  pane(F1, 0, 1.75, 0.3, 0.65);
+}
+function turreted() {
+  ground();
+  shaped(
+    [
+      [-0.9, 0],
+      [1.9, 0],
+      [1.9, 1.5],
+      [2.1, 1.35],
+      [0.5, 3],
+      [-0.9, 1.5],
+    ],
+    CREAM,
+    [[3, 4, '#7f8990']],
+    2.4,
+  );
+  door(F1, 0.4, 0.36, 1.25, '#4f7a78');
+  pane(F1, 1.35, 0.55, 0.28, 0.6);
+  turned(
+    -1.15,
+    0.9,
+    [
+      [0.8, 0],
+      [0.8, 2.4],
+    ],
+    STONE,
+  );
+  cone(-1.15, 0.9, 1.08, 2.4, 4.2, RED);
+  pane((u, v) => on(-1.15, 0.9, 0.8, u, v), 0, 1.35, 0.3, 0.6);
+}
+function gambrelled() {
+  ground();
+  shaped(
+    [
+      [-1.5, 0],
+      [1.5, 0],
+      [1.75, 1.15],
+      [1.2, 2.45],
+      [0, 3.15],
+      [-1.2, 2.45],
+      [-1.75, 1.15],
+      [-1.5, 1.15],
+    ],
+    '#c39a68',
+    [
+      [2, 3, '#94694a'],
+      [3, 4, '#a87a56'],
+    ],
+  );
+  rod(
+    [
+      [1.75, 1.15, Z1],
+      [1.2, 2.45, Z1],
+      [0, 3.2, Z1],
+      [-1.2, 2.45, Z1],
+      [-1.75, 1.15, Z1],
+    ],
+    WOOD,
+    4,
+  );
+  door(F1, -0.65, 0.36, 1.2, '#4f7a78');
+  pane(F1, 0.65, 0.5, 0.3, 0.55);
+  for (const u of [-0.55, 0.55]) pane(F1, u, 1.6, 0.28, 0.6);
+}
+/** Rooms on posts over a walk along the street. With `rail` it is a gallery instead, with a door to every room. */
+const onPosts = (wall: string, roof: string, rail: boolean) => () => {
+  const X = 1.9;
+  ground();
+  box(-X, X, 0, rail ? 2.7 : 1.4, -1.4, 0.2, rail ? wall : STONE);
+  door(front(0.2), 0, 0.36, 1.15, '#8c4a36');
+  if (rail) for (const u of [-1.2, 0, 1.2]) door(front(0.2), u, 0.3, 1.05, RED, 1.5);
+  else box(-X, X, 1.35, 2.7, -1.4, Z1, wall);
+  if (rail) box(-X, X, 1.35, 1.5, 0.2, Z1, WOOD, M);
+  else for (const u of [-1.2, 0, 1.2]) pane(F1, u, 1.75, 0.34, 0.62);
+  for (const u of [-X + 0.1, -0.65, 0.65, X - 0.1])
+    rod(
+      [
+        [u, 0, Z1],
+        [u, rail ? 2.7 : 1.35, Z1],
+      ],
+      WOOD,
+      4,
+    );
+  if (rail) {
+    rod(
+      [
+        [-X, 1.95, Z1],
+        [X, 1.95, Z1],
+      ],
+      POLE,
+      3,
+    );
+    for (let u = -X + 0.3; u < X; u += 0.3)
+      line([
+        [u, 1.5, Z1],
+        [u, 1.95, Z1],
+      ]);
+  }
+  poly(
+    [
+      [X + 0.15, 2.6, Z1 + 0.25],
+      [X + 0.15, 2.6, -1.6],
+      [X + 0.15, 3.85, -0.1],
+    ],
+    dark(wall),
+  );
+  poly(
+    [
+      [-X - 0.2, 2.55, Z1 + 0.3],
+      [X + 0.2, 2.55, Z1 + 0.3],
+      [X + 0.2, 3.9, -0.1],
+      [-X - 0.2, 3.9, -0.1],
+    ],
+    roof,
+  );
+  for (const k of [0.33, 0.67])
+    line([
+      [-X - 0.2, 2.55 + 1.35 * k, Z1 + 0.3 - 1.65 * k],
+      [X + 0.2, 2.55 + 1.35 * k, Z1 + 0.3 - 1.65 * k],
+    ]);
+};
+
 export const PICTURES = {
+  catslide: picture(catslide, 30, 18),
+  stepped: picture(stepped, 30, 18),
+  turreted: picture(turreted, 26, 18),
+  gambrelled: picture(gambrelled, 30, 18),
+  arcade: picture(onPosts(CREAM, RED, false), 26, 18),
+  inn: picture(onPosts('#8fb3a8', RED, true), 26, 18),
   shore: picture(shore, 24, 30),
   cliff: picture(cliff, 30, 22),
   meadow: picture(meadow, 36, 34),

@@ -1,3 +1,16 @@
+/* Almendra and Alegreya, SIL Open Font License, see fonts/LICENSE */
+@font-face {
+  font-family: Almendra;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/almendra.woff2') format('woff2');
+}
+@font-face {
+  font-family: Alegreya;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/alegreya.woff2') format('woff2');
+}
 :root {
   --paper: #f1e6c9;
   --ink: #2b2118;
@@ -296,16 +309,12 @@ input::-moz-range-thumb {
   display: grid;
   place-items: center;
   padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
-  background: #2b211855;
+  background: #2b211877;
   animation: appear 0.25s;
-}
-#menu > .p {
-  display: flex;
-  flex-direction: column;
-  width: min(560px, 100%);
-  max-height: 100%;
-  padding: 18px;
-  animation: unroll 0.35s cubic-bezier(0.3, 1.25, 0.5, 1);
+  font:
+    500 17px/1.35 Alegreya,
+    Georgia,
+    serif;
 }
 @keyframes appear {
   from {
@@ -317,31 +326,77 @@ input::-moz-range-thumb {
     transform: translateY(18px) scale(0.97);
   }
 }
+.book {
+  display: block;
+  width: min(860px, 100%);
+  max-height: 100%;
+  padding: 20px 28px 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
+  animation: unroll 0.35s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+.book h2,
+.book h3,
+.book p {
+  margin: 0;
+}
+.book h2,
+.book h3,
+.word {
+  font-family: Almendra, Georgia, serif;
+  font-weight: 700;
+}
+.book p {
+  color: #5d4c3b;
+}
+#sign svg {
+  display: block;
+  height: clamp(76px, 16vh, 140px);
+  margin: 0 auto;
+}
+#leave {
+  /* stays in its corner while the rest is scrolled */
+  position: sticky;
+  z-index: 1;
+  top: -8px;
+  float: right;
+  width: 48px;
+  margin: -8px -16px -40px 0;
+}
+/* a heading between two lines */
+#choose h2 {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 26px 0 14px;
+  font-size: 25px;
+  line-height: 1.1;
+  text-align: center;
+}
+#choose h2:first-child {
+  margin-top: 10px;
+}
+#choose h2::before,
+#choose h2::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--hair);
+}
 #shelf,
 #lands {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-}
-#shelf {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  /* room for the ring around the one being played */
-  margin: -6px;
-  padding: 6px;
-}
-#lands {
-  flex: none;
-  margin-top: 16px;
-  padding-top: 18px;
-  border-top: 1px solid var(--hair);
+  gap: 18px 16px;
 }
 .card {
   position: relative;
 }
-.card > button:first-child,
-.doomed,
-#lands button {
+.card .art,
+#lands img {
   display: grid;
   place-items: center;
   width: 100%;
@@ -350,6 +405,7 @@ input::-moz-range-thumb {
   border: 2px solid var(--ink);
   border-radius: 8px;
   background: #cfe0dc;
+  overflow: hidden;
 }
 .card img {
   position: absolute;
@@ -357,64 +413,232 @@ input::-moz-range-thumb {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 6px;
 }
-.card [aria-current] {
+.card.here .art {
   box-shadow:
     0 0 0 2px var(--paper),
     0 0 0 5px var(--gold);
+}
+.card em {
+  position: absolute;
+  top: 10px;
+  left: -5px;
+  padding: 2px 12px 3px 10px;
+  background: var(--gold);
+  border: 2px solid var(--ink);
+  border-radius: 2px 9px 9px 2px;
+  font-style: normal;
+  font-size: 15px;
+  line-height: 1.2;
 }
 .card .toss {
   position: absolute;
   top: 0;
   right: 0;
-  width: 40px;
-  height: 40px;
+  width: 48px;
 }
 .toss svg {
-  padding: 3px;
-  width: 24px;
-  height: 24px;
+  padding: 4px;
+  width: 30px;
+  height: 30px;
   background: var(--paper);
   border: 2px solid var(--ink);
   border-radius: 50%;
 }
-.doomed {
+.book .row {
+  overflow: visible;
+  mask-image: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card .row {
+  height: 48px;
+}
+.card h3 {
   overflow: hidden;
+  font-size: 21px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card [data-name] {
+  flex: none;
+  width: 44px;
+  margin-left: auto;
+  opacity: 0.7;
+}
+.card > p {
+  margin-top: -6px;
+  font-size: 15.5px;
 }
 .doomed img {
-  opacity: 0.35;
+  opacity: 0.25;
 }
-.sure {
+.card.doomed .art p {
   position: relative;
-  display: flex;
-  gap: 6px;
+  padding: 0 12px;
+  color: var(--ink);
+  font-size: 18px;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
-.sure button {
-  width: 44px;
+.doomed .row {
+  margin-top: 10px;
+}
+.book :focus-visible {
+  outline-color: var(--red);
+}
+.word {
+  flex: 1;
   height: 44px;
   border: 2px solid var(--ink);
-  border-radius: 50%;
-  background: var(--paper);
+  background: #e6d6ae;
+  font-size: 18px;
 }
-.sure [data-gone] {
+.word.red {
   background: var(--red);
   color: #fff6e0;
 }
-#lands .view {
-  width: 100%;
-  height: 100%;
-  border-radius: 6px;
-  stroke-width: 1.6;
-}
-#lands i {
-  position: absolute;
-  right: -7px;
-  bottom: -7px;
-  padding: 4px;
+.word.gold {
   background: var(--gold);
+}
+.book input {
+  flex: 1;
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  color: var(--ink);
+  background: #fbf4df;
   border: 2px solid var(--ink);
-  border-radius: 50%;
+  border-radius: 7px;
+  font:
+    700 20px/1 Almendra,
+    Georgia,
+    serif;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#lands button {
+  display: block;
+  height: auto;
+  align-self: start;
+  place-items: normal;
+  font: inherit;
+  text-align: left;
+}
+#lands img,
+#found img {
+  object-fit: cover;
+}
+#lands h3 {
+  margin-top: 8px;
+  font-size: 21px;
+  line-height: 1.25;
+}
+#lands p {
+  font-size: 15.5px;
+}
+@media (hover: hover) {
+  .card button.art:hover img,
+  #lands button:hover img {
+    filter: brightness(1.07) saturate(1.1);
+  }
+  .word:hover {
+    filter: brightness(1.05);
+  }
+}
+#found {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  align-items: center;
+  gap: 26px;
+  margin-top: 16px;
+}
+#found img {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+}
+#found h2 {
+  font-size: 30px;
+  line-height: 1.1;
+}
+#found form,
+#found label {
+  display: grid;
+  gap: 8px;
+}
+#found label {
+  margin: 10px 0 8px;
+}
+#found input {
+  height: 48px;
+  font-size: 23px;
+}
+#found [data-dice] {
+  flex: none;
+  width: 48px;
+}
+#found .word {
+  height: 48px;
+}
+#found .word.gold {
+  flex: 2;
+}
+@media (max-width: 640px) {
+  .book {
+    padding: 14px 16px 20px;
+  }
+  #shelf {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px 14px;
+  }
+  .card h3 {
+    font-size: 19px;
+  }
+  .card [data-name] {
+    width: 34px;
+  }
+  .card.doomed .art p {
+    padding: 0 6px;
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .doomed .row {
+    gap: 6px;
+  }
+  .doomed .word {
+    font-size: 16px;
+  }
+  /* the picture beside the text */
+  #lands {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  #lands button {
+    display: grid;
+    grid-template-columns: 128px 1fr;
+    align-content: center;
+    column-gap: 14px;
+  }
+  #lands img {
+    grid-row: 1 / 3;
+  }
+  #lands h3 {
+    align-self: end;
+    margin: 0;
+  }
+  #lands p {
+    align-self: start;
+    line-height: 1.2;
+  }
+  #found {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-top: 10px;
+  }
 }
 
 #dock {
@@ -478,7 +702,11 @@ input::-moz-range-thumb {
 .slim #things button {
   height: 50px;
 }
-/* and beside it what it is made of */
+/* and beside it its shape, and what it is made of */
+#of {
+  display: flex;
+  gap: 6px;
+}
 .made {
   position: relative;
   display: flex;

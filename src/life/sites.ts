@@ -65,7 +65,7 @@ let sites: Site[] = [],
   count = 0,
   /** when each house was last done */
   done = new Map<number, number>();
-const sign = (h: House) => [h.x, h.z, h.w, h.d, h.a, h.n, h.k].join();
+const sign = (h: House) => [h.x, h.z, h.w, h.d, h.a, h.n, h.k, h.f].join();
 
 /** The sides with room for people and planks, the longest first */
 function rowsOf(h: House): Row[] {

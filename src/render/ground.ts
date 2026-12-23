@@ -160,7 +160,8 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
     if (kind !== 'far') {
       col.mulAssign(mix(1, close.z.mul(-0.6).add(close.w.mul(0.3)).add(1), bald));
       const rough = close.xy.mul(mix(0.85, 0.45, bald)).mul(stone.mul(-0.6).add(1));
-      dome.addAssign(vec3(rough.x, 0, rough.y));
+      // moonlight comes in low, and every blade would be black or white
+      dome.addAssign(vec3(rough.x, 0, rough.y).mul(U.night.mul(-0.6).add(1)));
     }
     // autumn: leaves lie in drifts, on paths as well
     if (kind !== 'far')
@@ -280,7 +281,12 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
         .mul(step(-0.05, up))
         .toVar(),
       open = max(max(rk, max(pa, stone)), max(beach, max(mud, hi)));
-    gloss.assign(q.mul(0.16).add(0.2).mul(close.z.mul(1.6).add(1).max(0.2)));
+    gloss.assign(
+      q
+        .mul(0.16)
+        .add(0.2)
+        .mul(close.z.mul(U.night.mul(-1.2).add(1.6)).add(1).max(0.2)),
+    );
     shine.assign(13);
     own.assign(open.oneMinus().mul(0.8));
     for (const [g, s, k] of [

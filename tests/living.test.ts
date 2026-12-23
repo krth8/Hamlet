@@ -9,6 +9,8 @@ import { buildParts, forgetChunks, world } from '../src/generators/build';
 import { busyWith, kitOf, out, type Being } from '../src/life/being';
 import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
 import { venues } from '../src/life/leisure';
+import { lodgers } from '../src/life/visitors';
+import { INN } from '../src/core/uses';
 import { run } from '../src/state';
 
 const build = () => {
@@ -51,6 +53,29 @@ beforeEach(() => {
 });
 
 describe('those who come from elsewhere', () => {
+  it('stay the night at an inn, and walk on in the morning', () => {
+    village();
+    st.houses.push(house(0, 5, { u: INN, w: 6, d: 4.8, a: Math.PI }));
+    build();
+    run.light = 1;
+    let most = 0;
+    pass(90, () => (most = Math.max(most, lodgers().filter((b) => b.inside).length)));
+    expect(most).toBeGreaterThan(0);
+    // nobody goes on in the dark
+    pass(60);
+    const asleep = lodgers().filter((b) => b.inside);
+    expect(asleep.length).toBeGreaterThan(0);
+    run.light = 0;
+    pass(150);
+    for (const b of asleep) expect(beings).not.toContain(b);
+    // and one that is taken away leaves nobody behind in it
+    run.light = 1;
+    pass(90);
+    st.houses.pop();
+    build();
+    pass(120);
+    expect(lodgers()).toHaveLength(0);
+  });
   it.each([CAMP, PLAYGROUND, PICNIC, ARCHERY, MAYPOLE])('come to a new place, and go home again: %i', (k) => {
     run.light = k === CAMP ? 1 : 0;
     st.fun.push({ x: 0, z: 0, a: 0.3, s: 21, k, born: run.time });
@@ -148,7 +173,12 @@ describe('work', () => {
       };
     // hoes are for the land and nothing else
     for (const o of seen.filter((o) => o.kit === 'hoe' && o.act === 'work'))
-      expect(world.place.areas.some((a) => within(a.p, ...o.at))).toBe(true);
+      // give or take the step aside one takes for a neighbour
+      expect(
+        [-0.3, 0, 0.3].some((e) =>
+          [-0.3, 0, 0.3].some((q) => world.place.areas.some((a) => within(a.p, o.at[0] + e, o.at[1] + q))),
+        ),
+      ).toBe(true);
     expect(seen.filter((o) => o.act === 'work' && !o.kit)).toHaveLength(0);
     expect([...on(FIELD), ...on(GARDEN)]).toEqual(expect.arrayContaining(['sow', 'reap', 'water', 'weed']));
     expect(on(ORCHARD).has('pick')).toBe(true);

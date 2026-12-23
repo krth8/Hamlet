@@ -216,10 +216,11 @@ const moving = (look: Shape) => () => {
     T0 = U.t,
     t = T0.add(fract(M.w).mul(9)).toVar(),
     /** how hard it walks or runs */
-    effort = min(speed.mul(0.6), 0.85).toVar(),
+    effort = min(speed.mul(CALM[look]?.[0] ?? 0.6), CALM[look]?.[1] ?? 0.85).toVar(),
     swing = sin(stride).mul(effort).toVar(),
     person = !ANIMALS.has(look),
     afoot = person && look !== 'rider',
+    hoofed = CALM[look] !== undefined,
     winged = look === 'bird' || look === 'moth' || look === 'hen' || look === 'duck',
     isLeg = limb.equal(LEG).or(limb.equal(OTHER)).toVar(),
     isArm = limb.greaterThan(HEAD).and(limb.lessThan(WING)).or(limb.greaterThanEqual(HELD)).toVar(),
@@ -248,9 +249,9 @@ const moving = (look: Shape) => () => {
     const e = select(limb.equal(LEG), 1, -1).toVar(),
       // the foot is lifted while the leg comes forward
       lifted = cos(stride).mul(e).negate().max(0).mul(effort).toVar();
-    be.assign(select(sits, busy.mul(-1.35), swing.mul(e).sub(lifted.mul(person ? 0.35 : 0.2))));
+    be.assign(select(sits, busy.mul(-1.35), swing.mul(e).sub(lifted.mul(afoot ? 0.35 : hoofed ? 0.75 : 0.2))));
     be.subAssign(leap.mul(0.5));
-    beyond.assign(lifted.mul(person ? 1.5 : 1.1).add(effort.mul(person ? 0.12 : 0)));
+    beyond.assign(lifted.mul(afoot ? 1.5 : hoofed ? 2.3 : 1.1).add(effort.mul(afoot ? 0.12 : 0)));
     beyond.assign(select(sits, busy.mul(1.35), beyond.add(leap.mul(1.1))));
     // legs go back and forth on a swing, straight out on a blanket, and paddle in the water
     If(act.equal(11), () => beyond.subAssign(sin(T0.mul(2.15)).mul(0.55).mul(busy)));
@@ -267,7 +268,7 @@ const moving = (look: Shape) => () => {
     });
     If(is('duel', 'chop', 'reap', 'scoop', 'fell', 'saw', 'haul'), () => be.subAssign(e.mul(0.22).mul(busy)));
     // the hind legs of animals bend the other way
-    if (!person) beyond.mulAssign(select(limbs.y.lessThan(-0.01), -0.8, 1));
+    if (!afoot) beyond.mulAssign(select(limbs.y.lessThan(-0.01), -0.8, 1));
     joint.y.mulAssign(0.5);
   })
     .ElseIf(limb.equal(HEAD), () => {
@@ -282,7 +283,13 @@ const moving = (look: Shape) => () => {
           select(
             act.equal(2),
             busy.mul(0.45),
-            select(act.equal(3), busy.mul(sin(t.mul(4))).mul(0.09), sin(stride.mul(2)).mul(min(speed, 1)).mul(0.06)),
+            select(
+              act.equal(3),
+              busy.mul(sin(t.mul(4))).mul(0.09),
+              sin(stride.mul(2))
+                .mul(min(speed, 1))
+                .mul(hoofed ? 0.035 : 0.06),
+            ),
           ),
         ),
       );
@@ -524,7 +531,8 @@ const moving = (look: Shape) => () => {
       });
       // both hands on the shafts
       If(carries.greaterThan(2.5), () => be.assign(-0.02));
-      if (look === 'rider') be.subAssign(0.3);
+      // both hands on the reins, and they hardly move
+      if (look === 'rider') be.assign(swing.mul(0.12).sub(0.55));
       // arms are never quite straight, and bend more the more they do. High up they are stretched out.
       const high = act
         .equal(5)
@@ -646,18 +654,16 @@ const moving = (look: Shape) => () => {
           .mul(ss(0.4, 0.8, p.y)),
       );
     });
-  if (!person && !winged) {
+  if (!afoot && !winged) {
     // galloping
     const pitch = cos(stride)
       .mul(effort)
-      .mul(look === 'rabbit' ? 0.3 : 0.06);
+      .mul(look === 'rabbit' ? 0.3 : hoofed ? 0.035 : 0.06);
     If(isLeg.not(), () => void q.zy.assign(turned(q.zy.sub(vec2(0, 0.2)), pitch).add(vec2(0, 0.2))));
   }
   q.y.addAssign(leap.mul(0.2));
   q.y.addAssign(
-    abs(sin(stride))
-      .mul(HOP[look] ?? 0.035)
-      .mul(min(speed, 1.5)),
+    (hoofed ? sin(stride).mul(sin(stride)) : abs(sin(stride))).mul(HOP[look] ?? 0.035).mul(min(speed, 1.5)),
   );
   // lying down, and sitting
   If(act.equal(2), () => {
@@ -721,7 +727,14 @@ const moving = (look: Shape) => () => {
   );
   return place(q, spot(), n);
 };
-const HOP: Partial<Record<Shape, number>> = { rabbit: 0.11, bird: 0, moth: 0 },
+/** Those with long legs swing them slowly, and not far: how much for their speed, and at most */
+const CALM: Partial<Record<Shape, [number, number]>> = {
+  horse: [0.24, 0.46],
+  rider: [0.24, 0.46],
+  stag: [0.3, 0.6],
+  doe: [0.3, 0.6],
+};
+const HOP: Partial<Record<Shape, number>> = { rabbit: 0.11, bird: 0, moth: 0, horse: 0.014, rider: 0.014 },
   EAT: Partial<Record<Shape, number>> = { hen: 1.5, duck: 1.2, stag: 1.55, doe: 1.55, horse: 1.45 };
 
 const CAP = touch ? 90 : 240;

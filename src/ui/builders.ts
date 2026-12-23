@@ -22,6 +22,15 @@ export const MADE: Item[] = [
   ['Stone', P.ofStone],
   ['Logs', P.ofWood],
 ];
+/** How a home can be put together, in the order of SHAPES */
+export const OUTLINES: Item[] = [
+  ['Plain house', P.timbered],
+  ['Roof that sweeps down', P.catslide],
+  ['Stepped gable', P.stepped],
+  ['Corner turret', P.turreted],
+  ['Bent roof', P.gambrelled],
+  ['Rooms on posts', P.arcade],
+];
 const HOUSES = [P.timbered, P.stony, P.logged],
   /** these are buildings of their own, and the others are known by what is made there */
   BUILT: Record<number, string[]> = {

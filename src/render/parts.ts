@@ -10,6 +10,7 @@ import { dress, patch, type Gloss, type Look } from './patch';
 import { U, glassMat, glow, gpu, scene } from './stage';
 import {
   type Bit,
+  If,
   abs,
   atan,
   cameraPosition,
@@ -412,8 +413,28 @@ const pane: Look = {
         .mul(sin(U.t.mul(4.3).add(p.z.mul(3))))
         .mul(0.1)
         .add(1);
+    // There is a room behind the glass: large soft patches of light that lie some way in, so that they move against the
+    // frame as one goes past, with something dark standing in front of them
+    const room = vec3(glow).toVar();
+    If(U.night.greaterThan(0.05), () => {
+      const v = normalize(p.sub(cameraPosition)).toVar(),
+        at = (deep: Bit, wide: number): Bit => {
+          const q = p.add(v.mul(deep));
+          return vec2(q.x.add(q.z), q.y.mul(0.85).add(q.x.sub(q.z).mul(0.21))).mul(wide);
+        },
+        back = vn(at(float(1.5), 1.25).add(U.t.mul(0.012))).toVar(),
+        front = vn(at(float(0.55), 2.7).add(17)).toVar(),
+        lit = ss(0.18, 0.78, back.mul(0.8).add(vn(at(float(0.9), 0.42)).mul(0.35)))
+          .mul(ss(0.75, 0.5, front).mul(0.5).add(0.5))
+          .toVar();
+      // near a lamp it is almost white, and in the corners the last of it is red
+      room.assign(
+        mix(room, room.mul(mix(vec3(0.42, 0.24, 0.13), vec3(1.4, 1.42, 1.5), lit)), U.night.mul(burns.oneMinus())),
+      );
+    });
+    const fire = mix(vec3(0.1, 0.035, 0.02), vec3(1.5, 0.42, 0.08), ss(0.45, -0.5, part.y).mul(flicker));
     return mix(
-      glow.div(max(shadeOf, 1)),
+      mix(room, fire, ss(2.4, 2.9, shadeOf)).div(max(shadeOf, 1)),
       mix(vec3(3.6, 1.25, 0.16), vec3(6.5, 3.2, 0.7), core.mul(core))
         .mul(flicker)
         .div(max(shadeOf, 1)),

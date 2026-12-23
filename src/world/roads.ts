@@ -9,7 +9,7 @@ import { edge, grown, GARDEN, outline, within } from '../core/yards';
 import { deck, spans } from '../generators/bridge';
 import { STEEP, boardwalk } from '../generators/path';
 import { gateOf } from '../generators/yard';
-import { offSide, world, type Plan } from '../generators/plan';
+import { body, edge as edgeOf, offSide, world, type Plan } from '../generators/plan';
 
 /** The paths as something to walk on: points joined to the next ones, across bridges and where paths meet */
 interface Node {
@@ -109,7 +109,9 @@ function gentle([a, b]: Pt, [c, d]: Pt) {
   return true;
 }
 
+let charted = new Map<number, Plan>();
 export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
+  charted = plans;
   nodes = [];
   close = new Squares(2);
   raised = new Squares(1);
@@ -255,11 +257,17 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
     if (!p) return [];
     return p.doors.slice(0, 1).map(([s, u]) => {
       const half = (s % 2 ? p.w : p.d) / 2,
-        [x, z] = world(h, ...offSide(s, u, half + 0.55));
-      return { ...spot(x, z), into: world(h, ...offSide(s, u, half - 0.25)), h };
+        b = body(h, p),
+        [x, z] = world(b, ...offSide(s, u, edgeOf(p, s) + 0.55));
+      return { ...spot(x, z), into: world(b, ...offSide(s, u, half - 0.25)), h };
     });
   });
 }
+/** How far it is to the walls of a house. One can be under its roof without being in it. */
+export const toWall = (h: House, x: number, z: number) => {
+  const p = charted.get(h.s);
+  return outside(p ? body(h, p) : h, x, z);
+};
 /** A place with its way to the net, if there is one near */
 export function spot(x: number, z: number, reach = 14): Spot {
   const nearest = (r: number) =>

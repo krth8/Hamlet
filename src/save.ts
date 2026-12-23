@@ -1,6 +1,7 @@
 import { packDay } from './clock';
 import { packSky } from './weather';
-import { pack, readable } from './core/village';
+import { pack, readable, st } from './core/village';
+import { land } from './core/wild';
 import type { Saved } from './core/types';
 import { run } from './state';
 
@@ -9,6 +10,12 @@ export interface Slot {
   id: number;
   /** a small picture of it */
   pic?: string;
+  /** what its people call it */
+  name?: string;
+  /** what was there when it was last seen: the kind of land, how many houses, and when */
+  land?: number;
+  houses?: number;
+  seen?: number;
 }
 interface Shelf {
   /** the one being played */
@@ -70,9 +77,9 @@ export function turnTo(id: number) {
   file();
 }
 /** Room for one more, first on the shelf */
-export function newSlot(): number {
+export function newSlot(name?: string): number {
   const id = Math.max(0, ...shelf.list.map((s) => s.id)) + 1;
-  shelf.list.unshift({ id });
+  shelf.list.unshift({ id, name });
   turnTo(id);
   return id;
 }
@@ -80,7 +87,22 @@ export function picture(pic: string) {
   const s = shelf.list.find((s) => s.id === shelf.at);
   if (!s) return;
   s.pic = pic;
+  s.land = land[0];
+  s.houses = st.houses.length;
+  s.seen = Date.now();
   file();
+}
+export function rename(id: number, name: string) {
+  const s = shelf.list.find((s) => s.id === id);
+  if (!s || !name.trim()) return;
+  s.name = name.trim();
+  file();
+}
+/** What there is to tell about a hamlet, also one from before such things were written down */
+export function facts(s: Slot) {
+  if (s.houses !== undefined) return { land: s.land ?? 0, houses: s.houses };
+  const o = readSave(s.id);
+  return { land: o?.w?.[0] ?? 0, houses: o?.s.houses.length ?? 0 };
 }
 /** Throw away a village that is not being played */
 export function discard(id: number) {

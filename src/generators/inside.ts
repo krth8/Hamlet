@@ -1,6 +1,20 @@
 import type { Matrix4 } from 'three/webgpu';
 import type { House, Pt } from '../core/types';
-import { BAKERY, CHAPEL, FISHER, FLORIST, JOINER, KEEP, MILL, POTTER, PUB, SHOP, SMITHY, WEAVER } from '../core/uses';
+import {
+  BAKERY,
+  CHAPEL,
+  FISHER,
+  FLORIST,
+  INN,
+  JOINER,
+  KEEP,
+  MILL,
+  POTTER,
+  PUB,
+  SHOP,
+  SMITHY,
+  WEAVER,
+} from '../core/uses';
 import type { Act } from '../life/being';
 import { P, RX, RY, RZ, T, any, begin, mul, now, spot } from './kit';
 import { setBorn } from './parts';
@@ -459,6 +473,7 @@ function ground(p: Plan): [Piece[], (g: Matrix4, w: number, r: R) => void] {
   };
   if (p.kind === 'barn' || p.kind === 'shed') return [[hay, stalls, stalls, hay], () => {}];
   switch (p.use) {
+    case INN:
     case PUB:
       return [[bar, hearth, barrels], tables(drinks)];
     case SHOP:
@@ -689,16 +704,18 @@ export function interior(h: House, p: Plan) {
         );
     } else {
       const list =
-        p.use === KEEP && f === 1
-          ? [books, hearth, desk, bed]
-          : any(
-              [
-                [bed, chest, desk, bed],
-                [bed, cupboard, bed, chest],
-                [chest, bed, books, desk],
-              ],
-              r,
-            );
+        p.use === INN
+          ? [bed, chest, bed, bed, chest, bed]
+          : p.use === KEEP && f === 1
+            ? [books, hearth, desk, bed]
+            : any(
+                [
+                  [bed, chest, desk, bed],
+                  [bed, cupboard, bed, chest],
+                  [chest, bed, books, desk],
+                ],
+                r,
+              );
       fill(list, y0, back, half, ladder ? 0.5 : 0);
       if (depth > 1.5) P(c, 'cyl', 0, y0 + 0.008, back + 1.2, Math.min(1.5, half), 0.02, 0.6, any(CLOTH, r));
     }

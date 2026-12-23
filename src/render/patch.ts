@@ -11,6 +11,8 @@ import {
   If,
   abs,
   cos,
+  dFdx,
+  dFdy,
   diffuseColor,
   dot,
   fract,
@@ -61,15 +63,21 @@ class Paint extends (T as Bit).PhongLightingModel {
     );
     // met here first, or it would be a stranger outside the branch below
     r.directSpecular.addAssign(vec3(0));
+    // Where the surface turns much from one pixel to the next a narrow glint would flicker as the camera moves, so it is
+    // spread out and gets weaker by as much
+    const dx = dFdx(normalView),
+      dy = dFdy(normalView),
+      uneven = dot(dx, dx).add(dot(dy, dy)).mul(1.5).min(0.5).toVar();
     // sun and moon glint. The light already has the shadow in it, so nothing shines in the shade.
     If(gloss.greaterThan(0), () => {
       const v = positionViewDirection,
         h = normalize(l.add(v)).toVar(),
+        broad = shine.div(shine.mul(uneven).add(1)).toVar(),
         s = pow(
           dot(normalize(normalView.add(tilt)), h)
             .clamp()
             .max(1e-4),
-          shine,
+          broad,
         ).toVar(),
         f = pow(dot(v, h).clamp().oneMinus().max(1e-4), 4);
       s.assign(mix(s, s.mul(0.45).add(ss(0.3, 0.62, s).mul(0.55)), U.ink));
@@ -78,7 +86,9 @@ class Paint extends (T as Bit).PhongLightingModel {
           .mul(mix(vec3(1), diffuseColor.rgb.mul(2.2), own))
           .mul(s)
           .mul(gloss)
-          .mul(f.mul(1.6).add(0.75))
+          .mul(broad.div(shine))
+          // against the moon the whole land would shine
+          .mul(f.mul(mix(1.6, 0.35, U.night)).add(mix(0.75, 0.6, U.night)))
           .mul(ss(0, 0.15, dot(normalView, l))),
       );
     });

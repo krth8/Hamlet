@@ -46,12 +46,34 @@ export const JETTY_LONG = 4.4,
   PIER_WIDE = 0.72;
 export const longOf = (f: Pick<Fun, 'k'>) => (f.k === FISHERY ? PIER_LONG : JETTY_LONG);
 /** Buildings and what stands around them where people work: middle, width and depth, in their own frame */
-export const HUTS: Record<number, { u: number; v: number; w: number; d: number }> = {
+export interface Box {
+  u: number;
+  v: number;
+  w: number;
+  d: number;
+}
+const HUTS: Record<number, Box> = {
     [FISHERY]: { u: 2, v: -2, w: 2.3, d: 2 },
     [LOGGING]: { u: -1.9, v: -1.5, w: 2.1, d: 1.8 },
     [QUARRY]: { u: 2.9, v: -0.9, w: 1.5, d: 1.5 },
   },
-  /** where fish hangs to dry, and where what has been made is piled up */
+  /** which way they grow, and how much in each step */
+  GROWS: Record<number, [side: number, w: number, d: number]> = {
+    [FISHERY]: [1, 0.7, 0.3],
+    [LOGGING]: [-1, 0.7, 0.35],
+    [QUARRY]: [1, 0.55, 0.3],
+  };
+/** 0, 1 or 2: a small place where a few work, one that does well, and a great one */
+export const gradeOf = (f: Pick<Fun, 'g'>) => f.g ?? 0;
+export function hutOf(f: Fun): Box {
+  const h = HUTS[f.k!]!,
+    g = gradeOf(f),
+    [side, w, d] = GROWS[f.k!]!;
+  return { u: h.u + (side * w * g) / 2, v: h.v - (d * g) / 2, w: h.w + w * g, d: h.d + d * g };
+}
+/** How many work there. At a fishery it depends on the boats as well. */
+export const crewOf = (f: Fun) => 3 + 2 * gradeOf(f);
+export const /** where fish hangs to dry, and where what has been made is piled up */
   RACK = { u: -2, v: -1.7, long: 2 },
   PILES: Record<number, Pt[]> = {
     [FISHERY]: [
@@ -70,11 +92,41 @@ export const HUTS: Record<number, { u: number; v: number; w: number; d: number }
       [2.75, 1],
     ],
   },
+  /** and when there is more of it */
+  MORE: Record<number, Pt[]> = {
+    [FISHERY]: [
+      [-0.75, -3.05],
+      [-1.2, -2.55],
+    ],
+    [LOGGING]: [
+      [3.4, -1.45],
+      [3.4, -0.55],
+    ],
+    [QUARRY]: [
+      [3.65, 2.15],
+      [3.7, 1.1],
+    ],
+  },
   /** where trunks are sawn, the face the stone is cut from, the crane and the bench of the mason */
   BUCK = { u: 0.3, v: 0.75 },
   FACE = { v: -1.75, w: 4.4, u: -0.6 },
   CRANE = { u: -2.75, v: 0.1, boom: 1.9, high: 2.7 },
-  BENCH = { u: 0.35, v: 1.1 };
+  BENCH = { u: 0.35, v: 1.1 },
+  /** the second of them, in a great place */
+  BUCK2 = { u: 0.3, v: 2.7 },
+  BENCH2 = { u: -1.25, v: 2.35 };
+/** The roof over the place where they saw */
+export const sawmill = (g: number): Box => ({ u: 0.55, v: g > 1 ? 1.75 : 0.8, w: 2.5, d: g > 1 ? 3.7 : 2.1 });
+export const pilesOf = (f: Fun) => [...PILES[f.k!]!, ...MORE[f.k!]!.slice(0, gradeOf(f))];
+export const racksOf = (f: Fun) => Array.from({ length: 1 + gradeOf(f) }, (_, i) => RACK.u - i * 1.15);
+/** The face of a quarry reaches further into the hill */
+export const faceOf = (f: Fun) => ({ ...FACE, w: FACE.w + gradeOf(f) * 1.1, u: FACE.u - gradeOf(f) * 0.55 });
+/** How much more room they need */
+const WIDER: Record<number, [w: number, d: number]> = {
+  [FISHERY]: [2.3, 0.6],
+  [LOGGING]: [1.4, 1.5],
+  [QUARRY]: [1.7, 0.7],
+};
 /** Swings: how high they hang, how long they are, and how far apart from the middle of the playground */
 export const SWINGS = { y: 1.92, rope: 1.42, at: [-1.95, -0.85] },
   /** the plank goes along v */
@@ -206,24 +258,28 @@ const SIZE: ([r: number] | [w: number, d: number, ahead: number])[] = [
 export function plot(f: Fun): Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'> {
   const [a, b, v = 0] = SIZE[f.k ?? 0]!;
   if (b === undefined) return { x: f.x, z: f.z, a: f.a, w: 0, d: 0, r: a };
-  const [x, z] = from(f, 0, v);
-  return { x, z, a: f.a, w: a!, d: b };
+  const [x, z] = from(f, 0, v),
+    [w, d] = WIDER[f.k ?? 0] ?? [0, 0],
+    g = gradeOf(f);
+  return { x, z, a: f.a, w: a! + w * g, d: b + d * g };
 }
 /** A line around it, for showing which one is held */
 export function rim(f: Fun): Pt[] {
   const p = plot(f);
   if (p.r) return around(33, p.r).map(([u, v]) => from(f, u, v));
+  const e = p.w / 2,
+    b = p.d - 0.1;
   if (f.k === FISHERY)
     return [
-      [-3.2, -3.5],
-      [3.2, -3.5],
-      [3.2, 0.1],
+      [-e, -b],
+      [e, -b],
+      [e, 0.1],
       [1, 0.1],
       [1, PIER_LONG + 0.3],
       [-1, PIER_LONG + 0.3],
       [-1, 0.1],
-      [-3.2, 0.1],
-      [-3.2, -3.5],
+      [-e, 0.1],
+      [-e, -b],
     ].map(([u, v]) => from(f, u!, v!));
   const long = (f.k ?? 0) === JETTY ? [-0.6, JETTY_LONG + 0.3] : [-p.d / 2, p.d / 2],
     w = p.w / 2;
@@ -239,7 +295,11 @@ export function rim(f: Fun): Pt[] {
 const box = (u: number, v: number, w: number, d: number, soft = 0.35) =>
   1 - ss(-soft, soft, Math.max(Math.abs(u) - w / 2, Math.abs(v) - d / 2));
 /** How worn the ground is by those who come, from 0 to 1, in its own frame */
-export function worn(k: number, u: number, v: number): number {
+export function worn(k: number, u: number, v: number, g = 0): number {
+  if (g && WIDER[k]) {
+    u /= 1 + g * 0.16;
+    v /= 1 + g * 0.16;
+  }
   const r = Math.hypot(u, v);
   if (k === CAMP) return Math.max(0.75 * (1 - ss(1, 2.1, r)), 0.7 * box(u, v + 2, 1.7, 1.7));
   if (k === PLAYGROUND)
@@ -317,9 +377,9 @@ export function floors(f: Fun): { x: number; z: number; y: number }[] {
       for (let v = -DECK.d / 2 + 0.7; v <= DECK.d / 2 - 0.6; v += 0.4) add(u, DECK.v + v, boards(f));
   return out;
 }
-const wallsOf = (k: number): Pt[] => {
-  const { u, v, w, d } = HUTS[k]!,
-    side = [-0.5, -0.17, 0.17, 0.5];
+const wallsOf = (f: Fun): Pt[] => {
+  const { u, v, w, d } = hutOf(f),
+    side = [-0.5, -0.3, -0.1, 0.1, 0.3, 0.5];
   return side.flatMap((e): Pt[] => [
     [u + e * w, v - d / 2],
     [u + e * w, v + d / 2 - 0.15],
@@ -329,9 +389,11 @@ const wallsOf = (k: number): Pt[] => {
 };
 /** Right in front of the door of the hut there */
 export const doorOf = (f: Fun): Pt => {
-  const h = HUTS[f.k!]!;
+  const h = hutOf(f);
   return from(f, h.u, h.v + h.d / 2 + 0.28);
 };
+const postsOf = (b: Box): Pt[] =>
+  [-1, 1].flatMap((e) => [-1, 1].map((q): Pt => [b.u + (e * b.w) / 2, b.v + (q * b.d) / 2]));
 /** What one cannot walk through */
 export function solids(f: Fun): Pt[] {
   const k = f.k ?? 0,
@@ -347,13 +409,19 @@ export function solids(f: Fun): Pt[] {
               : k === STAGE
                 ? Array.from({ length: 13 }, (_, i): Pt => [(i / 6 - 1) * (DECK.w / 2), DECK.v - DECK.d / 2])
                 : k === FISHERY
-                  ? [...wallsOf(k), ...[-1, -0.5, 0, 0.5, 1].map((e): Pt => [RACK.u, RACK.v + e * 0.9])]
+                  ? [
+                      ...wallsOf(f),
+                      ...racksOf(f).flatMap((u) => [-1, -0.5, 0, 0.5, 1].map((e): Pt => [u, RACK.v + e * 0.9])),
+                    ]
                   : k === LOGGING
-                    ? wallsOf(k)
+                    ? [...wallsOf(f), ...(gradeOf(f) ? postsOf(sawmill(gradeOf(f))) : [])]
                     : k === QUARRY
                       ? [
-                          ...wallsOf(k),
-                          ...Array.from({ length: 12 }, (_, i): Pt => [FACE.u + (i / 11 - 0.5) * FACE.w, FACE.v]),
+                          ...wallsOf(f),
+                          ...Array.from({ length: 16 }, (_, i): Pt => [
+                            faceOf(f).u + (i / 15 - 0.5) * faceOf(f).w,
+                            FACE.v,
+                          ]),
                           [CRANE.u, CRANE.v],
                         ]
                       : [];

@@ -17,9 +17,10 @@ import type { House } from '../core/types';
 import { BARN, HOME, KEEP } from '../core/uses';
 import { plans } from '../generators/build';
 import { styleOf } from '../generators/plan';
+import { SHAPES, shapeOf } from '../generators/shape';
 import { STYLES } from '../generators/style';
 import { ring } from '../input/ring';
-import { GROUPS, type Feedback, type Group, type ToolName, groupOf, tool } from '../input/tools';
+import { GROUPS, type Feedback, type Group, type ToolName, groupOf, tool, roofFor } from '../input/tools';
 import { FX } from '../render/post';
 import { U, setLight } from '../render/stage';
 import { save } from '../save';
@@ -52,7 +53,7 @@ import {
   KINDS,
 } from './icons';
 import type { Thing } from '../input/things';
-import { MADE, shelf, uses, type Choice } from './builders';
+import { MADE, OUTLINES, shelf, uses, type Choice } from './builders';
 import { openHouse, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
 import { holdThing, pullLine, startGrips } from './grips';
@@ -74,8 +75,8 @@ const named = (name: string) => `aria-label="${name}" title="${name}"`;
 let selected: House | null = null,
   chosen: Thing | null = null,
   expanded = false,
-  /** the materials are unfolded */
-  unfolded = false;
+  /** which choices are unfolded: what it is made of, or its shape */
+  unfolded = '';
 
 /** Groups with something to choose from */
 const hasPanel = (g: Group) => g !== 'look' && g !== 'erase',
@@ -85,13 +86,13 @@ const hasPanel = (g: Group) => g !== 'look' && g !== 'erase',
 const choice = ({ item: [name, icon], on }: Choice, data: string, size = 48) =>
   `<button ${data} aria-pressed="${on}" ${named(name)}>${svg(icon, size)}</button>`;
 /** What something is made of, on one button. The others unfold from it. */
-function material(list: Choice[]) {
+function material(list: Choice[], what = 'made', label = 'Made of') {
   if (!list.length) return '';
   const [name, icon] = (list.find((c) => c.on) ?? list[0]!).item;
   return (
-    `<div class="made"><button data-fold aria-expanded="${unfolded}" ${named(name)}>${svg(icon, 42)}${CARET}</button>` +
-    `<div class="fold p" role="group" aria-label="Made of" ${unfolded ? '' : 'hidden'}>` +
-    list.map((c, k) => choice(c, `data-made="${k}"`, 42)).join('') +
+    `<div class="made"><button data-fold="${what}" aria-expanded="${unfolded === what}" ${named(name)}>${svg(icon, 42)}${CARET}</button>` +
+    `<div class="fold p" role="group" aria-label="${label}" ${unfolded === what ? '' : 'hidden'}>` +
+    list.map((c, k) => choice(c, `data-${what}="${k}"`, 42)).join('') +
     '</div></div>'
   );
 }
@@ -104,6 +105,15 @@ function madeOf(h: House): Choice[] {
     on: castle ? (now === 2) === (k === 2) : now === k,
     pick: () => void (h.k = k),
   })).filter((_, k) => k || !castle);
+}
+
+/** How a home can be put together. Everything else has a shape that goes with its use. */
+function shapesOf(h: House): Choice[] {
+  const p = plans.get(h.s),
+    now = p ? shapeOf(h, p.use, STYLES.indexOf(styleOf(h)), p.kind) : 'plain';
+  return !p || h.r || (h.u ?? p.use) || p.kind === 'shed' || p.kind === 'barn'
+    ? []
+    : OUTLINES.map((item, k) => ({ item, on: SHAPES[k] === now, pick: () => void (h.f = k) }));
 }
 
 /** The sheet above the toolbar, pointing at the tool it belongs to */
@@ -151,7 +161,7 @@ function showPopup() {
         press(b, +b.dataset.c! === h.c % 4);
         b.querySelector('i')!.style.background = style.roofs[+b.dataset.c!]![0]!;
       });
-    $('of').innerHTML = material(madeOf(h));
+    $('of').innerHTML = material(shapesOf(h), 'shape', 'Shape') + material(madeOf(h));
     const use = h.u ?? (plans.get(h.s)?.kind === 'barn' ? BARN : plans.get(h.s)?.use || HOME);
     $('uses').hidden = !!h.r || use === KEEP;
     $('uses').innerHTML = uses(STYLES.indexOf(style))
@@ -162,7 +172,7 @@ function showPopup() {
 }
 /** The chosen house has its front taken off, so that one sees who is home, and handles to change its size */
 function pick(h: House | null) {
-  unfolded = false;
+  unfolded = '';
   selected = h;
   chosen = null;
   openHouse(h, ct.yaw);
@@ -411,7 +421,7 @@ export function startUi() {
       now = shelf(groupOf(tool.name)),
       before = tool.name;
     if (!b) return;
-    unfolded = 'fold' in b.dataset && !unfolded;
+    unfolded = b.dataset.fold === unfolded ? '' : (b.dataset.fold ?? '');
     if (thing) now.things[+thing]!.pick();
     if (made) now.made[+made]!.pick();
     refresh();
@@ -498,19 +508,24 @@ export function startUi() {
   };
   $('sel').onclick = (e) => {
     const b = button(e),
-      { a, c, made, u } = b?.dataset ?? {},
+      { a, c, made, shape, u } = b?.dataset ?? {},
       h = selected;
     if (!b || !h) return;
-    unfolded = 'fold' in b.dataset && !unfolded;
-    if (!a && !c && !made && u === undefined) return showPopup();
+    unfolded = b.dataset.fold === unfolded ? '' : (b.dataset.fold ?? '');
+    if (!a && !c && !made && !shape && u === undefined) return showPopup();
     mark();
     if (a === 'luck') {
       h.s = Math.floor(Math.random() * 1e6);
       h.t = suit(h);
+      delete h.f;
+      h.c = roofFor(h) ?? h.c;
       h.born = U.t.value;
     } else if (a === 'del') {
       st.houses = st.houses.filter((x) => x !== h);
       pick(null);
+    } else if (shape) {
+      shapesOf(h)[+shape]?.pick();
+      h.born = U.t.value;
     } else if (made) {
       madeOf(h)[+made]!.pick();
       h.born = U.t.value;
@@ -518,6 +533,7 @@ export function startUi() {
       // the one it already was told to be: back to what suits it
       if (h.u === +u) delete h.u;
       else h.u = +u;
+      h.c = roofFor(h) ?? h.c;
       h.born = U.t.value;
     } else if (c) h.c = +c;
     showPopup();

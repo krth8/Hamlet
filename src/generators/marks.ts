@@ -1,5 +1,19 @@
 import type { Matrix4 } from 'three/webgpu';
-import { BAKERY, FISHER, FLORIST, PUB, SMITHY } from '../core/uses';
+import {
+  BAKERY,
+  BARN,
+  CHAPEL,
+  FISHER,
+  FLORIST,
+  INN,
+  JOINER,
+  MILL,
+  POTTER,
+  PUB,
+  SHOP,
+  SMITHY,
+  WEAVER,
+} from '../core/uses';
 import { P, RY, RZ, T, any, mul, now, spot, type Face } from './kit';
 import { BURNS } from './parts';
 import type { Plan } from './plan';
@@ -16,6 +30,13 @@ const COATS: Partial<Record<number, { wall: string; door: string }>> = {
   [PUB]: { wall: '#c4694f', door: '#3f6b5a' },
   [FLORIST]: { wall: '#eebfb8', door: '#6f9a72' },
   [FISHER]: { wall: '#86a9bc', door: '#e6dcc2' },
+  [SHOP]: { wall: '#ecd9a6', door: '#4f7d8c' },
+  [WEAVER]: { wall: '#cdbad6', door: '#7a6596' },
+  [POTTER]: { wall: '#dba888', door: '#5f7f78' },
+  [JOINER]: { wall: '#c39a68', door: '#6f8a5a' },
+  [INN]: { wall: '#8fb3a8', door: '#b5573d' },
+  [MILL]: { wall: '#efe5cb', door: '#8a5a3c' },
+  [BARN]: { wall: '#a4543f', door: '#e8dcc0' },
 };
 /** The colours of the trade. Once a house has been painted anew it keeps those. */
 export function coat(p: Plan, style: Style): { wall?: string; door?: string; style?: Style } {
@@ -120,6 +141,26 @@ export function crown(p: Plan, rf: Matrix4, along: number, top: number) {
     sag = lod ? 0 : style.sag * Math.min(1.4, along / 3.5),
     ridge = (x: number) => top + p.rise + 0.06 - sag * (1 - ((2 * x) / along) ** 2),
     on = (x: number) => mul(rf, T(x, ridge(x), 0));
+  if (p.grade && p.use !== CHAPEL && p.use !== MILL && p.kind !== 'barn' && p.shape !== 'forge') {
+    // a house that does well: a golden vane, and over a great one a turret with a light in it
+    const g = on(p.wing?.tall ? -e * along * 0.25 : 0);
+    let y = 0;
+    if (p.grade > 1) {
+      P(g, 'box', 0, 0.12, 0, 0.86, 0.6, 0.86, style.wood);
+      P(g, 'glass', 0, 0.7, 0, 0.6, 0.62, 0.6, 0, 0, 0, 0, BURNS);
+      for (const a of [-1, 1]) for (const b of [-1, 1]) P(g, 'stone', a * 0.33, 0.72, b * 0.33, 0.11, 0.68, 0.11, PALE);
+      P(g, 'box', 0, 1.06, 0, 0.94, 0.08, 0.94, PALE);
+      P(g, 'cone', 0, 1.42, 0, 1.3, 0.7, 1.3, now.roof[1] ?? now.roof[0]!, 0, Math.PI / 4);
+      y = 1.7;
+    }
+    P(g, 'cyl', 0, y + 0.35, 0, 0.05, 0.8, 0.05, IRON);
+    P(g, 'bud', 0, y + 0.4, 0, 0.15, 0.15, 0.15, GOLD);
+    P(g, 'box', 0.05, y + 0.62, 0, 0.62, 0.05, 0.04, GOLD);
+    P(g, 'cone', 0.42, y + 0.62, 0, 0.2, 0.2, 0.04, GOLD, 0, 0, -Math.PI / 2);
+    P(g, 'box', -0.26, y + 0.66, 0, 0.16, 0.2, 0.03, GOLD);
+  }
+  // those with a shape of their own need no more
+  if (p.beside || p.wing?.tall) return;
   if (p.use === PUB) {
     // a great barrel astride the ridge, with a tap and a mug under it
     const x = e * Math.min(along * 0.2, along / 2 - 0.9),
@@ -256,7 +297,7 @@ const GREENS = ['#6a9440', '#7fa64c', '#5b8438'],
   BLOOMS = ['#e8788a', '#f3c14e', '#f6efe2', '#d65a4a', '#e79ab0', '#b983c9'];
 
 /** The sign of these is large, and hangs from the floor above the door where it is seen down the whole street */
-export const BIG = new Set<number>([BAKERY, SMITHY, PUB, FLORIST, FISHER]);
+export const BIG = new Set<number>([BAKERY, SMITHY, PUB, FLORIST, FISHER, INN]);
 /** A loop of baked dough as wide as a door */
 export function pretzel(g: Matrix4) {
   const n = now.lod ? 12 : 26;

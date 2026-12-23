@@ -83,7 +83,7 @@ function* all(st: Village, k: Known): Generator<[string, Seen]> {
       'h' + h.s,
       {
         // one tap for each metre it moves or half metre it grows
-        sig: [r(h.x), r(h.z), r(h.w * 2), r(h.d * 2), r((h.r ?? 0) * 3), h.n, h.k, h.c, h.u].join(),
+        sig: [r(h.x), r(h.z), r(h.w * 2), r(h.d * 2), r((h.r ?? 0) * 3), h.n, h.k, h.c, h.u, h.f].join(),
         born: h.born ?? -99,
         at: [h.x, h.z],
         of: () => houseOf(h, k),
@@ -123,7 +123,7 @@ function* all(st: Village, k: Known): Generator<[string, Seen]> {
     yield [
       'f' + f.s,
       {
-        sig: [r(f.x), r(f.z), r(f.a * 4), f.k].join(),
+        sig: [r(f.x), r(f.z), r(f.a * 4), f.k, f.g].join(),
         born: f.born ?? -99,
         at: [f.x, f.z],
         of: () => FUN[f.k ?? 0]!,

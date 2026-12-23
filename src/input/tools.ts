@@ -11,7 +11,10 @@ import { FISHERY, JETTY } from '../core/fun';
 import type { Fun, House, Lamp, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
 import { suit } from '../world/suit';
-import { BARN, KEEP } from '../core/uses';
+import { BARN, INN, KEEP } from '../core/uses';
+import { styleOf } from '../generators/plan';
+import { fittingRoof } from '../generators/shape';
+import { STYLES } from '../generators/style';
 import { grown, outline, within } from '../core/yards';
 import { MAX } from '../render/lamps';
 import { U } from '../render/stage';
@@ -161,6 +164,9 @@ function neighbour(x: number, z: number, reach: number) {
 const styleAt = (x: number, z: number) =>
   (tool.name === 'house' && kind() ? kind() - 1 : undefined) ?? neighbour(x, z, 12)?.k ?? localStyle(x, z);
 
+/** What goes with the use of a house. Homes come in all colours. */
+export const roofFor = (h: House) => fittingRoof(h.u ?? h.t ?? 0, STYLES.indexOf(styleOf(h)));
+
 function drawHouse(q0: Hit, ui: Feedback, great = false): Action {
   const use = great ? KEEP : trade.use,
     barn = use === BARN;
@@ -191,6 +197,8 @@ function drawHouse(q0: Hit, ui: Feedback, great = false): Action {
   // a barn is bigger than a cottage
   if (great || barn) [h.w, h.d] = great ? [5.4, 5] : [6.4, 4];
   if (great) h.n = 3;
+  if (use === INN) Object.assign(h, { w: 6, d: 4.8, n: 2 });
+  h.c = roofFor(h) ?? h.c;
   const it = newcomer('houses', h, ui);
   let placed = false;
   return {
@@ -216,6 +224,7 @@ function drawHouse(q0: Hit, ui: Feedback, great = false): Action {
       if (!placed) it.put(tryHouse(h));
       if (!it.settle()) return false;
       h.t = suit(h);
+      h.c = roofFor(h) ?? h.c;
       // it goes up when its size is settled
       h.born = now();
       return true;

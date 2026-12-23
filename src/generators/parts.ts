@@ -94,6 +94,8 @@ export const setKnife = (k: Knife | null) => void (knife = k);
 
 /** Brightness of glass with a flame behind it */
 export const BURNS = 2;
+/** and of an open fire, which glows by day as well */
+export const EMBERS = 3;
 /** Place one part: position, size, colour, pop-in delay, rotation and brightness. */
 export function put(
   t: PartName,

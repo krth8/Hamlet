@@ -4,7 +4,7 @@ import { clamp, hash } from '../core/math';
 import { fire, fires } from '../core/fun';
 import { falls } from '../core/terrain';
 import { plans } from '../generators/build';
-import { world } from '../generators/plan';
+import { body, world } from '../generators/plan';
 import { st } from '../core/village';
 import { touch } from '../state';
 import { roofsChanged } from './snow';
@@ -278,9 +278,10 @@ export function air() {
   const a = smoke.at;
   let n = 0;
   for (const h of st.houses) {
-    const top = plans.get(h.s)?.chimney;
+    const p = plans.get(h.s),
+      top = p?.chimney;
     if (!top || n >= 60) continue;
-    const [x, z] = world(h, top[0], top[1]);
+    const [x, z] = world(body(h, p!), top[0], top[1]);
     for (let i = 0; i < PUFF; i++) a.setXYZ(n * PUFF + i, x, h.y + top[2] + 0.45, z);
     n++;
   }

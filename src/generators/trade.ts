@@ -1,10 +1,24 @@
 import { Matrix4 } from 'three/webgpu';
 import type { House, Pt } from '../core/types';
-import { BAKERY, CHAPEL, FISHER, FLORIST, JOINER, MILL, POTTER, PUB, SHOP, SMITHY, WEAVER } from '../core/uses';
+import {
+  BAKERY,
+  CHAPEL,
+  FISHER,
+  FLORIST,
+  INN,
+  JOINER,
+  MILL,
+  POTTER,
+  PUB,
+  SHOP,
+  SMITHY,
+  WEAVER,
+  isPub,
+} from '../core/uses';
 import * as D from './details';
 import { P, RX, RY, RZ, T, any, faces, ground, mul, now, spot, type Face } from './kit';
 import { BIG, bracket, pretzel } from './marks';
-import { offSide, world, type Plan } from './plan';
+import { body, offSide, world, type Plan } from './plan';
 import { FH } from './style';
 import { chapel, florist, joiner, loaves, potter, taproom, weaver, workshop } from './workshops';
 
@@ -21,13 +35,24 @@ export interface Posts {
   guests: { at: Pt; face: Pt; sit: boolean }[];
   /** where one comes to first */
   front: Pt;
+  /** where others stand who work there, in a large house */
+  hands: { at: Pt; face: Pt }[];
 }
 export function posts(h: House, p: Plan): Posts | null {
   if (!p.stall) return null;
   const { s, u } = p.stall,
     half = (s % 2 ? p.w : p.d) / 2,
-    at = (x: number, z: number) => world(h, ...offSide(s, u + x, half + z));
-  if (p.use === PUB && p.stall.wide)
+    b = body(h, p),
+    // one comes to it from outside its ground
+    way = (z: number) => Math.max(z, p.beside?.s === s ? p.beside.within + 0.45 : 0),
+    at = (x: number, z: number) => world(b, ...offSide(s, u + x, half + z)),
+    hands = [
+      [1.75, 1.95],
+      [-1.75, 1.95],
+    ]
+      .slice(0, p.grade)
+      .map(([x, z]) => ({ at: at(x!, z!), face: at(x! * 0.6, 0.4) }));
+  if (isPub(p.use) && p.stall.wide)
     return {
       keeper: { at: at(0, 0.5), face: at(0, 2) },
       guests: [
@@ -38,9 +63,10 @@ export function posts(h: House, p: Plan): Posts | null {
         [-0.42, 2.8, -1, 2.8],
         [0.42, 2.8, 1, 2.8],
       ].map(([x, z, a, b]) => ({ at: at(x!, z!), face: at(a!, b!), sit: true })),
-      front: at(0, 2.1),
+      front: at(0, way(2.1)),
+      hands,
     };
-  if (p.use === PUB)
+  if (isPub(p.use))
     return {
       keeper: { at: at(-0.95, 1.2), face: at(0, 1.2) },
       guests: [
@@ -49,7 +75,8 @@ export function posts(h: House, p: Plan): Posts | null {
         [0.34, 0.72, 1.2],
         [-0.34, 1.72, 1.2],
       ].map(([x, z, f]) => ({ at: at(x!, z!), face: at(x!, f!), sit: true })),
-      front: at(0, 2.3),
+      front: at(0, way(2.3)),
+      hands,
     };
   const stands: [number, number][] =
     p.use === SMITHY || p.use === JOINER
@@ -64,7 +91,8 @@ export function posts(h: House, p: Plan): Posts | null {
   return {
     keeper: { at: at(0, 0.5), face: at(0, 2) },
     guests: stands.map(([x, z]) => ({ at: at(x, z), face: at(x * 0.5, 0.5), sit: false })),
-    front: at(0, 2.3),
+    front: at(0, way(2.3)),
+    hands,
   };
 }
 
@@ -96,7 +124,14 @@ function picture(g: Matrix4, use: number) {
   ) => P(g, t, 0, y, z, x, h, w, color, rx);
   P(g, 'stone', 0, 0, 0, 0.06, 0.56, 0.64, now.door);
   P(g, 'stone', 0, 0, 0, 0.075, 0.46, 0.54, PALE);
-  if (use === PUB) {
+  if (use === INN) {
+    // a bed, with the moon over it
+    icon('box', -0.12, 0, 0.09, 0.42, '#8d5f38');
+    icon('box', -0.03, 0.05, 0.1, 0.32, '#d26a58');
+    icon('bud', 0, -0.15, 0.09, 0.14, '#fffaf0', 0, 0.13);
+    icon('box', 0, -0.21, 0.28, 0.04, '#8d5f38');
+    icon('bud', 0.14, 0.12, 0.13, 0.13, GOLD, 0, 0.12);
+  } else if (use === PUB) {
     icon('stone', -0.03, 0.03, 0.25, 0.2, GOLD);
     icon('bud', 0.12, 0.03, 0.13, 0.25, '#fffaf0', 0, 0.13);
     for (const y of [-0.11, 0.05]) icon('box', y, -0.12, 0.04, 0.12, GOLD);
@@ -171,7 +206,15 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
   const [ds, du] = p.doors[0] ?? [0, 0],
     door = low[ds]!,
     away = du > 0 ? -1 : 1;
-  if (upper && BIG.has(p.use) && !(p.oriel?.s === ds && Math.abs(p.oriel.u - du) < 1.3) && p.balcony !== ds) {
+  if (
+    upper &&
+    BIG.has(p.use) &&
+    !p.gallery &&
+    !p.wing?.tall &&
+    !(p.shape === 'arcade' && ds === p.beside!.s) &&
+    !(p.oriel?.s === ds && Math.abs(p.oriel.u - du) < 1.3) &&
+    p.balcony !== ds
+  ) {
     const g = bracket(upper[ds]!, du, FH * 2 - 0.16);
     for (const z of [-0.24, 0.24]) P(g, 'box', 0, -0.12, z, 0.02, 0.24, 0.02, '#3a3029');
     if (p.use === BAKERY) pretzel(mul(g, T(0, -0.62, 0.05)));
@@ -182,9 +225,9 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
   const face = low[p.stall.s]!,
     g = mul(face.m, T(p.stall.u, 0, 0)),
     y = (x: number, z: number) => ground(g, x, z);
-  if (p.use === PUB && p.stall.wide) return taproom(g, p.color);
-  if (p.use === JOINER) return joiner(g, p.stall.wide);
-  if (p.use === PUB) {
+  if (isPub(p.use) && p.stall.wide) return taproom(g, p.color);
+  if (p.use === JOINER) return joiner(g, p.stall.wide && p.shape !== 'forge');
+  if (isPub(p.use)) {
     const h = y(0, 1.22);
     P(g, 'stone', 0, h + 0.55, 1.22, 1.5, 0.08, 0.58, WOOD);
     for (const x of [-0.55, 0.55]) P(g, 'box', x, h + 0.25, 1.22, 0.09, 0.55, 0.44, DARK);
@@ -223,7 +266,7 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
   }
   if (p.use === SMITHY) {
     const h = y(0, 0.7);
-    if (p.stall.wide) workshop(g);
+    if (p.stall.wide) workshop(g, p.shape === 'forge');
     // the hearth against the wall
     for (let k = 0; k < 9; k++)
       P(
@@ -252,7 +295,7 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
       );
     for (const x of [-1.22, -0.28]) P(g, 'stone', x, h + 1.05, 0.62, 0.08, 1.1, 0.08, DARK);
     P(g, 'cone', -0.75, h + 1.55, 0.36, 1.2, 0.5, 0.8, IRON);
-    P(g, 'cyl', -0.75, h + 2.2, 0.2, 0.26, 0.9, 0.26, IRON);
+    if (!p.beside) P(g, 'cyl', -0.75, h + 2.2, 0.2, 0.26, 0.9, 0.26, IRON);
     // the anvil on its block
     P(g, 'trunk', 0.05, h + 0.2, 1.12, 0.5, 0.44, 0.5, '#8b6b52');
     P(g, 'stone', 0.05, h + 0.47, 1.12, 0.16, 0.12, 0.16, IRON);
@@ -318,6 +361,7 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
         r() * 0.6,
       );
     loaves(g);
+    if (p.beside) return;
     // a round oven, still warm
     P(g, 'bud', 1.3, y(1.3, 0.55) + 0.38, 0.55, 1, 1.05, 0.95, '#d8c2a0');
     P(g, 'cyl', 1.3, y(1.3, 0.55) + 0.12, 0.55, 1.05, 0.3, 1.05, any(style.stone, r));
@@ -369,12 +413,14 @@ function sails(p: Plan, rf: Matrix4, along: number, top: number) {
 function belfry(p: Plan, rf: Matrix4, along: number, across: number, top: number) {
   const { style, lod } = now,
     e = p.sail,
-    w = Math.min(1.35, across * 0.42),
+    // a tower of its own, or astride the ridge
+    tower = p.beside ? p.beside.size / 0.8 : 0,
+    w = tower || Math.min(1.35, across * 0.42),
     ridge = top + p.rise,
-    g = mul(rf, T(e * (along / 2 - w / 2 - 0.05), 0, 0)),
+    g = mul(rf, T(e * (tower ? along / 2 + w * 0.3 : along / 2 - w / 2 - 0.05), 0, 0)),
     wall = style.name === 'norse' ? now.wall : style.name === 'stone' ? style.far : PALE,
     y1 = ridge + 0.55;
-  P(g, 'box', 0, (top + y1) / 2, 0, w, y1 - top, w, wall);
+  if (!tower) P(g, 'box', 0, (top + y1) / 2, 0, w, y1 - top, w, wall);
   for (const a of [-1, 1])
     for (const b of [-1, 1])
       P(g, 'stone', a * (w / 2 - 0.07), y1 + 0.42, b * (w / 2 - 0.07), 0.15, 0.95, 0.15, style.wood);
@@ -410,7 +456,7 @@ function belfry(p: Plan, rf: Matrix4, along: number, across: number, top: number
   P(g, 'box', 0, tip + 0.25, 0, 0.05, 0.62, 0.05, GOLD);
   P(g, 'box', 0, tip + 0.34, 0, 0.05, 0.05, 0.3, GOLD);
   // a rose window in each gable
-  for (const s of [-1, 1]) {
+  for (const s of tower ? [-e] : [-1, 1]) {
     const f = mul(rf, RY((s * Math.PI) / 2), T(0, top + p.rise * 0.3, along / 2 + 0.05)),
       R = Math.min(0.42, across * 0.13);
     P(f, 'cyl', 0, 0, 0, R * 2.4, 0.1, R * 2.4, style.trim, Math.PI / 2);
