@@ -63,17 +63,21 @@ for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown'])
 
 document.addEventListener('visibilitychange', () => (touched = performance.now()));
 
-/** Step resolution, then grass, down when the device cannot hold 50 frames a second. */
+/**
+ * Step resolution, then grass, down when the device cannot hold 50 frames a second. Tablets are held by the size of
+ * what they can draw, so they may go lower: at 0.85 the Lenovo Idea Tab Pro kept 45 when warm, at 0.7 near 60.
+ */
+const LEAST = touch ? 0.7 : 0.85;
 function adapt(ms: number) {
   average = average ? average * 0.95 + ms * 0.05 : ms;
   if (++counted % 30 === 0 && panelOpen())
     showSpeed(`${Math.round(1000 / average)} fps · ${PW} × ${PH} · ${gpu ? 'WebGPU' : backend}`);
-  if (counted < 76 || average < 20 || cuts > 3) return;
+  if (counted < 76 || average < 20 || cuts > 4 || (cuts > 2 && R3.getPixelRatio() <= LEAST)) return;
   cuts++;
   counted = average = 0;
   if (cuts === 3) quality.grass = 0.65;
   else {
-    R3.setPixelRatio(Math.max(0.85, R3.getPixelRatio() * 0.85));
+    R3.setPixelRatio(Math.max(LEAST, R3.getPixelRatio() * 0.85));
     fit();
   }
 }
