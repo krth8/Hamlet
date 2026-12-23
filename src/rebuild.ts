@@ -13,6 +13,7 @@ import { uploadParts } from './render/parts';
 import { shapeCreek } from './render/water';
 import { run } from './state';
 import { hammer } from './sound';
+import { building } from './input/hand';
 import { look } from './world/works';
 
 let wild = '';
@@ -36,7 +37,8 @@ export function rebuild() {
   if (changed.size || now !== wild) growFlora();
   wild = now;
   buildParts();
-  for (const w of look(st, { plan: (h) => plans.get(h.s), wooden, winter: run.winter })) hammer(w);
+  // nothing is heard until it is certain that it stays
+  if (!building()) for (const w of look(st, { plan: (h) => plans.get(h.s), wooden, winter: run.winter })) hammer(w);
   uploadParts();
   unsettle();
   placeLamps();

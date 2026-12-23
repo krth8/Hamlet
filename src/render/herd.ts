@@ -32,6 +32,8 @@ export class Order {
     return g;
   }
   /** In a program: one more, please. Gives its place in the buffer. */
+  /** So many of them, counted elsewhere */
+  fill = (n: Bit) => tsl.atomicStore(tally.element(this.at * WORDS + 1), n);
   take = (): Bit => tsl.atomicAdd(tally.element(this.at * WORDS + 1), 1).toVar();
 }
 const clear = (list: Order[]): Bit =>
@@ -77,7 +79,8 @@ const eyeAt: Bit = shared(new T.Vector3());
 
 /** Programs to run, and the orders they fill */
 interface Task {
-  run: Bit;
+  /** one program, or some that run one after the other */
+  run: Bit | Bit[];
   orders: Order[];
   /** is there anything to do? */
   on: () => boolean;
@@ -100,7 +103,7 @@ export function pick() {
   const list: Bit[] = [],
     add = (eye: keyof typeof tasks) => {
       list.push((clears[eye] ??= clear(tasks[eye].flatMap((t) => t.orders))));
-      for (const t of tasks[eye]) if (t.on()) list.push(t.run);
+      for (const t of tasks[eye]) if (t.on()) list.push(...[t.run].flat());
     };
   if (player.look(cam, 0.6 / U.px.value) || stale) add('player');
   stale = false;

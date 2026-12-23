@@ -70,6 +70,7 @@ export const {
   textureLoad,
   transformNormal,
   uint,
+  uvec2,
   uniform,
   varying,
   varyingProperty,

@@ -44,6 +44,7 @@ function openMenu() {
 /** The loading picture stands in front while the landscape is made, which keeps the page busy. */
 function behindCurtain(work: () => void) {
   const curtain = $('load');
+  curtain.classList.remove('done');
   curtain.hidden = false;
   closeMenu();
   setTimeout(() => {
@@ -52,7 +53,8 @@ function behindCurtain(work: () => void) {
       arrived();
     } finally {
       // the first frames of a new place are slow ones
-      setTimeout(() => (curtain.hidden = true), 350);
+      setTimeout(() => curtain.classList.add('done'), 350);
+      setTimeout(() => (curtain.hidden = true), 1100);
     }
   }, 60);
 }

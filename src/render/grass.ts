@@ -11,6 +11,7 @@ import {
   type Bit,
   Fn,
   If,
+  Loop,
   abs,
   attribute,
   cos,
@@ -29,6 +30,8 @@ import {
   ss as fade,
   step,
   tsl,
+  uint,
+  uvec2,
   varyingProperty,
   vec3,
   vec4,
@@ -52,7 +55,39 @@ function sow(shape: T.BufferGeometry) {
     n = new T.StorageInstancedBufferAttribute(new Float32Array(GN * 4), 4),
     [toA, toN]: Bit[] = [a, n].map((b) => tsl.storage(b, 'vec4', GN)),
     order = new Order(shape),
-    run = Fn(() => {
+    /**
+     * Tufts are painted over one another, so they must always come in the same order. The GPU looks at many at a time and
+     * is never done with them in the same order twice. So it notes down which there are, 32 to a word, and then counts
+     * how many come before each.
+     */
+    WORDS = Math.ceil(GN / 32),
+    [asA, asN]: Bit[] = [0, 1].map(() =>
+      tsl.storage(new T.StorageBufferAttribute(new Float32Array(GN * 4), 4), 'vec4', GN),
+    ),
+    noted: Bit = tsl.storage(new T.StorageBufferAttribute(new Uint32Array(WORDS), 1), 'uint', WORDS).toAtomic(),
+    before: Bit = tsl.storage(new T.StorageBufferAttribute(new Uint32Array(WORDS * 2), 2), 'uvec2', WORDS),
+    count = Fn(() => {
+      const sum = uint(0).toVar();
+      Loop(WORDS, ({ i }: Bit) => {
+        const w = tsl.atomicLoad(noted.element(i)).toVar();
+        tsl.atomicStore(noted.element(i), uint(0));
+        before.element(i).assign(uvec2(w, sum));
+        sum.addAssign(tsl.countOneBits(w));
+      });
+      order.fill(sum);
+    })().compute(1, [1]),
+    gather = Fn(() => {
+      const at = before.element(instanceIndex.shiftRight(uint(5))).toVar(),
+        bit = uint(1)
+          .shiftLeft(instanceIndex.bitAnd(uint(31)))
+          .toVar();
+      If(at.x.bitAnd(bit).notEqual(uint(0)), () => {
+        const k = at.y.add(tsl.countOneBits(at.x.bitAnd(bit.sub(uint(1))))).toVar();
+        toA.element(k).assign(asA.element(instanceIndex));
+        toN.element(k).assign(asN.element(instanceIndex));
+      });
+    })().compute(GN, [64]),
+    look = Fn(() => {
       const o = places.element(instanceIndex).toVar(),
         from = U.gc.sub(TILE / 2),
         // fixed places that repeat from square to square, so tufts stay put as the square moves
@@ -81,16 +116,19 @@ function sow(shape: T.BufferGeometry) {
                   .toVar();
               size.mulAssign(fade(0.45, 0.75, h).mul(fade(0.76, 0.86, ny)));
               If(size.greaterThan(0.08), () => {
-                const k = order.take();
-                toA.element(k).assign(vec4(at, size));
-                toN.element(k).assign(vec4(s.mul(ny).div(2 * C), o.z, 0));
+                tsl.atomicOr(
+                  noted.element(instanceIndex.shiftRight(uint(5))),
+                  uint(1).shiftLeft(instanceIndex.bitAnd(uint(31))),
+                );
+                asA.element(instanceIndex).assign(vec4(at, size));
+                asN.element(instanceIndex).assign(vec4(s.mul(ny).div(2 * C), o.z, 0));
               });
             },
           );
         });
       });
     })().compute(GN, [64]);
-  assign('player', { run, orders: [order], on: () => U.gc.value.x < 1e5 });
+  assign('player', { run: [look, count, gather], orders: [order], on: () => U.gc.value.x < 1e5 });
   return order.drawn({ aA: a, aN: n });
 }
 {

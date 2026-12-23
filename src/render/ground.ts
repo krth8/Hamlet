@@ -3,6 +3,7 @@ import { C, CELLS, H, N, S, SIDE, TILE, TILES, mask, middle, opened } from '../c
 import { touch } from '../state';
 import { sendTile } from './fields';
 import { askew, cob, drop, fb, grassC, h21, mAt, node, painted, run, vn } from './glsl';
+import { grain } from './grain';
 import { gloss, own, patch, shine, tilt } from './patch';
 import { SNOW, bare } from './snow';
 import { U, cam, scene } from './stage';
@@ -77,8 +78,17 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
       wob = q.sub(0.5).toVar(),
       fine = vn(p.mul(9)).toVar(),
       col = bk.rgb.mul(bk.rgb).toVar(),
-      up = at.y;
+      up = at.y,
+      // twice, turned and at sizes that do not fit together, so that it never seems to repeat
+      close =
+        kind === 'far'
+          ? vec4(0)
+          : grain(p.mul(0.41))
+              .add(grain(vec2(p.x.mul(0.6).sub(p.y.mul(0.8)), p.x.mul(0.8).add(p.y.mul(0.6))).mul(0.173)).mul(0.75))
+              .toVar();
     dome.assign(vec3(0));
+    // blades catch the light one by one
+    col.mulAssign(close.z.mul(0.72).add(close.w.mul(0.1)).add(1.04).max(0.35));
     // a few small flowers
     const cell = floor(p.mul(4.5)).toVar(),
       fl = step(0.965, h21(cell))
@@ -142,6 +152,13 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
         const d = mix(pb.zw.mul(small).mul(1.1).mul(pa), cb.zw.mul(ss(0.2, 0.5, length(cb.zw))).mul(0.75), stone);
         dome.assign(vec3(d.x, 0, d.y));
       });
+    const bald = max(max(rk, max(pa, stone)), max(beach, mud)).toVar();
+    // no blades where there is no grass, only grit
+    if (kind !== 'far') {
+      col.mulAssign(mix(1, close.z.mul(-0.6).add(close.w.mul(0.3)).add(1), bald));
+      const rough = close.xy.mul(mix(0.85, 0.45, bald)).mul(stone.mul(-0.6).add(1));
+      dome.addAssign(vec3(rough.x, 0, rough.y));
+    }
     // winter: thin where people walk and where it is steep, and none by the water's edge
     const white = float(0).toVar();
     If(U.snow.greaterThan(0), () => {
@@ -180,13 +197,14 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
         .mul(step(-0.05, up))
         .toVar(),
       open = max(max(rk, max(pa, stone)), max(beach, max(mud, hi)));
-    gloss.assign(q.mul(0.06).add(0.06));
-    shine.assign(10);
-    own.assign(open.oneMinus());
+    gloss.assign(q.mul(0.16).add(0.2).mul(close.z.mul(1.6).add(1).max(0.2)));
+    shine.assign(13);
+    own.assign(open.oneMinus().mul(0.8));
     for (const [g, s, k] of [
-      [fine.add(0.4).mul(0.13), 16, rk],
-      [cb.y.mul(0.12).add(0.2), 26, stone],
-      [fine.add(0.45).mul(0.42), 42, wet],
+      [fine.add(0.4).mul(0.24), 18, rk],
+      [close.w.mul(0.5).add(0.14).max(0), 15, pa],
+      [cb.y.mul(0.2).add(0.34), 30, stone],
+      [fine.add(0.45).mul(0.55), 46, wet],
       [
         step(0.985, h21(floor(p.mul(7))))
           .mul(0.9)
@@ -223,7 +241,8 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
     gloss: [0.05, 10],
     color,
     at: start ? raised : undefined,
-    normal: start ? () => normalize(normalViewGeometry.add(cameraViewMatrix.mul(vec4(dome, 0)).xyz)) : undefined,
+    normal:
+      kind !== 'far' ? () => normalize(normalViewGeometry.add(cameraViewMatrix.mul(vec4(dome, 0)).xyz)) : undefined,
   });
 }
 const L = CELLS + 1,

@@ -35,7 +35,7 @@ export const GROUPS = {
 export type Group = keyof typeof GROUPS;
 export const groupOf = (t: ToolName) =>
   (Object.keys(GROUPS) as Group[]).find((g) => (GROUPS[g] as ToolName[]).includes(t))!;
-export const tool = { name: 'land' as ToolName, mode: 'up' as SculptMode, size: 3.2 };
+export const tool = { name: 'look' as ToolName, mode: 'up' as SculptMode, size: 3.2 };
 /** The kind each builder makes, an index in KINDS. For houses 0 follows the neighbours and the styles come after. */
 export const kinds: Partial<Record<ToolName, number>> = {};
 /** What new houses are used for, see core/uses. Left open, it is whatever suits the place. */
@@ -87,7 +87,8 @@ function land(q: Hit): Action {
       // gentle at first, so that a tap is a small change, and at full strength within a second
       held += dt;
       sculpt(q.x, q.z, tool.size, tool.mode, level, dt * Math.min(1.25, 0.5 + held));
-      dig(dt);
+      // a finger that only came to move the view is gone again by now
+      if (held > 0.15) dig(dt);
       change();
     },
     end: () => true,
@@ -162,12 +163,10 @@ function drawHouse(q0: Hit, great = false): Action {
       change();
     },
     end() {
-      if (!placed) {
-        h.born = now();
-        st.houses.push(h);
-      }
+      if (!placed) st.houses.push(h);
       h.t = suit(h);
-      if (h.t) h.born = now();
+      // it goes up when its size is settled
+      h.born = now();
       return true;
     },
   };
@@ -193,12 +192,20 @@ function drawTower(q0: Hit): Action {
   };
   st.houses.push(h);
   change();
+  let pulled = false;
   return {
-    move(q) {
+    move(q, moved) {
+      pulled ||= moved > 10;
+      if (!pulled) return;
       h.r = clamp(Math.hypot(q.x - q0.x, q.z - q0.z), 1.1, 3);
+      // whole while it is pulled at, and up from the ground once let go of
+      h.born = undefined;
       change();
     },
-    end: () => true,
+    end() {
+      if (pulled) h.born = now();
+      return true;
+    },
   };
 }
 

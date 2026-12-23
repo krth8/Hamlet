@@ -5,11 +5,17 @@ import { ct, lim, pan } from './camera';
 import { poke } from '../life/life';
 import type { House } from '../core/types';
 import { aim, type Hit } from './pick';
+import { setBuilding } from './hand';
 import { ring, showRing } from './ring';
 import { thingAt } from './things';
 import { begin, finish, tool, type Action, type Feedback, grabs } from './tools';
 
-type Drag = { kind: 'tool'; act: Action; x: number; y: number } | { kind: 'orbit'; tap?: Hit } | { kind: 'pan' };
+type Drag =
+  | { kind: 'tool'; act: Action; x: number; y: number }
+  /** a finger that is down, but may yet be the first of two */
+  | { kind: 'wait'; q: Hit; x: number; y: number; left: number }
+  | { kind: 'orbit'; tap?: Hit }
+  | { kind: 'pan' };
 interface Pinch {
   /** fingers down; when it changes, start measuring anew */
   n: number;
@@ -20,10 +26,15 @@ interface Pinch {
 }
 
 let drag: Drag | null = null;
+/** How long a finger rests before it takes hold, in seconds, and how far it may slip before that */
+const REST = 0.11,
+  SLIP = 7;
+let press = (): Action | null => null;
 /** True while the player is holding a tool */
 export const busy = () => drag !== null;
 export const tick = (dt: number) => {
   if (drag?.kind === 'tool') drag.act.tick?.(dt);
+  else if (drag?.kind === 'wait' && (drag.left -= dt) <= 0) press();
   glide(dt);
 };
 
@@ -73,10 +84,19 @@ export function listen(ui: Feedback, changed: () => void) {
   const stop = (cancelled: boolean) => {
     const d = drag;
     drag = null;
+    setBuilding(false);
     if (d?.kind !== 'tool') return;
     finish(d.act, cancelled);
     changed();
   };
+
+  const take = (q: Hit, x: number, y: number) => {
+    const act = begin(q, ui);
+    setBuilding(!!act);
+    drag = act ? { kind: 'tool', act, x, y } : { kind: 'orbit', tap: tool.name === 'look' ? q : undefined };
+    return act;
+  };
+  press = () => (drag?.kind === 'wait' ? take(drag.q, drag.x, drag.y) : null);
 
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   cv.addEventListener('pointerdown', (e) => {
@@ -90,13 +110,12 @@ export function listen(ui: Feedback, changed: () => void) {
     if (e.button === 1 || (e.button === 2 && e.shiftKey)) drag = { kind: 'pan' };
     else if (e.button === 2) drag = { kind: 'orbit' };
     else {
-      const q = aim(e),
-        act = begin(q, ui);
-      hover(q);
-      drag = act
-        ? { kind: 'tool', act, x: e.clientX, y: e.clientY }
-        : { kind: 'orbit', tap: tool.name === 'look' ? q : undefined };
+      const q = aim(e);
       went = 0;
+      if (e.pointerType === 'touch' && tool.name !== 'look')
+        drag = { kind: 'wait', q, x: e.clientX, y: e.clientY, left: REST };
+      else take(q, e.clientX, e.clientY);
+      hover(q);
     }
   });
 
@@ -106,6 +125,7 @@ export function listen(ui: Feedback, changed: () => void) {
       if (e.pointerType === 'mouse') hover(aim(e));
       return;
     }
+    if (drag?.kind === 'wait' && down.size === 1 && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > SLIP) press();
     const dx = e.clientX - p[0],
       dy = e.clientY - p[1];
     p[0] = e.clientX;
@@ -146,6 +166,8 @@ export function listen(ui: Feedback, changed: () => void) {
 
   const up = (e: PointerEvent) => {
     if (!down.delete(e.pointerId) || down.size) return;
+    // a quick tap
+    if (drag?.kind === 'wait' && e.type !== 'pointercancel') press()?.tick?.(0.06);
     if (!pinch && drag?.kind === 'orbit' && drag.tap && went < 8) {
       const { h, x, z } = drag.tap,
         thing = thingAt(drag.tap);

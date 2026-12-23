@@ -1036,44 +1036,35 @@ input::-moz-range-thumb {
 }
 
 /* a house that builds itself while the landscape is made */
+/* the picture is src/cover.webp: any wide one will do, as its middle is always seen */
 #load {
   position: fixed;
   z-index: 4;
   inset: 0;
   display: grid;
   place-items: center;
-  background: var(--paper);
+  background:
+    radial-gradient(closest-side, rgb(255 236 190 / 0.5), transparent 78%) center / min(150vw, 130vh) 100vh no-repeat,
+    linear-gradient(rgb(40 26 16 / 0.12), rgb(40 26 16 / 0.34)),
+    #8a8452 url('./cover.webp') center / cover;
 }
-#load div {
-  position: relative;
-  width: 128px;
-  height: 128px;
+#load.done {
+  transition: opacity 0.7s;
+  opacity: 0;
+  pointer-events: none;
 }
 #load svg {
-  position: absolute;
-  inset: 0;
-  stroke-width: 1.5;
-  animation: build 2.6s calc(var(--n) * 0.18s) infinite both;
+  width: min(82vw, 560px, 105vh);
+  height: auto;
+  filter: drop-shadow(0 6px 10px rgb(40 26 16 / 0.45));
 }
-@keyframes build {
-  0% {
-    opacity: 0;
-    transform: translateY(-34px);
-  }
-  12% {
-    opacity: 1;
-    transform: translateY(3px);
-  }
-  18%,
-  85% {
-    opacity: 1;
-    transform: none;
-  }
-  95%,
-  100% {
-    opacity: 0;
-    transform: none;
-  }
+/* a window is lit for each part that is ready */
+#load .lit {
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+#load .lit.on {
+  opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
   *,

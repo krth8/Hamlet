@@ -124,14 +124,34 @@ export function step(now: number) {
   draw(dt);
 }
 
+const loading = document.getElementById('load')!,
+  windows = loading.querySelectorAll('.lit');
+/** Light so many windows of the loading picture, and wait until that can be seen. The rest keeps the page busy. */
+const ready = (n: number) => {
+  windows.forEach((w, i) => w.classList.toggle('on', i < n));
+  return new Promise<void>((on) => {
+    requestAnimationFrame(() => setTimeout(on, 20));
+    // a hidden page draws no frames
+    setTimeout(on, 150);
+  });
+};
+/** Lift the curtain once the first frames, which are slow, have been drawn */
+function unveil(frames = 4) {
+  if (frames) return void requestAnimationFrame(() => unveil(frames - 1));
+  loading.classList.add('done');
+  setTimeout(() => (loading.hidden = true), 750);
+}
 async function start() {
+  await ready(1);
   const saved = readSave();
   if (saved) {
     unpack(saved);
     run.light = saved.l ?? 0;
     run.winter = !!saved.n;
   } else demo();
+  await ready(2);
   buildBackdrop();
+  await ready(3);
   U.t.value = 5;
   setLight(true);
   turnSeason(Infinity);
@@ -141,21 +161,15 @@ async function start() {
   listen(ui, changed);
   camera(1);
   pickDetail(Infinity);
+  await ready(4);
   step(0);
-  document.getElementById('load')!.hidden = true;
+  await ready(5);
 
   const debug = import.meta.env.DEV && location.hash.startsWith('#test');
   if (debug) Object.assign(globalThis, { game: { st, ct, cs, U, step, batches, FX, R3, scene } });
   else R3.setAnimationLoop(step);
+  if (debug) loading.hidden = true;
+  else unveil();
 }
-// let the loading picture be drawn first, since making the landscape keeps the page busy
-let started = false;
-function go() {
-  if (started) return;
-  started = true;
-  void start();
-}
-requestAnimationFrame(() => setTimeout(go, 30));
-// a hidden page draws no frames
-setTimeout(go, 400);
+void start();
 keep();

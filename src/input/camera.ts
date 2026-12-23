@@ -9,11 +9,14 @@ import { R3, cam } from '../render/stage';
 export const cs = { x: 0, z: 1, yaw: 0.55, pit: 0.62, d: 46 },
   ct = { ...cs };
 
+/** A 35 mm lens, measured from corner to corner: it stays the same lens when a phone is turned on its side */
+const LENS = Math.hypot(36, 24) / 2 / 35;
 export function fit() {
   const w = view.w,
     h = view.h;
   R3.setSize(w, h, false);
   cam.aspect = w / h;
+  cam.fov = (Math.atan(LENS / Math.hypot(1, cam.aspect)) * 360) / Math.PI;
   cam.updateProjectionMatrix();
   sizePost();
 }

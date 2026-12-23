@@ -33,8 +33,8 @@ export function overlook() {
   const { houses } = st,
     mid = (k: 'x' | 'z') => (houses.length ? houses.reduce((s, h) => s + h[k], 0) / houses.length : 0),
     tall = view.w < view.h;
-  Object.assign(ct, { x: mid('x'), z: mid('z') + 1, yaw: 0.55, pit: tall ? 0.72 : 0.62, d: tall ? 80 : 46 });
-  if (!houses.length) Object.assign(ct, clearest((tall ? 0.24 : 0.2) * (land[0] === VALLEY ? 0.6 : 1), tall ? 92 : 74));
+  Object.assign(ct, { x: mid('x'), z: mid('z') + 1, yaw: 0.55, pit: tall ? 0.7 : 0.6, d: tall ? 54 : 40 });
+  if (!houses.length) Object.assign(ct, clearest((tall ? 0.24 : 0.2) * (land[0] === VALLEY ? 0.6 : 1), tall ? 60 : 66));
   lim();
   Object.assign(cs, ct);
 }
