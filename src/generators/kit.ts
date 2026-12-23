@@ -3,6 +3,7 @@ import { H, samp } from '../core/grid';
 import { rng } from '../core/math';
 import type { House, Rand } from '../core/types';
 import { F, put, type PartName } from './parts';
+import { coat } from './marks';
 import { inside, world, type Plan, type Side } from './plan';
 import { STYLES, painted, type Style } from './style';
 
@@ -45,7 +46,7 @@ export function begin(h: House, plan: Plan, lod: number) {
     wall: style.wall[Math.floor(r() * style.wall.length)],
     door: style.doors[Math.floor(r() * style.doors.length)],
   });
-  if (plan.paint) Object.assign(now, painted(style, h.s, plan.paint));
+  Object.assign(now, plan.paint ? painted(style, h.s, plan.paint) : coat(plan, style));
 }
 /** Random numbers that belong to one spot, so the rest stays put when a wall grows */
 export const spot = (a: number, b = 0) => rng(now.h.s + a * 977 + b * 31);

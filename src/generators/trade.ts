@@ -1,9 +1,11 @@
-import type { Matrix4 } from 'three/webgpu';
+import { Matrix4 } from 'three/webgpu';
 import type { House, Pt } from '../core/types';
 import { BAKERY, CHAPEL, FISHER, FLORIST, JOINER, MILL, POTTER, PUB, SHOP, SMITHY, WEAVER } from '../core/uses';
 import * as D from './details';
 import { P, RX, RY, RZ, T, any, faces, ground, mul, now, spot, type Face } from './kit';
+import { BIG, bracket, pretzel } from './marks';
 import { offSide, world, type Plan } from './plan';
+import { FH } from './style';
 import { chapel, florist, joiner, loaves, potter, taproom, weaver, workshop } from './workshops';
 
 export const PALE = '#f3e8cf',
@@ -76,11 +78,22 @@ const CLOTHS: Record<number, string> = {
 
 /** A sign on a bracket, with a picture of what is made here on both sides */
 function sign(m: Matrix4, u: number, use: number) {
-  const g = mul(m, T(u, 1.62, 0.5)),
-    icon = (t: Parameters<typeof P>[1], y: number, z: number, h: number, w: number, color: string, rx = 0, x = 0.1) =>
-      P(g, t, 0, y, z, x, h, w, color, rx);
   P(m, 'box', u, 2.04, 0.45, 0.07, 0.07, 0.95, now.style.wood);
   for (const k of [0.28, 0.72]) P(m, 'box', u, 1.95, k, 0.02, 0.18, 0.02, '#3a3029');
+  picture(mul(m, T(u, 1.62, 0.5)), use);
+}
+/** The board itself, around the middle of its frame */
+function picture(g: Matrix4, use: number) {
+  const icon = (
+    t: Parameters<typeof P>[1],
+    y: number,
+    z: number,
+    h: number,
+    w: number,
+    color: string,
+    rx = 0,
+    x = 0.1,
+  ) => P(g, t, 0, y, z, x, h, w, color, rx);
   P(g, 'stone', 0, 0, 0, 0.06, 0.56, 0.64, now.door);
   P(g, 'stone', 0, 0, 0, 0.075, 0.46, 0.54, PALE);
   if (use === PUB) {
@@ -147,7 +160,7 @@ function sack(m: Matrix4, x: number, z: number, y: number, r: () => number) {
 }
 
 /** The things outside that tell what goes on inside */
-export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: number, top: number) {
+export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: number, top: number, upper?: Face[]) {
   const { lod, style } = now,
     r = spot(700);
   if (p.use === MILL) sails(p, rf, along, top);
@@ -158,7 +171,12 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
   const [ds, du] = p.doors[0] ?? [0, 0],
     door = low[ds]!,
     away = du > 0 ? -1 : 1;
-  sign(door.m, du + away * 0.98, p.use);
+  if (upper && BIG.has(p.use) && !(p.oriel?.s === ds && Math.abs(p.oriel.u - du) < 1.3) && p.balcony !== ds) {
+    const g = bracket(upper[ds]!, du, FH * 2 - 0.16);
+    for (const z of [-0.24, 0.24]) P(g, 'box', 0, -0.12, z, 0.02, 0.24, 0.02, '#3a3029');
+    if (p.use === BAKERY) pretzel(mul(g, T(0, -0.62, 0.05)));
+    else picture(mul(g, T(0, -0.62, 0.05), new Matrix4().makeScale(1.5, 1.5, 1.5)), p.use);
+  } else sign(door.m, du + away * 0.98, p.use);
   if (lod < 2) D.wallLamp(door.m, du - away * 0.75, 1.45);
   if (!p.stall) return;
   const face = low[p.stall.s]!,

@@ -7,6 +7,7 @@ import type { Plan, Side } from './plan';
 import { leanRoof, roof } from './roof';
 import { BAKERY, CHAPEL, FLORIST, POTTER, SMITHY } from '../core/uses';
 import { FH, type Wall } from './style';
+import { crown, stack } from './marks';
 import { trade } from './trade';
 import { PASS_TOP, storey, type Gaps } from './walls';
 
@@ -181,12 +182,16 @@ export function house(h: House, p: Plan, lod = 0) {
       g = q.e > 0 ? rf : mul(rf, RY(Math.PI));
     D.dormer(g, q.e * q.u, surface(t) + 0.02, t * reach);
   }
-  if (p.chimney)
-    D.chimneyAt(m, p.chimney[0], p.chimney[1], top - (style.name === 'stone' && !p.hip ? 0.1 : -0.3), p.chimney[2]);
+  if (p.chimney) {
+    const [x, z, y] = p.chimney;
+    if (!stack(m, p, x, z, top - 0.1, y))
+      D.chimneyAt(m, x, z, top - (style.name === 'stone' && !p.hip ? 0.1 : -0.3), y);
+  }
+  crown(p, rf, along, top);
   if (attic) for (const s of p.ridge ? [0, 2] : [1, 3]) D.windowAt(high[s]!.m, 0, top + attic, 0.42, 0.5);
   if (barn) for (const s of p.ridge ? [0, 2] : [1, 3]) hatch(high[s]!.m, top);
 
-  if (p.use > 1) trade(p, low, rf, along, across, top);
+  if (p.use > 1) trade(p, low, rf, along, across, top, n > 1 ? at(1) : undefined);
   if (p.wing) wing(p, walls, flowers);
   if (p.lean >= 0) D.leanTo(low[p.lean]!.m, low[p.lean]!.len);
   if (p.oriel) D.orielAt(at(Math.min(1, n - 1))[p.oriel.s]!.m, p.oriel.u, FH);

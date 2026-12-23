@@ -192,7 +192,7 @@ const PAINTS: Record<Style['name'], string[]> = {
   stone: ['#ecd3a2', '#e0b6a0', '#cfd3b6', '#c3d0d2', '#f0e8d6'],
   norse: ['#a9523f', '#c9954f', '#6d8d86', '#64829a', '#d9cba8', '#7d8a55'],
 };
-const blend = (a: string, b: string, k: number) =>
+export const blend = (a: string, b: string, k: number) =>
   '#' +
   [1, 3, 5]
     .map((i) =>

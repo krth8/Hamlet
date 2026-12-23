@@ -1,3 +1,4 @@
+import { TALLER } from './marks';
 import { curve } from '../core/curves';
 import { H, W, pathAt, samp } from '../core/grid';
 import { clamp, mix, noise, rng } from '../core/math';
@@ -321,7 +322,7 @@ export function plan(h: House, all: House[] = st.houses): Plan {
       gable = s.name === 'stone' && !hip,
       x = gable ? e * (along / 2 - 0.36) : e * along * (hip ? 0.12 : 0.27),
       z = gable ? 0 : -span * 0.16 * (front === eaves[0] || !eaves.includes(front) ? 1 : -1),
-      top = h.n * FH + rise + (s.name === 'tale' ? 0.75 : 0.85);
+      top = h.n * FH + rise + (s.name === 'tale' ? 0.75 : 0.85) + (TALLER[use] ?? 0);
     chimney = ridge ? [z, -x, top] : [x, z, top];
   }
   // what belongs to a trade stands where there is room, close to the door if possible
