@@ -125,9 +125,9 @@ const SHAPES: Record<SproutKind, () => T.BufferGeometry> = {
         [0.16, 0.1, 0.27],
         [-0.12, 0.14, 0.31],
       ].flatMap(([x, z, h], i): Piece[] => [
-        [new T.CylinderGeometry(0.009, 0.012, h, 3, 1, true).translate(x!, h! / 2, z!), '#9ab365'],
+        [new T.PlaneGeometry(0.02, h).rotateY(i * 1.3).translate(x!, h! / 2, z!), '#9ab365'],
         ...around(5, (a): Piece => [
-          new T.CircleGeometry(0.046, 5)
+          new T.CircleGeometry(0.05, 4)
             .rotateX(-Math.PI / 2 + 0.3)
             .translate(0, h!, 0.052)
             .rotateY(a + i)
@@ -135,7 +135,7 @@ const SHAPES: Record<SproutKind, () => T.BufferGeometry> = {
           '#fff',
           true,
         ]),
-        [ball(x!, h! + 0.012, z!, 0.055, 0.05, 0.055, 0), '#f2cb62'],
+        [new T.ConeGeometry(0.03, 0.035, 5, 1, true).translate(x!, h! + 0.022, z!), '#f2cb62'],
         [
           blade(i * 2.1, 0.03, [
             [0, 0],

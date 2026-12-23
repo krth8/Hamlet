@@ -40,7 +40,7 @@ import {
 import type { Thing } from '../input/things';
 import { openHouse, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
-import { holdThing, startGrips } from './grips';
+import { holdThing, pullLine, startGrips } from './grips';
 import { holdHouse, startKnobs } from './knobs';
 import { endLesson, teach, teaching, watch } from './lesson';
 import { startMenu } from './menu';
@@ -176,6 +176,7 @@ export const ui: Feedback = {
     // teaching is over once something is held
     endLesson();
   },
+  pull: pullLine,
   no(reason) {
     $('say').textContent = reason;
     const b = document.querySelector<HTMLElement>('#tools [aria-pressed=true]');

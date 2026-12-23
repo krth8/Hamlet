@@ -6,6 +6,7 @@ import type { Being } from './life/being';
 import { clamp } from './core/math';
 import { Music } from './music';
 import { shade } from './world/nature';
+import type { Stuff, Work } from './world/works';
 
 /** Everything heard is made on the spot from noise and tones, so there is nothing to load. */
 export interface Ear {
@@ -220,14 +221,129 @@ function pluck(loud: number, pan: number) {
   ring(SCALE[note]!, 1);
   return [0.32, 0.32, 0.64, 0.32, 0.32, 0.64, 0.32, 0.96][beat++ % 8]!;
 }
-/** Something was built: wood set down on wood */
-export function knock() {
-  if (!ctx || !levels.sound) return;
-  for (let i = 0; i < 3; i++) {
-    const at = ctx.currentTime + 0.02 + i * 0.075 + r() * 0.03;
-    click(500 + r() * 500, 5, 0.5, 0, at, 0.06);
-    tone('sine', 170 + r() * 70, 0.12, 0, at, 0.08, 110);
+/** One blow, or whatever else it takes, for each thing a village is made of */
+const BLOWS: Record<Stuff, (loud: number, pan: number, at: number, low: number) => void> = {
+  // set down on wood: a hollow knock
+  wood(loud, pan, at, low) {
+    click((500 + r() * 450) * low, 5, 0.5 * loud, pan, at, 0.06);
+    tone('sine', (170 + r() * 70) * low, 0.13 * loud, pan, at, 0.09, 105 * low);
+  },
+  // a chink, a dull weight, and grit
+  stone(loud, pan, at, low) {
+    const f = (1500 + r() * 900) * low;
+    click(f, 9, 0.6 * loud, pan, at, 0.05);
+    tone('triangle', f * 1.45, 0.018 * loud, pan, at, 0.05);
+    tone('sine', (96 + r() * 26) * low, 0.2 * loud, pan, at, 0.11, 60);
+    click(2600, 0.8, 0.07 * loud, pan, at + 0.02, 0.12);
+  },
+  // tiles against one another
+  clay(loud, pan, at, low) {
+    const f = (1150 + r() * 700) * low;
+    tone('triangle', f, 0.05 * loud, pan, at, 0.07, f * 0.94);
+    click(f * 2.1, 6, 0.26 * loud, pan, at, 0.04);
+  },
+  gravel(loud, pan, at, low) {
+    for (let i = 0; i < 6; i++)
+      click((1900 + r() * 2600) * low, 2.5, (0.09 + r() * 0.13) * loud, pan, at + i * 0.018 + r() * 0.02, 0.025);
+    click(700 * low, 0.8, 0.1 * loud, pan, at, 0.12);
+  },
+  earth(loud, pan, at, low) {
+    click(190 * low, 1, 0.75 * loud, pan, at, 0.16);
+    click(900 * low, 0.7, 0.05 * loud, pan, at + 0.02, 0.16);
+  },
+  water(loud, pan, at, low) {
+    click(750, 0.6, 0.07 * loud, pan, at, 0.28);
+    for (let i = 0; i < 3; i++) {
+      const f = (330 + r() * 520) * low;
+      tone('sine', f, 0.055 * loud, pan, at + i * 0.06 + r() * 0.04, 0.09, f * 1.6);
+    }
+  },
+  leaves(loud, pan, at) {
+    for (let i = 0; i < 3; i++) click(3000 + r() * 2200, 0.7, 0.07 * loud, pan, at + i * 0.05 + r() * 0.03, 0.1);
+  },
+  straw(loud, pan, at) {
+    for (let i = 0; i < 4; i++) click(4200 + r() * 1800, 1.5, 0.07 * loud, pan, at + i * 0.03, 0.05);
+  },
+  // a flap
+  cloth(loud, pan, at, low) {
+    click(420 * low, 0.8, 0.3 * loud, pan, at, 0.12);
+    click(1500 * low, 0.6, 0.06 * loud, pan, at + 0.05, 0.16);
+  },
+  metal(loud, pan, at, low) {
+    for (const [k, much] of [
+      [1, 0.045],
+      [2.36, 0.025],
+      [3.53, 0.014],
+    ] as const)
+      tone('sine', 1240 * low * k, much * loud, pan, at, 0.42 / k);
+    click(2100, 2, 0.14 * loud, pan, at, 0.03);
+  },
+  bell(loud, pan, at, low) {
+    for (const [k, much, long] of [
+      [0.5, 0.03, 2.6],
+      [1, 0.06, 2.2],
+      [1.19, 0.03, 1.6],
+      [2, 0.03, 1.1],
+      [3.01, 0.012, 0.6],
+    ] as const)
+      tone('sine', 587 * low * k, much * loud, pan, at, long);
+  },
+  // feet in fresh snow
+  snow(loud, pan, at) {
+    for (let i = 0; i < 4; i++) click(1000 + r() * 700, 1.4, 0.13 * loud, pan, at + i * 0.028, 0.045);
+  },
+};
+let ears: Ear = { x: 0, z: 0, d: 40, yaw: 0, light: 0 },
+  free = 0;
+/** Something was built, changed or taken away. It is heard as it goes up: the ground floor first and the roof last. */
+export function hammer({ how, x, z, of }: Work) {
+  if (!ctx || ctx.state !== 'running' || !levels.sound) return;
+  const now = ctx.currentTime + 0.02,
+    // the player's own work is always heard, only less of it from high up
+    { loud, pan } = Number.isNaN(x) ? { loud: 0.7, pan: 0 } : { ...from(ears, x, z, 1e4), loud: nearly(ears.d) };
+  if (how === 'add') {
+    // while something is drawn or pulled at there is a tap now and then
+    if (now < free) return;
+    free = now + 0.085;
+    BLOWS[of[Math.floor(r() * of.length)]!](loud * (0.45 + r() * 0.2), pan, now, 0.95 + r() * 0.15);
+  } else if (how === 'build') {
+    let at = now;
+    for (const [i, stuff] of of.entries()) {
+      const once = stuff === 'bell',
+        n = once ? 1 : 2 + Math.floor(r() * 2);
+      for (let k = 0; k < n; k++) {
+        BLOWS[stuff](loud * (0.7 + r() * 0.3), clamp(pan + r() * 0.24 - 0.12, -1, 1), at, 0.94 + r() * 0.14 + i * 0.05);
+        at += 0.085 + r() * 0.05;
+      }
+      at += 0.05;
+    }
+    free = at;
+  } else {
+    // it comes down faster than it went up, lower and lower, into a little dust
+    const l = [...of].reverse().filter((s) => s !== 'bell');
+    for (let k = 0; k < 6; k++)
+      BLOWS[l[Math.min(l.length - 1, Math.floor((k / 6) * l.length))]!](
+        loud * (0.75 - k * 0.07),
+        pan,
+        now + k * (0.045 + r() * 0.03),
+        1 - k * 0.07,
+      );
+    click(420, 0.5, 0.12 * loud, pan, now + 0.1, 0.5);
+    free = now + 0.3;
   }
+}
+const nearly = (d: number) => 0.35 + 0.65 / (1 + (d / 45) ** 2);
+let spade = 0;
+/** The ground is being shaped */
+export function dig(dt: number) {
+  if (!ctx || ctx.state !== 'running' || !levels.sound || (spade -= dt) > 0) return;
+  spade = 0.13 + r() * 0.09;
+  BLOWS[ears.winter ? 'snow' : 'earth'](
+    nearly(ears.d) * (0.4 + r() * 0.3),
+    r() * 0.3 - 0.15,
+    ctx.currentTime + 0.01,
+    0.8 + r() * 0.5,
+  );
 }
 
 let due = 0,
@@ -236,6 +352,7 @@ const next = { bird: 1, smith: 0, lute: 0, cricket: 0, crack: 0, owl: 9, bubble:
 /** Every frame */
 export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
   if (!ctx || ctx.state !== 'running') return;
+  ears = ear;
   if ((due -= dt) <= 0) {
     due = 0.3;
     heard = listen(ear, beings());

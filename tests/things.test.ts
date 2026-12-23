@@ -132,7 +132,7 @@ it('takes hold of a bridge by its ends, its middle, its side and its top', () =>
     t = tap(0, 0, 0.6)!,
     g = t.grips(),
     blocks = batches.block.count;
-  expect(g.map((q) => q.kind)).toEqual(['move', 'move', 'move', 'side', 'top']);
+  expect(g.map((q) => q.kind)).toEqual(['bend', 'bend', 'bend', 'side', 'top']);
   const end = g[2]!.pull();
   end(1, 0, 0);
   // told how far in all, not how much more

@@ -6,6 +6,7 @@ import { NEWER, VALLEY, land } from './core/wild';
 import { forgetChunks } from './generators/build';
 import { cs, ct, lim } from './input/camera';
 import { forgetBeings } from './life/life';
+import { lookAway } from './world/works';
 import { renewBackdrop } from './render/backdrop';
 import { draw } from './render/post';
 import { forgetFields } from './render/fields';
@@ -45,6 +46,7 @@ function arrive() {
   forgetFields();
   forgetChunks();
   forgetBeings();
+  lookAway();
   overlook();
   // glide the last bit in
   if (!calm) cs.d *= 1.35;

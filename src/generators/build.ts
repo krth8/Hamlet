@@ -120,7 +120,7 @@ function styleBy(s: Stroke, reach: number) {
 /** What the rules made of the village the last time */
 export let world: Answer & { place: Place } = { place: { areas: [], crossings: [], forts: [] }, things: [], herds: [] };
 /** Bridges are made of what the houses around them are: wood among log houses, stone elsewhere */
-function wooden(s: Stroke, k = s.k) {
+export function wooden(s: Stroke, k = s.k) {
   if (k) return k === 2;
   const [x, z] = s.p[s.p.length >> 1]!;
   let near = 14,

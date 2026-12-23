@@ -1,3 +1,4 @@
+import { round, rub } from '../core/bend';
 import { curve } from '../core/curves';
 import { treeId, woodsOf } from '../core/forest';
 import { B, EDGE, H, W, pathAt, samp, tilesNear } from '../core/grid';
@@ -12,7 +13,7 @@ import { BARN, KEEP } from '../core/uses';
 import { grown, outline, within } from '../core/yards';
 import { MAX } from '../render/lamps';
 import { U } from '../render/stage';
-import { knock } from '../sound';
+import { dig } from '../sound';
 import { run } from '../state';
 import { ct } from './camera';
 import type { Hit } from './pick';
@@ -63,6 +64,8 @@ export interface Action {
   /** every frame while held */
   tick?(dt: number): void;
   end(): boolean;
+  /** put everything back. Without it, the whole village goes back to the mark. */
+  cancel?(): void;
 }
 export interface Feedback {
   select(h: House | null): void;
@@ -70,6 +73,8 @@ export interface Feedback {
   peek(h: House | null): void;
   /** something else than a house was tapped, to be made into another kind */
   choose(t: Thing): void;
+  /** the chosen line, pulled at a point */
+  pull(x: number, z: number): Action | null;
   /** that cannot be done here. The reason is only spoken. */
   no(reason: string): void;
 }
@@ -85,6 +90,7 @@ function land(q: Hit): Action {
     move: (p) => void (q = p),
     tick(dt) {
       sculpt(q.x, q.z, tool.size, tool.mode, level, dt);
+      dig(dt);
       change();
     },
     end: () => true,
@@ -296,43 +302,73 @@ function pitch(q0: Hit, ui: Feedback): Action {
   };
 }
 
+/** Lines that can be rubbed out bit by bit, topmost first, and how wide they are to the finger */
+const LINES = [
+  ['walls', () => 1.3],
+  ['yards', () => 0.7],
+  ['paths', () => 0.7],
+  ['streams', (f: Stroke) => [0.9, 0.7, 1.7][f.k ?? 0]! * (f.w ?? 1)],
+] as const;
+/** How much of a line one touch takes. Water needs more, for its ends are round and reach into the hole. */
+const RUB = 1.2;
 function erase(q0: Hit): Action {
-  let removed = 0;
+  let removed = 0,
+    /** when it began on a line, only such lines are rubbed out */
+    only: (typeof LINES)[number][0] | null = null;
   const total = () =>
-    -st.cut.length +
-    st.lamps.length +
-    st.fun.length +
-    st.trees.length +
-    st.houses.length +
-    st.streams.length +
-    st.paths.length +
-    st.bridges.length +
-    st.yards.length +
-    st.walls.length;
-  const wipe = (q: Hit) => {
+    st.lamps.length + st.fun.length + st.trees.length + st.houses.length + st.bridges.length - st.cut.length;
+  const things = (q: Hit) => {
     const before = total();
-    const far = (r: number) => (f: Stroke) => !curve(f.p, 0.3).some((p) => Math.hypot(p[0] - q.x, p[1] - q.z) < r);
     if (q.h) {
       if (removed === 0) st.houses = st.houses.filter((h) => h !== q.h);
-    } else {
-      // topmost first, so a bridge goes before the path or stream under it
-      st.trees = st.trees.filter((t) => Math.hypot(t[0] - q.x, t[1] - q.z) > 1.2);
-      tilesNear(q.x, q.z, 1.2, (t) =>
-        woodsOf(t).forEach((w, k) => {
-          const id = treeId(t, k);
-          if (Math.hypot(w.x - q.x, w.z - q.z) < 1.2 && !st.cut.includes(id)) st.cut.push(id);
-        }),
-      );
-      st.lamps = st.lamps.filter((l) => Math.hypot(l.x - q.x, l.z - q.z) > 0.9);
-      st.fun = st.fun.filter((f) => !covers(f, q.x, q.z));
-      if (total() === before) st.bridges = st.bridges.filter(far(0.8));
-      if (total() === before) st.walls = st.walls.filter(far(1.3));
-      if (total() === before) st.yards = st.yards.filter(far(0.7));
-      if (total() === before) st.yards = st.yards.filter((y) => !(grown(y) && within(outline(y) ?? [], q.x, q.z)));
-      if (total() === before) st.paths = st.paths.filter(far(0.6));
-      if (total() === before) st.streams = st.streams.filter(far(0.8));
+      return total() !== before;
     }
-    if (total() === before) return;
+    st.trees = st.trees.filter((t) => Math.hypot(t[0] - q.x, t[1] - q.z) > 1.2);
+    tilesNear(q.x, q.z, 1.2, (t) =>
+      woodsOf(t).forEach((w, k) => {
+        const id = treeId(t, k);
+        if (Math.hypot(w.x - q.x, w.z - q.z) < 1.2 && !st.cut.includes(id)) st.cut.push(id);
+      }),
+    );
+    st.lamps = st.lamps.filter((l) => Math.hypot(l.x - q.x, l.z - q.z) > 0.9);
+    st.fun = st.fun.filter((f) => !covers(f, q.x, q.z));
+    // a bridge goes before the path or stream under it
+    if (total() === before)
+      st.bridges = st.bridges.filter((f) => !curve(f.p, 0.3).some((p) => Math.hypot(p[0] - q.x, p[1] - q.z) < 0.8));
+    return total() !== before;
+  };
+  const lines = (q: Hit) => {
+    for (const [key, wide] of LINES) {
+      if (only && only !== key) continue;
+      let hit = false;
+      st[key] = st[key].flatMap((f): Stroke[] => {
+        const field = key === 'yards' && grown(f);
+        // a field is one thing, and goes whole
+        if (field && within(outline(f) ?? [], q.x, q.z)) return ((hit = true), []);
+        const near = curve(f.p, 0.3).some((p) => Math.hypot(p[0] - q.x, p[1] - q.z) < wide(f));
+        const left =
+          near && !field
+            ? rub(
+                f.p,
+                q.x,
+                q.z,
+                RUB + (key === 'streams' ? wide(f) * 1.15 : 0),
+                key === 'walls' ? 3 : 1.5,
+                key !== 'streams' && round(f.p),
+              )
+            : null;
+        if (!left && !(near && field)) return [f];
+        hit = true;
+        return (left ?? []).map((p, i) => ({ ...f, p, s: i ? seed() : f.s, born: undefined }));
+      });
+      if (!hit) continue;
+      only = key;
+      return true;
+    }
+    return false;
+  };
+  const wipe = (q: Hit) => {
+    if (!(only ? lines(q) : things(q) || (!removed && !q.h && lines(q)))) return;
     removed++;
     run.shadow = 1;
     change();
@@ -377,7 +413,12 @@ export const grabs = () => tool.name === 'house' || tool.name === 'barn' || (too
 
 /** Start the current tool at a point. Null means the press should turn the camera instead. */
 export function begin(q: Hit, ui: Feedback): Action | null {
-  const t = tool.name;
+  const t = tool.name,
+    pulled = q.ok ? ui.pull(q.x, q.z) : null;
+  if (pulled) {
+    mark();
+    return pulled;
+  }
   if (t === 'look') {
     // a tap opens the house, a drag turns the camera
     return null;
@@ -415,11 +456,13 @@ export function begin(q: Hit, ui: Feedback): Action | null {
 }
 
 export function finish(a: Action, cancelled: boolean) {
-  if (cancelled) {
+  if (cancelled && a.cancel) {
+    a.cancel();
+    unmark();
+  } else if (cancelled) {
     if (undo()) run.dirty = true;
   } else if (a.end()) {
     run.dirty = true;
     run.shadow = 3;
-    if (tool.name !== 'land') knock();
   } else unmark();
 }

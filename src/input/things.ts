@@ -1,4 +1,4 @@
-import { along, bend, joints, round, supple } from '../core/bend';
+import { GAP, along, bend, joints, nearestOn, round, supple } from '../core/bend';
 import { curve } from '../core/curves';
 import { outside } from '../core/terrain';
 import { clamp } from '../core/math';
@@ -41,10 +41,12 @@ export interface Thing {
   readonly mark: Pt[];
   /** where it can be taken hold of */
   grips(): Grip[];
+  /** a line can be taken hold of anywhere: the grip at a point, if that is within reach of it */
+  holdAt?(x: number, z: number, reach: number): Grip | null;
 }
 export interface Grip {
-  /** moved over the ground, pulled up and down, or made wider */
-  kind: 'move' | 'top' | 'side' | 'turn';
+  /** moved over the ground, one place of a line bent, pulled up and down, made wider, or turned */
+  kind: 'move' | 'bend' | 'top' | 'side' | 'turn';
   at(): [x: number, y: number, z: number];
   /** for `side`: the way that is out */
   out?: Pt;
@@ -87,19 +89,21 @@ const arch = (f: Stroke, line: () => Pt[]): Grip => ({
   },
 });
 /** Bridges are pulled by their ends and bent in the middle, and everything else in more places */
+const loops = (f: Stroke, tool: ToolName) => (tool === 'farm' || tool === 'tower') && round(f.p);
+const bender = (f: Stroke, tool: ToolName, u: number, span: number): Grip => ({
+  kind: 'bend',
+  at: () => on(...along(f.p, u)),
+  pull() {
+    const p = supple(f.p),
+      closed = loops(f, tool);
+    return (dx, dz) => void (f.p = bend(p, u, span, dx, dz, closed));
+  },
+});
 function bends(f: Stroke, tool: ToolName): Grip[] {
   const bridge = tool === 'bridge',
-    closed = (tool === 'farm' || tool === 'tower') && round(f.p),
+    closed = loops(f, tool),
     list = bridge ? [0, 0.5, 1] : joints(f.p, closed);
-  return list.map((u) => ({
-    kind: 'move',
-    at: () => on(...along(f.p, u)),
-    pull() {
-      const p = supple(f.p),
-        span = bridge && u !== 0.5 ? 1 : 1 / (list.length - (closed ? 0 : 1));
-      return (dx, dz) => void (f.p = bend(p, u, span, dx, dz, closed));
-    },
-  }));
+  return list.map((u) => bender(f, tool, u, bridge && u !== 0.5 ? 1 : 1 / (list.length - (closed ? 0 : 1))));
 }
 
 const upTo = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -119,6 +123,14 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
     remove: () => void (st[key] = st[key].filter((o) => o !== f)),
     get mark() {
       return curve(f.p, 0.5);
+    },
+    holdAt(x, z, reach) {
+      const p = curve(f.p, 0.5),
+        { u, far } = nearestOn(p, x, z);
+      if (far > reach) return null;
+      if (tool === 'bridge')
+        return bender(f, tool, u < 0.25 ? 0 : u > 0.75 ? 1 : 0.5, Math.abs(u - 0.5) > 0.25 ? 1 : 0.5);
+      return bender(f, tool, u, Math.min(0.5, GAP / Math.max(1, p.length * 0.5)));
     },
     grips: () => [
       ...bends(f, tool),

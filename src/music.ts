@@ -78,8 +78,17 @@ function walk(key: number, steps: number) {
     while (!WHITE.includes(key % 12));
   return key;
 }
-/** One piece of music, a minute or two long */
-export function compose(light: number, r: Luck): { notes: Note[]; long: number } {
+/** Where the voices of the chords begin */
+const VOICES = [55, 60, 64];
+/**
+ * One piece of music, a minute or two long. It ends on the beat where the next one begins, and hands on its voices,
+ * so that piece follows piece without a seam. `bar` is the time from chord to chord.
+ */
+export function compose(
+  light: number,
+  r: Luck,
+  from: number[] = VOICES,
+): { notes: Note[]; long: number; bar: number; voices: number[] } {
   const { beat, high, rounds } = MOODS[light] ?? MOODS[0]!,
     notes: Note[] = [],
     home = one(rounds, r),
@@ -98,7 +107,7 @@ export function compose(light: number, r: Luck): { notes: Note[]; long: number }
     [home, light === 2 ? '' : 'harp'],
   ];
   let t = 0,
-    voices = [55, 60, 64];
+    voices = from;
   for (const [chords, who] of plan)
     chords.forEach((chord, n) => {
       const long = beat * BEATS;
@@ -139,19 +148,20 @@ export function compose(light: number, r: Luck): { notes: Note[]; long: number }
       }
       t += long;
     });
-  return { notes: notes.sort((p, q) => p.at - q.at), long: t + 3 };
+  return { notes: notes.sort((p, q) => p.at - q.at), long: t, bar: beat * BEATS, voices };
 }
 
+/** seconds that notes are handed over before they sound */
+const AHEAD = 0.8;
 const hertz = (key: number) => 440 * 2 ** ((key - 69) / 12);
-/** Plays piece after piece into a node, with quiet in between */
+/** Plays piece after piece into a node, for as long as anyone listens */
 export class Music {
   private readonly dry: GainNode;
   private readonly room: ConvolverNode;
   private piece: ReturnType<typeof compose> | null = null;
   private from = 0;
   private next = 0;
-  private rest = 2.5;
-  private light = -1;
+  private light = 0;
   private readonly level: GainNode;
   constructor(
     private readonly ctx: AudioContext,
@@ -180,31 +190,33 @@ export class Music {
   /** Every frame. Others who play are let to be heard. */
   step(dt: number, light: number, others: number) {
     const now = this.ctx.currentTime;
-    if (light !== this.light && this.piece) {
-      // another time of day has other music: let this one die away
-      this.piece = null;
-      this.rest = 5;
+    if (this.piece && light !== this.light) {
+      // another time of day has other music, from the next chord on
+      const { bar } = this.piece,
+        begun = this.piece.notes[this.next - 1]?.at ?? 0;
+      this.begin(light, this.from + (Math.floor(begun / bar + 1e-6) + 1) * bar);
     }
-    this.light = light;
     this.level.gain.setTargetAtTime(1 - 0.75 * clamp(others * 3, 0, 1), now, 0.8);
-    if (!this.piece) {
-      if ((this.rest -= dt) > 0) return;
-      this.piece = compose(light, Math.random);
-      this.from = now + 0.2;
-      this.next = 0;
-    }
-    const { notes, long } = this.piece;
+    if (!this.piece) this.begin(light, now + 1.5);
     // a little ahead, so that a slow frame is not heard
-    for (; this.next < notes.length && this.from + notes[this.next]!.at < now + 0.6; this.next++) {
-      const n = notes[this.next]!,
-        at = this.from + n.at;
-      // notes that a sleeping page missed
-      if (at > now - 0.2) this.play(n, Math.max(at, now));
+    for (;;) {
+      const { notes, long } = this.piece!;
+      for (; this.next < notes.length && this.from + notes[this.next]!.at < now + AHEAD; this.next++) {
+        const n = notes[this.next]!,
+          at = this.from + n.at;
+        // notes that a sleeping page missed
+        if (at > now - 0.2) this.play(n, Math.max(at, now));
+      }
+      if (this.next < notes.length || this.from + long >= now + AHEAD) return;
+      this.begin(light, this.from + long);
     }
-    if (now > this.from + long) {
-      this.piece = null;
-      this.rest = 10 + Math.random() * 20;
-    }
+  }
+  /** The next piece, on the beat where the last one ends */
+  private begin(light: number, at: number) {
+    this.piece = compose(light, Math.random, this.piece?.voices);
+    this.light = light;
+    this.from = at;
+    this.next = 0;
   }
   private play({ key, long, loud, by }: Note, at: number) {
     const c = this.ctx,

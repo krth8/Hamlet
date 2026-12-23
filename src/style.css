@@ -605,10 +605,21 @@ input::-moz-range-thumb {
 #grips button:active svg {
   background: var(--gold);
 }
-/* there are many along a line, so they are smaller */
-#grips [data-g='move'] svg {
-  width: 28px;
-  height: 28px;
+/* there are many along a line, so they are beads on a string */
+#grips [data-grip='bend']::before {
+  content: '';
+  width: 20px;
+  height: 20px;
+  background: var(--gold);
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 2.5px var(--paper),
+    0 2px 0 #2b211866;
+}
+#grips [data-grip='bend']:active::before {
+  background: var(--red);
+  scale: 1.25;
 }
 #sel #roofs button {
   width: 38px;
@@ -999,7 +1010,7 @@ input::-moz-range-thumb {
     transition: none !important;
   }
 }
-#grips [data-g='side'] svg,
+#grips [data-grip='side'] svg,
 #knobs [data-s='0'] svg,
 #knobs [data-s='1'] svg,
 #knobs [data-s='2'] svg,

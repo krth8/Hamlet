@@ -2,6 +2,8 @@ import type { Grip, Thing } from '../input/things';
 import { mark, unmark } from '../core/village';
 import { level } from '../input/pick';
 import { showMark } from '../input/ring';
+import { cs } from '../input/camera';
+import type { Action } from '../input/tools';
 import { run } from '../state';
 import { HANDLES, svg } from './icons';
 import { project } from './knobs';
@@ -27,6 +29,8 @@ export function holdThing(t: Thing | null) {
 export function placeGrips() {
   if (!thing) return;
   showMark(thing.mark);
+  const beads: [HTMLElement, number, number, number][] = [],
+    taken: [number, number][] = [];
   [...box().children].forEach((b, i) => {
     const g = grips[i]!,
       at = held?.grip === g ? held.at : g.at(),
@@ -37,18 +41,56 @@ export function placeGrips() {
     // the top of a tall tree may be above the screen
     if (g.kind === 'top') p[1] = Math.max(92, p[1]);
     e.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)`;
+    if (g.kind === 'bend') {
+      // the ends come first, and then whatever there is room for
+      const last = grips.filter((o) => o.kind === 'bend').length - 1;
+      beads.push([
+        e,
+        ...(p.slice(0, 2) as [number, number]),
+        held?.grip === g ? 0 : i === 0 || i === last ? 1 : 2 + (i % 2),
+      ]);
+    } else taken.push([p[0], p[1]]);
     if (!g.out) return;
     const q = project(at[0] + g.out[0], at[1], at[2] + g.out[1]);
     if (q) e.style.setProperty('--turn', Math.atan2(q[1] - p[1], q[0] - p[0]) + Math.PI / 2 + 'rad');
   });
+  beads.sort((a, b) => a[3] - b[3]);
+  for (const [e, x, y, rank] of beads)
+    if (rank && taken.some(([u, v]) => Math.hypot(u - x, v - y) < 40)) e.style.visibility = 'hidden';
+    else taken.push([x, y]);
+}
+/** The line that is chosen can be pulled at any place. Null when the finger is not on it. */
+export function pullLine(x: number, z: number): Action | null {
+  const t = thing,
+    g = t?.holdAt?.(x, z, 0.7 + cs.d * 0.016);
+  if (!t || !g) return null;
+  const go = g.pull();
+  let moved = false;
+  return {
+    move(q, far) {
+      if (!moved && far < 6) return;
+      moved = true;
+      go(q.x - x, q.z - z, 0);
+      run.dirty = true;
+    },
+    end() {
+      if (moved && thing === t) holdThing(t);
+      return moved;
+    },
+    cancel() {
+      go(0, 0, 0);
+      run.dirty = true;
+      if (thing === t) holdThing(t);
+    },
+  };
 }
 
 function button(g: Grip) {
   const b = document.createElement('button'),
-    [name, icon] = HANDLES[g.kind === 'side' ? 'wide' : g.kind];
-  b.dataset.g = g.kind;
+    [name, icon] = HANDLES[g.kind === 'side' ? 'wide' : g.kind === 'bend' ? 'move' : g.kind];
+  b.dataset.grip = g.kind;
   b.title = b.ariaLabel = name;
-  b.innerHTML = svg(icon, 32);
+  b.innerHTML = g.kind === 'bend' ? '' : svg(icon, 32);
   const done = () => {
     held = null;
     run.dirty = true;
@@ -79,7 +121,9 @@ function button(g: Grip) {
       go(to[0] - from[0], to[1] - from[1], (e.clientY - o.clientY) / metre);
       // the others are where the thing says
       me.at =
-        g.kind === 'move' && thing?.tool !== 'fun' ? [at[0] + to[0] - from[0], at[1], at[2] + to[1] - from[1]] : g.at();
+        g.kind === 'bend' || (g.kind === 'move' && thing?.tool !== 'fun')
+          ? [at[0] + to[0] - from[0], at[1], at[2] + to[1] - from[1]]
+          : g.at();
       run.dirty = true;
     };
     b.onpointerup = b.onpointercancel = (o) => {
@@ -99,7 +143,7 @@ function button(g: Grip) {
     mark();
     const [x, z] = by as [number, number],
       more = (x - z) * 0.25;
-    if (g.kind === 'move') g.pull()(x * 0.5, z * 0.5, 0);
+    if (g.kind === 'move' || g.kind === 'bend') g.pull()(x * 0.5, z * 0.5, 0);
     else g.pull()((g.out?.[0] ?? 0) * more, (g.out?.[1] ?? 0) * more, more);
     done();
   };

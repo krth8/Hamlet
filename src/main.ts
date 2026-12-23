@@ -73,7 +73,8 @@ export function step(now: number) {
   const ms = now - last;
   // a phone left alone runs at half rate to stay cool
   const idle = touch && !busy() && !run.dirty && run.shadow <= 0 && performance.now() - touched > 2500 && !panelOpen();
-  if (idle && ms < 30) return;
+  // and a tablet with a quick screen gets no more frames than an eye needs: 72 of 144, or 60 of 120
+  if (idle ? ms < 30 : touch && ms < 11) return;
   last = now;
   const dt = Math.min(0.05, ms / 1000 || 0.016);
   U.t.value += dt;

@@ -1,5 +1,5 @@
 import { rebuildGround } from './core/terrain';
-import { buildParts } from './generators/build';
+import { buildParts, plans, wooden } from './generators/build';
 import { st } from './core/village';
 import { unsettle } from './life/life';
 import { air } from './render/air';
@@ -12,6 +12,8 @@ import { placeLamps } from './render/lamps';
 import { uploadParts } from './render/parts';
 import { shapeCreek } from './render/water';
 import { run } from './state';
+import { hammer } from './sound';
+import { look } from './world/works';
 
 let wild = '';
 /** Village data to picture. Only tiles whose ground changed are redone. */
@@ -34,6 +36,7 @@ export function rebuild() {
   if (changed.size || now !== wild) growFlora();
   wild = now;
   buildParts();
+  for (const w of look(st, { plan: (h) => plans.get(h.s), wooden, winter: run.winter })) hammer(w);
   uploadParts();
   unsettle();
   placeLamps();

@@ -350,9 +350,11 @@ export function syncGround(changed: number[]) {
 export function detailGround() {
   for (const m of lands) {
     if (!m) continue;
-    const s = m.boundingSphere,
-      d = (s.center.distanceTo(cam.position) - s.radius) * (touch ? 1.6 : 1);
-    const g = shape(d < 45 ? 1 : d < 110 ? 2 : d < 230 ? 4 : 8);
-    m.geometry = g;
+    // from the nearest part of the tile, which is flat enough for that. Its shades are found for every pixel anyway.
+    const { x, y, z } = m.boundingSphere.center,
+      p = cam.position,
+      gap = (v: number) => Math.max(0, Math.abs(v) - TILE / 2),
+      d = Math.hypot(gap(p.x - x), Math.max(0, p.y - y), gap(p.z - z)) * (touch ? 1.5 : 1);
+    m.geometry = shape(d < 32 ? 1 : d < 80 ? 2 : d < 200 ? 4 : 8);
   }
 }
