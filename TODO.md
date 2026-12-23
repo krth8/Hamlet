@@ -4,15 +4,28 @@
 
 The Lenovo Idea Tab Pro is the least that the game should run well on. It began to throttle after a while.
 
-- [ ] Copy localStorage to a file outside the repository before anything else. Never change the player's village.
-- [ ] Measure the installed web app with a full village, over USB:
-      `adb forward tcp:9222 localabstract:chrome_devtools_remote`, then Chrome DevTools on port 9222.
-      Frame times for 60 s, a profile of 10 s, and `adb shell dumpsys thermalservice` every 30 s for 15 minutes.
-- [ ] Note resolution, WebGPU or WebGL, and frame rate (shown at the bottom of the settings while they are open).
-- [ ] The same in the screensaver. It runs at full rate, while the idle game on touch screens runs at half.
-- [ ] Turn off one thing at a time (shadows, occlusion, depth of field, glow, grass, people) and see what each costs.
-- [ ] Shadows: how often they are redrawn, and what that costs. This was put off until it could be measured.
-- [ ] Improve the most expensive first, and measure again on the same village.
+- [x] Copy localStorage to a file outside the repository before anything else. Never change the player's village.
+- [x] Measure the installed web app with a full village (31 houses, 34 lamps), 15 minutes over USB.
+- [x] Turn off one thing at a time and see what each costs.
+- [x] Lower resolution floor on touch screens, 0.85 to 0.7 (`adapt` in `src/main.ts`).
+- [ ] The same measurement in the screensaver.
+- [ ] Lighter post effects on touch screens: occlusion, depth of field and glow together cost about 9 frames a second.
+- [ ] Measure again in landscape: the second run was in portrait, so the two are not quite alike.
+
+What was found (Chrome 159, WebGPU, rAF is held at 60 Hz although the screen can do 144):
+
+- The GPU is what holds it back, and the heat. JavaScript takes about 9 ms a frame. Thermal status 2 after a minute.
+- Floor 0.85, landscape 1389×835: 54 at first, then 37–48, about 47 on average, many frames over 25 ms.
+- Floor 0.7, portrait 715×1117: 50.5–52.6 the whole 15 minutes, steady, but not 60. The GPU still lags about 60 ms.
+- Cost of each, by turning it off at the same size: shadows up to 8 (noisy), all post effects together 9, 4× MSAA 4,
+  resolution 0.85 → 0.7 about 10. Grass, people, the size of the shadow map and one shadow tap instead of four: 0–2.
+- Shadows are not redrawn while the camera is still. What they cost is the lookup in every pixel.
+- Without MSAA edges are visibly jagged; kept for now.
+- A cap of 48 a second would be even on 144 Hz, but Chrome draws at 60 Hz here, where 48 would stutter.
+
+Scripts for the measurements are not in the repository: a CDP client over `adb forward`, which wraps
+`requestAnimationFrame` and `GPUCanvasContext.getCurrentTexture` to count frames drawn, and
+`queue.onSubmittedWorkDone` for how far the GPU lags.
 
 To try changes on the tablet before they are out: `adb reverse tcp:5200 tcp:5200`, `npm run dev -- --port 5200` and
 open `http://localhost:5200/`. That address has its own localStorage, so put a copy of the village there.
