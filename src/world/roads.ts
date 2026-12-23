@@ -5,9 +5,10 @@ import { H, W, groundAt, samp, trodden } from '../core/grid';
 import { outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
-import { grown, GARDEN, outline } from '../core/yards';
+import { edge, grown, GARDEN, outline, within } from '../core/yards';
 import { deck, spans } from '../generators/bridge';
 import { STEEP, boardwalk } from '../generators/path';
+import { gateOf } from '../generators/yard';
 import { offSide, world, type Plan } from '../generators/plan';
 
 /** The paths as something to walk on: points joined to the next ones, across bridges and where paths meet */
@@ -53,8 +54,9 @@ class Squares<V extends { x: number; z: number }> {
   }
 }
 
+const middle = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 let nodes: Node[] = [],
-  close = new Squares<Node & { i: number }>(2),
+  close = new Squares<Node & { i: number; gate?: boolean }>(2),
   raised = new Squares<{ x: number; z: number; y: number }>(1),
   fences = new Squares<{ x: number; z: number }>(1);
 export let doors: Spot[] = [];
@@ -134,11 +136,17 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
       p.forEach(([x, z], i) => raised.add({ x, z, y: y[i]! + 0.06 }));
     } else for (const s of spans(f)) raise(s.p, f.h);
   for (const b of st.bridges) raise(b.p, b.h);
+  const gates: [at: Pt, area: Pt[]][] = [];
   for (const y of st.yards) {
     if (grown(y) && y.k !== GARDEN) continue;
-    const p = curve(y.p, 0.25),
-      ring = y.k === GARDEN || outline(y);
-    for (const [x, z] of p) if (trodden(x, z) < 70) fences.add({ x, z });
+    const area = outline(y),
+      p = curve(y.k === GARDEN && area ? [...area, area[0]!] : y.p, 0.25),
+      ring = y.k === GARDEN || area,
+      way = gateOf(y),
+      gate = way && middle(...way);
+    if (gate) gates.push([gate, area!]);
+    for (const [x, z] of p)
+      if (trodden(x, z) < 70 && !(gate && Math.hypot(gate[0] - x, gate[1] - z) < 0.62)) fences.add({ x, z });
     const a = p[0]!,
       b = p[p.length - 1]!,
       gap = Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -208,6 +216,29 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
         last = i;
       });
     }
+  // in through the gates of gardens, and out again
+  for (const [[x, z], area] of gates) {
+    let way: Pt = [0, 0];
+    for (let k = 0; k < 16; k++) {
+      const q: Pt = [Math.cos(k * 0.3927), Math.sin(k * 0.3927)];
+      // straight in
+      if (edge(area, x + q[0], z + q[1]) > edge(area, x + way[0], z + way[1]) && within(area, x + q[0], z + q[1]))
+        way = q;
+    }
+    const [u, v] = way,
+      from: Pt = [x - u * 0.8, z - v * 0.8],
+      near = close
+        .near(...from, 14)
+        .sort((a, b) => Math.hypot(a.x - from[0], a.z - from[1]) - Math.hypot(b.x - from[0], b.z - from[1]))
+        .filter((_, i) => i < 6 || i % 8 === 0)
+        .slice(0, 16)
+        .find((n) => clear(from, [n.x, n.z])),
+      i = nodes.length;
+    for (const [q, w] of [from, [x + u, z + v]] as Pt[]) nodes.push({ x: q, z: w, to: [], net: -1 });
+    link(i, i + 1);
+    if (near) link(near.i, i);
+    for (const k of [i, i + 1]) close.add(Object.assign(nodes[k]!, { i: k, gate: true }));
+  }
   nodes.forEach((n, i) => {
     if (n.net >= 0) return;
     const all = [i];
@@ -241,8 +272,8 @@ export function spot(x: number, z: number, reach = 14): Spot {
   const by = nearest(Math.min(4, reach)).slice(0, 6).find(open);
   if (by) return { x, z, node: by.n.i };
   const l = nearest(reach)
-    .filter((_, i) => i < 6 || i % 12 === 0)
-    .slice(0, 14);
+    .filter(({ n }, i) => n.gate || i < 6 || i % 12 === 0)
+    .slice(0, 16);
   return { x, z, node: l.find(open)?.n.i ?? -1 };
 }
 export const net = (s: Spot) => (s.node < 0 ? -1 : nodes[s.node]!.net);

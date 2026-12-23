@@ -6,7 +6,7 @@ import { seats, type Seat } from '../generators/inside';
 import { section } from '../generators/section';
 import { run } from '../state';
 import { being, give, live, type Being, type Task } from './being';
-import { CLOTH, HEADS, SKIN } from './people';
+import { CLOTH, HEADS, SKIN } from './dress';
 
 /** Those who are seen in the house that is cut open: whoever went in there, and a few who never leave the house */
 export let indoors: Being[] = [];

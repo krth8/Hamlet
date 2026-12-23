@@ -1,15 +1,16 @@
 import { H, W, pathAt, samp } from '../core/grid';
-import { clamp, rng } from '../core/math';
+import { clamp, hash, rng } from '../core/math';
 import { outside } from '../core/terrain';
 import type { House, Pt, Rand } from '../core/types';
 import { st } from '../core/village';
-import { FIELD, GARDEN, areaOf, dug, grown, within } from '../core/yards';
+import { HOME } from '../core/uses';
+import { FIELD, GARDEN, areaOf, dug, edge, grown, within } from '../core/yards';
 import type { Fort } from './fort';
 import { spots, type Area, type Crossing, type Place } from './place';
 
 /** A thing the rules put somewhere. `what` names its builder in generators/things.ts */
 export interface Thing {
-  what: 'trough' | 'hay' | 'flowers' | 'scarecrow' | 'hive' | 'well' | 'dummy' | 'rack' | 'tent';
+  what: 'trough' | 'hay' | 'flowers' | 'scarecrow' | 'hive' | 'well' | 'dummy' | 'rack' | 'tent' | 'block';
   x: number;
   z: number;
   /** which way it faces */
@@ -33,6 +34,7 @@ type Say = (out: Partial<Answer>) => void;
 type Rule =
   | { of: 'area'; when(a: Area): boolean; then(a: Area, say: Say, r: Rand): void }
   | { of: 'fort'; when(f: Fort): boolean; then(f: Fort, say: Say, r: Rand): void }
+  | { of: 'house'; when(h: House): boolean; then(h: House, say: Say, r: Rand, place: Place): void }
   | { of: 'crossing'; when(c: Crossing): boolean; then(c: Crossing, say: Say, r: Rand): void };
 
 const pasture = (a: Area) => !grown(a.yard) && a.size > 12;
@@ -106,6 +108,33 @@ export const RULES: Rule[] = [
     },
   },
   {
+    // people who live in an ordinary house split their own wood, where it is out of the way
+    of: 'house',
+    when: (h) => !h.r && [0, HOME].includes(h.u ?? h.t ?? 0) && hash(h.s, 21) < 0.45,
+    then(h, say, r, { steps, areas }) {
+      for (let i = 0, a = r() * 6; i < 30; i++, a += 0.65) {
+        const d = Math.max(h.w, h.d) / 2 + 0.9 + (i % 3) * 0.35,
+          x = h.x + Math.cos(a) * d,
+          z = h.z + Math.sin(a) * d,
+          out = outside(h, x, z);
+        if (out < 0.95 || out > 1.7 || !dry(x, z)) continue;
+        if ([0, 1, 2, 3, 4].some((k) => pathAt(x + Math.cos(k * 1.26) * 0.8, z + Math.sin(k * 1.26) * 0.8) > 15))
+          continue;
+        if (st.houses.some((o) => o !== h && outside(o, x, z) < 1.2)) continue;
+        if (steps.some((s) => Math.hypot(s[0] - x, s[1] - z) < 1.6)) continue;
+        if (areas.some((o) => edge(o.p, x, z) < 1)) continue;
+        if (st.fun.some((f) => Math.hypot(f.x - x, f.z - z) < 4)) continue;
+        if (st.trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 1)) continue;
+        if (
+          Math.abs(samp(H, x + 0.5, z) - samp(H, x - 0.5, z)) + Math.abs(samp(H, x, z + 0.5) - samp(H, x, z - 0.5)) >
+          0.4
+        )
+          continue;
+        return say({ things: [{ what: 'block', x, z, a: r() * 6, s: h.s, born: h.born }] });
+      }
+    },
+  },
+  {
     // where paths meet among houses there is a well
     of: 'crossing',
     when: (c) => st.houses.filter((h) => outside(h, c.x, c.z) < 9).length > 2,
@@ -138,6 +167,8 @@ export function answer(place: Place): Answer {
       for (const a of place.areas) if (rule.when(a)) rule.then(a, say, rng(a.yard.s * 13 + k));
     } else if (rule.of === 'fort') {
       for (const f of place.forts) if (rule.when(f)) rule.then(f, say, rng(f.wall.s * 17 + k));
+    } else if (rule.of === 'house') {
+      for (const h of st.houses) if (rule.when(h)) rule.then(h, say, rng(h.s * 11 + k), place);
     } else
       for (const c of place.crossings) if (rule.when(c)) rule.then(c, say, rng(Math.round(c.x * 31 + c.z * 7) + k));
   });

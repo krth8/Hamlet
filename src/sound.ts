@@ -43,6 +43,9 @@ export function listen(e: Ear, beings: Being[]) {
     fire: at(fires(), 14),
     smith: at(busy('craft'), 24),
     lute: at(busy('strum'), 26),
+    clap: at([...busy('clap'), ...busy('cheer')], 22),
+    axe: at(busy('chop'), 18),
+    steel: at(busy('duel'), 20),
     skates: at(
       beings.filter((b) => b.act === 'skate' && b.v > 1),
       16,
@@ -348,7 +351,19 @@ export function dig(dt: number) {
 
 let due = 0,
   heard: ReturnType<typeof listen> | null = null;
-const next = { bird: 1, smith: 0, lute: 0, cricket: 0, crack: 0, owl: 9, bubble: 0, skate: 0 };
+const next = {
+  bird: 1,
+  smith: 0,
+  lute: 0,
+  clap: 0,
+  axe: 0,
+  steel: 0,
+  cricket: 0,
+  crack: 0,
+  owl: 9,
+  bubble: 0,
+  skate: 0,
+};
 /** Every frame */
 export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
   if (!ctx || ctx.state !== 'running') return;
@@ -408,6 +423,37 @@ export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
     }
   }
   if (next.lute <= 0) next.lute = h.lute.loud > 0.01 ? pluck(Math.sqrt(h.lute.loud), h.lute.pan) : 0.5;
+  if (next.clap <= 0) {
+    // many hands, none of them in time
+    next.clap = 0.02 + r() * 0.07;
+    if (h.clap.loud > 0.01)
+      click(
+        900 + r() * 900,
+        1.6,
+        0.13 * h.clap.loud * (0.4 + r() * 0.6),
+        clamp(h.clap.pan + r() * 0.5 - 0.25, -1, 1),
+        now,
+        0.04,
+      );
+  }
+  if (next.axe <= 0) {
+    next.axe = 1.61;
+    if (h.axe.loud > 0.01) {
+      const { loud, pan } = h.axe;
+      click(620, 2.5, 0.42 * loud, pan, now, 0.07);
+      tone('sine', 170, 0.13 * loud, pan, now, 0.09, 95);
+    }
+  }
+  if (next.steel <= 0) {
+    next.steel = 0.5 + r() * 0.75;
+    if (h.steel.loud > 0.01) {
+      const { loud, pan } = h.steel,
+        f = 1900 + r() * 700;
+      tone('triangle', f, 0.035 * loud, pan, now, 0.22);
+      tone('sine', f * 2.71, 0.018 * loud, pan, now, 0.13);
+      click(3600, 2, 0.05 * loud, pan, now, 0.03);
+    }
+  }
   if (next.bubble <= 0) {
     next.bubble = 0.03 + r() * r() * 0.22;
     if (h.brook.loud > 0.01) {

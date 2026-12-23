@@ -1,0 +1,214 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ARCHERY, CAMP, MAYPOLE, PICNIC, PLAYGROUND, STAGE, boards, plot } from '../src/core/fun';
+import { rebuildGround, outside } from '../src/core/terrain';
+import { startLand } from '../src/core/scenes';
+import type { House, Pt } from '../src/core/types';
+import { clearVillage, st } from '../src/core/village';
+import { FIELD, GARDEN, ORCHARD, within } from '../src/core/yards';
+import { buildParts, forgetChunks, world } from '../src/generators/build';
+import { busyWith, kitOf, out, type Being } from '../src/life/being';
+import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
+import { venues } from '../src/life/leisure';
+import { run } from '../src/state';
+
+const build = () => {
+  rebuildGround();
+  buildParts();
+  settle();
+};
+const house = (x: number, z: number, o: Partial<House> = {}): House => ({
+  ...{ x, z, w: 4.4, d: 3.4, a: 0, n: 2, s: Math.round(500 + x * 7 + z * 31), c: 0, k: 0, y: 0, u: 9 },
+  ...o,
+});
+const pass = (seconds: number, look?: () => void) => {
+  for (let i = 0; i < seconds * 10; i++) {
+    run.time += 0.1;
+    stepLife(0.1);
+    if (i % 5 === 0) look?.();
+  }
+};
+const visitors = () => beings.filter((b) => b.id[0] === 'v' && !b.leaving);
+const square = (x: number, z: number, r: number): Pt[] => [
+  [x - r, z - r],
+  [x + r, z - r],
+  [x + r, z + r],
+  [x - r, z + r],
+  [x - r, z - r + 0.3],
+];
+const village = () => {
+  for (const x of [-14, -7, 0, 7, 14]) st.houses.push(house(x, -4));
+  st.paths.push({ p: [-20, -10, 0, 10, 20].map((x): Pt => [x, 0]), s: 5 });
+};
+
+beforeEach(() => {
+  forgetChunks();
+  clearVillage();
+  forgetBeings();
+  startLand(false);
+  run.light = 0;
+  run.winter = false;
+  build();
+});
+
+describe('those who come from elsewhere', () => {
+  it.each([CAMP, PLAYGROUND, PICNIC, ARCHERY, MAYPOLE])('come to a new place, and go home again: %i', (k) => {
+    run.light = k === CAMP ? 1 : 0;
+    st.fun.push({ x: 0, z: 0, a: 0.3, s: 21, k, born: run.time });
+    build();
+    pass(3);
+    const first = visitors().map((b) => b.id);
+    expect(first.length).toBeGreaterThan(0);
+    let there = 0;
+    pass(160, () => {
+      if (
+        visitors().some(
+          (b) => (!b.route.length || k === MAYPOLE) && outside(plot(st.fun[0]!), b.x, b.z) < 0.6 && out(b),
+        )
+      )
+        there++;
+    });
+    expect(there).toBeGreaterThan(20);
+    pass(60);
+    expect(visitors().some((b) => first.includes(b.id))).toBe(false);
+  });
+  it('play for an audience, one kind of show after another, and take a bow', () => {
+    st.fun.push({ x: 0, z: 0, a: 0, s: 21, k: STAGE, born: run.time });
+    build();
+    const phases: string[] = [],
+      acts = new Set<string>(),
+      f = st.fun[0]!;
+    let most = 0;
+    pass(700, () => {
+      const show = venues[0]!.show;
+      if (show) {
+        const name = show.what + show.phase;
+        if (phases.at(-1) !== name) phases.push(name);
+        if (show.phase === 'play') most = Math.max(most, visitors().filter((b) => b.act === 'sit').length);
+      }
+      for (const b of visitors()) if (!b.route.length) acts.add(busyWith(b));
+    });
+    // the whole of it, in order, with a new show each time
+    const plays = phases.filter((p) => p.endsWith('play'));
+    expect(new Set(plays).size).toBe(3);
+    for (const p of plays) expect(phases[phases.indexOf(p) + 1]).toBe(p[0] + 'bow');
+    expect([...acts]).toEqual(
+      expect.arrayContaining(['strum', 'dance', 'duel', 'juggle', 'bow', 'sit', 'clap', 'sleep']),
+    );
+    expect(most).toBeGreaterThan(3);
+    for (const b of visitors()) if (b.pose && b.act === 'duel') expect(b.pose(b, run.time).y).toBeCloseTo(boards(f), 3);
+  });
+  it('leave when their place is moved or taken away in the middle of it', () => {
+    st.fun.push({ x: 0, z: 0, a: 0, s: 22, k: STAGE, born: run.time });
+    build();
+    pass(50);
+    expect(visitors().length).toBeGreaterThan(1);
+    st.fun[0]!.x = 6;
+    build();
+    for (const b of visitors()) expect(b.pose).toBeUndefined();
+    st.fun = [];
+    build();
+    pass(60);
+    expect(visitors()).toHaveLength(0);
+    expect(beings.some((b) => b.look === 'ball')).toBe(false);
+  });
+  it('are never many, however many places there are', () => {
+    for (let i = 0; i < 16; i++)
+      st.fun.push({ x: (i % 4) * 12 - 18, z: Math.floor(i / 4) * 12 - 18, a: 0, s: 30 + i, k: [0, 2, 5, 6][i % 4] });
+    build();
+    let most = 0;
+    pass(120, () => (most = Math.max(most, visitors().length)));
+    expect(most).toBeGreaterThan(8);
+    expect(most).toBeLessThan(40);
+  });
+});
+
+describe('work', () => {
+  /** What everyone had in hand, and where */
+  const watch = (seconds: number) => {
+    const seen: { b: Being; at: Pt; act: string; kit?: string }[] = [];
+    pass(seconds, () => {
+      for (const b of beings)
+        if (b.id[0] === 'p' && out(b) && !b.route.length)
+          seen.push({ b, at: [b.x, b.z], act: busyWith(b), kit: kitOf(b) });
+    });
+    return seen;
+  };
+  it('is done where it belongs, and with what it takes', () => {
+    village();
+    st.yards.push(
+      { p: square(-10, 8, 4), s: 9, k: FIELD },
+      { p: square(1, 8, 4), s: 10, k: GARDEN },
+      { p: square(12, 8, 4), s: 11, k: ORCHARD },
+    );
+    build();
+    const seen = watch(700),
+      on = (k: number) => {
+        const p = world.place.areas.find((a) => a.yard.k === k)!.p;
+        return new Set(seen.filter((o) => within(p, ...o.at)).map((o) => o.act));
+      };
+    // hoes are for the land and nothing else
+    for (const o of seen.filter((o) => o.kit === 'hoe' && o.act === 'work'))
+      expect(world.place.areas.some((a) => within(a.p, ...o.at))).toBe(true);
+    expect(seen.filter((o) => o.act === 'work' && !o.kit)).toHaveLength(0);
+    expect([...on(FIELD), ...on(GARDEN)]).toEqual(expect.arrayContaining(['sow', 'reap', 'water', 'weed']));
+    expect(on(ORCHARD).has('pick')).toBe(true);
+    const blocks = world.things.filter((t) => t.what === 'block');
+    for (const o of seen.filter((o) => o.act === 'chop'))
+      expect(Math.min(...blocks.map((t) => Math.hypot(t.x - o.at[0], t.z - o.at[1])))).toBeLessThan(1);
+    expect(seen.some((o) => o.act === 'sweep' && o.kit === 'broom')).toBe(true);
+  });
+  it('rests on the land in winter, when there is snow to clear', () => {
+    village();
+    st.yards.push({ p: square(0, 8, 5), s: 9, k: FIELD });
+    run.winter = true;
+    build();
+    const seen = watch(400);
+    expect(seen.some((o) => ['work', 'sow', 'reap'].includes(o.act))).toBe(false);
+    expect(seen.some((o) => o.act === 'scoop' && o.kit === 'shovel')).toBe(true);
+  });
+  it('has someone go from lamp to lamp in the evening', () => {
+    village();
+    for (const x of [-12, -4, 4, 12]) st.lamps.push({ x, z: 1.6, s: x + 40 });
+    run.light = 1;
+    build();
+    const lit = new Set<number>();
+    pass(200, () => {
+      for (const b of beings)
+        if (b.act === 'light' && !b.route.length)
+          for (const l of st.lamps) if (Math.hypot(l.x - b.x, l.z - b.z) < 1.3) lit.add(l.s);
+    });
+    expect(lit.size).toBe(4);
+  });
+  it('stops for a while when the neighbours get a new house', () => {
+    village();
+    build();
+    pass(20);
+    st.houses.push(house(0, 5, { a: Math.PI, born: run.time }));
+    build();
+    let cheers = 0;
+    pass(40, () => {
+      if (beings.some((b) => (b.act === 'cheer' || b.act === 'clap') && !b.route.length && out(b))) cheers++;
+    });
+    expect(cheers).toBeGreaterThan(2);
+  });
+});
+
+it('has dogs that go with those they belong to', () => {
+  for (let i = 0; i < 14; i++) st.houses.push(house(i * 6 - 39, -4, { s: 900 + i * 7 }));
+  st.paths.push({ p: Array.from({ length: 21 }, (_, i): Pt => [i * 4 - 40, 0]), s: 5 });
+  build();
+  const dogs = beings.filter((b) => b.look === 'dog');
+  expect(dogs.length).toBeGreaterThan(0);
+  expect(beings.filter((b) => b.look === 'cat').length).toBeGreaterThan(0);
+  let near = 0;
+  pass(300, () => {
+    for (const d of dogs)
+      if (
+        beings.some(
+          (b) => b.id.startsWith('p' + d.id.slice(1) + '_') && b.v > 0.5 && Math.hypot(b.x - d.x, b.z - d.z) < 2.2,
+        )
+      )
+        near++;
+  });
+  expect(near).toBeGreaterThan(10);
+});

@@ -21,7 +21,7 @@ export function yard(y: Yard, style: number, far = false) {
   setLeast(far ? 0.3 : 0);
   if (k === FIELD || k === GARDEN) rows(y, area!, k === GARDEN);
   if (k === ORCHARD) orchard(y, area!);
-  if (k === GARDEN) fence([...area!, area![0]!], PICKET, y.s, far);
+  if (k === GARDEN) fence([...area!, area![0]!], PICKET, y.s, far, gateOf(y));
   if (!grown(y)) fence(closed(y), k === FENCE ? [PICKET, STONES, POLES][style]! : k, y.s, far);
   setLeast(0);
 }
@@ -32,11 +32,8 @@ function closed(y: Yard): Pt[] {
     b = p[p.length - 1]!;
   return p.length > 23 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 3 ? [...p, a] : p;
 }
-
-/** A fence follows the ground, opens in a gate where a path goes through, and stops at houses and deep water. */
-function fence(line: Pt[], kind: number, seed: number, far: boolean) {
-  const r = rng(seed),
-    bay = kind === STONES && !far ? 0.42 : kind === POLES ? 1.25 : 1.15;
+const BAY = 1.15;
+function postsOn(line: Pt[], bay: number): Pt[] {
   // even posts along the line
   const posts: Pt[] = [line[0]!];
   for (let i = 1, left = bay; i < line.length; i++) {
@@ -59,11 +56,46 @@ function fence(line: Pt[], kind: number, seed: number, far: boolean) {
     ) > 0.25
   )
     posts.push(line[line.length - 1]!);
-  const blocked = ([x, z]: Pt) =>
-    st.houses.some((h) => outside(h, x, z) < 0.12) || samp(H, x, z) < Math.max(-0.25, samp(W, x, z) - 0.5);
-  /** open where a path goes through */
+  return posts;
+}
+const blocked = ([x, z]: Pt) =>
+  st.houses.some((h) => outside(h, x, z) < 0.12) || samp(H, x, z) < Math.max(-0.25, samp(W, x, z) - 0.5);
+/** open where a path goes through */
+const trod = (a: Pt, b: Pt) =>
+  [0, 0.25, 0.5, 0.75, 1].some((t) => trodden(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) > 70);
+/**
+ * The gate of a garden, as the posts on both sides of it: towards the nearest path or house. None is needed where a
+ * path goes in already.
+ */
+export function gateOf(y: Yard): [Pt, Pt] | null {
+  const area = y.k === GARDEN && outline(y);
+  if (!area) return null;
+  const posts = postsOn([...area, area[0]!], BAY),
+    goals: [x: number, z: number, more: number][] = [
+      ...st.paths.flatMap((f) => curve(f.p, 0.8).map((q): [number, number, number] => [...q, 0])),
+      ...st.houses.map((h): [number, number, number] => [h.x, h.z, 1]),
+    ].filter(([x, z]) => Math.abs(x - area[0]![0]) < 30 && Math.abs(z - area[0]![1]) < 30);
+  let best = 1e9,
+    gate: [Pt, Pt] | null = null;
+  for (let i = 0; i < posts.length - 2; i++) {
+    const [a, b] = [posts[i]!, posts[i + 1]!];
+    if (blocked(a) || blocked(b)) continue;
+    if (trod(a, b)) return null;
+    const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+      d = goals.length ? Math.min(...goals.map((g) => Math.hypot(g[0] - x, g[1] - z) + g[2])) : i;
+    if (d < best - 0.01) [best, gate] = [d, [a, b]];
+  }
+  return gate;
+}
+
+/** A fence follows the ground, opens in a gate where a path goes through, and stops at houses and deep water. */
+function fence(line: Pt[], kind: number, seed: number, far: boolean, way: [Pt, Pt] | null = null) {
+  const r = rng(seed),
+    bay = kind === STONES && !far ? 0.42 : kind === POLES ? 1.25 : BAY;
+  const posts = postsOn(line, bay);
   const open = (a: Pt, b: Pt) =>
-    [0, 0.25, 0.5, 0.75, 1].some((t) => trodden(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) > 70);
+    trod(a, b) ||
+    (!!way && Math.hypot(a[0] - way[0][0], a[1] - way[0][1]) + Math.hypot(b[0] - way[1][0], b[1] - way[1][1]) < 0.1);
   let gate: Pt | null = null;
   for (let i = 0; i < posts.length - 1; i++) {
     const a = posts[i]!,
@@ -348,6 +380,12 @@ function rows(y: Yard, p: Pt[], garden: boolean) {
 }
 
 /** Fruit trees in rows, with a ladder and baskets among them */
+/** Where the trees of an orchard stand, more or less */
+export function fruitTrees(p: Pt[]): Pt[] {
+  const out: Pt[] = [];
+  along(p, 2.5, 2.5, 0.9, (x, z) => out.push([x, z]));
+  return out;
+}
 function orchard(y: Yard, p: Pt[]) {
   const r = rng(y.s + 2),
     fruit = [

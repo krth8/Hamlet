@@ -52,6 +52,32 @@ const BUILD: Record<Thing['what'], (r: Rand) => void> = {
       put('bud', x, h + 0.04, z, 0.06, 0.06, 0.06, '#f1cd62', 0.2);
     }
   },
+  // something to split wood on, and what has been split
+  block(r) {
+    put('trunk', 0, 0.16, 0, 0.42, 0.36, 0.42, '#8b6b52');
+    put('cyl', 0, 0.345, 0, 0.37, 0.03, 0.37, '#d2b083', 0.1);
+    put('stone', 0.03, 0.43, 0, 0.15, 0.17, 0.12, '#c39c6c', 0.2, 0, 0.5);
+    for (let k = 0; k < 9; k++) {
+      const row = k < 4 ? 0 : k < 7 ? 1 : 2,
+        at = k - [0, 4, 7][row]! - [1.5, 1, 0.5][row]!;
+      put(
+        'trunk',
+        -0.72,
+        0.09 + row * 0.15,
+        at * 0.17,
+        0.17,
+        0.52 + r() * 0.08,
+        0.17,
+        pick(['#a9825a', '#9a744e', '#b8916a'], r),
+        0.2 + k * 0.03,
+        0,
+        0,
+        Math.PI / 2,
+      );
+    }
+    for (let k = 0; k < 4; k++)
+      put('stone', 0.35 + r() * 0.35, 0.05, (r() - 0.5) * 0.7, 0.3, 0.09, 0.1, '#c39c6c', 0.3, 0, r() * 6);
+  },
   dummy() {
     put('trunk', 0, 0.6, 0, 0.12, 1.5, 0.12, WOOD);
     put('trunk', 0, 1.08, 0, 0.09, 1.1, 0.09, WOOD, 0.1, 0, 0, Math.PI / 2);

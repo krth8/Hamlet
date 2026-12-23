@@ -8,6 +8,7 @@ import {
   POLE,
   SEESAW,
   SWINGS,
+  boards,
   from,
   placesIn,
   planks,
@@ -22,10 +23,11 @@ import { groundUnder } from '../generators/fun';
 import { spot, type Spot } from '../world/roads';
 import { run } from '../state';
 import { RINK, findRinks, type Rink } from './rinks';
-import { being, out, type Being, type Look, type Pose, type Task } from './being';
+import { being, out, type Act, type Being, type Look, type Pose, type Task } from './being';
+import { JUGGLING, ball, isStage, lasts, part, stepShow, type Show } from './shows';
 
 const r = Math.random;
-interface Seat extends Place {
+export interface Seat extends Place {
   way: Spot;
   /** whose it is, and until when it is kept for them */
   whose: string;
@@ -34,7 +36,7 @@ interface Seat extends Place {
   on: Being | null;
   used: number;
 }
-interface Venue {
+export interface Venue {
   f: Fun;
   rink?: Rink;
   k: number;
@@ -45,9 +47,14 @@ interface Venue {
   /** how far the swings go, and how the seesaw lies */
   go: number[];
   tilt: number;
+  /** what is on, on a stage */
+  show?: Show;
+  /** seconds until people from elsewhere come by, and how much they care to */
+  due: number;
+  lure(light: number): number;
 }
-let venues: Venue[] = [],
-  clock = 0,
+export let venues: Venue[] = [];
+let clock = 0,
   /** the same time as the shaders have */
   time = 0;
 
@@ -151,6 +158,7 @@ function bathe(v: Venue, s: Seat): Task[] {
 }
 /** What is done in a place, once there */
 function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
+  const { show } = v;
   const f = v.f,
     rest = 18 + r() * 28,
     sit = (y: number, act: Task['act'] = 'sit', long = rest): Task[] => [
@@ -159,6 +167,27 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
     ];
   switch (s.what) {
     case 'sit':
+      if (show)
+        // to the end, and then up to clap
+        return [
+          { route: [s.at], pace: 0.7 },
+          {
+            from: s.at,
+            act: 'sit',
+            time: 1 + r(),
+            face: s.face,
+            pose: seated(samp(H, ...s.at)),
+            hold: () => lasts(show),
+          },
+          {
+            route: [s.by],
+            pace: 1,
+            act: r() < 0.45 ? 'cheer' : 'clap',
+            time: 0.5 + r() * 2,
+            face: s.face,
+            hold: () => show.phase === 'bow',
+          },
+        ];
       return sit(samp(H, ...s.at));
     case 'lounge':
       return [
@@ -199,11 +228,7 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
       ];
     }
     case 'perform':
-      return [
-        { route: [s.at], pace: 0.8 },
-        { look: 'bard', act: 'strum', time: 30 + r() * 40, face: s.face },
-        { look: 'bard', act: 'wave', time: 1.6, face: s.face },
-      ];
+      return [{ route: [s.at], pace: 0.8, face: s.face }, ...part(show!, f, i as 0 | 1, s.at, s.face)];
     case 'shoot':
       return [
         { route: [s.at], pace: 0.8 },
@@ -228,32 +253,25 @@ const LURE = [
   // skating
   [5, 4, 0.8],
 ];
-export const anywhere = () => venues.some((v) => LURE[v.k]![run.light]! > 0);
-/** Somewhere to go for fun: what there is time for, close to home, and rather where there are others */
-export function outing(b: Being, child: boolean, home: Spot): { to: Spot; tasks: Task[]; keep(): void } | null {
-  let best = 0,
-    v: Venue | null = null,
-    i = 0;
-  for (const o of venues) {
-    const d = Math.hypot(o.f.x - home.x, o.f.z - home.z);
-    if (d > 60) continue;
-    const open = o.seats.flatMap((s, k) =>
-      s.until > clock ||
-      (s.who && (s.who === 'child') !== child) ||
-      (s.what === 'swim' && (run.winter || !o.pool.length))
-        ? []
-        : [k],
-    );
-    if (!open.length) continue;
-    const taken = o.seats.length - open.length,
-      liked = LURE[o.k]![run.light]! * (child && o.k === PLAYGROUND ? 3 : 1),
-      score = ((liked * (1 + taken * 0.25)) / (8 + d)) * r();
-    if (score <= best) continue;
-    // someone has to play before there is anything to listen to
-    const lead = open.find((k) => o.seats[k]!.what === 'perform');
-    [best, v, i] = [score, o, lead ?? open[Math.floor(r() * open.length)]!];
-  }
-  if (!v) return null;
+/** Is there anything to go to? A stage is only worth the while when something is on. */
+const open = (v: Venue) => !isStage(v.f) || lasts(v.show);
+export const anywhere = () => venues.some((v) => open(v) && LURE[v.k]![run.light]! > 0);
+/** Which seats someone could take. The stage itself is for the troupe. */
+const vacant = (v: Venue, child: boolean, cast = false) =>
+  v.seats.flatMap((s, k) =>
+    s.until > clock ||
+    (s.what === 'perform') !== cast ||
+    (s.who && (s.who === 'child') !== child) ||
+    (s.what === 'swim' && (run.winter || !v.pool.length))
+      ? []
+      : [k],
+  );
+interface Outing {
+  to: Spot;
+  tasks: Task[];
+  keep(): void;
+}
+function take(v: Venue, i: number, b: Being, child: boolean): Outing {
   const s = v.seats[i]!;
   return {
     to: s.way,
@@ -263,6 +281,29 @@ export function outing(b: Being, child: boolean, home: Spot): { to: Spot; tasks:
       s.until = clock + 130;
     },
   };
+}
+/** A place for someone from elsewhere, or for one of those on the stage */
+export function guests(v: Venue, b: Being, child: boolean, cast?: 0 | 1): Outing | null {
+  if (cast !== undefined) return take(v, cast, b, false);
+  const free = vacant(v, child);
+  return free.length ? take(v, free[Math.floor(r() * free.length)]!, b, child) : null;
+}
+/** Somewhere to go for fun: what there is time for, close to home, and rather where there are others */
+export function outing(b: Being, child: boolean, home: Spot): Outing | null {
+  let best = 0,
+    v: Venue | null = null,
+    i = 0;
+  for (const o of venues) {
+    const d = Math.hypot(o.f.x - home.x, o.f.z - home.z);
+    if (d > 60 || !open(o)) continue;
+    const free = vacant(o, child);
+    if (!free.length) continue;
+    const taken = o.seats.length - free.length,
+      liked = LURE[o.k]![run.light]! * (child && o.k === PLAYGROUND ? 3 : isStage(o.f) ? 2.5 : 1),
+      score = ((liked * (1 + taken * 0.25)) / (8 + d)) * r();
+    if (score > best) [best, v, i] = [score, o, free[Math.floor(r() * free.length)]!];
+  }
+  return v && take(v, i, b, child);
 }
 /** Seats are free again when nobody is on their way to them */
 export const leave = (b: Being) => {
@@ -337,6 +378,24 @@ function props(old: Map<string, Being>): Being[] {
           RIBBONS[i % RIBBONS.length],
         );
       });
+    if (isStage(f))
+      for (const i of [0, 1, 2])
+        add(
+          v,
+          'ball' + i,
+          'ball',
+          [f.x, f.z],
+          0,
+          () => {
+            const s = v.seats[0]!,
+              b = s.on;
+            if (!b || v.show?.what !== JUGGLING || b.act !== 'juggle') return { x: f.x, y: -50, z: f.z };
+            const [u, y, ahead] = ball(i, time, b.size),
+              [c, d] = [Math.cos(b.a), Math.sin(b.a)];
+            return { x: b.x + c * u + d * ahead, y: boards(f) + y, z: b.z - d * u + c * ahead };
+          },
+          ['#d9604e', '#e9b44c', '#6f94ad'][i],
+        );
     if (v.seats[0]?.what === 'shoot')
       v.seats.forEach((s, i) => {
         const u = BUTTS.u[i]!,
@@ -398,7 +457,20 @@ export function chartFun(old: Map<string, Being>): Being[] {
           if (Math.max(0, samp(W, ...p)) - samp(H, ...p) > 0.55) pool.push(p);
         }
     pool.sort((a, b) => near(f, a) - near(f, b));
-    return { f, rink, k, sig, seats, pool, go: same ? was!.go : [0, 0], tilt: same ? was!.tilt : 1 };
+    return {
+      f,
+      rink,
+      k,
+      sig,
+      seats,
+      pool,
+      go: same ? was!.go : [0, 0],
+      tilt: same ? was!.tilt : 1,
+      show: same ? was!.show : undefined,
+      // right away when it has just been made, and else some time soon
+      due: same ? was!.due : run.time - (f.born ?? -99) < 8 ? 0.8 : 3 + r() * 25,
+      lure: (light) => LURE[k]![light]!,
+    };
   });
   return props(old);
 }
@@ -409,18 +481,22 @@ const near = (f: Fun, p: Pt) => {
 /** Is the place someone was at still as it was? */
 export const stillThere = (b: Being) => venues.some((v) => v.seats.some((s) => s.whose === b.id));
 
-const BUSY: Record<Doing, Being['act']> = {
+const BUSY: Partial<Record<Doing, Act>> = {
   sit: 'sit',
   lounge: 'lounge',
   dangle: 'sit',
   swing: 'swing',
   seesaw: 'sit',
   dance: 'dance',
-  perform: 'strum',
   shoot: 'shoot',
   swim: 'swim',
   skate: 'skate',
 };
+/** Doing what one came for. At a show that is more than one thing. */
+const atIt = (v: Venue, s: Seat, b: Being) =>
+  v.show && isStage(v.f)
+    ? !b.route.length && Math.hypot(b.x - s.at[0], b.z - s.at[1]) < 1.2
+    : !b.halt && b.act === BUSY[s.what] && (s.what !== 'seesaw' || !!b.pose);
 export function stepFun(all: Being[], dt: number, now: number) {
   clock += dt;
   time = now;
@@ -429,10 +505,18 @@ export function stepFun(all: Being[], dt: number, now: number) {
   for (const v of venues) {
     for (const s of v.seats) {
       const b = s.whose ? who.get(s.whose) : undefined;
-      s.on = b && !b.halt && out(b) && b.act === BUSY[s.what] && (s.what !== 'seesaw' || !!b.pose) ? b : null;
-      if (s.on) s.used = clock;
+      s.on = b && out(b) && atIt(v, s, b) ? b : null;
+      if (s.on) {
+        s.used = clock;
+        // nobody else gets it for as long as they stay
+        s.until = Math.max(s.until, clock + 6);
+      }
       // up and gone
       else if (b && s.used && clock - s.used > 4) leave(b);
+    }
+    if (v.show && v.show.phase !== 'over') {
+      const on = v.seats.filter((s) => s.on);
+      stepShow(v.show, dt, on.filter((s) => s.what === 'perform').length, on.filter((s) => s.what === 'sit').length);
     }
     if (v.k !== PLAYGROUND) continue;
     SWINGS.at.forEach((_, i) => (v.go[i] = mix(v.go[i]!, v.seats[i]!.on ? 0.62 : 0.05, Math.min(1, dt * 0.5))));

@@ -24,11 +24,13 @@ export interface Place {
   areas: Area[];
   crossings: Crossing[];
   forts: Fort[];
+  /** right outside each door */
+  steps: Pt[];
 }
 /** How near a barn must stand to the land it belongs to */
 const REACH = 9;
 
-export function survey(barns: House[], crossings: Crossing[], forts: Fort[]): Place {
+export function survey(barns: House[], crossings: Crossing[], forts: Fort[], steps: Pt[] = []): Place {
   const areas: Area[] = [];
   for (const yard of st.yards) {
     const p = outline(yard, (a, b) => st.houses.some((h) => outside(h, ...a) < 1.5 && outside(h, ...b) < 1.5));
@@ -41,7 +43,7 @@ export function survey(barns: House[], crossings: Crossing[], forts: Fort[]): Pl
     }
     areas.push({ yard, p, size: areaOf(p), barn });
   }
-  return { areas, crossings, forts };
+  return { areas, crossings, forts, steps };
 }
 
 export function meetings(): Crossing[] {

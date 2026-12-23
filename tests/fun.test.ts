@@ -91,7 +91,7 @@ it.each([
   [PLAYGROUND, ['swing', 'sit']],
   [PICNIC, ['lounge']],
   [MAYPOLE, ['dance']],
-  [STAGE, ['strum', 'sit']],
+  [STAGE, ['sit']],
   [ARCHERY, ['shoot']],
   [CAMP, ['sit']],
 ])('is used by people for what it is made for: %i', (k, acts) => {

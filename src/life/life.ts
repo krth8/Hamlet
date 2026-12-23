@@ -9,6 +9,8 @@ import { live, type Being } from './being';
 import { stepIndoors } from './indoors';
 import { fowl, shoo } from './fowl';
 import { chartFun, stepFun } from './leisure';
+import { arrive, forgetVisitors, visitors } from './visitors';
+import { pets } from './pets';
 import { folk, greet, meet, mount } from './people';
 import { forgetFlocks, sheep, startle } from './sheep';
 
@@ -32,9 +34,12 @@ export function settle() {
   forgetFlocks();
   chart(plans, place.forts);
   const moving = chartFun(old);
-  const now = [
+  const living = folk(place, things, old),
+    now = [
       ...moving,
-      ...folk(place, things, old),
+      ...living,
+      ...visitors(),
+      ...pets(old, living),
       ...sheep(herds, things, old),
       ...fowl(old),
       ...wildlife(old),
@@ -49,9 +54,11 @@ export function settle() {
 export function forgetBeings() {
   beings = [];
   known = '';
+  forgetVisitors();
 }
 export function stepLife(dt: number) {
   if ((wait -= dt) <= 0) settle();
+  arrive(dt, beings);
   beings = live(beings, dt);
   stepFun(beings, dt, run.time);
   mount(beings);

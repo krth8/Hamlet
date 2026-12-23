@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
 import { W, groundAt, samp } from '../core/grid';
-import { ACTS, SAYS, busyWith, type Look } from '../life/being';
+import { ACTS, KITS, SAYS, SHOULDERED, busyWith, kitOf, type Act, type Look } from '../life/being';
 import { floorAt } from '../world/roads';
 import { beings } from '../life/life';
 import { DRAW, LOOSE } from '../life/leisure';
@@ -12,8 +12,8 @@ import {
   ARM,
   BODY,
   ELBOW,
+  DROPS,
   FIGURES,
-  HAND,
   HEAD,
   HELD,
   LANTERN,
@@ -23,7 +23,9 @@ import {
   REACH,
   TAIL,
   TOOL,
+  USED,
   WING,
+  kits,
 } from './figures';
 import { patch } from './patch';
 import { U, cam, scene } from './stage';
@@ -60,7 +62,15 @@ import {
 } from './tsl';
 
 /** How far each sinks when it lies down */
-const LOW: Partial<Record<Look, number>> = { sheep: 0.16, hen: 0.06, stag: 0.34, doe: 0.34, rabbit: 0.04 };
+const LOW: Partial<Record<Look | 'kit', number>> = {
+  sheep: 0.16,
+  hen: 0.06,
+  stag: 0.34,
+  doe: 0.34,
+  rabbit: 0.04,
+  dog: 0.13,
+  cat: 0.08,
+};
 
 const tone: Bit = varyingProperty('vec3', 'vTone'),
   lit: Bit = varyingProperty('float', 'vLit'),
@@ -83,10 +93,12 @@ const unpack = (v: Bit): Bit => {
       .toVar();
   return c.mul(c);
 };
-const THINGS = new Set<Look>(['swing', 'seesaw', 'ribbon', 'arrow', 'blaze']),
-  ANIMALS = new Set<Look>(['sheep', 'horse', 'hen', 'duck', 'stag', 'doe', 'rabbit', 'bird', 'moth']);
+/** Something with a mesh of its own: everyone of a look, or all that is held in hands */
+type Shape = Look | 'kit';
+const THINGS = new Set<Shape>(['swing', 'seesaw', 'ribbon', 'arrow', 'ball', 'blaze']),
+  ANIMALS = new Set<Shape>(['dog', 'cat', 'sheep', 'horse', 'hen', 'duck', 'stag', 'doe', 'rabbit', 'bird', 'moth']);
 /** Things are moved whole, see life/leisure */
-function still(look: Look) {
+function still(look: Shape) {
   const k = attribute('aLimb', 'vec4').w,
     c = attribute('aColor', 'vec3');
   lit.assign(0);
@@ -104,15 +116,18 @@ function still(look: Look) {
   return place(p, spot(), normalGeometry);
 }
 /** Limbs and all else that moves. Knows the parts of the body in figures.ts, and what people do by the order of ACTS. */
-const moving = (look: Look) => () => {
+const moving = (look: Shape) => () => {
   if (THINGS.has(look)) return still(look);
   const M = attribute('iM', 'vec4'),
     speed = M.y,
     act = int(M.w).toVar(),
     // on skates every step is a long one
     stride = select(act.equal(17), M.x.mul(0.27), M.x).toVar(),
+    is = (...l: Act[]): Bit => l.map((a): Bit => act.equal(ACTS.indexOf(a))).reduce((a, b) => a.or(b)),
+    /** something in the right hand: 1 over the shoulder, 2 hanging down */
+    carries = floor(M.z.mul(0.5)).toVar(),
     // they dance on the move
-    busy = select(act.greaterThanEqual(16), 1, M.z).toVar(),
+    busy = select(is('dance', 'skate'), 1, M.z.sub(carries.mul(2))).toVar(),
     sits = act.equal(6).or(act.equal(11)).toVar(),
     limbs = attribute('aLimb', 'vec4'),
     limb = int(limbs.z.add(0.5)).toVar(),
@@ -128,7 +143,7 @@ const moving = (look: Look) => () => {
     winged = look === 'bird' || look === 'moth' || look === 'hen' || look === 'duck',
     isLeg = limb.equal(LEG).or(limb.equal(OTHER)).toVar(),
     isArm = limb.greaterThan(HEAD).and(limb.lessThan(WING)).or(limb.greaterThanEqual(HELD)).toVar(),
-    right = limb.equal(ARM).or(limb.equal(TOOL)).or(limb.equal(HELD)).toVar(),
+    right = limb.equal(ARM).or(limb.equal(TOOL)).or(limb.equal(HELD)).or(limb.greaterThanEqual(USED)).toVar(),
     /** up in the air at play */
     leap = abs(sin(t.mul(5.5)))
       .mul(select(act.equal(10), busy, 0))
@@ -138,7 +153,17 @@ const moving = (look: Look) => () => {
     beyond = float(0).toVar(),
     joint = vec2(hinge).toVar(),
     aside = float(0).toVar();
-  const doing = (n: number, a: Bit) => If(act.equal(n), () => be.subAssign(busy.mul(a)));
+  const doing = (n: number | Act, a: Bit) =>
+    If(act.equal(typeof n === 'number' ? n : ACTS.indexOf(n)), () => be.subAssign(busy.mul(a)));
+  /** an axe goes up slowly and comes down at once */
+  const blow = fract(t.mul(0.62)).toVar(),
+    axe = ss(0.05, 0.55, blow)
+      .mul(ss(0.68, 0.6, blow))
+      .toVar(),
+    strike = sin(t.mul(5.2))
+      .mul(sin(t.mul(1.9).add(1)).mul(0.35).add(0.65))
+      .toVar(),
+    curtsy = sin(T0.mul(2.1)).mul(0.5).add(0.5).toVar();
   If(isLeg, () => {
     const e = select(limb.equal(LEG), 1, -1).toVar(),
       // the foot is lifted while the leg comes forward
@@ -155,6 +180,12 @@ const moving = (look: Look) => () => {
     });
     If(act.equal(13), () => be.assign(sin(t.mul(6)).mul(e).mul(0.4)));
     If(act.equal(14), () => be.subAssign(e.mul(0.16).mul(busy)));
+    // on their knees
+    If(is('weed'), () => {
+      be.assign(busy.mul(-1.15));
+      beyond.assign(busy.mul(1.75));
+    });
+    If(is('duel', 'chop', 'reap', 'scoop'), () => be.subAssign(e.mul(0.22).mul(busy)));
     // the hind legs of animals bend the other way
     if (!person) beyond.mulAssign(select(limbs.y.lessThan(-0.01), -0.8, 1));
     joint.y.mulAssign(0.5);
@@ -175,6 +206,8 @@ const moving = (look: Look) => () => {
           ),
         ),
       );
+      doing('pick', 0.35);
+      doing('light', 0.3);
       // looks about now and then
       const about = (k: number) => ss(0.55, 0.8, sin(t.mul(0.47).add(k)));
       aside.assign(
@@ -182,12 +215,22 @@ const moving = (look: Look) => () => {
           .sub(about(2.4))
           .mul(0.65)
           .mul(min(speed, 1).mul(0.8).oneMinus())
-          .mul(select(act.equal(1).or(act.equal(2)).or(act.equal(9)), 0, 1)),
+          .mul(
+            select(
+              act
+                .equal(1)
+                .or(act.equal(2))
+                .or(act.equal(9))
+                .or(is('bow', 'weed', 'juggle', 'duel')),
+              0,
+              1,
+            ),
+          ),
       );
     })
     .ElseIf(limb.equal(TAIL), () => {
       aside.assign(
-        sin(t.mul(look === 'sheep' ? 9 : 2.3))
+        sin(t.mul(look === 'sheep' ? 9 : look === 'dog' ? 13 : 2.3))
           .mul(ss(-0.2, 0.5, sin(t.mul(0.8))))
           .mul(0.35),
       );
@@ -271,6 +314,104 @@ const moving = (look: Look) => () => {
       // hands on the back, as those do who have skated before
       doing(17, sin(stride).mul(0.12).sub(0.55));
       doing(16, select(right, 2.35, sin(t.mul(5)).mul(0.3).add(0.5)));
+      // on the land
+      doing('sow', select(right, sin(t.mul(4.4)).mul(0.25).add(1), 0.95));
+      doing('reap', 1.05);
+      doing('water', select(right, 0.75, 0.1));
+      doing(
+        'weed',
+        sin(t.mul(4).add(select(right, 0, 2.6)))
+          .mul(0.35)
+          .add(1.15),
+      );
+      doing(
+        'pick',
+        select(
+          right,
+          0.75,
+          ss(-0.4, 0.4, sin(t.mul(1.6)))
+            .mul(1.5)
+            .add(1.2),
+        ),
+      );
+      doing(
+        'scoop',
+        sin(t.mul(2.6))
+          .mul(0.3)
+          .add(select(right, 0.55, 0.85)),
+      );
+      doing('lean', 1.35);
+      // and about the house
+      doing(
+        'draw',
+        sin(t.mul(3.6).add(select(right, 0, 3.14)))
+          .mul(0.55)
+          .add(1.35),
+      );
+      doing('sweep', select(right, 0.3, 0.75));
+      doing('chop', axe.mul(2.1).add(0.75));
+      doing('light', select(right, 1.4, 0.2));
+      // at a show
+      doing('clap', 1.35);
+      doing(
+        'cheer',
+        sin(t.mul(8).add(select(right, 0, 1.4)))
+          .mul(0.25)
+          .add(2.6),
+      );
+      doing('bow', select(right, curtsy.mul(0.9), curtsy.mul(-0.5)));
+      doing(
+        'juggle',
+        sin(T0.mul(8.4).add(select(right, 0, 3.14)))
+          .mul(0.22)
+          .add(1.1),
+      );
+      doing('duel', select(right, strike.mul(0.85).add(1.35), 0.8));
+      const across = (n: Act, a: Bit) => If(is(n), () => aside.assign(busy.mul(a)));
+      across('sow', select(right, sin(t.mul(2.2)).mul(0.75), 0));
+      across(
+        'reap',
+        sin(t.mul(2.7))
+          .mul(0.6)
+          .add(select(right, 0.2, 0.35)),
+      );
+      across(
+        'sweep',
+        sin(t.mul(3.2))
+          .mul(0.3)
+          .add(select(right, 0.15, -0.35)),
+      );
+      across(
+        'clap',
+        sin(t.mul(15))
+          .mul(0.17)
+          .add(0.4)
+          .mul(select(right, 1, -1)),
+      );
+      across('scoop', select(right, 0.25, -0.35));
+      // whoever carries something keeps that arm still, but for the work it is meant for
+      If(right.and(carries.greaterThan(0)), () => {
+        const free = select(
+          is(
+            'work',
+            'craft',
+            'fish',
+            'sow',
+            'reap',
+            'water',
+            'pick',
+            'sweep',
+            'chop',
+            'duel',
+            'lean',
+            'light',
+            'scoop',
+          ),
+          busy.oneMinus(),
+          1,
+        );
+        be.assign(mix(be, select(carries.greaterThan(1.5), 0, -0.75), free));
+      });
       if (look === 'rider') be.subAssign(0.3);
       // arms are never quite straight, and bend more the more they do. High up they are stretched out.
       const high = act
@@ -279,6 +420,8 @@ const moving = (look: Look) => () => {
         .or(act.equal(13))
         .or(act.equal(16).and(right))
         .or(act.equal(14).and(right.not()))
+        .or(is('cheer'))
+        .or(is('pick').and(right.not()))
         .toVar();
       beyond.assign(
         be
@@ -288,6 +431,12 @@ const moving = (look: Look) => () => {
           .sub(look === 'rider' ? 0.75 : 0.12),
       );
       be.assign(select(be.lessThan(0), be.mul(select(high, 0.95, 0.55)), be));
+      // the forearm goes up beside the shoulder
+      If(right.and(carries.equal(1)), () =>
+        beyond.assign(
+          mix(beyond, -2.05, select(is('work', 'fish', 'chop', 'lean', 'light', 'scoop'), busy.oneMinus(), 1)),
+        ),
+      );
       joint.assign(vec2(0.01, hinge.y.sub(ELBOW)));
     });
   // leaning over the work, from the hips up, and into a run
@@ -305,13 +454,22 @@ const moving = (look: Look) => () => {
       ),
       0,
     ).toVar();
+  const leans = (a: Act, by: Bit) => If(is(a).and(above), () => le.assign(busy.mul(by)));
+  if (afoot) {
+    leans('reap', sin(t.mul(2.7)).mul(0.06).add(0.72));
+    leans('weed', 0.62);
+    leans('sow', 0.08);
+    leans('water', 0.2);
+    leans('draw', sin(t.mul(3.6)).mul(0.08).add(0.25));
+    leans('sweep', 0.16);
+    leans('chop', float(0.42).sub(axe.mul(0.5)));
+    leans('scoop', sin(t.mul(2.6)).mul(-0.16).add(0.36));
+    leans('bow', curtsy.mul(1.05));
+    leans('duel', strike.mul(0.12).add(0.08));
+  }
   const n = vec3(normalGeometry).toVar(),
     own = vec3(p).toVar();
-  // the hoe is also a hammer when short, and a rod when long
-  If(limb.equal(TOOL).and(act.equal(7)), () => own.z.mulAssign(0.55)).ElseIf(limb.equal(TOOL).and(act.equal(8)), () => {
-    own.z.mulAssign(2.2);
-    own.xy.assign(mix(own.xy, vec2(...HAND), 0.75));
-  });
+  if (look === 'kit') If(limb.equal(DROPS), () => own.y.subAssign(fract(T0.mul(1.7).add(p.y.mul(9))).mul(0.3)));
   // wings beat in the air and lie along the back on the ground
   if (winged)
     If(limb.greaterThanEqual(WING).and(limb.lessThan(TAIL)), () => {
@@ -336,11 +494,11 @@ const moving = (look: Look) => () => {
   const half = select(
       isLeg.or(limb.equal(ARM)).or(limb.equal(ARM + 1)),
       ss(0.016, -0.016, p.y.sub(joint.y)),
-      select(limb.equal(TOOL), 1, 0),
+      select(limb.equal(TOOL).or(limb.equal(USED)), 1, 0),
     ).toVar(),
     bent = (a: Bit, by: Bit): Bit =>
       turned(turned(a.sub(joint), beyond.mul(by).negate()).add(joint).sub(hinge), be.negate()).add(hinge),
-    hangs = isArm.and(limb.greaterThan(TOOL)).toVar();
+    hangs = isArm.and(limb.greaterThan(TOOL)).and(limb.notEqual(USED)).toVar();
   const q = vec3(own).toVar();
   If(hangs, () => {
     // goes where the hand goes, but stays upright
@@ -392,28 +550,46 @@ const moving = (look: Look) => () => {
     );
   });
   If(sits, () => q.y.subAssign(busy.mul(0.1)));
+  if (afoot) {
+    If(is('weed'), () => q.y.subAssign(busy.mul(0.13)));
+    If(is('cheer'), () =>
+      q.y.addAssign(
+        abs(sin(t.mul(6)))
+          .mul(0.09)
+          .mul(busy),
+      ),
+    );
+  }
   If(act.equal(12), () => q.y.subAssign(busy.mul(0.3)));
   // a skip in the step
   If(act.equal(16), () => q.y.addAssign(abs(sin(stride)).mul(min(speed, 1)).mul(0.07)));
-  // put away: the tool when not at work, the lantern by day and when hands are full
-  const idle = act
-      .notEqual(4)
-      .and(act.lessThan(7).or(act.greaterThan(8)))
-      .or(busy.lessThan(0.3)),
-    held = U.night.lessThan(0.55).or(act.equal(4)).or(act.greaterThan(5));
+  const nowhere = () => q.assign(vec3(0, 0.6, 0));
+  if (look === 'kit') {
+    // of all there is only the one is seen, and some parts of it only while it is used
+    If(
+      abs(limbs.w.sub(attribute('iT', 'vec3').x))
+        .greaterThan(0.5)
+        .or(limb.greaterThanEqual(USED).and(busy.lessThan(0.6).or(is('fish', 'water').not()))),
+      nowhere,
+    );
+    lit.assign(0);
+    tone.assign(vec3(attribute('aColor', 'vec3')));
+    return place(q, spot(), n);
+  }
+  // put away: the lantern by day and when hands are full
+  const held = U.night.lessThan(0.55).or(act.equal(4)).or(act.greaterThan(5));
   If(
     limb
-      .equal(TOOL)
-      .and(look === 'guard' ? bool(true) : idle)
-      .or(
-        limb
-          .equal(LANTERN)
-          .or(limb.equal(LANTERN + 1))
-          .and(held),
-      )
+      .equal(LANTERN)
+      .or(limb.equal(LANTERN + 1))
+      .and(held)
       // hands full of a lantern, or at work: no basket
-      .or(look === 'dress' ? limb.equal(OTHER_HELD).and(held.not().or(act.equal(4))) : bool(false)),
-    () => q.assign(vec3(0, 0.6, 0)),
+      .or(
+        look === 'dress'
+          ? limb.equal(OTHER_HELD).and(held.not().or(act.equal(4)).or(act.greaterThan(17)).or(carries.greaterThan(0)))
+          : bool(false),
+      ),
+    nowhere,
   );
   lit.assign(select(limb.equal(LANTERN), 1, 0));
   const tints = attribute('iT', 'vec3'),
@@ -429,8 +605,8 @@ const moving = (look: Look) => () => {
   );
   return place(q, spot(), n);
 };
-const HOP: Partial<Record<Look, number>> = { rabbit: 0.11, bird: 0, moth: 0 },
-  EAT: Partial<Record<Look, number>> = { hen: 1.5, duck: 1.2, stag: 1.55, doe: 1.55, horse: 1.45 };
+const HOP: Partial<Record<Shape, number>> = { rabbit: 0.11, bird: 0, moth: 0 },
+  EAT: Partial<Record<Shape, number>> = { hen: 1.5, duck: 1.2, stag: 1.55, doe: 1.55, horse: 1.45 };
 
 const CAP = touch ? 90 : 240;
 interface Crowd {
@@ -438,8 +614,8 @@ interface Crowd {
   move: T.InstancedBufferAttribute;
   tints: T.InstancedBufferAttribute;
 }
-function crowd(look: Look): Crowd {
-  const g = FIGURES[look](),
+function crowd(look: Shape): Crowd {
+  const g = look === 'kit' ? kits() : FIGURES[look](),
     add = (name: string, n: number) => {
       const a = new T.InstancedBufferAttribute(new Float32Array(CAP * n), n);
       a.setUsage(T.DynamicDrawUsage);
@@ -462,7 +638,7 @@ function crowd(look: Look): Crowd {
   scene.add(mesh);
   return { mesh, move, tints };
 }
-const crowds = {} as Partial<Record<Look, Crowd>>;
+const crowds = {} as Partial<Record<Shape, Crowd>>;
 
 /** The real shadows are only redrawn when the village changes, so those who move have a soft one of their own */
 const shade = new T.InstancedMesh(new T.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2), new T.NodeMaterial(), CAP * 2);
@@ -566,7 +742,7 @@ const M = new T.Matrix4(),
   Z = new T.Vector3(),
   UP = new T.Vector3(0, 1, 0),
   col = new T.Color();
-const SMALL = new Set<Look>(['sheep', 'horse', 'hen', 'stag', 'doe', 'rabbit']),
+const SMALL = new Set<Look>(['sheep', 'horse', 'hen', 'stag', 'doe', 'rabbit', 'dog', 'cat']),
   WIDE: Partial<Record<Look, [number, number]>> = {
     sheep: [0.72, 1.05],
     rider: [0.8, 1.6],
@@ -576,10 +752,14 @@ const SMALL = new Set<Look>(['sheep', 'horse', 'hen', 'stag', 'doe', 'rabbit']),
     stag: [0.55, 1.15],
     doe: [0.55, 1.1],
     rabbit: [0.26, 0.4],
+    dog: [0.3, 0.6],
+    cat: [0.2, 0.42],
     bird: [0.3, 0.3],
     moth: [0.12, 0.12],
   };
 const FAR = touch ? 80 : 120,
+  /** what is held is too small to be seen from any further away */
+  NEAR = 55,
   /** swings, flames and such belong to something that is always there, so they are seen as far away as that matters */
   farOf = (look: Look) => (THINGS.has(look) && look !== 'arrow' ? FIRES : FAR);
 /** What the camera sees, to leave out everyone else */
@@ -595,7 +775,7 @@ const dye = (t: string) => {
 
 /** Show everyone who is near enough to be seen */
 export function drawCreatures() {
-  const n: Partial<Record<Look, number>> = {};
+  const n: Partial<Record<Shape, number>> = {};
   let shadows = 0,
     bubbles = 0;
   cam.updateMatrixWorld();
@@ -645,8 +825,19 @@ export function drawCreatures() {
     );
     V.y -= up;
     c.mesh.setMatrixAt(i, M);
-    c.move.setXYZW(i, b.step, b.v / b.size, b.settled, ACTS.indexOf(busyWith(b)) + (b.s % 97) / 100);
+    const kit = b.look === 'rider' ? undefined : kitOf(b),
+      hold = b.settled + (kit ? (SHOULDERED.has(kit) ? 2 : 4) : 0),
+      does = ACTS.indexOf(busyWith(b)) + (b.s % 97) / 100;
+    c.move.setXYZW(i, b.step, b.v / b.size, hold, does);
     c.tints.setXYZ(i, dye(b.tints[0]), dye(b.tints[1]), dye(b.tints[2]));
+    if (kit && away < NEAR && (n.kit ?? 0) < CAP) {
+      const k = (crowds.kit ??= crowd('kit')),
+        j = n.kit ?? 0;
+      n.kit = j + 1;
+      k.mesh.setMatrixAt(j, M);
+      k.move.setXYZW(j, b.step, b.v / b.size, hold, does);
+      k.tints.setXYZ(j, KITS.indexOf(kit) + 1, 0, 0);
+    }
     if (b.say && bubbles < TALK) {
       say.at.setXYZ(bubbles, V.x, y + (b.look === 'rider' ? 2.05 : 1.5) * size, V.z);
       say.rest.aSay!.setXY(bubbles++, SAYS.indexOf(b.say.what), b.say.time);
@@ -668,7 +859,7 @@ export function drawCreatures() {
   say.at.needsUpdate = say.rest.aSay!.needsUpdate = true;
   shade.count = shadows;
   if (shadows) shade.instanceMatrix.needsUpdate = true;
-  for (const [k, c] of Object.entries(crowds) as [Look, Crowd][]) {
+  for (const [k, c] of Object.entries(crowds) as [Shape, Crowd][]) {
     c.mesh.count = n[k] ?? 0;
     if (c.mesh.count) for (const a of [c.mesh.instanceMatrix, c.move, c.tints]) a.needsUpdate = true;
   }

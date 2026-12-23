@@ -22,8 +22,46 @@ export const ACTS = [
   'strum',
   'dance',
   'skate',
+  'sow',
+  'reap',
+  'water',
+  'weed',
+  'pick',
+  'draw',
+  'sweep',
+  'chop',
+  'clap',
+  'cheer',
+  'bow',
+  'juggle',
+  'duel',
+  'lean',
+  'light',
+  'scoop',
 ] as const;
 export type Act = (typeof ACTS)[number];
+/** What someone has in the right hand. The order is known to render/figures, which has the shape of each. */
+export const KITS = [
+  'hoe',
+  'hammer',
+  'rod',
+  'axe',
+  'sickle',
+  'broom',
+  'shovel',
+  'pole',
+  'sword',
+  'bucket',
+  'can',
+  'basket',
+] as const;
+export type Kit = (typeof KITS)[number];
+/** Long ones are carried over the shoulder, and the others hang from the hand */
+export const SHOULDERED: ReadonlySet<Kit> = new Set<Kit>(['hoe', 'rod', 'axe', 'pole', 'shovel']);
+/** Work that says by itself what it is done with */
+const NEEDS: Partial<Record<Act, Kit>> = { craft: 'hammer', fish: 'rod' };
+export const kitOf = (b: Being): Kit | undefined =>
+  b.kit ?? (b.route.length || b.halt || b.look === 'guard' ? undefined : NEEDS[b.act]);
 export type Look =
   | 'sheep'
   | 'hen'
@@ -33,6 +71,8 @@ export type Look =
   | 'rabbit'
   | 'bird'
   | 'moth'
+  | 'dog'
+  | 'cat'
   | 'guard'
   | 'cap'
   | 'dress'
@@ -43,6 +83,7 @@ export type Look =
   | 'tot'
   | 'archer'
   | 'bard'
+  | 'knight'
   | 'rider'
   | 'horse'
   // things that move, see life/leisure
@@ -50,6 +91,7 @@ export type Look =
   | 'seesaw'
   | 'ribbon'
   | 'arrow'
+  | 'ball'
   | 'blaze';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
 export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
@@ -75,6 +117,10 @@ export interface Task {
   /** for those with wings: how high over the ground, there and on the way */
   up?: number;
   pose?: Pose;
+  /** in the hand all the while, on the way there too */
+  kit?: Kit;
+  /** goes on for as long as this is so, whatever `time` says */
+  hold?: () => boolean;
 }
 /**
  * Anyone who moves about, person or animal. They all walk, turn and keep apart in the same way; only `next`, which
@@ -107,6 +153,8 @@ export interface Being {
   act: Act;
   time: number;
   face?: Pt;
+  kit?: Kit;
+  hold?: () => boolean;
   inside: boolean;
   /** something came up: stop for so many seconds, turn to a point, and then go on */
   halt?: { time: number; act: Act; face: Pt };
@@ -149,6 +197,8 @@ export function give(b: Being, t: Task) {
   b.act = t.act ?? 'stand';
   b.time = t.time ?? 0;
   b.face = t.face;
+  b.kit = t.kit;
+  b.hold = t.hold;
   b.inside = t.inside ?? false;
   if (t.look) b.look = t.look;
   if (t.up !== undefined) b.rise = t.up;
@@ -185,7 +235,7 @@ export function live(all: Being[], dt: number): Being[] {
     } else {
       if (b.face) turnTo(b, ...b.face, dt * 3);
       b.time -= dt;
-      if (b.time <= 0) give(b, b.next(b));
+      if (b.time <= 0 && !b.hold?.()) give(b, b.next(b));
     }
     if (b.rise !== undefined) {
       // up at once, and down to land at the very end
@@ -238,4 +288,6 @@ const girth = (b: Being) =>
     ? 1.2
     : b.look === 'rider' || b.look === 'horse' || b.look === 'stag' || b.look === 'doe'
       ? 1.5
-      : 0.8) * b.size;
+      : b.look === 'dog' || b.look === 'cat'
+        ? 0.5
+        : 0.8) * b.size;

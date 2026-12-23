@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { SEESAW, SWINGS } from '../core/fun';
 import { hash } from '../core/math';
-import type { Look } from '../life/being';
+import { KITS, type Kit, type Look } from '../life/being';
 
 /**
  * The shapes of people and animals. All of them look carved with a knife: rings of a few corners, joined by flat
@@ -15,7 +15,7 @@ export const BODY = 0,
   HEAD = 3,
   ARM = 4,
   OTHER_ARM = 5,
-  /** in the right hand while working: a hoe, that also does as a hammer and a rod */
+  /** in the right hand, and turned with it */
   TOOL = 6,
   /** in the left hand after dark. 8 is the top of it. */
   LANTERN = 7,
@@ -24,7 +24,11 @@ export const BODY = 0,
   TAIL = 11,
   /** always in the hand, and always upright */
   HELD = 12,
-  OTHER_HELD = 13;
+  OTHER_HELD = 13,
+  /** part of a tool that is only there while it is used */
+  USED = 14,
+  /** drops that fall from what is in the hand */
+  DROPS = 15;
 /** From the shoulder to the elbow and to the hand, straight down, and how far ahead the hand is */
 export const ELBOW = 0.13,
   REACH = 0.27,
@@ -196,8 +200,9 @@ interface Dress {
   beard?: boolean;
   /** in the colour of the hat */
   cape?: boolean;
-  /** stands guard, with a spear and a shield */
+  /** in a tabard, with a shield, and a spear to stand guard with */
   armed?: boolean;
+  spear?: boolean;
   basket?: boolean;
   /** a bow in the left hand, or something to play on */
   bow?: boolean;
@@ -516,7 +521,7 @@ function person(b: Build, o: Dress, f = new Figure(), lift = 0): Figure {
     }
   const right = joint(HELD, top),
     left = joint(OTHER_HELD, top);
-  if (o.armed) {
+  if (o.spear) {
     const x = hx + 0.02,
       z = 0.09;
     add(rod([x, 0.02, z], [x, 1.45, z], 0.016), WOOD, right, 0);
@@ -533,6 +538,8 @@ function person(b: Build, o: Dress, f = new Figure(), lift = 0): Figure {
       right,
       0,
     );
+  }
+  if (o.armed) {
     const s = hx + 0.07,
       c = hand + 0.05;
     add(
@@ -622,10 +629,7 @@ function person(b: Build, o: Dress, f = new Figure(), lift = 0): Figure {
       left,
     );
   }
-  // the hoe, and the lantern
-  const tool = joint(TOOL, top);
-  add(rod([hx, hand, -0.18], [hx, hand, 0.66], 0.018), WOOD, tool, 0);
-  add(box(hx, hand - 0.07, 0.65, 0.13, 0.17, 0.03), IRON, tool, 0);
+  // the lantern
   add(
     up(
       [
@@ -1212,10 +1216,23 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   seesaw: () => seesaw().done(),
   ribbon: () => ribbon().done(),
   arrow: () => arrow().done(),
+  ball: () =>
+    new Figure(0)
+      .add(
+        up([
+          [-0.055, 0.02],
+          [-0.03, 0.05],
+          [0.03, 0.05],
+          [0.055, 0.02],
+        ]),
+        1,
+      )
+      .done(),
   blaze: () => blaze().done(),
   child: () => person(CHILD, { coat: 1, hat: 'cap' }).done(),
   tot: () => person(CHILD, { coat: 1, hat: 'none', hair: '#a9743f' }).done(),
-  guard: () => person(GROWN, { coat: '#77818a', hat: 'helm', armed: true, legs: '#565d63' }).done(),
+  guard: () => person(GROWN, { coat: '#77818a', hat: 'helm', armed: true, spear: true, legs: '#565d63' }).done(),
+  knight: () => person(GROWN, { coat: '#77818a', hat: 'helm', armed: true, cape: true, legs: '#565d63' }).done(),
   horse: () => horse().f.done(),
   rider: () => rider().done(),
   stag: () => deer(true).done(),
@@ -1237,6 +1254,43 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
       legs: 2,
       brush: 1,
       eye: 0.8,
+    }).f.done(),
+  dog: () =>
+    beast({
+      leg: 0.17,
+      w: 0.092,
+      h: 0.1,
+      l: 0.46,
+      neck: [0.15, 0.05, 0.075, 0.06],
+      head: [0.23, 0.068, 0.07],
+      ear: [0.035, -0.07, -0.01, 0.034],
+      thin: 0.024,
+      tail: [0.15, 0.13, 0.028, 0.012],
+      coat: 1,
+      belly: 2,
+      brush: 2,
+      nose: INK,
+      eye: 0.8,
+      rough: 0.004,
+    }).f.done(),
+  cat: () =>
+    beast({
+      leg: 0.105,
+      w: 0.055,
+      h: 0.062,
+      l: 0.31,
+      neck: [0.085, 0.03, 0.045, 0.042],
+      head: [0.125, 0.056, 0.054],
+      ear: [0.012, 0.055, 0, 0.026],
+      thin: 0.015,
+      tail: [0.24, 0.05, 0.016, 0.013],
+      coat: 1,
+      belly: 2,
+      brush: 1,
+      nose: 2,
+      hoof: '#efe4cb',
+      eye: 0.6,
+      rough: 0.003,
     }).f.done(),
   rabbit: () =>
     beast({
@@ -1304,3 +1358,198 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
     }).done(),
   moth: () => moth().done(),
 };
+
+/* ---- what is held in the right hand ---- */
+const STICK = '#9a7450',
+  WICKER = '#c49a5e';
+/** Drawn as if the arm hung straight down, with the hand here. A tool leans forward by an angle: 0 is straight ahead. */
+const [HX, HY] = HAND,
+  out = (angle: number, far: number, x = 0): Corner => [
+    HX + x,
+    HY + Math.sin(angle) * far,
+    AHEAD + Math.cos(angle) * far,
+  ],
+  pail = (list: [y: number, w: number][], n = 7) =>
+    up(
+      list.map(([y, w]): Ring => [HY + y, w, w, HX, AHEAD]),
+      n,
+    );
+type Add = (g: Mesh, paint: string, limb?: number) => void;
+const KIT: Record<Kit, (add: Add) => void> = {
+  hoe(add) {
+    add(rod(out(0, -0.26), out(0, 0.7), 0.018), STICK);
+    add(box(HX, HY - 0.07, AHEAD + 0.68, 0.14, 0.17, 0.03), IRON);
+  },
+  hammer(add) {
+    add(rod(out(0, -0.06), out(0, 0.27), 0.019), STICK);
+    add(box(HX, HY, AHEAD + 0.28, 0.075, 0.18, 0.08), IRON);
+  },
+  rod(add) {
+    add(rod(out(-0.35, -0.2), out(-0.35, 0.75), 0.017, 0.011), STICK);
+    add(rod(out(-0.35, 0.74), out(-0.25, 1.65), 0.011, 0.005), STICK);
+    // the line hangs down when the arm is held out
+    const [x, y, z] = out(-0.25, 1.64);
+    add(rod([x, y, z], [x, y - 0.72, z - 1], 0.004), LINEN, USED);
+    add(rod([x, y - 0.68, z - 0.95], [x, y - 0.72, z - 1], 0.03, 0.01), '#c4553f', USED);
+  },
+  axe(add) {
+    add(rod(out(0, -0.24), out(0, 0.44), 0.019), STICK);
+    add(
+      plate(
+        [
+          [HX, HY + 0.05, AHEAD + 0.35],
+          [HX, HY - 0.13, AHEAD + 0.3],
+          [HX, HY - 0.13, AHEAD + 0.5],
+          [HX, HY + 0.05, AHEAD + 0.43],
+        ],
+        0.022,
+      ),
+      IRON,
+    );
+  },
+  sickle(add) {
+    add(rod(out(0, -0.05), out(0, 0.1), 0.022), STICK);
+    const bow: [number, number][] = [
+      [0, 0.1],
+      [0.09, 0.22],
+      [0.07, 0.36],
+      [-0.06, 0.44],
+      [-0.19, 0.41],
+    ];
+    for (let i = 0; i < 4; i++)
+      add(
+        rod(
+          out(0, bow[i]![1], bow[i]![0]),
+          out(0, bow[i + 1]![1], bow[i + 1]![0]),
+          0.022 - i * 0.003,
+          0.016 - i * 0.004,
+        ),
+        '#aab4bb',
+      );
+  },
+  broom(add) {
+    add(rod(out(-1.57, -0.52), out(-1.57, 0.28), 0.016), STICK);
+    add(
+      pail([
+        [-0.43, 0.095],
+        [-0.3, 0.06],
+        [-0.22, 0.026],
+      ]),
+      '#cfa75c',
+    );
+  },
+  shovel(add) {
+    add(rod(out(-1.25, -0.4), out(-1.25, 0.5), 0.018), STICK);
+    const [a, b, c] = [out(-1.25, 0.46), out(-1.25, 0.72), 0.1];
+    add(
+      plate(
+        [
+          [HX - c, a[1], a[2]],
+          [HX + c, a[1], a[2]],
+          [HX + c, b[1], b[2]],
+          [HX - c, b[1], b[2]],
+        ],
+        0.014,
+      ),
+      '#a98a62',
+    );
+  },
+  pole(add) {
+    add(rod(out(-0.4, -0.35), out(-0.4, 1.35), 0.016), STICK);
+    add(rod(out(-0.4, 1.33), out(-0.4, 1.42), 0.03), '#39424a');
+    add(rod(out(-0.4, 1.42), out(-0.4, 1.56), 0.035, 0.004), '#ffb53a');
+  },
+  sword(add) {
+    add(rod(out(-0.2, -0.07), out(-0.2, 0.07), 0.018), '#6b4731');
+    add(rod(out(-0.2, 0.07, -0.08), out(-0.2, 0.07, 0.08), 0.017), '#e0b257');
+    add(rod(out(-0.2, 0.07), out(-0.2, 0.62), 0.026, 0.02), '#c9d1d6');
+    add(rod(out(-0.2, 0.62), out(-0.2, 0.7), 0.02, 0.002), '#c9d1d6');
+  },
+  bucket(add) {
+    add(
+      pail([
+        [-0.27, 0.075],
+        [-0.09, 0.105],
+      ]),
+      '#a8845f',
+    );
+    add(
+      pail([
+        [-0.17, 0.101],
+        [-0.145, 0.105],
+      ]),
+      IRON,
+    );
+    add(
+      pail([
+        [-0.1, 0.085],
+        [-0.084, 0.085],
+      ]),
+      '#7fb2c4',
+    );
+    for (const e of [-1, 1]) add(rod([HX + e * 0.1, HY - 0.1, AHEAD], [HX, HY + 0.01, AHEAD], 0.008), IRON);
+  },
+  can(add) {
+    add(
+      pail([
+        [-0.25, 0.082],
+        [-0.1, 0.07],
+      ]),
+      '#7d9aa3',
+    );
+    for (const e of [-1, 1]) add(rod([HX, HY - 0.1, AHEAD + e * 0.06], [HX, HY + 0.01, AHEAD], 0.009), '#66828b');
+    const tip: Corner = [HX, HY - 0.1, AHEAD + 0.27];
+    add(rod([HX, HY - 0.21, AHEAD + 0.06], tip, 0.018, 0.014), '#66828b');
+    add(rod(tip, [HX, HY - 0.085, AHEAD + 0.3], 0.02, 0.04), '#66828b');
+    for (let i = 0; i < 7; i++) {
+      const x = HX + (hash(i, 4) - 0.5) * 0.12,
+        z = AHEAD + 0.31 + hash(i, 5) * 0.1,
+        y = HY - 0.12 - (i / 7) * 0.34;
+      add(rod([x, y, z], [x, y - 0.045, z], 0.009, 0.004), '#a9d3df', DROPS);
+    }
+  },
+  basket(add) {
+    add(
+      pail([
+        [-0.24, 0.075],
+        [-0.09, 0.12],
+      ]),
+      WICKER,
+    );
+    for (const [x, z] of [
+      [-0.045, 0.03],
+      [0.05, 0.02],
+      [0, -0.05],
+    ] as const)
+      add(
+        up(
+          [
+            [HY - 0.11, 0.03, 0.03, HX + x, AHEAD + z],
+            [HY - 0.07, 0.045, 0.045, HX + x, AHEAD + z],
+            [HY - 0.035, 0.02, 0.02, HX + x, AHEAD + z],
+          ],
+          5,
+        ),
+        x ? '#d9604e' : '#e2a04e',
+      );
+    for (const e of [-1, 1]) add(rod([HX + e * 0.11, HY - 0.1, AHEAD], [HX, HY + 0.01, AHEAD], 0.012), '#a67d45');
+  },
+};
+const HANGING = new Set<Kit>(['bucket', 'can', 'basket']);
+/** Everything that can be held, in one shape. Which of them it is comes last in `aLimb`, and all others are hidden. */
+export function kits() {
+  const f = new Figure(0),
+    parts: number[] = [];
+  let n = 0;
+  KITS.forEach((k, i) => {
+    KIT[k]((g, paint, limb = HANGING.has(k) ? HELD : TOOL) => {
+      f.add(g, paint, [limb, GROWN.shoulder[0] - 0.06, 0], 0);
+      for (let v = 0; v < g.length; v++) parts.push(i + 1);
+      n += g.length;
+    });
+  });
+  const g = f.done(),
+    limb = g.getAttribute('aLimb');
+  for (let v = 0; v < n; v++) limb.setW(v, parts[v]!);
+  return g;
+}

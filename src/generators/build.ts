@@ -13,7 +13,7 @@ import { autoBridges, bridge } from './bridge';
 import { house } from './house';
 import { lamp } from './lamp';
 import { path } from './path';
-import { plan, type Plan } from './plan';
+import { offSide, world as outTo, plan, type Plan } from './plan';
 import { F, batches, partNames, put, setBorn, type PartName } from './parts';
 import { STONE } from './style';
 import { tower } from './tower';
@@ -24,7 +24,7 @@ import { KEEP } from '../core/uses';
 import { interior } from './inside';
 import { carve, section } from './section';
 import { trees } from './trees';
-import { yard } from './yard';
+import { gateOf, yard } from './yard';
 
 /** Each house, bridge and clump of trees is a cached chunk. Only chunks whose signature changed are generated again. */
 interface Piece {
@@ -118,7 +118,11 @@ function styleBy(s: Stroke, reach: number) {
   return best?.k ?? localStyle(...s.p[0]!);
 }
 /** What the rules made of the village the last time */
-export let world: Answer & { place: Place } = { place: { areas: [], crossings: [], forts: [] }, things: [], herds: [] };
+export let world: Answer & { place: Place } = {
+  place: { areas: [], crossings: [], forts: [], steps: [] },
+  things: [],
+  herds: [],
+};
 /** Bridges are made of what the houses around them are: wood among log houses, stone elsewhere */
 export function wooden(s: Stroke, k = s.k) {
   if (k) return k === 2;
@@ -209,7 +213,7 @@ export function buildParts() {
   }
   for (const y of st.yards) {
     const style = y.k ? 0 : styleBy(y, 14);
-    chunk('y' + y.s, [away(y.s), y.p, y.k, y.born, style, under(y)].join(), () => yard(y, style, away(y.s)));
+    chunk('y' + y.s, [away(y.s), y.p, y.k, y.born, style, under(y), gateOf(y)].join(), () => yard(y, style, away(y.s)));
   }
   const forts = st.walls.filter((w) => w.p.length > 1).map(fort);
   for (const f of forts) {
@@ -226,6 +230,10 @@ export function buildParts() {
     st.houses.filter((h) => plans.get(h.s)?.kind === 'barn'),
     crossings,
     forts,
+    st.houses.flatMap((h) => {
+      const p = plans.get(h.s)!;
+      return p.doors.map(([s, u]) => outTo(h, ...offSide(s, u, (p.r || (s % 2 ? p.w : p.d) / 2) + 0.55)));
+    }),
   );
   world = { place, ...answer(place) };
   const cells = new Map<string, Thing[]>();
