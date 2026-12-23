@@ -112,6 +112,8 @@ svg {
 }
 .slimmer .dial {
   --w: 36px;
+  --coin: 36px;
+  --pad: 4px;
 }
 /* the second hangs below the row */
 #heaven {
@@ -127,8 +129,11 @@ svg {
   --at: 0;
   --n: 3;
   --w: 44px;
+  --coin: 40px;
+  --pad: 0px;
   position: relative;
   display: flex;
+  padding: 0 var(--pad);
   box-sizing: content-box;
   width: calc(var(--w) * var(--n));
   height: 44px;
@@ -167,10 +172,11 @@ svg {
 .dial::before {
   content: '';
   position: absolute;
-  top: 2px;
-  left: calc(var(--w) / 2 - 20px);
-  width: 40px;
-  height: 40px;
+  box-sizing: border-box;
+  top: calc((44px - var(--coin)) / 2);
+  left: calc(var(--pad) + (var(--w) - var(--coin)) / 2);
+  width: var(--coin);
+  height: var(--coin);
   border-radius: 50%;
   background: var(--paper);
   border: 2px solid var(--ink);
