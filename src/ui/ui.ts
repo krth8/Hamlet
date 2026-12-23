@@ -31,6 +31,8 @@ import {
   CARET,
   EFFECTS,
   FAMILIES,
+  FILM,
+  FILM_AUTO,
   FULL,
   HOUSE,
   NO,
@@ -59,7 +61,8 @@ import { ct, lim } from '../input/camera';
 import { holdThing, pullLine, startGrips } from './grips';
 import { holdHouse, startKnobs } from './knobs';
 import { endLesson, teach, teaching, watch } from './lesson';
-import { startMenu } from './menu';
+import { menuOpen, startMenu } from './menu';
+import { filmAuto, listenFilm, setFilmAuto, startFilm } from '../film/film';
 
 const LEVELS = [
   ['sound', SOUND],
@@ -397,6 +400,8 @@ export function startUi() {
           `<label title="${n}">${svg(i, 32)}<input id="fx-${k}" aria-label="${n}" type="range" min="0" max="1" step=".01"></label>`,
       )
       .join('') +
+    `<div id="reel"><button id="roll" ${named('Watch the village by itself')}>${svg(FILM, 32)}</button>` +
+    `<button id="alone" ${named('Watch by itself when left alone')} aria-pressed="${filmAuto()}">${svg(FILM_AUTO, 32)}</button></div>` +
     '<div id="fps" hidden></div>';
 
   $('tools').onclick = (e) => {
@@ -453,6 +458,21 @@ export function startUi() {
     loud.value = String(levels[k]);
     loud.oninput = () => setLevel(k, +loud.value);
   }
+  $('roll').onclick = startFilm;
+  $('alone').onclick = () => {
+    setFilmAuto(!filmAuto());
+    press($('alone'), filmAuto());
+  };
+  listenFilm({
+    before() {
+      openPanel(false);
+      openDials(false);
+      ui.select(null);
+      ring.visible = false;
+      (document.activeElement as HTMLElement | null)?.blur();
+    },
+    ready: () => !panelOpen() && !menuOpen() && $('dials').hidden && $('load').hidden,
+  });
   $('fx').onclick = () => openPanel(!panelOpen());
   // held down, it also shows the speed in numbers
   let hold: ReturnType<typeof setTimeout> | undefined;

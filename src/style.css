@@ -1465,3 +1465,42 @@ input::-moz-range-thumb {
     animation: none;
   }
 }
+
+/* the game shows itself, see film/film.ts. This lies over everything, and is what it goes dark with between takes. */
+#film {
+  position: fixed;
+  z-index: 3;
+  inset: 0;
+  background: #1b1410;
+  opacity: 0;
+  transition: opacity 0.7s;
+  cursor: none;
+  touch-action: none;
+}
+#top,
+#dock,
+#look {
+  transition:
+    opacity 0.6s,
+    visibility 0.6s;
+}
+.filming :is(#top, #dock, #look, #knobs, #grips, #need) {
+  visibility: hidden;
+  opacity: 0;
+}
+#reel {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 10px;
+}
+#reel button {
+  width: 88px;
+  border-radius: 9px;
+}
+#reel [aria-pressed='true'] {
+  background: var(--gold);
+  box-shadow: inset 0 0 0 2.5px var(--ink);
+}
+#reel [aria-pressed='false'] svg {
+  opacity: 0.45;
+}

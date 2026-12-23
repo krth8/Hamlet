@@ -17,7 +17,8 @@ import { beings, stepLife } from './life/life';
 import { stepSound } from './sound';
 import { stepSection } from './render/section';
 import { detailGround } from './render/ground';
-import { FX, PH, PW, draw, paintGrass } from './render/post';
+import { closeUp, filmNow, filming, startFilm, stepFilm } from './film/film';
+import { FX, PH, PW, draw, opening as lens, paintGrass } from './render/post';
 import { fallout } from './render/air';
 import { chartSnow } from './render/snow';
 import {
@@ -60,6 +61,8 @@ let frame = 0,
 for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown'])
   addEventListener(e, () => (touched = performance.now()), { passive: true, capture: true });
 
+document.addEventListener('visibilitychange', () => (touched = performance.now()));
+
 /** Step resolution, then grass, down when the device cannot hold 50 frames a second. */
 function adapt(ms: number) {
   average = average ? average * 0.95 + ms * 0.05 : ms;
@@ -79,7 +82,14 @@ const due = pacer(60);
 export function step(now: number) {
   const ms = now - last;
   // a phone left alone runs at half rate to stay cool
-  const idle = touch && !busy() && !run.dirty && run.shadow <= 0 && performance.now() - touched > 2500 && !panelOpen();
+  const idle =
+    touch &&
+    !filming() &&
+    !busy() &&
+    !run.dirty &&
+    run.shadow <= 0 &&
+    performance.now() - touched > 2500 &&
+    !panelOpen();
   // phones and tablets with quick screens stop near 60. A computer draws as fast as its screen.
   const drawn = !touch || due(now);
   if (idle ? ms < 30 : !drawn) return;
@@ -87,14 +97,15 @@ export function step(now: number) {
   const dt = Math.min(0.05, ms / 1000 || 0.016);
   U.t.value += dt;
   run.time = U.t.value;
-  if (!idle && !turning() && ms < 200) adapt(ms);
+  if (!idle && !filming() && !turning() && ms < 200) adapt(ms);
   frame++;
   tick(dt);
   if (run.dirty && (run.cost < 7 || frame % 2)) {
     run.dirty = false;
     rebuild();
   }
-  camera(dt);
+  lens.close += (closeUp() - lens.close) * Math.min(1, dt * 1.5);
+  camera(dt, stepFilm(dt, busy() ? 0 : (performance.now() - touched) / 1000));
   explore(cs.x, cs.z, cs.d);
   if (cs.d < 130 && moveGrass(cs.x, cs.z)) {
     paintGrass();
@@ -194,7 +205,10 @@ async function start() {
   await ready(5);
 
   const debug = import.meta.env.DEV && location.hash.startsWith('#test');
-  if (debug) Object.assign(globalThis, { game: { st, ct, cs, U, step, batches, FX, R3, scene } });
+  if (debug)
+    Object.assign(globalThis, {
+      game: { st, ct, cs, U, step, batches, FX, R3, scene, film: { start: startFilm, now: filmNow } },
+    });
   else R3.setAnimationLoop(step);
   if (debug) loading.hidden = true;
   else unveil();

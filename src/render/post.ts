@@ -417,6 +417,8 @@ export function sizePost() {
   redrawShadows();
 }
 /** Render one frame, `dt` seconds after the last. */
+/** How much further the lens is opened than usual, from 0 to 1 */
+export const opening = { close: 0 };
 export function draw(dt: number) {
   const t = Math.tan((cam.fov * Math.PI) / 360);
   vw.value.set(t * cam.aspect, t);
@@ -424,7 +426,7 @@ export function draw(dt: number) {
   const k = (U.ink.value = FX.ink);
   balance();
   ao.value = FX.ao * (1 - 0.1 * k);
-  dof.value = FX.dof * (1 - 0.35 * k);
+  dof.value = Math.min(1, FX.dof * (1 - 0.35 * k) * (1 + 0.6 * opening.close));
   bloom.value = FX.glow * (1 - 0.55 * k);
   mist.value = FX.mist * (1 - 0.6 * k);
   lens.value = FX.lens * (1 - k);

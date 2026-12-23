@@ -2,6 +2,7 @@ import { view } from '../view';
 import { groundAt } from '../core/grid';
 import { crestAt } from '../render/rocks';
 import { clamp, mix, ss } from '../core/math';
+import { aimAt, eyeOf } from '../film/rig';
 import { NEAR } from '../core/wild';
 import { sizePost } from '../render/post';
 import { R3, cam } from '../render/stage';
@@ -22,13 +23,15 @@ export function fit() {
 }
 addEventListener('resize', fit);
 
-export function camera(dt: number) {
+/** Height of what is looked at. While filming it does not follow every bump in the ground. */
+let high = 0;
+/** `held`: something else moves the camera now, and this is how quickly it goes up and down with the ground */
+export function camera(dt: number, held = 0) {
   const k = 1 - Math.exp(-dt * 11);
-  for (const q of Object.keys(cs) as (keyof typeof cs)[]) cs[q] += (ct[q] - cs[q]) * k;
-  const near = 1 - ss(10, 26, cs.d),
-    y = Math.max(0, groundAt(cs.x, cs.z)) * mix(0.6, 1, near) + 1.3 * near,
-    c = Math.cos(cs.pit);
-  cam.position.set(cs.x + Math.sin(cs.yaw) * c * cs.d, y + Math.sin(cs.pit) * cs.d, cs.z + Math.cos(cs.yaw) * c * cs.d);
+  if (!held) for (const q of Object.keys(cs) as (keyof typeof cs)[]) cs[q] += (ct[q] - cs[q]) * k;
+  const y = held ? mix(high, aimAt(cs), 1 - Math.exp(-dt * held)) : aimAt(cs);
+  high = y;
+  cam.position.set(...eyeOf(cs, y));
   cam.position.y = Math.max(
     cam.position.y,
     Math.max(0, groundAt(cam.position.x, cam.position.z), crestAt(cam.position.x, cam.position.z)) + 0.7,

@@ -276,6 +276,11 @@ export const SNOW = p(
   UNDO = p('M11 7 5 13l6 6M5 13h14a7 7 0 0 1 0 14h-5'),
   SETTINGS = p('M5 10h12M23 10h4M5 22h4M15 22h12M20 7v6M12 19v6'),
   FULL = p('M5 12V5h7M20 5h7v7M27 20v7h-7M12 27H5v-7'),
+  /** the game shows itself: right now, or whenever it is left alone */
+  FILM = p('M3 13h18v13H3Z', WOOD) + p('m21 17 8-4v13l-8-4Z', STONE) + disc(8, 8, 4.5, GOLD) + disc(17, 8, 4.5, GOLD),
+  FILM_AUTO =
+    p('M7 4h18M7 28h18M9 4c0 7 5 8 5 12s-5 5-5 12M23 4c0 7-5 8-5 12s5 5 5 12', PALE) +
+    p('M11 27c0-4 2-5 5-7 3 2 5 3 5 7Z', GOLD),
   /** back into the window */
   SMALL = p('M12 5v7H5M27 12h-7V5M20 27v-7h7M5 20h7v7'),
   /** another one, by chance */
