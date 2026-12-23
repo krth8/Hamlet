@@ -89,19 +89,21 @@ function across(p: Pt[], u: number): Pt {
   return [(b[1] - a[1]) / l, (a[0] - b[0]) / l];
 }
 /** Width by its side, `u` of the way along. `half` is how wide half of it is ordinarily. */
-function widen(f: Stroke, line: () => Pt[], u: number, half: number): Grip {
+function widen(f: Stroke, line: () => Pt[], u: number, half: number, own: 'w' | 'wide' = 'w'): Grip {
   const out = across(line(), u);
+  // a bridge that a path makes is as wide as the path until it is pulled at
+  const now = () => f[own] ?? f.wide ?? 1;
   return {
     kind: 'side',
     out,
     at() {
       const [x, z] = along(line(), u),
-        d = half * (f.w ?? 1) + 0.9;
+        d = half * now() + 0.9;
       return on(x + out[0] * d, z + out[1] * d);
     },
     pull() {
-      const w = f.w ?? 1;
-      return (dx, dz) => void (f.w = clamp(w + (dx * out[0] + dz * out[1]) / half, LEAST, MOST));
+      const w = now();
+      return (dx, dz) => void (f[own] = clamp(w + (dx * out[0] + dz * out[1]) / half, LEAST, MOST));
     },
   };
 }
@@ -191,6 +193,7 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
     grips: () => [
       ...bends(f, tool).map(fitting),
       ...(tool === 'bridge' ? [widen(f, () => f.p, 0.5, 0.72), arch(f, () => f.p)] : []),
+      ...(tool === 'path' ? [widen(f, () => f.p, 0.5, 0.85, 'wide')] : []),
       ...(tool === 'stream' ? [widen(f, () => f.p, 0.4, [1, 0.6, 2][f.k ?? 0]!)] : []),
     ],
   };

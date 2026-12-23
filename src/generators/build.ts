@@ -190,7 +190,7 @@ export function buildParts() {
   for (const p of st.paths)
     chunk(
       'p' + p.s,
-      [away(p.s), p.p, p.born, p.k, wooden(p, p.b ?? 0), p.w, p.h].join() + '|' + along(p.p, 0.3),
+      [away(p.s), p.p, p.born, p.k, wooden(p, p.b ?? 0), p.w, p.h, p.wide].join() + '|' + along(p.p, 0.3),
       () => {
         if (p.k !== 3) autoBridges(p, wooden(p, p.b ?? 0), away(p.s));
         path(p, away(p.s));

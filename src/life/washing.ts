@@ -185,6 +185,8 @@ export function wetClothes(house: number) {
   const o = lines.find((l) => l.hs.includes(house) && !l.out && !l.way);
   if (o) o.wait = Math.min(o.wait, 4);
 }
+/** Whose line has something on it, so that one of them must go home when it rains */
+export const mustTakeIn = (house: number) => lines.some((l) => l.hs[0] === house && l.out > 0);
 export const washing = (): readonly Line[] => lines;
 export function stepWash(beings: Being[], dt: number) {
   clock += dt;

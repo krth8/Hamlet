@@ -30,6 +30,8 @@ export interface Stroke {
   /** how wide it is, and how high a bridge arches, where 1 is the ordinary */
   w?: number;
   h?: number;
+  /** how wide a path is, where 1 is the ordinary. Its bridges follow, unless they have a width of their own. */
+  wide?: number;
   born?: number;
 }
 /** A fence, or land that is grown on. Its kind is an index in KINDS.farm */

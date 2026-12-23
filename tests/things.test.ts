@@ -1,6 +1,6 @@
 import { Vector3 } from 'three/webgpu';
 import { beforeEach, expect, it } from 'vitest';
-import { groundAt } from '../src/core/grid';
+import { groundAt, trodden } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
 import { rebuildGround } from '../src/core/terrain';
 import type { Pt } from '../src/core/types';
@@ -179,4 +179,28 @@ it('makes wild trees the player’s own when they are moved or made larger', () 
   expect(st.trees).toHaveLength(1);
   expect(st.trees[0]![0]).toBeCloseTo(w.x + 2);
   expect(st.trees[0]![2]).toBeGreaterThan(w.size / 1.35 + 0.3);
+});
+
+it('makes a path wider or narrower by its side, and its bridges with it', () => {
+  st.paths.push({ p: line(0), s: 1, k: 2 });
+  build();
+  const worn = () => [-3, -2.5, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3].filter((x) => trodden(x, 1) > 70).length,
+    was = worn(),
+    side = () => tap(0, 0)!.grips!().find((g) => g.kind === 'side')!,
+    out = side().out!;
+  side().pull()(out[0] * 9, out[1] * 9, 0);
+  build();
+  expect(st.paths[0]!.wide).toBe(2.4);
+  expect(st.paths[0]!.w).toBeUndefined();
+  expect(worn()).toBeGreaterThan(was + 1);
+  const wide = worn();
+  side().pull()(-out[0] * 9, -out[1] * 9, 0);
+  build();
+  expect(st.paths[0]!.wide).toBe(0.6);
+  expect(worn()).toBeLessThan(wide);
+  expect(worn()).toBeGreaterThan(0);
+  const saved = JSON.parse(JSON.stringify(pack(0)));
+  clearVillage();
+  unpack(saved);
+  expect(st.paths[0]!.wide).toBe(0.6);
 });

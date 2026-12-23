@@ -107,7 +107,15 @@ function* all(st: Village, k: Known): Generator<[string, Seen]> {
       yield [
         t + f.s,
         {
-          sig: [p.length, ...[...a, ...b, ...c].map(r), f.k, f.b, r((f.w ?? 1) * 4), r((f.h ?? 1) * 4)].join(),
+          sig: [
+            p.length,
+            ...[...a, ...b, ...c].map(r),
+            f.k,
+            f.b,
+            r((f.w ?? 1) * 4),
+            r((f.wide ?? 1) * 4),
+            r((f.h ?? 1) * 4),
+          ].join(),
           born: f.born ?? -99,
           at: c,
           of: () => of(f),

@@ -408,6 +408,7 @@ describe('riders', () => {
         const horse = beings.find((q) => q.id === 'q' + b.id);
         if (b.look === 'rider') {
           rode++;
+          expect(b.v).toBeLessThan(2);
           expect(b.inside).toBe(false);
           expect(Math.min(...st.houses.map((h) => outside(h, b.x, b.z)))).toBeGreaterThan(0.45);
           expect(horse!.here).toBe(0);

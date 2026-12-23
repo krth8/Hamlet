@@ -227,4 +227,4 @@ export function spans(f: Stroke) {
   return out;
 }
 export const autoBridges = (f: Stroke, wood = false, far = false) =>
-  spans(f).forEach(({ p, s }) => bridge(p, s, f.born, wood, f.w, f.h, far));
+  spans(f).forEach(({ p, s }) => bridge(p, s, f.born, wood, f.w ?? f.wide, f.h, far));

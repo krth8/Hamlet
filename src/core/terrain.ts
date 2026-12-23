@@ -437,6 +437,7 @@ function pad(g: House[]) {
 
 /** How far beside its middle a path levels the land */
 const VERGE = 1.8;
+const vergeOf = (s: Stroke) => VERGE * Math.max(1, s.wide ?? 1);
 /** Houses close enough to a path to have it paved */
 const TOWN = 5;
 const beside = (s: Stroke) => {
@@ -448,7 +449,9 @@ function tread(s: Stroke) {
   const p = curve(s.p, 0.2),
     n = p.length,
     houses = beside(s),
-    away = p.map((q) => distance(houses, ...q));
+    away = p.map((q) => distance(houses, ...q)),
+    size = s.wide ?? 1,
+    verge = vergeOf(s);
   let y = p.map((q) => samp(B, ...q));
   const raw = y;
   const even = (v: number[], times: number) => {
@@ -472,11 +475,14 @@ function tread(s: Stroke) {
     }),
     8,
   );
-  near(p, VERGE, (c, d, k) => {
+  near(p, verge, (c, d, k) => {
     if (H[c]! <= W[c]! + 0.03) return;
-    H[c] = Math.max(W[c]! + 0.04, mix(H[c]!, y[k]!, cut[k]! * (1 - ss(0.75, VERGE, d)) * (1 - mask[c * 4 + 2]! / 255)));
-    if (d > 1.2) return;
-    way[c] = Math.max(way[c]!, 255 * (1 - ss(0.35, 0.95, d)));
+    H[c] = Math.max(
+      W[c]! + 0.04,
+      mix(H[c]!, y[k]!, cut[k]! * (1 - ss(0.75 * size, verge, d)) * (1 - mask[c * 4 + 2]! / 255)),
+    );
+    if (d > 1.2 * size) return;
+    way[c] = Math.max(way[c]!, 255 * (1 - ss(0.35, 0.95, d / size)));
     // how much of it is paved shares a channel with the streams, which use the lower half
     const paved = s.k === 1 || s.k === 3 ? 0 : s.k === 2 ? 1 : 1 - ss(2.2, TOWN, away[k]!);
     if (mask[c * 4 + 3]! > 150) mask[c * 4 + 3] = Math.min(mask[c * 4 + 3]!, 255 - 94 * paved);
@@ -489,8 +495,8 @@ function tread(s: Stroke) {
         off = (noise(i * 0.075, s.s % 977) - 0.5) * 0.9 * (1 - cut[i]!) * ss(0, 9, Math.min(i, n - 1 - i));
       return [x - ((b[1] - a[1]) / l) * off, z + ((b[0] - a[0]) / l) * off];
     }),
-    wide = p.map((_, i) => 0.78 + 0.5 * noise(i * 0.11 + 40, s.s % 977) - (s.k === 2 ? 0 : 0.1));
-  near(sway, 1.5, (c, d, k) => {
+    wide = p.map((_, i) => (0.78 + 0.5 * noise(i * 0.11 + 40, s.s % 977) - (s.k === 2 ? 0 : 0.1)) * size);
+  near(sway, 1.5 * Math.max(1, size), (c, d, k) => {
     if (H[c]! <= W[c]! + 0.03) return;
     const worn = 1 - ss(0.3, 1.08, d / wide[k]!);
     // where paths meet, the corners are worn round
@@ -586,8 +592,8 @@ export function rebuildGround(): number[] {
     ),
     paths = list(
       st.paths,
-      along(0.2, () => VERGE),
-      (s) => 'p' + (s.k ?? '') + s.p.join() + beside(s).map((h) => [h.x, h.z, h.w, h.d, h.r, h.a]),
+      along(0.2, vergeOf),
+      (s) => 'p' + [s.k, s.wide, s.p].join() + beside(s).map((h) => [h.x, h.z, h.w, h.d, h.r, h.a]),
       true,
     ),
     fields = list(

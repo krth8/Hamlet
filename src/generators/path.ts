@@ -26,6 +26,7 @@ export function path(f: Stroke, far = false) {
 /** Stones kicked to the side lie half buried where the grass begins, some alone and some together */
 function strew(f: Stroke) {
   const p = curve(f.p, 0.2),
+    most = 1.6 * Math.max(1, f.wide ?? 1),
     r = rng(f.s + 9);
   for (let i = 4; i < p.length - 4; i += 2 + Math.floor(r() * r() * 22)) {
     const [x, z] = p[i]!,
@@ -36,10 +37,10 @@ function strew(f: Stroke) {
     // out from the middle until the wear ends
     let d = 0.3;
     const at = (): Pt => [x + Math.cos(turn) * e * d, z - Math.sin(turn) * e * d];
-    while (d < 1.6 && pathAt(...at()) > 105) d += 0.1;
+    while (d < most && pathAt(...at()) > 105) d += 0.1;
     const [a, b] = at(),
       y = samp(H, a, b);
-    if (d >= 1.6 || y < Math.max(0.25, samp(W, a, b) + 0.1) || Math.abs(y - samp(H, x, z)) > 0.35) continue;
+    if (d >= most || y < Math.max(0.25, samp(W, a, b) + 0.1) || Math.abs(y - samp(H, x, z)) > 0.35) continue;
     if (st.houses.some((h) => outside(h, a, b) < 0.3)) continue;
     frame(a, y, b, r() * 6);
     put('stone', 0, size * 0.12, 0, size * 1.3, size * 0.8, size, pick(STONE, r), i * 0.01, 0.1, 0, 0.12);
@@ -78,9 +79,9 @@ function stairs(f: Stroke) {
     if (!dry[j]) continue;
     frame((x0 + x1) / 2, 0, (z0 + z1) / 2, turn);
     // a few stones of all sizes make a step, none quite level with the next
-    const wide = 1.3 + r() * 0.24,
+    const wide = (1.3 + r() * 0.24) * (f.wide ?? 1),
       tall = top - low + 0.22,
-      odd = Array.from({ length: 2 + Math.floor(r() * 3) }, () => 0.45 + r()),
+      odd = Array.from({ length: Math.round((2 + Math.floor(r() * 3)) * Math.max(1, f.wide ?? 1)) }, () => 0.45 + r()),
       all = odd.reduce((n, v) => n + v, 0);
     let u = -wide / 2;
     for (const v of odd) {
@@ -137,6 +138,7 @@ export function boardwalk(f: Stroke) {
 /** The same from afar: single planks would only flicker, so there is one long strip in changing shades */
 function strips(f: Stroke) {
   const { p, y } = boardwalk(f),
+    k = f.wide ?? 1,
     r = rng(f.s + 5),
     STEP = 3;
   for (let i = 0; i < p.length - 1; i += STEP) {
@@ -151,16 +153,17 @@ function strips(f: Stroke) {
     frame(x, h, z, Math.atan2(x1 - x0, z1 - z0));
     // the gaps between planks make it a little darker
     const tilt = -Math.atan2(y[j]! - y[i]!, long);
-    put('box', 0, 0, 0, 1.38, 0.13, long + 0.16, pick(PLANKS, r), 0, tilt, 0, 0, 0.86 + r() * 0.08);
+    put('box', 0, 0, 0, 1.38 * k, 0.13, long + 0.16, pick(PLANKS, r), 0, tilt, 0, 0, 0.86 + r() * 0.08);
     // its edges are still there when snow lies on it
-    for (const e of [-0.68, 0.68]) put('box', e, 0.02, 0, 0.1, 0.2, long + 0.1, '#7d624a', 0, tilt);
+    for (const e of [-0.68 * k, 0.68 * k]) put('box', e, 0.02, 0, 0.1, 0.2, long + 0.1, '#7d624a', 0, tilt);
     if (low < -0.3 && i % (STEP * 2) === 0)
-      for (const e of [-0.62, 0.62]) put('trunk', e, low / 2, 0, 0.14, 0.2 - low, 0.14, '#7d624a');
+      for (const e of [-0.62 * k, 0.62 * k]) put('trunk', e, low / 2, 0, 0.14, 0.2 - low, 0.14, '#7d624a');
   }
 }
 /** Planks on beams */
 function boards(f: Stroke) {
   const { p, y } = boardwalk(f),
+    k = f.wide ?? 1,
     r = rng(f.s + 5);
   for (let i = 0; i < p.length; i++) {
     const a = Math.max(0, i - 1),
@@ -174,7 +177,7 @@ function boards(f: Stroke) {
       (r() - 0.5) * 0.1,
       0.02,
       0,
-      1.3 + r() * 0.16,
+      1.3 * k + r() * 0.16,
       0.08,
       0.25,
       pick(PLANKS, r),
@@ -184,11 +187,12 @@ function boards(f: Stroke) {
       (r() - 0.5) * 0.03,
       0.92 + r() * 0.16,
     );
-    for (const e of [-0.45, 0.45]) put('box', e, -0.06, 0, 0.1, 0.1, 0.3, '#6d5440', wait, tilt);
+    for (const e of [-0.45 * k, 0.45 * k]) put('box', e, -0.06, 0, 0.1, 0.1, 0.3, '#6d5440', wait, tilt);
     if (i % 7 === 3)
       for (const e of [-1, 1]) {
-        const g = samp(H, p[i]![0] + Math.cos(turn) * e * 0.62, p[i]![1] - Math.sin(turn) * e * 0.62) - y[i]! - 0.2;
-        put('trunk', e * 0.62, (g + 0.14) / 2, 0, 0.14, 0.14 - g, 0.14, '#7d624a', wait);
+        const g =
+          samp(H, p[i]![0] + Math.cos(turn) * e * 0.62 * k, p[i]![1] - Math.sin(turn) * e * 0.62 * k) - y[i]! - 0.2;
+        put('trunk', e * 0.62 * k, (g + 0.14) / 2, 0, 0.14, 0.14 - g, 0.14, '#7d624a', wait);
       }
   }
 }
