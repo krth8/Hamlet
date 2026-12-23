@@ -11,6 +11,7 @@ import { meetings, survey, type Place } from '../world/place';
 import { suit } from '../world/suit';
 import { answer, type Answer, type Thing } from '../world/rules';
 import { autoBridges, bridge } from './bridge';
+import { form } from './forms';
 import { house } from './house';
 import { lamp } from './lamp';
 import { path } from './path';
@@ -209,7 +210,9 @@ export function buildParts() {
     plans.set(h.s, p);
     const sig = [lod, h.x, h.z, h.a, h.born, h.y.toFixed(3), JSON.stringify(p), open && section.sides].join(),
       room = [h.x, h.z, h.a, h.y.toFixed(3), JSON.stringify(p), section.front, section.since].join(),
-      make = () => (h.r ? tower(h, p, lod) : p.use === KEEP ? keep(h, p, lod) : house(h, p, lod));
+      sketch = (globalThis as { sketches?: Record<number, string> }).sketches?.[h.s],
+      make = () =>
+        sketch ? form(h, p, sketch) : h.r ? tower(h, p, lod) : p.use === KEEP ? keep(h, p, lod) : house(h, p, lod);
     chunk('h' + h.s, sig, open ? () => carve(h, p, make) : make);
     if (open) chunk('inside', room, () => interior(h, p));
   }
