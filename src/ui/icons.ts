@@ -16,8 +16,12 @@ const disc = (x: number, y: number, r: number, fill: string, more = '') =>
 export const svg = (body: string, size = 34, attributes = '') =>
   `<svg aria-hidden="true" viewBox="0 0 32 32" width="${size}" height="${size}" ${attributes}>${body}</svg>`;
 
+/** Points up or down */
+export const CARET =
+  '<svg class="caret" aria-hidden="true" viewBox="0 0 16 9"><path fill="none" d="m2 7 6-5 6 5"/></svg>';
+
 /** Icon and spoken name. What can be built is a picture of the thing, what can be done is a flat sign. */
-type Item = [name: string, icon: string];
+export type Item = [name: string, icon: string];
 export const TOOLS: Record<ToolName, Item> = {
   look: [
     'Look around',
@@ -33,7 +37,6 @@ export const TOOLS: Record<ToolName, Item> = {
   tower: ['Castle', P.castle],
   farm: ['Farm', P.picket],
   tree: ['Trees', P.mixed],
-  barn: ['Barn', P.barn],
   fun: ['Leisure', P.tent],
   lamp: ['Lantern', P.lantern],
   erase: [
@@ -49,7 +52,8 @@ export const FAMILIES: Record<Group, Item> = {
   roads: ['Roads', P.gravel],
   houses: ['Houses', P.timbered],
   castle: ['Castle', P.castle],
-  farm: ['Farm and leisure', P.barn],
+  farm: ['Farm', P.field],
+  fun: ['Leisure', P.tent],
   erase: TOOLS.erase,
 };
 
@@ -137,8 +141,6 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
   tower: [
     ['Castle wall', P.wall],
     ['Palisade', P.palisade],
-    ['Round tower', P.tower],
-    ['Great tower', P.keep],
   ],
   tree: [
     ['Mixed trees', AUTO(P.mixed)],
@@ -236,8 +238,7 @@ export const SNOW = p(
   HAND = p(
     'M11 18V6.2a2.2 2.2 0 0 1 4.4 0V14l7 1.6c2 .5 3 2 2.7 4L24 26c-.5 2-1.5 3-3.5 3H15c-1.5 0-2.5-.6-3.4-1.7L6 21c-1.5-2 .8-4 2.6-2.6Z',
     PALE,
-  ),
-  SHIELD = `<svg class="shield" aria-hidden="true" viewBox="0 0 50 58" width="38" height="44">${p('M3 4h44v26c0 13-10 20-22 26C13 50 3 43 3 30Z', RED)}${p('M7 8h36v22c0 10-8 16-18 21C15 46 7 40 7 30Z', 'none', `style="stroke:${GOLD};stroke-width:1.2"`)}</svg>`;
+  );
 
 const fir = (x: number, y: number, k = 1) =>
   p(`M${x} ${y - 9 * k}l${4 * k} ${8 * k}h-${8 * k}Z`, '#5f7a3c') + p(`M${x} ${y - k}v${2 * k}`);

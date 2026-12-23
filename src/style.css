@@ -369,33 +369,122 @@ input::-moz-range-thumb {
   flex-direction: column;
   align-items: center;
 }
-#kinds,
 #brush,
 #thing,
-#sel {
+#sel,
+.shelf {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
 }
-#sub button,
 #thing button,
 #sel button {
   width: 46px;
   height: 44px;
 }
-
+.shelf {
+  flex-wrap: nowrap;
+  gap: 7px;
+}
+/* everything a builder makes is seen at once */
+#things {
+  display: grid;
+  grid-template-columns: repeat(var(--n), 62px);
+  gap: 3px;
+}
+#things button {
+  width: 100%;
+  height: 56px;
+}
+#things svg {
+  width: min(50px, 100%);
+  height: auto;
+}
+.slim #things {
+  grid-template-columns: repeat(var(--few), minmax(0, 54px));
+  gap: 2px;
+}
+.slim #things button {
+  height: 50px;
+}
+/* and beside it what it is made of */
+.made {
+  position: relative;
+  display: flex;
+}
+#made .made {
+  padding-left: 9px;
+  border-left: 1px solid var(--hair);
+}
+#pop [data-fold] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 62px;
+  background: #d9c598;
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+#pop #sel [data-fold] {
+  flex-direction: row;
+  height: 44px;
+  margin-right: 3px;
+}
+#sel [data-fold] svg:first-child {
+  width: 34px;
+}
+.caret {
+  flex: none;
+  width: 14px;
+  height: 8px;
+  stroke-width: 2.4;
+  transition: rotate 0.2s;
+}
+[aria-expanded='true'] > .caret {
+  rotate: 180deg;
+}
+.fold {
+  position: absolute;
+  z-index: 3;
+  right: -4px;
+  bottom: calc(100% + 5px);
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(4, auto);
+  gap: 3px;
+  padding: 6px;
+  animation: rise 0.18s;
+}
+#sel .fold {
+  right: auto;
+  left: -4px;
+}
+.fold button,
+#sel .fold button {
+  width: 54px;
+  height: 50px;
+}
+@media (max-height: 480px) {
+  .fold {
+    grid-template-rows: repeat(2, auto);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
 /* pictures are given as much room as there is */
-#sub #kinds,
 #thing {
   flex-wrap: nowrap;
 }
-#sub #kinds button,
 #thing button {
   flex: 0 1 52px;
   height: 50px;
 }
-#kinds svg,
 #thing svg {
   width: min(44px, 100%);
   height: auto;
@@ -434,10 +523,6 @@ input::-moz-range-thumb {
     transform: scale(0.4);
   }
 }
-#brush [aria-pressed='true'] {
-  background: var(--red);
-  color: #fff6e0;
-}
 #sub label {
   display: flex;
   align-items: center;
@@ -453,11 +538,6 @@ input::-moz-range-thumb {
   border-radius: 50%;
   background: #7d9a45;
 }
-#sel [data-k][aria-pressed='true'],
-#sel [data-u][aria-pressed='true'] {
-  background: #dda63f88;
-  box-shadow: inset 0 0 0 2px var(--ink);
-}
 #sel hr,
 #thing hr {
   width: 0;
@@ -466,79 +546,49 @@ input::-moz-range-thumb {
   border: 0;
   border-left: 1px solid var(--hair);
 }
-/* which builder, and under it what it can make */
-#tabs {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  align-self: stretch;
-  /* a darker strip out to the hairline, which the chosen tab rises from */
-  margin: -1px -3px 5px;
-  padding: 5px 6px 0;
-  background: #d9c598;
-  border-bottom: 2px solid var(--ink);
-  border-radius: 7px 7px 0 0;
+/* each builder has a colour of its own, here and in the toolbar */
+[data-g='land'],
+[data-of='land'] {
+  --own: #6f8f3f;
 }
-#sub #tabs button {
-  width: 64px;
-  height: 42px;
-  border: 2px solid #0000;
-  border-bottom: 0;
-  border-radius: 9px 9px 0 0;
+[data-g='roads'],
+[data-of='roads'] {
+  --own: #a07a4c;
 }
-#sub #tabs [aria-pressed='true'] {
-  z-index: 1;
-  height: 44px;
-  margin-bottom: -2px;
-  color: inherit;
-  background: var(--paper);
-  border-color: var(--ink);
+[data-g='houses'],
+[data-of='houses'] {
+  --own: #b5432f;
 }
-/* nothing under them to open */
-#tabs:not(:has(~ :not([hidden]))) {
-  margin-bottom: -1px;
-  border-bottom: 0;
-  border-radius: 7px;
+[data-g='castle'],
+[data-of='castle'] {
+  --own: #6d6f8c;
 }
-/* what is not chosen steps back */
-#tools svg:last-child,
-#tabs svg {
-  transition:
-    transform 0.4s cubic-bezier(0.3, 1.35, 0.5, 1),
-    filter 0.2s,
-    opacity 0.2s;
+[data-g='farm'],
+[data-of='farm'] {
+  --own: #c98f2b;
 }
-#tools [aria-pressed='false'] svg:last-child,
-#tabs [aria-pressed='false'] svg {
-  filter: grayscale(0.55);
-  opacity: 0.6;
+[data-g='fun'],
+[data-of='fun'] {
+  --own: #4f8296;
 }
-@media (hover: hover) {
-  #tools button:hover svg:last-child,
-  #tabs button:hover svg {
-    filter: none;
-    opacity: 1;
-  }
+#pop:has(#sub:not([hidden])) {
+  border-top: 8px solid var(--own);
 }
-#sub #trades [aria-pressed='true'],
-#kinds [aria-pressed='true'],
+.shelf [aria-pressed='true'],
+#uses [aria-pressed='true'],
+.fold [aria-pressed='true'],
 #thing [aria-pressed='true'] {
   color: inherit;
-  background: #dda63f88;
+  background: #dda63f99;
   box-shadow: inset 0 0 0 2px var(--ink);
 }
-#sel .row button,
-#sub .row button {
+#sel .row button {
   flex: none;
-  width: 42px;
+  width: 46px;
 }
 #roofs {
   display: flex;
   justify-content: center;
-}
-#sub .row {
-  flex: none;
-  max-width: min(390px, calc(var(--w, 100vw) - 34px));
 }
 .row {
   display: flex;
@@ -652,8 +702,8 @@ input::-moz-range-thumb {
   display: none;
 }
 #tools button {
-  flex: 1 0 50px;
-  height: 46px;
+  flex: 1 0 38px;
+  height: 50px;
 }
 @media (min-width: 800px) {
   :root:not(.cropped) #tools button {
@@ -661,33 +711,55 @@ input::-moz-range-thumb {
   }
 }
 #tools svg {
-  transition:
-    transform 0.4s cubic-bezier(0.3, 1.35, 0.5, 1),
-    opacity 0.2s;
+  transition: transform 0.3s cubic-bezier(0.3, 1.35, 0.5, 1);
 }
-#tools .shield {
+/* the colour of a builder is a line under it, and all of its button when it is chosen */
+#tools button::after {
+  content: '';
   position: absolute;
-  left: 50%;
-  top: 1px;
-  margin-left: -19px;
-  stroke-width: 2.2;
+  left: 9px;
+  right: 9px;
+  bottom: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--own, none);
+}
+#tools button[data-g]:not([data-g='look'], [data-g='erase']) svg {
+  margin-top: -6px;
+}
+#tools [aria-pressed='true'] {
+  color: inherit;
+  background: var(--own, var(--gold));
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+#tools [aria-pressed='true']::after {
   opacity: 0;
-  transform: translateY(14px);
 }
-#tools svg + svg {
-  position: relative;
+#tools [aria-pressed='true'] svg {
+  transform: scale(1.06);
 }
-#tools [aria-pressed='true'] .shield {
-  opacity: 1;
-  transform: none;
+#tools button[data-g][aria-pressed='true'] svg {
+  translate: 0 3px;
 }
-#tools [aria-pressed='true'] svg + svg {
-  transform: translateY(-3px) scale(0.84);
+/* looking and removing are not builders */
+#tools [data-g='look'] {
+  margin-right: 11px;
 }
-/* the chosen way to shape the land is seen on its shield */
-#tools [aria-pressed='true'] .mode {
-  color: #fff6e0;
-  transform: translateY(-3px) scale(0.86);
+#tools [data-g='erase'] {
+  margin-left: 11px;
+}
+#tools [data-g='look']::before,
+#tools [data-g='erase']::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  right: -6px;
+  border-left: 1.5px solid var(--hair);
+}
+#tools [data-g='erase']::before {
+  right: auto;
+  left: -6px;
 }
 /* not possible here */
 #tools .no {

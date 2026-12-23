@@ -85,7 +85,8 @@ const rect = (s: Wall, u0: number, v0: number, u1: number, v1: number, c: string
   };
 
 /** A cottage in one of the styles */
-const cottage = (k: 0 | 1 | 2) => () => {
+type Style = 0 | 1 | 2;
+const cottage = (k: Style) => () => {
   const X = 1.75,
     Z = 1.35,
     H = 2.05,
@@ -229,9 +230,9 @@ function gabled(x: number, x1: number, z0: number, z1: number, h: number, top: n
   );
 }
 
-function barn() {
+const barn = (k: Style) => () => {
   const [X, Z, H] = [1.6, 1.9, 1.65],
-    c = '#b8573f',
+    c = ['#b8573f', STONE, LOG][k]!,
     F = front(Z);
   poly(
     [
@@ -242,12 +243,29 @@ function barn() {
     ],
     dark(c),
   );
-  for (const z of [1, 0, -1])
-    line([
-      [X, 0, z],
-      [X, H, z],
-    ]);
+  if (k === 0)
+    for (const z of [1, 0, -1])
+      line([
+        [X, 0, z],
+        [X, H, z],
+      ]);
   poly([F(-X, 0), F(X, 0), F(X, H), F(1.15, 2.75), F(0, 3.4), F(-1.15, 2.75), F(-X, H)], c);
+  if (k === 1)
+    stones(F, [
+      [-1.45, 0.3],
+      [-1.35, 1.35],
+      [0.95, 0.5],
+      [0.85, 1.55],
+      [-0.95, 2.05],
+    ]);
+  if (k === 2)
+    for (const v of [0.4, 0.8, 1.2, 1.6]) {
+      line([F(-X, v), F(X, v)]);
+      line([
+        [X, v, Z],
+        [X, v, -Z],
+      ]);
+    }
   const rim: [number, number][] = [
     [X + 0.28, H - 0.25],
     [1.3, 2.88],
@@ -265,7 +283,11 @@ function barn() {
         [...b, -Z - 0.25],
         [...b, Z + 0.3],
       ],
-      i ? '#b3a68e' : '#8f8272',
+      [
+        ['#8f8272', '#b3a68e'],
+        ['#7e8794', '#9aa2ac'],
+        ['#7c9a45', '#8dab52'],
+      ][k]![i]!,
     );
     line([
       [...half, Z + 0.3],
@@ -280,7 +302,7 @@ function barn() {
   line([F(-0.8, 0), F(0.8, 1.4)], M);
   line([F(0.8, 0), F(-0.8, 1.4)], M);
   rect(F, -0.36, 1.95, 0.36, 2.55, '#4b3226', M);
-}
+};
 
 /** Around a tower, `a` from the middle of what we see */
 const patch = (r: number, a: number, y: number, c: string, w = 0.42, h = 0.28) =>
@@ -348,22 +370,24 @@ function teeth(x0: number, x1: number, y: number, z0: number, z1: number, c: str
     box(x, x + w, y, y + 0.45, z0, z1, c, M);
   }
 }
+/** Stones that stand out from the others in a wall */
+const stones = (s: Wall, list: readonly (readonly [u: number, v: number])[], c = light(STONE)) => {
+  for (const [u, v] of list) rect(s, u, v, u + 0.45, v + 0.28, c);
+};
+/** A gate comes by itself where a path goes through, so there is none here */
 function castleWall() {
-  const [X, Z, H] = [2.3, 0.6, 1.8];
+  const [X, Z, H] = [2.3, 0.6, 1.9];
   box(-X, X, 0, H, -Z, Z, STONE);
   teeth(-X, X, H, -Z, -Z + 0.3, STONE);
   teeth(-X, X, H, Z - 0.3, Z, STONE);
-  const F = front(Z);
-  for (const [u, v] of [
-    [-2.05, 0.4],
-    [-1.5, 1.2],
-    [1.1, 1.25],
-    [1.6, 0.5],
-    [-1.45, 0.1],
-  ] as const)
-    rect(F, u, v, u + 0.45, v + 0.27, light(STONE));
-  door(F, 0, 0.72, 1.5, '#5c4a3a');
-  line([F(0, 0), F(0, 1.45)]);
+  stones(front(Z), [
+    [-2, 0.35],
+    [-1.35, 1.25],
+    [-0.5, 0.65],
+    [0.35, 1.3],
+    [0.75, 0.25],
+    [1.5, 0.95],
+  ]);
 }
 function palisade() {
   for (const y of [0.7, 1.75])
@@ -411,6 +435,65 @@ function keep() {
   ] as const)
     rect(F, u, v, u + 0.4, v + 0.25, light(STONE));
 }
+const PINEWOOD = '#b98a5e',
+  LOG = '#a9794f';
+/** A square house of logs, with a storey of upright boards on top that reaches out over it */
+function blockhouse(X: number, h: number, wide: number, high: number) {
+  const [F, G] = [front(X), right(X)];
+  box(-X, X, 0, h, -X, X, LOG);
+  for (let v = 0.42; v < h - 0.1; v += 0.42) {
+    line([F(-X, v), F(X, v)]);
+    line([G(-X, v), G(X, v)]);
+  }
+  door(F, 0, 0.42, 1.25, '#5c4a3a');
+  box(-wide, wide, h, h + high, -wide, wide, PINEWOOD);
+  const n = Math.round(wide * 3.4),
+    [F2, G2] = [front(wide), right(wide)];
+  for (let i = 1; i < n; i++) {
+    const u = -wide + (2 * wide * i) / n;
+    line([F2(u, h), F2(u, h + high)]);
+    line([G2(u, h), G2(u, h + high)]);
+  }
+}
+/** Tall and narrow, with roof above roof */
+function woodTower() {
+  blockhouse(1.05, 1.7, 1.15, 1.2);
+  pane(front(1.15), 0, 2.05, 0.28, 0.5);
+  peak(0, 0, 1.6, 2.9, 4.1, GRASS);
+  box(-0.55, 0.55, 3.5, 4.3, -0.55, 0.55, PINEWOOD, M);
+  peak(0, 0, 0.95, 4.3, 5.9, GRASS);
+  flag(0, 5.9, 0);
+}
+/** Broad, with a gallery to look out from */
+function woodKeep() {
+  blockhouse(1.45, 1.9, 1.85, 1.1);
+  for (const u of [-1, 0, 1]) rect(front(1.85), u - 0.2, 2.3, u + 0.2, 2.7, LIT, M);
+  for (const u of [-0.7, 0.7]) rect(right(1.85), u - 0.2, 2.3, u + 0.2, 2.7, '#e9b355', M);
+  peak(0, 0, 2.2, 3, 4.5, GRASS);
+  flag(0, 4.5, 0);
+}
+/** A block of what something is made of */
+const cube = (of: 'frame' | 'stone' | 'wood') => () => {
+  const X = 1.2,
+    H = X * 2,
+    sides = [front(X), right(X)];
+  box(-X, X, 0, H, -X, X, { frame: CREAM, stone: STONE, wood: PINEWOOD }[of]);
+  sides.forEach((s, i) => {
+    const post = i ? dark(WOOD) : WOOD;
+    if (of === 'frame') {
+      for (const u of [-X, X - 0.3]) rect(s, u, 0, u + 0.3, H, post);
+      for (const v of [0, H - 0.3]) rect(s, -X, v, X, v + 0.3, post);
+      poly([s(-X + 0.3, 0.3), s(-X + 0.65, 0.3), s(X - 0.3, H - 0.3), s(X - 0.65, H - 0.3)], post, S);
+    } else for (const v of of === 'stone' ? [0.8, 1.6] : [0.6, 1.2, 1.8]) line([s(-X, v), s(X, v)], M);
+    if (of === 'stone')
+      for (const [u, v] of [
+        [-0.3, 0],
+        [0.45, 0.8],
+        [-0.3, 1.6],
+      ] as const)
+        line([s(u, v), s(u, v + 0.8)], M);
+  });
+};
 function castle() {
   const tower = (x: number) => {
     turned(
@@ -1403,7 +1486,7 @@ function anvil() {
   );
   box(-0.45, 0.3, 2.2, 2.65, -0.2, 0.35, '#6b7278');
 }
-function mill() {
+const mill = (k: Style) => () => {
   turned(
     0,
     0,
@@ -1411,10 +1494,21 @@ function mill() {
       [1.25, 0],
       [0.85, 3],
     ],
-    CREAM,
+    [CREAM, STONE, LOG][k]!,
   );
+  if (k === 1)
+    for (const [a, y] of [
+      [-1.1, 0.5],
+      [-0.75, 1.5],
+      [0.35, 1.1],
+      [0.6, 0.3],
+    ] as const)
+      patch(1.12, a, y, light(STONE));
+  if (k === 2)
+    for (const y of [0.5, 1, 1.5, 2, 2.5])
+      line([-1.4, -0.9, -0.4, 0.1, 0.6, 1.1, 1.5].map((a) => on(0, 0, 1.26 - y * 0.133, a, y)));
   door(front(1.15), -0.1, 0.35, 1.1, WOOD);
-  cone(0, 0, 1.15, 2.9, 4, RED);
+  cone(0, 0, 1.15, 2.9, 4, [RED, '#7e8794', '#7c9a45'][k]!);
   const z = 1.15,
     [cx, cy] = [0, 2.85];
   for (let i = 0; i < 4; i++) {
@@ -1429,7 +1523,7 @@ function mill() {
     line([at(0, 0), at(2.45, 0)], O);
   }
   ball([cx, cy, z + 0.05], 0.22, WOOD, M);
-}
+};
 function fish() {
   const z = 0.1;
   poly(
@@ -1477,14 +1571,31 @@ function fish() {
     );
   ball([-1.4, 1.4, z + 0.05], 0.17, '#2b2118', 0);
 }
-function chapel() {
-  gabled(-1.2, 1.2, -2, 0.5, 1.6, 2.9, CREAM, BLUE);
+const chapel = (k: Style) => () => {
+  const wall = [CREAM, STONE, LOG][k]!,
+    top = [BLUE, '#7e8794', '#7c9a45'][k]!;
+  gabled(-1.2, 1.2, -2, 0.5, 1.6, 2.9, wall, top);
   const G = right(1.2);
   for (const u of [-0.1, 0.8, 1.6]) door(G, u, 0.2, 0.9, '#e9b355', 0.4);
-  box(-0.75, 0.75, 0, 3.2, 0.3, 1.6, CREAM);
+  box(-0.75, 0.75, 0, 3.2, 0.3, 1.6, wall);
+  if (k === 1)
+    stones(front(1.6), [
+      [-0.65, 0.25],
+      [0.15, 1.55],
+      [-0.6, 1.5],
+      [0.2, 2.8],
+    ]);
+  if (k === 2)
+    for (const v of [0.45, 0.9, 1.35, 1.8, 2.25, 2.7]) {
+      line([front(1.6)(-0.75, v), front(1.6)(0.75, v)]);
+      line([
+        [0.75, v, 1.6],
+        [0.75, v, 0.5],
+      ]);
+    }
   door(front(1.6), 0, 0.42, 1.25, WOOD);
   door(front(1.6), 0, 0.24, 0.75, LIT, 2);
-  peak(0, 0.95, 0.95, 3.2, 5, BLUE, O, 0.85);
+  peak(0, 0.95, 0.95, 3.2, 5, top, O, 0.85);
   line(
     [
       [0, 5, 0.95],
@@ -1501,7 +1612,7 @@ function chapel() {
     O,
     '#b98a3f',
   );
-}
+};
 function flowers() {
   const bloom = (x: number, y: number, z: number, r: number, c: string) => {
     for (let i = 0; i < 5; i++)
@@ -1641,12 +1752,19 @@ export const PICTURES = {
   timbered: picture(cottage(0)),
   stony: picture(cottage(1)),
   logged: picture(cottage(2)),
-  barn: picture(barn, 33),
+  barn: picture(barn(0), 33),
+  stoneBarn: picture(barn(1), 33),
+  logBarn: picture(barn(2), 33),
   castle: picture(castle, 22, 18),
   wall: picture(castleWall, 28),
   palisade: picture(palisade, 26, 20),
   tower: picture(roundTower, 30, 20),
   keep: picture(keep, 33, 22),
+  woodTower: picture(woodTower, 30, 18),
+  woodKeep: picture(woodKeep, 32, 18),
+  ofFrame: picture(cube('frame'), 34, 28),
+  ofStone: picture(cube('stone'), 34, 28),
+  ofWood: picture(cube('wood'), 34, 28),
   picket: picture(picket, 36, 22),
   poles: picture(poles, 24, 18),
   stones: picture(stoneWall, 30),
@@ -1707,9 +1825,13 @@ export const PICTURES = {
   shop: picture(shop, 28, 18),
   loaf: picture(loaf, 24, 25),
   anvil: picture(anvil, 24, 18),
-  mill: picture(mill, 24, 14),
+  mill: picture(mill(0), 24, 14),
+  stoneMill: picture(mill(1), 24, 14),
+  logMill: picture(mill(2), 24, 14),
   fish: picture(fish, 18, 8),
-  chapel: picture(chapel, 32, 18),
+  chapel: picture(chapel(0), 32, 18),
+  stoneChapel: picture(chapel(1), 32, 18),
+  logChapel: picture(chapel(2), 32, 18),
   flowers: picture(flowers, 10, 14),
   cloth: picture(cloth, 36, 22),
   pot: picture(pot, 0, 16),

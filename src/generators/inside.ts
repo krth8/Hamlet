@@ -597,7 +597,7 @@ export function interior(h: House, p: Plan) {
     // the floors above reach halfway, so that one can see down to the one below
     cut = p.r ? p.r * 0.1 : (deep / 2) * (q % 2 === (p.ridge ? 1 : 0) ? 0.1 : 0.3),
     boards = barn ? ['#a98a5e', '#b59668'] : ['#b48a5c', '#a87e52', '#bd9566'],
-    stone = p.use === SMITHY || p.use === KEEP || nave;
+    stone = p.use === SMITHY || (p.use === KEEP && style.name !== 'norse') || nave;
   /** a floor, as rows of boards from one wall to the other */
   const lay = (y: number, back: number, front: number, half: number, paved: boolean) => {
     const r = spot(800, Math.round(y)),

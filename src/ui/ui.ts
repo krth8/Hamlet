@@ -1,13 +1,12 @@
 import { view } from '../view';
 import { mark, canUndo, st, undo } from '../core/village';
-import type { SculptMode } from '../core/sculpt';
 import type { House } from '../core/types';
-import { BARN, HOME } from '../core/uses';
+import { BARN, HOME, KEEP } from '../core/uses';
 import { plans } from '../generators/build';
 import { styleOf } from '../generators/plan';
 import { STYLES } from '../generators/style';
 import { ring } from '../input/ring';
-import { GROUPS, type Feedback, type Group, type ToolName, groupOf, kinds, tool, trade } from '../input/tools';
+import { GROUPS, type Feedback, type Group, type ToolName, groupOf, tool } from '../input/tools';
 import { FX } from '../render/post';
 import { U, setLight } from '../render/stage';
 import { save } from '../save';
@@ -15,29 +14,25 @@ import { suit } from '../world/suit';
 import { levels, setLevel } from '../sound';
 import { calm, run } from '../state';
 import {
-  AUTO,
-  BUILDS,
+  CARET,
   EFFECTS,
   FAMILIES,
   FULL,
   HOUSE,
-  MODES,
   NO,
   SETTINGS,
-  SHIELD,
   SKIES,
   SOUND,
   SNOW,
   MUSIC,
   SMALL,
-  USES,
-  TOOLS,
   UNDO,
   YES,
   svg,
   KINDS,
 } from './icons';
 import type { Thing } from '../input/things';
+import { MADE, shelf, uses, type Choice } from './builders';
 import { openHouse, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
 import { holdThing, pullLine, startGrips } from './grips';
@@ -58,14 +53,38 @@ const named = (name: string) => `aria-label="${name}" title="${name}"`;
 
 let selected: House | null = null,
   chosen: Thing | null = null,
-  expanded = false;
+  expanded = false,
+  /** the materials are unfolded */
+  unfolded = false;
 
 /** Groups with something to choose from */
-const hasPanel = (g: Group) => GROUPS[g].length > 1 || !!KINDS[GROUPS[g][0]!],
+const hasPanel = (g: Group) => g !== 'look' && g !== 'erase',
   /** the tool each group had the last time */
-  latest: Partial<Record<Group, ToolName>> = {},
-  /** the picture of what a tool will make now */
-  shown = (t: ToolName) => (t === 'land' ? MODES[tool.mode] : (KINDS[t]?.[kinds[t] ?? 0] ?? TOOLS[t]))[1];
+  latest: Partial<Record<Group, ToolName>> = {};
+
+const choice = ({ item: [name, icon], on }: Choice, data: string, size = 48) =>
+  `<button ${data} aria-pressed="${on}" ${named(name)}>${svg(icon, size)}</button>`;
+/** What something is made of, on one button. The others unfold from it. */
+function material(list: Choice[]) {
+  if (!list.length) return '';
+  const [name, icon] = (list.find((c) => c.on) ?? list[0]!).item;
+  return (
+    `<div class="made"><button data-fold aria-expanded="${unfolded}" ${named(name)}>${svg(icon, 42)}${CARET}</button>` +
+    `<div class="fold p" role="group" aria-label="Made of" ${unfolded ? '' : 'hidden'}>` +
+    list.map((c, k) => choice(c, `data-made="${k}"`, 42)).join('') +
+    '</div></div>'
+  );
+}
+/** What a house or tower can be made of */
+function madeOf(h: House): Choice[] {
+  const now = STYLES.indexOf(styleOf(h)),
+    castle = !!h.r || h.u === KEEP;
+  return MADE.map((item, k) => ({
+    item,
+    on: castle ? (now === 2) === (k === 2) : now === k,
+    pick: () => void (h.k = k),
+  })).filter((_, k) => k || !castle);
+}
 
 /** The sheet above the toolbar, pointing at the tool it belongs to */
 function placePopup() {
@@ -112,19 +131,18 @@ function showPopup() {
         press(b, +b.dataset.c! === h.c % 4);
         b.querySelector('i')!.style.background = style.roofs[+b.dataset.c!]![0]!;
       });
-    $('sel')
-      .querySelectorAll<HTMLElement>('[data-k]')
-      .forEach((b) => press(b, STYLES[+b.dataset.k!] === style));
+    $('of').innerHTML = material(madeOf(h));
     const use = h.u ?? (plans.get(h.s)?.kind === 'barn' ? BARN : plans.get(h.s)?.use || HOME);
-    $('uses').hidden = !!h.r;
-    $('uses')
-      .querySelectorAll<HTMLElement>('[data-u]')
-      .forEach((b) => press(b, +b.dataset.u! === use));
+    $('uses').hidden = !!h.r || use === KEEP;
+    $('uses').innerHTML = uses(STYLES.indexOf(style))
+      .map(([u, item]) => choice({ item, on: u === use, pick() {} }, `data-u="${u}"`, 40))
+      .join('');
   }
   placePopup();
 }
 /** The chosen house has its front taken off, so that one sees who is home, and handles to change its size */
 function pick(h: House | null) {
+  unfolded = false;
   selected = h;
   chosen = null;
   openHouse(h, ct.yaw);
@@ -197,43 +215,19 @@ export function changed() {
 function refresh() {
   const t = tool.name,
     group = groupOf(t),
-    list = KINDS[t];
+    { things, made } = shelf(group);
   latest[group] = t;
   document.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => press(b, b.dataset.g === group));
-  document.querySelectorAll<HTMLElement>('[data-m]').forEach((b) => press(b, b.dataset.m === tool.mode));
   document.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => press(b, +b.dataset.l! === run.light));
   press($('season'), run.winter);
   $('light').dataset.at = String(run.light);
   $('light').style.setProperty('--at', String(run.light));
-  const family: ToolName[] = GROUPS[group];
-  $('tabs').hidden = family.length < 2;
-  $('tabs').innerHTML = family
-    .map(
-      (k) => `<button data-t="${k}" aria-pressed="${k === t}" ${named(TOOLS[k][0])}>${svg(TOOLS[k][1], 36)}</button>`,
-    )
-    .join('');
-  if (list)
-    $('kinds').innerHTML = list
-      .map(
-        ([n, i], k) =>
-          `<button data-kind="${k}" aria-pressed="${k === (kinds[t] ?? 0)}" ${named(n)}>${svg(i, 44)}</button>`,
-      )
-      .join('');
-  $('kinds').hidden = !list;
+  $('pop').dataset.of = group;
+  $('things').style.setProperty('--n', String(Math.min(things.length, 7)));
+  $('things').style.setProperty('--few', String(things.length > 7 ? 5 : Math.min(things.length, 4)));
+  $('things').innerHTML = things.map((c, k) => choice(c, `data-thing="${k}"`)).join('');
+  $('made').innerHTML = material(made);
   $('brush').hidden = t !== 'land';
-  $('trades').hidden = t !== 'house';
-  $('trades')
-    .querySelectorAll<HTMLElement>('[data-u]')
-    .forEach((b) => press(b, b.dataset.u === String(trade.use ?? '')));
-  // the chosen one wears the picture of what it will make, the others that of all they hold
-  for (const b of document.querySelectorAll<HTMLElement>('[data-g]')) {
-    const name = b.dataset.g as Group,
-      worn = trade.use === undefined ? shown(t) : USES.find(([u]) => u === trade.use)![2],
-      icon = name === group ? (t === 'house' && !kinds.house ? worn : shown(t)) : FAMILIES[name][1];
-    if (b.dataset.shows === icon) continue;
-    b.dataset.shows = icon;
-    b.lastElementChild!.outerHTML = svg(icon, 36, t === 'land' && name === group ? 'class="mode"' : '');
-  }
   showPopup();
 }
 function stepBack() {
@@ -270,23 +264,14 @@ export function startUi() {
   }
   $('light').innerHTML = SKIES.map(([n, i], k) => `<button data-l="${k}" ${named(n)}>${svg(i, 24)}</button>`).join('');
   $('tools').innerHTML = Object.entries(FAMILIES)
-    .map(([k, [n, i]]) => `<button data-g="${k}" ${named(n)}>${SHIELD}${svg(i, 36)}</button>`)
+    .map(([k, [n, i]]) => `<button data-g="${k}" ${named(n)}>${svg(i, 38)}</button>`)
     .join('');
   const dot = (d: number) => `<i class="dot" style="width:${d}px;height:${d}px"></i>`;
   $('sub').innerHTML =
-    '<div id="tabs" role="group" aria-label="Builders"></div>' +
-    `<div id="trades" class="row" role="group" aria-label="Used for"><button data-u="" ${named('Whatever suits the place')}>${svg(AUTO(TOOLS.house[1]), 38)}</button>` +
-    USES.filter(([u]) => u !== BARN)
-      .map(([u, n, i]) => `<button data-u="${u}" ${named(n)}>${svg(i, 38)}</button>`)
-      .join('') +
-    '</div><div id="kinds" role="group" aria-label="Kind"></div><div id="brush">' +
-    Object.entries(MODES)
-      .map(([k, [n, i]]) => `<button data-m="${k}" ${named(n)}>${svg(i)}</button>`)
-      .join('') +
-    `<label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label></div>`;
+    '<div class="shelf"><div id="things" role="group" aria-label="What to build"></div><div id="made"></div></div>' +
+    `<div id="brush"><label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label></div>`;
   $('sel').innerHTML =
-    `<div id="uses" class="row">${USES.map(([u, n, i]) => `<button data-u="${u}" ${named(n)}>${svg(i, 38)}</button>`).join('')}</div>` +
-    BUILDS.map(([n, i], k) => `<button data-k="${k}" ${named(n)}>${svg(i, 38)}</button>`).join('') +
+    '<div id="uses" class="row" role="group" aria-label="Used for"></div><div id="of"></div>' +
     '<hr>' +
     Object.entries(HOUSE)
       .map(([k, [n, i]]) => `<button data-a="${k}" ${named(n)}>${svg(i)}</button>`)
@@ -315,13 +300,12 @@ export function startUi() {
     pick(null);
     ring.visible = false;
     refresh();
-    settle($('trades'));
     $('tools')
       .querySelector('[aria-pressed=true]')!
       .scrollIntoView({ behavior: calm ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
     teach(tool.name, again && !hasPanel(name));
   };
-  for (const row of [$('uses'), $('trades')]) row.onscroll = () => fade(row);
+  $('uses').onscroll = () => fade($('uses'));
   const bar = $('tools');
   bar.onscroll = fadeBar;
   // a mouse wheel pans the row too
@@ -330,14 +314,16 @@ export function startUi() {
   new ResizeObserver(placePopup).observe($('pop'));
   watch.change = showPopup;
   $('sub').onclick = (e) => {
-    const { m, kind, t, u } = button(e)?.dataset ?? {};
-    if (m) tool.mode = m as SculptMode;
-    if (kind) kinds[tool.name] = +kind;
-    if (u) trade.use = +u;
-    else if (u === '') delete trade.use;
-    if (t) tool.name = t as ToolName;
+    const b = button(e),
+      { thing, made } = b?.dataset ?? {},
+      now = shelf(groupOf(tool.name)),
+      before = tool.name;
+    if (!b) return;
+    unfolded = 'fold' in b.dataset && !unfolded;
+    if (thing) now.things[+thing]!.pick();
+    if (made) now.made[+made]!.pick();
     refresh();
-    if (t) teach(tool.name);
+    if (tool.name !== before) teach(tool.name);
   };
   const size = $<HTMLInputElement>('size');
   size.oninput = () => (tool.size = +size.value);
@@ -415,9 +401,12 @@ export function startUi() {
     changed();
   };
   $('sel').onclick = (e) => {
-    const { a, c, k, u } = button(e)?.dataset ?? {},
+    const b = button(e),
+      { a, c, made, u } = b?.dataset ?? {},
       h = selected;
-    if ((!a && !c && !k && u === undefined) || !h) return;
+    if (!b || !h) return;
+    unfolded = 'fold' in b.dataset && !unfolded;
+    if (!a && !c && !made && u === undefined) return showPopup();
     mark();
     if (a === 'luck') {
       h.s = Math.floor(Math.random() * 1e6);
@@ -426,8 +415,8 @@ export function startUi() {
     } else if (a === 'del') {
       st.houses = st.houses.filter((x) => x !== h);
       pick(null);
-    } else if (k) {
-      h.k = +k;
+    } else if (made) {
+      madeOf(h)[+made]!.pick();
       h.born = U.t.value;
     } else if (u !== undefined) {
       // the one it already was told to be: back to what suits it

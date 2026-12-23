@@ -52,7 +52,7 @@ const BODY: Stuff[][] = [
   LAMP: Stuff[][] = [['wood', 'metal'], ['stone', 'stone'], ['metal']];
 export function houseOf(h: House, k: Known): Stuff[] {
   const p = k.plan(h);
-  if (p?.use === KEEP) return ['stone', 'stone', 'stone'];
+  if (p?.use === KEEP && p.style !== 2) return ['stone', 'stone', 'stone'];
   const body = BODY[p?.style ?? h.k ?? 0] ?? BODY[0]!;
   if (p?.kind === 'barn') return ['wood', 'wood', body[2] === 'leaves' ? 'leaves' : 'clay'];
   const more = TRADE[p?.use ?? 0];

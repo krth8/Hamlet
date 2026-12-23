@@ -6,6 +6,7 @@ import { blocks } from './masonry';
 import { P, RY, T, any, begin, clear, faces, ground, mul, now, spot } from './kit';
 import { BURNS, setBorn } from './parts';
 import type { Plan } from './plan';
+import { roof } from './roof';
 import { FH } from './style';
 import { drum, flag, spire } from './tower';
 import { PASS_TOP, storey, type Gaps } from './walls';
@@ -375,6 +376,7 @@ function lookout(c: Corner, i: number, seed: number) {
 export function keep(h: House, p: Plan, lod = 0) {
   begin(h, p, lod);
   setBorn(h.born, h.y);
+  if (now.style.name === 'norse') return blockhouse(h, p);
   const { m, style } = now,
     { w, d } = p,
     n = Math.max(2, p.n),
@@ -446,4 +448,67 @@ export function keep(h: House, p: Plan, lod = 0) {
   }
   P(m, 'box', 0, up + 0.02, 0, u, 0.1, v, style.stone[3]!);
   flag(m, up);
+}
+
+/** The same of logs: a storey of planks with a gallery's view reaches out over the others, under a grass roof and a turret */
+function blockhouse(h: House, p: Plan) {
+  const { m, style, lod } = now,
+    { w, d } = p,
+    n = Math.max(2, p.n),
+    last = (n - 1) * FH,
+    top = n * FH,
+    out = 0.35,
+    [wide, deep] = [w + out * 2, d + out * 2],
+    cloth = CLOTH[h.c % CLOTH.length]!;
+  now.door = cloth;
+  const spread = (len: number, every: number) => {
+    const k = Math.max(1, Math.floor((len - 0.8) / every));
+    return Array.from({ length: k }, (_, i) => ((i + 0.5) / k - 0.5) * (len - 0.6));
+  };
+  for (let f = 0; f < n; f++) {
+    const high = f === n - 1,
+      [a, b] = high ? [wide, deep] : [w, d],
+      gaps: Gaps = {};
+    for (const s of [0, 1, 2, 3]) {
+      const len = s % 2 ? b : a,
+        list = (gaps[s] ??= []),
+        way = p.pass && p.pass.axis === s % 2 ? (s === 0 || s === 3 ? p.pass.u : -p.pass.u) : null;
+      if (!f && way !== null) list.push({ u: way, y: PASS_TOP / 2 - 0.3, w: p.pass!.w, h: PASS_TOP + 0.6 });
+      if (!f) for (const [q, u] of p.doors) if (q === s) list.push({ u, y: 0.8, w: 1.12, h: 1.8 });
+      for (const u of f ? spread(len, high ? 1.25 : 1.8) : []) {
+        list.push({ u, y: f * FH + 1.1, w: 0.56, h: 0.8 });
+        D.windowAt(faces(m, a, b)[s]!.m, u, f * FH + 1.1, 0.4, 0.62);
+      }
+    }
+    storey(high ? 'planks' : 'logs', m, a, b, f * FH, (f + 1) * FH, gaps, {
+      foot: f ? 0 : p.base,
+      pass: f ? null : p.pass,
+    });
+  }
+  const walls = faces(m, w, d);
+  for (const [s, u] of p.doors) {
+    D.doorAt(walls[s]!.m, u);
+    for (const e of [-1, 1])
+      if (Math.abs(u + e * 1.05) < walls[s]!.len / 2 - 0.4) torch(walls[s]!.m, u + e * 0.95, 1.35, 0.16);
+  }
+  for (const f of walls) {
+    // what carries the storey that reaches out
+    const k = Math.max(2, Math.round(f.len / 1.1));
+    for (let i = 0; !lod && i <= k; i++)
+      P(f.m, 'stone', (i / k - 0.5) * (f.len - 0.2), last - 0.3, out * 0.55, 0.15, 0.62, 0.15, style.wood, 0.75);
+    if (f.len > 3.4) for (const e of [-1, 1]) banner(f.m, (e * f.len) / 4, last - 0.45, 0.2, 1.1, cloth);
+  }
+  const along = wide >= deep,
+    [a, b] = along ? [wide, deep] : [deep, wide],
+    r = along ? m : mul(m, RY(Math.PI / 2)),
+    rise = b * 0.42;
+  roof(r, a, b, top, { rise, hip: 1, eave: 0.4, sag: 0 });
+  // a turret to look out from
+  const t = Math.min(1.7, b * 0.34),
+    y = top + rise * 0.55,
+    up = top + rise + 1;
+  storey('planks', m, t, t, y, up, {});
+  for (const f of faces(m, t, t)) D.windowAt(f.m, 0, up - 0.5, 0.4, 0.5);
+  spire(m, t * 0.95, up, 1.6);
+  flag(m, up + 1.6);
 }

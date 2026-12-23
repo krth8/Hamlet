@@ -6,7 +6,7 @@ import { EDGE, samp, H, W, tilesNear } from '../core/grid';
 import type { Fun, Pt, Stroke, Tree } from '../core/types';
 import { st } from '../core/village';
 import { CAMP, JETTY, MAYPOLE, STAGE, from, moor, plot, rim } from '../core/fun';
-import { grown, outline, within } from '../core/yards';
+import { STONES, grown, outline, within } from '../core/yards';
 import { TREE } from '../generators/style';
 import { spans } from '../generators/bridge';
 import { stands } from '../generators/trees';
@@ -111,9 +111,11 @@ const circle = (x: number, z: number, r: number) =>
   upTo(33).map((i): Pt => [x + Math.cos((i / 32) * 6.2832) * r, z + Math.sin((i / 32) * 6.2832) * r]);
 
 function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' | 'walls', f: Stroke, n: number): Thing {
+  const all = upTo(n);
   return {
     tool,
-    kinds: upTo(n),
+    // a fence is made into another fence, and a field into something else that grows
+    kinds: tool === 'farm' ? all.filter((k) => k > STONES === (f.k ?? 0) > STONES) : all,
     now: () => f.k ?? 0,
     set(k, born) {
       if (k) f.k = k;

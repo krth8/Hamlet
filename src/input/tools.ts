@@ -20,19 +20,7 @@ import type { Hit } from './pick';
 import { TREES, covers, settleAt, thingAt, type Thing } from './things';
 
 export type ToolName =
-  | 'look'
-  | 'land'
-  | 'stream'
-  | 'bridge'
-  | 'path'
-  | 'house'
-  | 'tower'
-  | 'farm'
-  | 'barn'
-  | 'fun'
-  | 'tree'
-  | 'lamp'
-  | 'erase';
+  'look' | 'land' | 'stream' | 'bridge' | 'path' | 'house' | 'tower' | 'farm' | 'fun' | 'tree' | 'lamp' | 'erase';
 /** What stands together in the toolbar, and the tools in each */
 export const GROUPS = {
   look: ['look'],
@@ -40,7 +28,8 @@ export const GROUPS = {
   roads: ['path', 'bridge', 'lamp'],
   houses: ['house'],
   castle: ['tower'],
-  farm: ['farm', 'barn', 'fun'],
+  farm: ['farm'],
+  fun: ['fun'],
   erase: ['erase'],
 } satisfies Record<string, ToolName[]>;
 export type Group = keyof typeof GROUPS;
@@ -51,12 +40,17 @@ export const tool = { name: 'land' as ToolName, mode: 'up' as SculptMode, size: 
 export const kinds: Partial<Record<ToolName, number>> = {};
 /** What new houses are used for, see core/uses. Left open, it is whatever suits the place. */
 export const trade: { use?: number } = {};
-/** Among the kinds of castle building in KINDS, after the two walls */
-const ROUND = 2,
-  GREAT = 3;
+/** What castles are built of */
+export const castle = { wood: false };
+/** What there is in a castle: walls, and after them round towers and the great one */
+const ROUND = 1,
+  GREAT = 2;
 const kind = () => kinds[tool.name] ?? 0;
 /** Left out when it is the ordinary one, to keep saves small */
-const chosen = () => (kind() ? { k: kind() } : {});
+const chosen = () => {
+  const k = tool.name === 'tower' ? +castle.wood : kind();
+  return k ? { k } : {};
+};
 
 /** One press-drag-release. `end` returns false when nothing was changed, and then the undo mark is dropped. */
 export interface Action {
@@ -117,8 +111,8 @@ const styleAt = (x: number, z: number) =>
   (tool.name === 'house' && kind() ? kind() - 1 : undefined) ?? neighbour(x, z, 12)?.k ?? localStyle(x, z);
 
 function drawHouse(q0: Hit, great = false): Action {
-  const barn = tool.name === 'barn',
-    use = great ? KEEP : barn ? BARN : trade.use;
+  const use = great ? KEEP : trade.use,
+    barn = use === BARN;
   // close to another house, line up with it so the two can grow together
   const next = neighbour(q0.x, q0.z, 2.5),
     square = Math.PI / 2,
@@ -137,7 +131,7 @@ function drawHouse(q0: Hit, great = false): Action {
     n: 1,
     s: seed(),
     c: color(),
-    k: great ? 1 : styleAt(q0.x, q0.z),
+    k: great ? (castle.wood ? LOGS : 1) : styleAt(q0.x, q0.z),
     ...(use === undefined ? {} : { u: use }),
     // just a house until it is let go of
     t: 0,
@@ -179,7 +173,10 @@ function drawHouse(q0: Hit, great = false): Action {
   };
 }
 
+/** The style of log houses, which wooden castles are built in too */
+const LOGS = 2;
 function drawTower(q0: Hit): Action {
+  const near = styleAt(q0.x, q0.z);
   const h: House = {
     x: q0.x,
     z: q0.z,
@@ -190,7 +187,7 @@ function drawTower(q0: Hit): Action {
     n: 2,
     s: seed(),
     c: color(),
-    k: styleAt(q0.x, q0.z),
+    k: castle.wood ? LOGS : near === LOGS ? 1 : near,
     y: 0,
     born: now(),
   };
@@ -412,7 +409,7 @@ function draw(q0: Hit, list: Stroke[], ui: Feedback, isBridge: boolean): Action 
 }
 
 /** Does this tool take hold of a house that is there already? A wall may well start at one. */
-export const grabs = () => tool.name === 'house' || tool.name === 'barn' || (tool.name === 'tower' && kind() >= ROUND);
+export const grabs = () => tool.name === 'house' || (tool.name === 'tower' && kind() >= ROUND);
 
 /** Start the current tool at a point. Null means the press should turn the camera instead. */
 export function begin(q: Hit, ui: Feedback): Action | null {
@@ -435,7 +432,6 @@ export function begin(q: Hit, ui: Feedback): Action | null {
     case 'land':
       return land(q);
     case 'house':
-    case 'barn':
       return drawHouse(q);
     case 'tower':
       return kind() === ROUND ? drawTower(q) : kind() === GREAT ? drawHouse(q, true) : draw(q, st.walls, ui, false);

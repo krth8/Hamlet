@@ -1,0 +1,126 @@
+import { FENCE, FIELD, GARDEN, ORCHARD } from '../core/yards';
+import { BARN, CHAPEL, HOME, MILL } from '../core/uses';
+import type { SculptMode } from '../core/sculpt';
+import { castle, kinds, tool, trade, type Group, type ToolName } from '../input/tools';
+import { AUTO, KINDS, MODES, TOOLS, USES, type Item } from './icons';
+import { PICTURES as P } from './pictures';
+
+/** Something to choose: its name, its picture, whether it is chosen, and how to choose it */
+export interface Choice {
+  item: Item;
+  on: boolean;
+  pick(): void;
+}
+/** What a builder makes, and what the chosen one of these can be made of. All are drawn in the chosen material. */
+export interface Shelf {
+  things: Choice[];
+  made: Choice[];
+}
+/** The materials of houses, in the order of STYLES */
+export const MADE: Item[] = [
+  ['Timber frame', P.ofFrame],
+  ['Stone', P.ofStone],
+  ['Logs', P.ofWood],
+];
+const HOUSES = [P.timbered, P.stony, P.logged],
+  /** these are buildings of their own, and the others are known by what is made there */
+  BUILT: Record<number, string[]> = {
+    [HOME]: HOUSES,
+    [BARN]: [P.barn, P.stoneBarn, P.logBarn],
+    [MILL]: [P.mill, P.stoneMill, P.logMill],
+    [CHAPEL]: [P.chapel, P.stoneChapel, P.logChapel],
+  };
+/** What houses are used for, drawn in a style */
+export const uses = (style: number): [use: number, item: Item][] =>
+  USES.map(([u, name, icon]) => [u, [name, BUILT[u]?.[style] ?? icon]]);
+
+const CASTLE: [name: string, stone: string, wood: string][] = [
+  ['Castle wall', P.wall, P.palisade],
+  ['Tower', P.tower, P.woodTower],
+  ['Great tower', P.keep, P.woodKeep],
+];
+
+const use = (t: ToolName) => void (tool.name = t),
+  /** a kind of what a tool makes */
+  kindsOf = (t: ToolName, list = KINDS[t]!): Choice[] =>
+    list.map((item, k) => ({ item, on: (kinds[t] ?? 0) === k, pick: () => void (kinds[t] = k) })),
+  /** a tool, in the picture of the kind it makes now */
+  toolAs = (t: ToolName): Choice => ({
+    item: [TOOLS[t][0], KINDS[t]![kinds[t] ?? 0]![1]],
+    on: tool.name === t,
+    pick: () => use(t),
+  });
+/** The fence that was made last, to come back to after a field */
+let fence = 0;
+
+export function shelf(g: Group): Shelf {
+  const t = tool.name;
+  switch (g) {
+    case 'land':
+      return {
+        things: [
+          ...(Object.entries(MODES) as [SculptMode, Item][]).map(([k, item]) => ({
+            item,
+            on: t === 'land' && tool.mode === k,
+            pick() {
+              use('land');
+              tool.mode = k;
+            },
+          })),
+          toolAs('stream'),
+          toolAs('tree'),
+        ],
+        made: t === 'land' ? [] : kindsOf(t),
+      };
+    case 'roads': {
+      const made = kindsOf(t);
+      // a bridge is of stone or wood
+      if (t === 'bridge') made.forEach((c, k) => (c.item = [c.item[0], [AUTO(P.ofStone), P.ofStone, P.ofWood][k]!]));
+      return { things: (['path', 'bridge', 'lamp'] as const).map(toolAs), made };
+    }
+    case 'houses': {
+      const k = kinds.house ?? 0,
+        style = Math.max(0, k - 1);
+      return {
+        things: [
+          {
+            item: ['Whatever suits the place', AUTO(HOUSES[style]!)],
+            on: trade.use === undefined,
+            pick: () => void delete trade.use,
+          },
+          ...uses(style).map(([u, item]): Choice => ({ item, on: trade.use === u, pick: () => void (trade.use = u) })),
+        ],
+        made: kindsOf('house', [['Like the neighbours', AUTO(P.ofFrame)], ...MADE]),
+      };
+    }
+    case 'castle':
+      return {
+        things: CASTLE.map(([name, ...by], k) => ({
+          item: [name, by[+castle.wood]!],
+          on: (kinds.tower ?? 0) === k,
+          pick: () => void (kinds.tower = k),
+        })),
+        made: [MADE[1]!, MADE[2]!].map((item, k) => ({
+          item,
+          on: +castle.wood === k,
+          pick: () => void (castle.wood = !!k),
+        })),
+      };
+    case 'farm': {
+      const now = kinds.farm ?? 0,
+        list = KINDS.farm!;
+      if (now < FIELD) fence = now;
+      return {
+        things: [
+          { item: ['Fence', list[fence]![1]], on: now < FIELD, pick: () => void (kinds.farm = fence) },
+          ...kindsOf('farm').filter((_, k) => k === FIELD || k === ORCHARD || k === GARDEN),
+        ],
+        made: now < FIELD ? kindsOf('farm').slice(FENCE, FIELD) : [],
+      };
+    }
+    case 'fun':
+      return { things: kindsOf('fun'), made: [] };
+    default:
+      return { things: [], made: [] };
+  }
+}
