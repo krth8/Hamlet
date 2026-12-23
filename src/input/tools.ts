@@ -2,7 +2,8 @@ import { round, rub } from '../core/bend';
 import { curve } from '../core/curves';
 import { treeId, woodsOf } from '../core/forest';
 import { B, EDGE, H, W, pathAt, samp, tilesNear } from '../core/grid';
-import { hauntLamp, lay, release, sigh, wraith, type Need } from './wraith';
+import { fitHouse, fitLine, levelOf } from './fits';
+import { hauntHouse, hauntLamp, hauntLine, lay, release, sigh, wraith, type Need } from './wraith';
 import { clamp, noise } from '../core/math';
 import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
@@ -91,6 +92,42 @@ const seed = () => Math.floor(Math.random() * 1e6);
 const color = () => Math.floor(Math.random() * 4);
 const change = () => void (run.dirty = true);
 
+/** Something new that is in the village only while it can be where it is held, and is a ghost there otherwise */
+function newcomer<K extends 'houses' | 'bridges' | 'paths' | 'streams' | 'yards' | 'walls' | 'fun' | 'lamps'>(
+  key: K,
+  it: (typeof st)[K][number],
+  ui: Feedback,
+) {
+  const out = () => void ((st[key] as object[]) = (st[key] as object[]).filter((o) => o !== it));
+  let stands = false;
+  return {
+    put(fits: boolean) {
+      if (fits) lay();
+      if (fits && !stands) (st[key] as object[]).push(it);
+      if (!fits && stands) out();
+      if (fits || stands) change();
+      stands = fits;
+    },
+    /** let go of: is it there to stay? */
+    settle() {
+      if (!stands && wraith) ui.no(LACKS[wraith.need]);
+      release();
+      return stands;
+    },
+    cancel() {
+      lay();
+      out();
+      change();
+    },
+  };
+}
+/** Shows a house in red where it cannot stand. True when it can. */
+export function tryHouse(h: House): boolean {
+  const need = fitHouse(h);
+  if (need) hauntHouse(h, need, levelOf(h), (o) => !fitHouse(o));
+  return !need;
+}
+
 function land(q: Hit): Action {
   const level = samp(B, q.x, q.z);
   let held = 0;
@@ -124,7 +161,7 @@ function neighbour(x: number, z: number, reach: number) {
 const styleAt = (x: number, z: number) =>
   (tool.name === 'house' && kind() ? kind() - 1 : undefined) ?? neighbour(x, z, 12)?.k ?? localStyle(x, z);
 
-function drawHouse(q0: Hit, great = false): Action {
+function drawHouse(q0: Hit, ui: Feedback, great = false): Action {
   const use = great ? KEEP : trade.use,
     barn = use === BARN;
   // close to another house, line up with it so the two can grow together
@@ -154,6 +191,7 @@ function drawHouse(q0: Hit, great = false): Action {
   // a barn is bigger than a cottage
   if (great || barn) [h.w, h.d] = great ? [5.4, 5] : [6.4, 4];
   if (great) h.n = 3;
+  const it = newcomer('houses', h, ui);
   let placed = false;
   return {
     move(q) {
@@ -162,7 +200,6 @@ function drawHouse(q0: Hit, great = false): Action {
         u = c * dx - s * dz,
         v = s * dx + c * dz;
       if (!placed && Math.hypot(u, v) < 0.8) return;
-      if (!placed) st.houses.push(h);
       placed = true;
       const least = great ? 3.6 : 2.2,
         w = clamp(Math.abs(u), least, 9),
@@ -173,21 +210,23 @@ function drawHouse(q0: Hit, great = false): Action {
       h.z = q0.z - s * mu + c * mv;
       h.w = w;
       h.d = d;
-      change();
+      it.put(tryHouse(h));
     },
     end() {
-      if (!placed) st.houses.push(h);
+      if (!placed) it.put(tryHouse(h));
+      if (!it.settle()) return false;
       h.t = suit(h);
       // it goes up when its size is settled
       h.born = now();
       return true;
     },
+    cancel: it.cancel,
   };
 }
 
 /** The style of log houses, which wooden castles are built in too */
 const LOGS = 2;
-function drawTower(q0: Hit): Action {
+function drawTower(q0: Hit, ui: Feedback): Action {
   const near = styleAt(q0.x, q0.z);
   const h: House = {
     x: q0.x,
@@ -203,8 +242,8 @@ function drawTower(q0: Hit): Action {
     y: 0,
     born: now(),
   };
-  st.houses.push(h);
-  change();
+  const it = newcomer('houses', h, ui);
+  it.put(tryHouse(h));
   let pulled = false;
   return {
     move(q, moved) {
@@ -213,30 +252,42 @@ function drawTower(q0: Hit): Action {
       h.r = clamp(Math.hypot(q.x - q0.x, q.z - q0.z), 1.1, 3);
       // whole while it is pulled at, and up from the ground once let go of
       h.born = undefined;
-      change();
+      it.put(tryHouse(h));
     },
     end() {
       if (pulled) h.born = now();
-      return true;
+      return it.settle();
     },
+    cancel: it.cancel,
   };
 }
 
 function grab(h: House, q0: Hit, ui: Feedback): Action {
   const ox = h.x - q0.x,
     oz = h.z - q0.z;
-  let moving = false;
+  // one that stands where none should is left to be moved any way at all
+  const free = !!fitHouse(h);
+  let moving = false,
+    went = false;
   return {
     move(q, moved) {
       moving ||= moved > 10;
       if (!moving) return;
-      h.x = clamp(q.x + ox, -EDGE, EDGE);
-      h.z = clamp(q.z + oz, -EDGE, EDGE);
+      const x = clamp(q.x + ox, -EDGE, EDGE),
+        z = clamp(q.z + oz, -EDGE, EDGE);
+      // it stays where it last could be, and only its ghost goes on
+      if (!free && !tryHouse({ ...h, x, z })) return;
+      lay();
+      h.x = x;
+      h.z = z;
+      went = true;
       change();
     },
     end() {
       if (!moving) ui.select(h);
-      return moving;
+      if (wraith) ui.no(LACKS[wraith.need]);
+      release();
+      return went;
     },
   };
 }
@@ -297,32 +348,15 @@ function hang(q0: Hit, ui: Feedback): Action | null {
     return { end: () => false };
   }
   const l: Lamp = { x: q0.x, z: q0.z, s: seed(), ...chosen(), born: now() };
-  let stands = false;
+  const it = newcomer('lamps', l, ui);
   const put = (q: Hit) => {
-    const was = stands;
-    stands = dry(q);
     l.x = q.x;
     l.z = q.z;
-    if (stands) lay();
-    else hauntLamp(l, q.h ? 'room' : 'land');
-    if (stands && !was) st.lamps.push(l);
-    if (!stands && was) st.lamps = st.lamps.filter((o) => o !== l);
-    if (stands || was) change();
+    if (!dry(q)) hauntLamp(l, q.h ? 'room' : 'land');
+    it.put(dry(q));
   };
   put(q0);
-  return {
-    move: put,
-    end() {
-      if (!stands && wraith) ui.no(LACKS[wraith.need]);
-      release();
-      return stands;
-    },
-    cancel() {
-      lay();
-      st.lamps = st.lamps.filter((o) => o !== l);
-      change();
-    },
-  };
+  return { move: put, end: it.settle, cancel: it.cancel };
 }
 
 function pitch(q0: Hit, ui: Feedback): Action {
@@ -337,29 +371,10 @@ function pitch(q0: Hit, ui: Feedback): Action {
       born: now(),
     },
     turn = Math.round(ct.yaw / (Math.PI / 12)) * (Math.PI / 12);
-  /** in the village, or only a ghost where the finger is */
-  let stands = false;
-  const put = (q: Hit) => {
-    const was = stands;
-    stands = tryAt(f, q.x, q.z, turn);
-    if (stands && !was) st.fun.push(f);
-    if (!stands && was) st.fun = st.fun.filter((o) => o !== f);
-    if (stands || was) change();
-  };
+  const it = newcomer('fun', f, ui),
+    put = (q: Hit) => it.put(tryAt(f, q.x, q.z, turn));
   put(q0);
-  return {
-    move: put,
-    end() {
-      if (!stands && wraith) ui.no(LACKS[wraith.need]);
-      release();
-      return stands;
-    },
-    cancel() {
-      lay();
-      st.fun = st.fun.filter((o) => o !== f);
-      change();
-    },
-  };
+  return { move: put, end: it.settle, cancel: it.cancel };
 }
 /** Only spoken, for the sign shows it */
 const LACKS: Record<Need, string> = {
@@ -369,6 +384,9 @@ const LACKS: Record<Need, string> = {
   trees: 'A logging camp needs a wood close by.',
   land: 'That needs dry land.',
   room: 'There is no room for that here.',
+  shore: 'A house over water has to be near the shore.',
+  level: 'That is too steep for a house.',
+  banks: 'A bridge goes from one bank to the other.',
 };
 
 /** Lines that can be rubbed out bit by bit, topmost first, and how wide they are to the finger */
@@ -446,10 +464,11 @@ function erase(q0: Hit): Action {
   return { move: wipe, end: () => removed > 0 };
 }
 
-function draw(q0: Hit, list: Stroke[], ui: Feedback, isBridge: boolean): Action {
-  const stops = list === st.paths || list === st.yards;
+function draw(q0: Hit, key: 'streams' | 'paths' | 'yards' | 'walls' | 'bridges', ui: Feedback): Action {
+  const stops = key === 'paths' || key === 'yards';
   const f: Stroke = { p: [(stops && q0.wall) || [q0.x, q0.z]], s: seed(), ...chosen(), born: -99 };
-  let placed = false;
+  const it = newcomer(key, f, ui);
+  let drawn = false;
   return {
     move(q) {
       const l = f.p[f.p.length - 1]!,
@@ -457,23 +476,21 @@ function draw(q0: Hit, list: Stroke[], ui: Feedback, isBridge: boolean): Action 
         [x, z] = (stops && q.wall) || [q.x, q.z];
       if (Math.hypot(x - l[0], z - l[1]) < 0.7) return;
       f.p.push([x, z]);
-      if (!placed) list.push(f);
-      placed = true;
-      change();
+      drawn = true;
+      // a bridge is red until it has reached the other side
+      const need = fitLine(key, f);
+      if (need) hauntLine(key, f, need);
+      it.put(!need);
     },
     end() {
-      if (placed && isBridge && curve(f.p, 0.34).length < 4) {
-        list.splice(list.indexOf(f), 1);
-        placed = false;
-        change();
-        ui.no('Draw a longer bridge.');
-      }
       f.born = now();
+      if (drawn) return it.settle();
       // a tap draws nothing, but may be meant for one that is there
-      const old = placed ? null : thingAt(q0);
+      const old = thingAt(q0);
       if (old && groupOf(old.tool) === groupOf(tool.name)) ui.choose(old);
-      return placed;
+      return false;
     },
+    cancel: it.cancel,
   };
 }
 
@@ -501,9 +518,9 @@ export function begin(q: Hit, ui: Feedback): Action | null {
     case 'land':
       return land(q);
     case 'house':
-      return drawHouse(q);
+      return drawHouse(q, ui);
     case 'tower':
-      return kind() === ROUND ? drawTower(q) : kind() === GREAT ? drawHouse(q, true) : draw(q, st.walls, ui, false);
+      return kind() === ROUND ? drawTower(q, ui) : kind() === GREAT ? drawHouse(q, ui, true) : draw(q, 'walls', ui);
     case 'tree':
       return plant(q);
     case 'lamp':
@@ -514,13 +531,13 @@ export function begin(q: Hit, ui: Feedback): Action | null {
     case 'erase':
       return erase(q);
     case 'stream':
-      return draw(q, st.streams, ui, false);
+      return draw(q, 'streams', ui);
     case 'path':
-      return draw(q, st.paths, ui, false);
+      return draw(q, 'paths', ui);
     case 'farm':
-      return draw(q, st.yards, ui, false);
+      return draw(q, 'yards', ui);
     case 'bridge':
-      return draw(q, st.bridges, ui, true);
+      return draw(q, 'bridges', ui);
   }
 }
 

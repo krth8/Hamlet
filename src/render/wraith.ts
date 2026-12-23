@@ -4,7 +4,7 @@ import { dim, wraith } from '../input/wraith';
 import { floorAt } from '../world/roads';
 import { scene } from './stage';
 
-const MOST = 700,
+const MOST = 1500,
   RED = '#c93a2b',
   GREEN = '#6fae3f',
   STEPS = 64;

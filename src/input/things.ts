@@ -22,7 +22,8 @@ import {
   rim,
 } from '../core/fun';
 import { harbour } from '../world/waters';
-import { haunt, lay, type Need } from './wraith';
+import { fitLine } from './fits';
+import { haunt, hauntLine, lay, type Need } from './wraith';
 import { STONES, grown, outline, within } from '../core/yards';
 import { TREE } from '../generators/style';
 import { spans } from '../generators/bridge';
@@ -129,6 +130,23 @@ const circle = (x: number, z: number, r: number) =>
 
 function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' | 'walls', f: Stroke, n: number): Thing {
   const all = upTo(n);
+  /** It keeps the last shape that could be, and only a ghost follows the finger further. */
+  const fitting = (g: Grip): Grip => ({
+    ...g,
+    pull() {
+      const go = g.pull(),
+        free = !!fitLine(key, f);
+      return (...by) => {
+        const was = f.p;
+        go(...by);
+        const need = free ? null : fitLine(key, f);
+        if (need) {
+          hauntLine(key, f, need);
+          f.p = was;
+        } else lay();
+      };
+    },
+  });
   return {
     tool,
     // a fence is made into another fence, and a field into something else that grows
@@ -148,11 +166,11 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
         { u, far } = nearestOn(p, x, z);
       if (far > reach) return null;
       if (tool === 'bridge')
-        return bender(f, tool, u < 0.25 ? 0 : u > 0.75 ? 1 : 0.5, Math.abs(u - 0.5) > 0.25 ? 1 : 0.5);
-      return bender(f, tool, u, Math.min(0.5, GAP / Math.max(1, p.length * 0.5)));
+        return fitting(bender(f, tool, u < 0.25 ? 0 : u > 0.75 ? 1 : 0.5, Math.abs(u - 0.5) > 0.25 ? 1 : 0.5));
+      return fitting(bender(f, tool, u, Math.min(0.5, GAP / Math.max(1, p.length * 0.5))));
     },
     grips: () => [
-      ...bends(f, tool),
+      ...bends(f, tool).map(fitting),
       ...(tool === 'bridge' ? [widen(f, () => f.p, 0.5, 0.72), arch(f, () => f.p)] : []),
       ...(tool === 'stream' ? [widen(f, () => f.p, 0.4, [1, 0.6, 2][f.k ?? 0]!)] : []),
     ],

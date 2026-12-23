@@ -183,6 +183,9 @@ export const NEEDS: Record<Need | 'no', Item> = {
   trees: ['Needs a wood', P.pines],
   land: ['Needs dry land', P.meadow],
   room: ['No room here', P.timbered],
+  shore: ['Needs the shore', P.shore],
+  level: ['Too steep', P.steep],
+  banks: ['Needs a bank on both sides', P.banks],
   no: [
     'No',
     disc(16, 16, 14, '#c93a2b') + p('M10 10 22 22M22 10 10 22', 'none', 'stroke="#fbf3df" stroke-width="4.5"'),

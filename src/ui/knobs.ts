@@ -11,6 +11,9 @@ import { level } from '../input/pick';
 import { showOutline } from '../input/ring';
 import { cam } from '../render/stage';
 import { run } from '../state';
+import { fitHouse } from '../input/fits';
+import { tryHouse } from '../input/tools';
+import { lay, release } from '../input/wraith';
 import { HANDLES, svg } from './icons';
 
 /** Handles around the chosen house: one on each wall, one on the roof and one that turns it. */
@@ -90,7 +93,16 @@ export function startKnobs(changed: () => void) {
   const dirty = () => void (run.dirty = true);
   for (const b of box().children as unknown as HTMLElement[]) {
     const s = b.dataset.s!;
-    let drag: { id: number; was: string; y: number; n: number; floor: number; a: number; from: number } | null = null;
+    let drag: {
+      id: number;
+      was: string;
+      y: number;
+      n: number;
+      floor: number;
+      a: number;
+      from: number;
+      free: boolean;
+    } | null = null;
     /** The angle of the pointer around the middle of the house */
     const around = (e: PointerEvent, h: House) => {
       const p = level(e, h.y);
@@ -113,11 +125,13 @@ export function startKnobs(changed: () => void) {
         floor: low && high ? Math.max(14, low[1] - high[1]) : 40,
         a: h.a,
         from: around(e, h) ?? 0,
+        free: !!fitHouse(h),
       };
     };
     b.onpointermove = (e) => {
       const h = house;
       if (!h || drag?.id !== e.pointerId) return;
+      const { x, z, a, w, d, r } = h;
       if (s === 'top') {
         const n = clamp(drag.n + Math.round((drag.y - e.clientY) / drag.floor), 1, FLOORS);
         if (n === h.n) return;
@@ -134,10 +148,14 @@ export function startKnobs(changed: () => void) {
           out = [v, u, -v, -u][+s]! - 0.9;
         stretch(h, +s, Math.round(out * 10) / 10);
       }
+      // it keeps the last shape that there was room for
+      if (s !== 'top' && !drag.free && !tryHouse(h)) Object.assign(h, { x, z, a, w, d, r });
+      else lay();
       dirty();
     };
     const end = (e: PointerEvent) => {
       if (drag?.id !== e.pointerId) return;
+      release();
       const same = !house || shape(house) === drag.was;
       drag = null;
       if (same) return unmark();

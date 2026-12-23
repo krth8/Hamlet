@@ -1920,6 +1920,53 @@ function cliff() {
   box(0.7, 1.4, 0, 0.5, 0.5, 1.1, STONE, M);
   box(-1.2, -0.7, 0, 0.36, 0.6, 1, STONE, M);
 }
+/** A house held level on a hillside, where it does not reach the ground */
+function steep() {
+  poly(
+    [
+      [-2, 0, 1.4],
+      [2, 0, 1.4],
+      [2, 2.6, 1.4],
+      [-2, 0.3, 1.4],
+    ],
+    SOIL,
+  );
+  poly(
+    [
+      [-2, 0.3, 1.4],
+      [2, 2.6, 1.4],
+      [2, 2.6, -1.4],
+      [-2, 0.3, -1.4],
+    ],
+    GRASS,
+  );
+  poly(
+    [
+      [2, 0, 1.4],
+      [2, 0, -1.4],
+      [2, 2.6, -1.4],
+      [2, 2.6, 1.4],
+    ],
+    dark(SOIL),
+  );
+}
+/** Water with land on both sides of it */
+function banks() {
+  box(-2.3, 2.3, -0.7, -0.35, -1.5, 1.5, WATER);
+  box(-2.3, -1, -0.7, 0.35, -1.5, 1.5, GRASS);
+  box(1, 2.3, -0.7, 0.35, -1.5, 1.5, GRASS);
+  for (const x of [-1.6, 1.6]) {
+    rod(
+      [
+        [x, 0.35, 0],
+        [x, 1.6, 0],
+      ],
+      SOIL,
+      3,
+    );
+    ball([x, 1.65, 0], 0.3, RED, M);
+  }
+}
 function meadow() {
   ground();
   for (const [x, z, c] of [
@@ -1943,6 +1990,8 @@ export const PICTURES = {
   shore: picture(shore, 24, 30),
   cliff: picture(cliff, 30, 22),
   meadow: picture(meadow, 36, 34),
+  steep: picture(steep, 24, 16),
+  banks: picture(banks, 30, 26),
   hills: picture(hills),
   stream: picture(stream(0.6), 40, 42),
   brook: picture(stream(0.32), 40, 42),

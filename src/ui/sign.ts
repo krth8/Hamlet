@@ -8,7 +8,7 @@ let shown: Need | null = null;
 export function placeSign() {
   const w = wraith,
     e = box(),
-    p = w && project(w.at[0], w.at[1] + (w.parts.length ? 2.9 : 0.8), w.at[2]);
+    p = w && project(w.at[0], w.at[1] + w.top + 1, w.at[2]);
   e.hidden = !p;
   if (!w || !p) return void (shown = null);
   if (shown !== w.need) {

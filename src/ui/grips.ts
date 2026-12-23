@@ -7,7 +7,7 @@ import type { Action } from '../input/tools';
 import { run } from '../state';
 import { HANDLES, svg } from './icons';
 import { project } from './knobs';
-import { release } from '../input/wraith';
+import { lay, release } from '../input/wraith';
 
 /** Handles on whatever is chosen that is not a house */
 const box = () => document.getElementById('grips')!;
@@ -75,11 +75,13 @@ export function pullLine(x: number, z: number): Action | null {
       run.dirty = true;
     },
     end() {
+      release();
       if (moved && thing === t) holdThing(t);
       return moved;
     },
     cancel() {
       go(0, 0, 0);
+      lay();
       run.dirty = true;
       if (thing === t) holdThing(t);
     },
