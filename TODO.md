@@ -17,7 +17,7 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 To try changes on the tablet before they are out: `adb reverse tcp:5200 tcp:5200`, `npm run dev -- --port 5200` and
 open `http://localhost:5200/`. That address has its own localStorage, so put a copy of the village there.
 
-Already in place: at most 60 frames a second on touch (`src/core/pace.ts`), half rate when idle, lower resolution when it
+Already in place: about 60 frames a second, or 72 where the screen does 144 (`src/core/pace.ts`), half rate when idle, lower resolution when it
 is slow (`adapt` in `src/main.ts`), three levels of detail (`src/lod.ts`).
 
 ## Next
