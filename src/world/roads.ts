@@ -17,8 +17,10 @@ interface Node {
   z: number;
   /** `rough`: stairs or planks, which no horse will go on */
   to: [node: number, length: number, rough: boolean][];
-  /** which part of the net it is in. Between different parts there is no way. */
+  /** which part of the net it is in. Between different parts there is no way to ride, */
   net: number;
+  /** but there may be one on foot, over the grass. This is the same for all that can be walked to. */
+  land: number;
 }
 /** Somewhere to go */
 export interface Spot {
@@ -94,8 +96,14 @@ export function clear([a, b]: Pt, [c, d]: Pt) {
   return true;
 }
 
+/** The same with some room on both sides, for those who come in a flock or cut a corner */
+function roomy(a: Pt, b: Pt) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+    [u, v] = [((b[1] - a[1]) / l) * 0.45, ((a[0] - b[0]) / l) * 0.45];
+  return [0, 1, -1].every((e) => clear([a[0] + u * e, a[1] + v * e], [b[0] + u * e, b[1] + v * e]));
+}
 /** Ground a horse can walk on, straight from one point to another */
-function gentle([a, b]: Pt, [c, d]: Pt) {
+export function gentle([a, b]: Pt, [c, d]: Pt) {
   const l = Math.hypot(c - a, d - b),
     n = Math.max(1, Math.round(l / 0.6));
   let y = floorAt(a, b);
@@ -206,7 +214,7 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
         if (shut) return void (last = -1);
         const i = nodes.length,
           end = k === 0 || k === p.length - 1;
-        nodes.push({ x, z, to: [], net: -1 });
+        nodes.push({ x, z, to: [], net: -1, land: -1 });
         if (last >= 0) link(last, i, strokes === st.paths && f.k === 3);
         // other paths, or the same one further back
         const others = close
@@ -229,29 +237,33 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
     }
     const [u, v] = way,
       from: Pt = [x - u * 0.8, z - v * 0.8],
-      near = close
+      by = close
         .near(...from, 14)
         .sort((a, b) => Math.hypot(a.x - from[0], a.z - from[1]) - Math.hypot(b.x - from[0], b.z - from[1]))
         .filter((_, i) => i < 6 || i % 8 === 0)
-        .slice(0, 16)
-        .find((n) => clear(from, [n.x, n.z])),
+        .slice(0, 16),
+      near = by.find((n) => roomy(from, [n.x, n.z])) ?? by.find((n) => clear(from, [n.x, n.z])),
       i = nodes.length;
-    for (const [q, w] of [from, [x + u, z + v]] as Pt[]) nodes.push({ x: q, z: w, to: [], net: -1 });
+    for (const [q, w] of [from, [x + u, z + v]] as Pt[]) nodes.push({ x: q, z: w, to: [], net: -1, land: -1 });
     link(i, i + 1);
     if (near) link(near.i, i);
     for (const k of [i, i + 1]) close.add(Object.assign(nodes[k]!, { i: k, gate: true }));
   }
-  nodes.forEach((n, i) => {
-    if (n.net >= 0) return;
-    const all = [i];
-    n.net = i;
-    for (const a of all)
-      for (const [b] of nodes[a]!.to)
-        if (nodes[b]!.net < 0) {
-          nodes[b]!.net = i;
-          all.push(b);
-        }
-  });
+  const label = (as: 'net' | 'land') =>
+    nodes.forEach((n, i) => {
+      if (n[as] >= 0) return;
+      const all = [i];
+      n[as] = i;
+      for (const a of all)
+        for (const [b] of nodes[a]!.to)
+          if (nodes[b]![as] < 0) {
+            nodes[b]![as] = i;
+            all.push(b);
+          }
+    });
+  label('net');
+  across();
+  label('land');
   doors = st.houses.flatMap((h) => {
     const p = plans.get(h.s);
     if (!p) return [];
@@ -259,9 +271,44 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
       const half = (s % 2 ? p.w : p.d) / 2,
         b = body(h, p),
         [x, z] = world(b, ...offSide(s, u, edgeOf(p, s) + 0.55));
-      return { ...spot(x, z), into: world(b, ...offSide(s, u, half - 0.25)), h };
+      return { ...spot(x, z, 26), into: world(b, ...offSide(s, u, half - 0.25)), h };
     });
   });
+}
+/** From one part of the net to the next nearest ones, over the grass. No road, so it is on foot only. */
+function across() {
+  const size = new Map<number, number>();
+  for (const n of nodes) size.set(n.net, (size.get(n.net) ?? 0) + 1);
+  if (size.size < 2) return;
+  const main = [...size].reduce((a, b) => (b[1] > a[1] ? b : a))[0],
+    pairs = new Map<string, [d: number, i: number, j: number][]>();
+  nodes.forEach((n, i) => {
+    if (n.net === main || (i % 5 && n.to.length > 1)) return;
+    const best = new Map<number, [number, number, number]>();
+    for (const o of close.near(n.x, n.z, 26)) {
+      const d = Math.hypot(o.x - n.x, o.z - n.z);
+      if (o.net !== n.net && d < (best.get(o.net)?.[0] ?? 1e9)) best.set(o.net, [d, i, o.i]);
+    }
+    for (const [to, way] of best) {
+      const k = Math.min(to, n.net) + ',' + Math.max(to, n.net);
+      if (pairs.has(k)) pairs.get(k)!.push(way);
+      else pairs.set(k, [way]);
+    }
+  });
+  for (const l of pairs.values()) {
+    const found = l
+      .sort((a, b) => a[0] - b[0])
+      .slice(0, 10)
+      .find(([, i, j]) => {
+        const [a, b]: Pt[] = [i, j].map((k): Pt => [nodes[k]!.x, nodes[k]!.z]);
+        return roomy(a!, b!) && gentle(a!, b!);
+      });
+    if (!found) continue;
+    const [d, i, j] = found;
+    // as rough as stairs, and a little more
+    nodes[i]!.to.push([j, d * (GRASS / 1.5), true]);
+    nodes[j]!.to.push([i, d * (GRASS / 1.5), true]);
+  }
 }
 /** How far it is to the walls of a house. One can be under its roof without being in it. */
 export const toWall = (h: House, x: number, z: number) => {
@@ -285,17 +332,30 @@ export function spot(x: number, z: number, reach = 14): Spot {
   return { x, z, node: l.find(open)?.n.i ?? -1 };
 }
 export const net = (s: Spot) => (s.node < 0 ? -1 : nodes[s.node]!.net);
+/** Whether one can walk from one to the other, over the grass between their paths if need be */
+export const joined = (a: Spot, b: Spot) => a.node >= 0 && b.node >= 0 && nodes[a.node]!.land === nodes[b.node]!.land;
+/** A step in the grass is as long as so many on a path, and nobody walks further than this without one */
+const GRASS = 1.6,
+  ACROSS = 60;
 
 /**
- * The way from one spot to another along the paths, or straight over the grass when they are close. Null: no way.
+ * The way from one spot to another along the paths, or straight over the grass when they are a long way around. Null: no
+ * way.
  * On horseback stairs, steep slopes and planks are out of the question; on foot they are only a little longer.
  */
 export function route(from: Spot, to: Spot, ride = false): Pt[] | null {
-  const direct = Math.hypot(from.x - to.x, from.z - to.z);
-  if (direct < 9 && clear([from.x, from.z], [to.x, to.z]) && (!ride || gentle([from.x, from.z], [to.x, to.z])))
-    return [[to.x, to.z]];
-  if (net(from) < 0 || net(from) !== net(to)) return null;
-  if (ride) for (const s of [from, to]) if (!gentle([s.x, s.z], [nodes[s.node]!.x, nodes[s.node]!.z])) return null;
+  const a: Pt = [from.x, from.z],
+    b: Pt = [to.x, to.z],
+    direct = Math.hypot(a[0] - b[0], a[1] - b[1]),
+    // a short way up a bank is nothing to those on foot
+    open = direct < (ride ? 9 : ACROSS) && clear(a, b) && ((!ride && direct < 9) || gentle(a, b)),
+    straight: Pt[] | null = open ? [b] : null;
+  if (from.node < 0 || to.node < 0 || (ride ? net(from) !== net(to) : !joined(from, to))) return straight;
+  const legs = [from, to].reduce((s, q) => s + Math.hypot(q.x - nodes[q.node]!.x, q.z - nodes[q.node]!.z), 0),
+    /** no way along the paths may cost more than this, or the grass is better */
+    limit = open ? (direct - legs) * GRASS : Infinity;
+  if (limit <= 0 || (open && direct < 2)) return straight;
+  if (ride) for (const s of [from, to]) if (!gentle([s.x, s.z], [nodes[s.node]!.x, nodes[s.node]!.z])) return straight;
   // from the end to the beginning, so that the way comes out in order
   const goal = nodes[from.node]!,
     cost = new Map([[to.node, 0]]),
@@ -334,21 +394,26 @@ export function route(from: Spot, to: Spot, ride = false): Pt[] | null {
       if (rough && ride) continue;
       const c = cost.get(i)! + (rough ? d * 1.5 : d);
       if (c >= (cost.get(j) ?? 1e9)) continue;
+      const least = c + Math.hypot(nodes[j]!.x - goal.x, nodes[j]!.z - goal.z);
+      if (least > limit) continue;
       cost.set(j, c);
       next.set(j, i);
-      push([c + Math.hypot(nodes[j]!.x - goal.x, nodes[j]!.z - goal.z), j]);
+      push([least, j]);
     }
   }
-  if (from.node !== to.node && !next.has(from.node)) return null;
+  if (from.node !== to.node && !next.has(from.node)) return straight;
   const line: Pt[] = [];
   for (let i: number | undefined = from.node; i !== undefined; i = next.get(i)) line.push([nodes[i]!.x, nodes[i]!.z]);
   // everyone keeps to the right, so that those who meet can pass
   const out: Pt[] = line.flatMap(([x, z], i): Pt[] => {
-    if (i % 2 && i < line.length - 1) return [];
     const [a, b] = line[Math.max(0, i - 1)]!,
       [c, d] = line[Math.min(line.length - 1, i + 1)]!,
       l = Math.hypot(c - a, d - b) || 1;
-    return [[x - ((d - b) / l) * 0.24, z + ((c - a) / l) * 0.24]];
+    // every other point will do, but not where they are far apart and one would cut a corner
+    if (i % 2 && i < line.length - 1 && l < 1.4) return [];
+    // over the grass there may be no more room than for one
+    const k = l < 2.4 ? 0.24 : 0;
+    return [[x - ((d - b) / l) * k, z + ((c - a) / l) * k]];
   });
   out.push([to.x, to.z]);
   return out;

@@ -9,6 +9,8 @@ import type { Act, Kit, Task } from './being';
 export interface Land {
   k: number;
   places: Pt[];
+  /** a pasture, and not land that is grown on: the yard it is */
+  herd?: number;
 }
 /** Something to go and do, with what is brought along for it and where it ends */
 export interface Chore {

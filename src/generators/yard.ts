@@ -22,7 +22,7 @@ export function yard(y: Yard, style: number, far = false) {
   if (k === FIELD || k === GARDEN) rows(y, area!, k === GARDEN);
   if (k === ORCHARD) orchard(y, area!);
   if (k === GARDEN) fence([...area!, area![0]!], PICKET, y.s, far, gateOf(y));
-  if (!grown(y)) fence(closed(y), k === FENCE ? [PICKET, STONES, POLES][style]! : k, y.s, far);
+  if (!grown(y)) fence(closed(y), k === FENCE ? [PICKET, STONES, POLES][style]! : k, y.s, far, gateOf(y));
   setLeast(0);
 }
 /** The line of a fence. Ends that nearly meet are joined. */
@@ -64,13 +64,13 @@ const blocked = ([x, z]: Pt) =>
 const trod = (a: Pt, b: Pt) =>
   [0, 0.25, 0.5, 0.75, 1].some((t) => trodden(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) > 70);
 /**
- * The gate of a garden, as the posts on both sides of it: towards the nearest path or house. None is needed where a
- * path goes in already.
+ * The gate of whatever is closed in, as the posts on both sides of it: towards the nearest path or house. None is needed
+ * where a path goes in already.
  */
 export function gateOf(y: Yard): [Pt, Pt] | null {
-  const area = y.k === GARDEN && outline(y);
+  const area = (y.k === GARDEN || !grown(y)) && outline(y);
   if (!area) return null;
-  const posts = postsOn([...area, area[0]!], BAY),
+  const posts = postsOn(y.k === GARDEN ? [...area, area[0]!] : closed(y), BAY),
     goals: [x: number, z: number, more: number][] = [
       ...st.paths.flatMap((f) => curve(f.p, 0.8).map((q): [number, number, number] => [...q, 0])),
       ...st.houses.map((h): [number, number, number] => [h.x, h.z, 1]),
@@ -83,16 +83,40 @@ export function gateOf(y: Yard): [Pt, Pt] | null {
     if (trod(a, b)) return null;
     const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
       d = goals.length ? Math.min(...goals.map((g) => Math.hypot(g[0] - x, g[1] - z) + g[2])) : i;
-    if (d < best - 0.01) [best, gate] = [d, [a, b]];
+    // there must be room to walk in, and rather not along a wall
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+      by = [-1, -0.5, 0.5, 1].map((e): Pt => [x + ((b[1] - a[1]) / l) * e, z - ((b[0] - a[0]) / l) * e]),
+      room = Math.min(2, ...st.houses.flatMap((h) => by.map((p) => outside(h, ...p)))),
+      home = Math.min(30, ...st.houses.map((h) => Math.hypot(h.x - x, h.z - z))),
+      cost = d + (2 - room) * 3 + home * 0.1;
+    if (room > 0.35 && !by.some(blocked) && cost < best - 0.01) [best, gate] = [cost, [a, b]];
   }
   return gate;
 }
 
+/** The same ring, but beginning after a gate and ending with it, so that there is a post on both sides of that */
+function from(line: Pt[], [a, b]: [Pt, Pt]): Pt[] {
+  const by = ([x, z]: Pt) => {
+      let best = 1e9,
+        at = 0;
+      for (let i = 0; i + 1 < line.length; i++) {
+        const [[c, d], [e, f]] = [line[i]!, line[i + 1]!],
+          off = Math.hypot(c - x, d - z) + Math.hypot(e - x, f - z) - Math.hypot(e - c, f - d);
+        if (off < best - 1e-6) [best, at] = [off, i];
+      }
+      return at;
+    },
+    [i, j] = [by(a), by(b)];
+  return [b, ...line.slice(j + 1), ...line.slice(1, i + 1), a, b];
+}
 /** A fence follows the ground, opens in a gate where a path goes through, and stops at houses and deep water. */
 function fence(line: Pt[], kind: number, seed: number, far: boolean, way: [Pt, Pt] | null = null) {
+  if (way) line = from(line, way);
   const r = rng(seed),
     bay = kind === STONES && !far ? 0.42 : kind === POLES ? 1.25 : BAY;
-  const posts = postsOn(line, bay);
+  // the gate is the last bay, whatever the others come out as
+  const posts = postsOn(way ? line.slice(0, -1) : line, bay);
+  if (way) posts.splice(-1, 1, ...way);
   const open = (a: Pt, b: Pt) =>
     trod(a, b) ||
     (!!way && Math.hypot(a[0] - way[0][0], a[1] - way[0][1]) + Math.hypot(b[0] - way[1][0], b[1] - way[1][1]) < 0.1);
@@ -300,6 +324,8 @@ function along(
     }
 }
 
+/** From one row to the next */
+const GAP = 0.72;
 type Crop = (r: Rand, wait: number, shade: number) => void;
 const wheat: Crop = (r, w, s) => {
     for (const e of [-0.13, 0.13])
@@ -356,7 +382,7 @@ const CROPS = [wheat, cabbage, wheat, pumpkin, sunflower];
 function rows(y: Yard, p: Pt[], garden: boolean) {
   const r = rng(y.s + 1),
     crop = CROPS[y.s % CROPS.length]!,
-    gap = 0.72;
+    gap = GAP;
   // corn hides its furrows
   if (garden || crop !== wheat)
     along(p, gap, 0.9, 0.45, (x, z, _, a) => {
@@ -379,13 +405,23 @@ function rows(y: Yard, p: Pt[], garden: boolean) {
   });
 }
 
-/** Fruit trees in rows, with a ladder and baskets among them */
+/** Between the rows of a field, from one end to the other */
+export function furrows(p: Pt[]): [Pt, Pt][] {
+  const rows = new Map<number, Pt[]>();
+  along(p, GAP, 0.4, 0.8, (x, z, row, a) => {
+    const q: Pt = [x - (Math.sin(a) * GAP) / 2, z + (Math.cos(a) * GAP) / 2];
+    if (rows.has(row)) rows.get(row)!.push(q);
+    else rows.set(row, [q]);
+  });
+  return [...rows].sort((a, b) => a[0] - b[0]).map(([, l]) => [l[0]!, l[l.length - 1]!]);
+}
 /** Where the trees of an orchard stand, more or less */
 export function fruitTrees(p: Pt[]): Pt[] {
   const out: Pt[] = [];
   along(p, 2.5, 2.5, 0.9, (x, z) => out.push([x, z]));
   return out;
 }
+/** Fruit trees in rows, with a ladder and baskets among them */
 function orchard(y: Yard, p: Pt[]) {
   const r = rng(y.s + 2),
     fruit = [

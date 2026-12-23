@@ -685,6 +685,8 @@ interface Beast {
   mane?: string;
   horns?: Paint;
   saddle?: string;
+  /** in patches over the coat */
+  spots?: Paint;
   eye?: number;
   rough?: number;
 }
@@ -713,20 +715,46 @@ function beast(o: Beast): { f: Figure; top: number } {
       undefined,
       0.024,
     );
-  else
-    f.add(
-      lie(
-        body([
-          [-0.52, 0.5, 0.55],
-          [-0.4, 0.92, 0.92],
-          [-0.12, 0.95, 0.98],
-          [0.2, 0.98, 1.05],
-          [0.4, 0.86, 1],
-          [0.52, 0.4, 0.6],
-        ]),
+  else {
+    const skin = lie(
+        body(
+          o.spots
+            ? [
+                [-0.52, 0.5, 0.55],
+                [-0.42, 0.92, 0.92],
+                [-0.26, 0.97, 0.96],
+                [-0.1, 0.98, 1],
+                [0.06, 1, 1.02],
+                [0.22, 0.98, 1.04],
+                [0.4, 0.84, 0.98],
+                [0.52, 0.4, 0.6],
+              ]
+            : [
+                [-0.52, 0.5, 0.55],
+                [-0.4, 0.92, 0.92],
+                [-0.12, 0.95, 0.98],
+                [0.2, 0.98, 1.05],
+                [0.4, 0.86, 1],
+                [0.52, 0.4, 0.6],
+              ],
+        ),
+        o.spots ? 8 : 6,
       ),
-      coat,
-    );
+      plain: Mesh = [],
+      patch: Mesh = [];
+    for (let i = 0; i < skin.length; i += 3) {
+      const c = skin[i]!.clone()
+          .add(skin[i + 1]!)
+          .add(skin[i + 2]!)
+          .divideScalar(3),
+        on =
+          o.spots &&
+          Math.sin((c.z / l) * 11 + (c.x / w) * 1.9 + 0.6) + Math.sin(((c.y - y) / h) * 2.6 + 1.1) * 0.5 > 0.42;
+      (on ? patch : plain).push(...skin.slice(i, i + 3));
+    }
+    f.add(plain, coat);
+    if (patch.length) f.add(patch, o.spots!);
+  }
   if (o.belly)
     f.add(
       lie(
@@ -897,6 +925,142 @@ function rider() {
       BOOT,
     );
   }
+  return f;
+}
+/** Heavier than a horse to ride, with a collar to pull by */
+function cob() {
+  const o = { leg: 0.47, h: 0.26, l: 1.06 },
+    { f } = beast({
+      ...o,
+      w: 0.25,
+      neck: [0.5, 0.2, 0.2, 0.115],
+      head: [0.5, 0.115, 0.145],
+      ear: [0, 0.13, 0, 0.034],
+      thin: 0.06,
+      tail: [-0.4, 0.08, 0.055, 0.07],
+      coat: 1,
+      nose: 2,
+      mane: '#3f3028',
+      brush: 3,
+      legs: 2,
+    });
+  const y = o.leg + o.h * 0.75;
+  for (let k = 0; k < 8; k++) {
+    const at = (i: number): Corner => {
+      const a = (i / 8) * Math.PI * 2;
+      return [Math.sin(a) * 0.225, y + 0.1 + Math.cos(a) * 0.29, 0.42 - Math.cos(a) * 0.1];
+    };
+    f.add(rod(at(k), at(k + 1), 0.04), '#7a4a35', undefined, 0);
+  }
+  return f;
+}
+function cow() {
+  const L = 0.42,
+    h = 0.27,
+    l = 1.08,
+    { f } = beast({
+      ...{ leg: L, w: 0.27, h, l },
+      neck: [0.13, 0.2, 0.17, 0.11],
+      head: [0.42, 0.12, 0.135],
+      ear: [0.14, 0.015, -0.03, 0.042],
+      thin: 0.05,
+      tail: [-0.42, 0.05, 0.022, 0.04],
+      coat: 1,
+      spots: 2,
+      nose: 3,
+      brush: 2,
+    });
+  const y = L + h * 0.75,
+    [ny, nz] = [y + 0.13, l * 0.4 + 0.2],
+    head: Joint = [HEAD, y + h * 0.3, l * 0.38];
+  for (const e of [-1, 1]) {
+    const a: Corner = [e * 0.075, ny + 0.115, nz - 0.07],
+      b: Corner = [e * 0.19, ny + 0.17, nz - 0.05];
+    f.add(rod(a, b, 0.026, 0.02, 5), '#eadfc8', head, 0);
+    f.add(rod(b, [e * 0.2, ny + 0.27, nz + 0.01], 0.02, 0.004, 5), '#cdbd9c', head, 0);
+  }
+  f.add(
+    up([
+      [L - 0.085, 0.05, 0.06, 0, -0.27],
+      [L - 0.03, 0.11, 0.13, 0, -0.27],
+      [L + 0.08, 0.12, 0.15, 0, -0.26],
+    ]),
+    3,
+  );
+  for (const [x, z] of [
+    [-0.05, -0.32],
+    [0.05, -0.32],
+    [-0.05, -0.22],
+    [0.05, -0.22],
+  ] as const)
+    f.add(rod([x, L - 0.05, z], [x, L - 0.12, z], 0.017, 0.012), 3, undefined, 0);
+  return f;
+}
+function pig() {
+  const L = 0.13,
+    h = 0.175,
+    { f } = beast({
+      ...{ leg: L, w: 0.17, h, l: 0.7 },
+      neck: [0.02, 0.09, 0.14, 0.125],
+      head: [0.27, 0.11, 0.115],
+      ear: [0.045, 0.05, 0.075, 0.045],
+      thin: 0.036,
+      tail: [0.05, 0.03, 0.016, 0.014],
+      coat: 1,
+      nose: 2,
+      belly: 2,
+      hoof: '#8d6f62',
+      eye: 0.7,
+    });
+  // the snout ends flat, and the tail has a curl
+  const y = L + h * 0.75,
+    nz = 0.7 * 0.4 + 0.09 + 0.27 * 0.68,
+    head: Joint = [HEAD, y + h * 0.3, 0.7 * 0.38];
+  f.add(
+    lie(
+      [
+        [nz - 0.03, 0.052, 0.046, y - 0.005],
+        [nz + 0.022, 0.058, 0.05, y - 0.005],
+      ],
+      8,
+    ),
+    2,
+    head,
+    0,
+  );
+  for (const e of [-1, 1]) f.add(box(e * 0.02, y, nz + 0.024, 0.015, 0.024, 0.006), '#7a4b40', head, 0);
+  const tail: Joint = [TAIL, y + h * 0.5, -0.33];
+  f.add(rod([0, y + 0.13, -0.36], [0.035, y + 0.16, -0.385], 0.014), 1, tail, 0);
+  f.add(rod([0.035, y + 0.16, -0.385], [0.02, y + 0.11, -0.4], 0.013, 0.008), 1, tail, 0);
+  return f;
+}
+function goat() {
+  const L = 0.27,
+    h = 0.15,
+    l = 0.6,
+    { f } = beast({
+      ...{ leg: L, w: 0.13, h, l },
+      neck: [0.2, 0.11, 0.09, 0.062],
+      head: [0.27, 0.066, 0.078],
+      ear: [0.12, -0.02, 0, 0.03],
+      thin: 0.028,
+      tail: [0.09, 0.05, 0.03, 0.012],
+      coat: 1,
+      spots: 2,
+      belly: 2,
+      brush: 1,
+      eye: 0.8,
+    });
+  const y = L + h * 0.75,
+    [ny, nz] = [y + 0.2, l * 0.4 + 0.11],
+    head: Joint = [HEAD, y + h * 0.3, l * 0.38];
+  for (const e of [-1, 1]) {
+    const a: Corner = [e * 0.028, ny + 0.06, nz - 0.02],
+      b: Corner = [e * 0.045, ny + 0.17, nz - 0.07];
+    f.add(rod(a, b, 0.02, 0.016, 5), 3, head, 0);
+    f.add(rod(b, [e * 0.07, ny + 0.21, nz - 0.17], 0.016, 0.004, 5), 3, head, 0);
+  }
+  f.add(rod([0, ny - 0.045, nz + 0.12], [0, ny - 0.15, nz + 0.1], 0.026, 0.004), 2, head);
   return f;
 }
 const deer = (horns: boolean) =>
@@ -1485,6 +1649,63 @@ function crates() {
   }
   return f;
 }
+/** Whole cheeses, in the colour of the first tint */
+function wheels() {
+  const f = new Figure(0.004);
+  f.add(box(0, 0.47, -0.24, 0.62, 0.03, 0.66), '#d8c39a');
+  for (const [x, z, y] of [
+    [-0.15, -0.4, 0],
+    [0.15, -0.38, 0],
+    [-0.14, -0.1, 0],
+    [0.16, -0.08, 0],
+    [-0.13, -0.38, 1],
+    [0.14, -0.24, 1],
+    [-0.12, -0.12, 1],
+    [0, -0.28, 2],
+  ] as const) {
+    const at = 0.485 + y * 0.105;
+    f.add(
+      up(
+        [
+          [at, 0.13, 0.13, x, z],
+          [at + 0.025, 0.145, 0.145, x, z],
+          [at + 0.075, 0.145, 0.145, x, z],
+          [at + 0.1, 0.13, 0.13, x, z],
+        ],
+        9,
+      ),
+      1,
+    );
+  }
+  return f;
+}
+/** With the horse ahead of it and two handles behind */
+function plough() {
+  const f = new Figure(0.003),
+    wood = '#a27c50';
+  f.add(rod([0, 0.34, -0.3], [0, 0.42, 0.85], 0.034, 0.028), wood);
+  for (const e of [-1, 1]) {
+    f.add(rod([e * 0.05, 0.1, 0.02], [e * 0.2, 0.6, -0.72], 0.024, 0.019), wood);
+    // the traces, to the collar
+    f.add(rod([e * 0.02, 0.42, 0.84], [e * 0.24, 0.6, 1.95], 0.011), '#6b4a35', undefined, 0);
+  }
+  f.add(rod([-0.13, 0.42, -0.42], [0.13, 0.42, -0.42], 0.015), WOOD);
+  f.add(rod([0, 0.42, 0.5], [0, 0.02, 0.44], 0.018, 0.012), IRON);
+  f.add(
+    plate(
+      [
+        [0.02, 0, 0.3],
+        [0.17, 0.05, -0.12],
+        [0.2, 0.27, -0.2],
+        [0.03, 0.29, 0.02],
+      ],
+      0.013,
+    ),
+    '#9aa3a7',
+  );
+  f.add(box(0, 0.05, 0, 0.05, 0.09, 0.4), WOOD);
+  return f;
+}
 /** Trunks on top of one another, and what they are like after the saw */
 function logs() {
   const f = new Figure(0.004);
@@ -1800,6 +2021,12 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   knight: () => person(GROWN, { coat: '#77818a', hat: 'helm', armed: true, cape: true, legs: '#565d63' }).done(),
   horse: () => horse().f.done(),
   rider: () => rider().done(),
+  cow: () => cow().done(),
+  pig: () => pig().done(),
+  goat: () => goat().done(),
+  cob: () => cob().done(),
+  wheels: () => wheels().done(),
+  plough: () => plough().done(),
   stag: () => deer(true).done(),
   doe: () => deer(false).done(),
   sheep: () =>
@@ -2178,8 +2405,70 @@ const KIT: Record<Kit, (add: Add) => void> = {
     ] as const)
       add(box(x, y, z, s, s * 0.8, s), x > 0.05 ? '#b9ad97' : '#cfc4ad', BODY);
   },
+  // sat upon, with a pail in front. Whoever sits comes down by a tenth.
+  stool(add) {
+    add(
+      up(
+        [
+          [0.3, 0.15],
+          [0.345, 0.16],
+        ],
+        8,
+      ),
+      STICK,
+      BODY,
+    );
+    for (let k = 0; k < 3; k++) {
+      const a = k * 2.094 + 0.5;
+      add(
+        rod([Math.sin(a) * 0.15, 0.1, Math.cos(a) * 0.15], [Math.sin(a) * 0.08, 0.31, Math.cos(a) * 0.08], 0.017),
+        STICK,
+        BODY,
+      );
+    }
+    const at = (list: [number, number][]) =>
+      up(
+        list.map(([y, w]): Ring => [0.1 + y, w, w, 0, 0.5]),
+        9,
+      );
+    add(
+      at([
+        [0, 0.1],
+        [0.2, 0.135],
+      ]),
+      '#a8845f',
+      BODY,
+    );
+    add(
+      at([
+        [0.13, 0.126],
+        [0.155, 0.131],
+      ]),
+      IRON,
+      BODY,
+    );
+    add(
+      at([
+        [0.19, 0.115],
+        [0.205, 0.115],
+      ]),
+      '#fbf6ea',
+      BODY,
+    );
+  },
+  crook(add) {
+    add(rod([HX, HY - 0.42, AHEAD], [HX, HY + 0.62, AHEAD], 0.017, 0.015), STICK);
+    const bow: Corner[] = [
+      [HX, HY + 0.61, AHEAD],
+      [HX, HY + 0.71, AHEAD + 0.03],
+      [HX, HY + 0.75, AHEAD + 0.1],
+      [HX, HY + 0.69, AHEAD + 0.16],
+      [HX, HY + 0.62, AHEAD + 0.13],
+    ];
+    for (let i = 0; i < 4; i++) add(rod(bow[i]!, bow[i + 1]!, 0.017, 0.016), '#b58a5e');
+  },
 };
-const HANGING = new Set<Kit>(['bucket', 'can', 'basket', 'fish']);
+const HANGING = new Set<Kit>(['bucket', 'can', 'basket', 'fish', 'crook']);
 /** Everything that can be held, in one shape. Which of them it is comes last in `aLimb`, and all others are hidden. */
 export function kits() {
   const f = new Figure(0),

@@ -4,7 +4,7 @@ import { curve } from '../core/curves';
 import { outside } from '../core/terrain';
 import { clamp } from '../core/math';
 import { EDGE, samp, H, W, tilesNear } from '../core/grid';
-import type { Fun, Pt, Stroke, Tree } from '../core/types';
+import type { Fun, Pt, Stroke, Tree, Yard } from '../core/types';
 import { st } from '../core/village';
 import {
   CAMP,
@@ -22,6 +22,8 @@ import {
   plot,
   rim,
 } from '../core/fun';
+import { world } from '../generators/build';
+import { herdIn } from '../world/rules';
 import { harbour } from '../world/waters';
 import { fitLine } from './fits';
 import { haunt, hauntLine, lay, type Need } from './wraith';
@@ -54,6 +56,8 @@ export interface Thing {
   now(): number;
   /** `born` is the time now, for it to grow up again */
   set(k: number, born?: number): void;
+  /** for a pasture: who lives there, a kind of those in core/yards */
+  herd?: { now(): number; set(f: number): void };
   /** left out for what is only part of something else */
   remove?(): void;
   /** a line around it or along it */
@@ -125,6 +129,17 @@ function bends(f: Stroke, tool: ToolName): Grip[] {
   return list.map((u) => bender(f, tool, u, bridge && u !== 0.5 ? 1 : 1 / (list.length - (closed ? 0 : 1))));
 }
 
+/** What a fence closes in can be a farm of some kind. What only is a line, or is grown on, cannot. */
+function pasture(y: Yard): Thing['herd'] {
+  const a = grown(y) ? undefined : world.place.areas.find((o) => o.yard === y);
+  return (
+    a && {
+      now: () => herdIn({ ...a, yard: y }),
+      set: (f) => void (y.f = f),
+    }
+  );
+}
+
 const upTo = (n: number) => Array.from({ length: n }, (_, i) => i);
 const circle = (x: number, z: number, r: number) =>
   upTo(33).map((i): Pt => [x + Math.cos((i / 32) * 6.2832) * r, z + Math.sin((i / 32) * 6.2832) * r]);
@@ -158,6 +173,7 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
       else delete f.k;
       f.born = born;
     },
+    herd: key === 'yards' ? pasture(f) : undefined,
     remove: () => void (st[key] = st[key].filter((o) => o !== f)),
     get mark() {
       return curve(f.p, 0.5);

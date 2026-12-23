@@ -4,13 +4,13 @@ import { outside } from '../core/terrain';
 import type { House, Pt, Rand } from '../core/types';
 import { st } from '../core/village';
 import { HOME } from '../core/uses';
-import { FIELD, GARDEN, areaOf, dug, edge, grown, within } from '../core/yards';
+import { FIELD, GARDEN, HORSES, MEADOW, PIGS, COWS, SHEEP, areaOf, dug, edge, grown, within } from '../core/yards';
 import type { Fort } from './fort';
 import { spots, type Area, type Crossing, type Place } from './place';
 
 /** A thing the rules put somewhere. `what` names its builder in generators/things.ts */
 export interface Thing {
-  what: 'trough' | 'hay' | 'flowers' | 'scarecrow' | 'hive' | 'well' | 'dummy' | 'rack' | 'tent' | 'block';
+  what: 'trough' | 'hay' | 'mud' | 'flowers' | 'scarecrow' | 'hive' | 'well' | 'dummy' | 'rack' | 'tent' | 'block';
   x: number;
   z: number;
   /** which way it faces */
@@ -20,7 +20,8 @@ export interface Thing {
 }
 /** Animals that live in an area */
 export interface Herd {
-  what: 'sheep';
+  /** a kind in core/yards */
+  k: number;
   n: number;
   area: Area;
   home: Pt;
@@ -38,6 +39,15 @@ type Rule =
   | { of: 'crossing'; when(c: Crossing): boolean; then(c: Crossing, say: Say, r: Rand): void };
 
 const pasture = (a: Area) => !grown(a.yard) && a.size > 12;
+/** What the player chose for it, or else what goes with where it lies */
+export const herdIn = (a: Area) => a.yard.f ?? (a.barn ? SHEEP : MEADOW);
+/** How much room each of them needs, and how many there are at least and at most */
+const ROOM: Record<number, [room: number, least: number, most: number]> = {
+  [SHEEP]: [13, 2, 9],
+  [COWS]: [24, 1, 6],
+  [PIGS]: [13, 3, 9],
+  [HORSES]: [38, 1, 3],
+};
 /** the later of the two, so that things pop up when the last one needed is built */
 const since = (a: Area) => Math.max(a.yard.born ?? -99, a.barn?.born ?? -99);
 const dry = (x: number, z: number) => samp(H, x, z) > Math.max(0.2, samp(W, x, z) + 0.05);
@@ -45,28 +55,41 @@ const nearest = (l: Pt[], h: House) => l.reduce((a, b) => (outside(h, ...b) < ou
 
 export const RULES: Rule[] = [
   {
-    // a pasture that belongs to a barn has sheep, with water and hay on the side of the barn
+    // a pasture that belongs to a barn has animals, with water and hay on the side of the barn
     of: 'area',
-    when: (a) => pasture(a) && !!a.barn,
+    when: (a) => pasture(a) && herdIn(a) !== MEADOW,
     then(a, say, r) {
-      const free = spots(a, 40, 0.9, r).filter((p) => dry(...p) && pathAt(...p) < 20);
+      const k = herdIn(a),
+        free = spots(a, 40, k === SHEEP ? 0.9 : 1.25, r).filter((p) => dry(...p) && pathAt(...p) < 20),
+        // without a barn it is whoever lives closest
+        by =
+          a.barn ??
+          st.houses.reduce<House | null>(
+            (m, h) => (m && outside(m, ...a.p[0]!) < outside(h, ...a.p[0]!) ? m : h),
+            null,
+          );
       if (!free.length) return;
-      const home = nearest(free, a.barn!),
+      const home = by ? nearest(free, by) : free[0]!,
         far = free.filter((p) => Math.hypot(p[0] - home[0], p[1] - home[1]) > 2.2),
         born = since(a);
       say({
-        herds: [{ what: 'sheep', n: Math.round(clamp(a.size / 13, 2, 9)), area: a, home }],
-        things: [{ what: 'trough', x: home[0], z: home[1], a: a.barn!.a, s: a.yard.s, born }],
+        herds: [{ k, n: Math.round(clamp(a.size / ROOM[k]![0], ROOM[k]![1], ROOM[k]![2])), area: a, home }],
+        things: [{ what: 'trough', x: home[0], z: home[1], a: by?.a ?? 0, s: a.yard.s, born }],
       });
       if (!far.length || a.size < 30) return;
-      const [x, z] = nearest(far, a.barn!);
-      say({ things: [{ what: 'hay', x, z, a: r() * 6, s: a.yard.s + 1, born }] });
+      const [x, z] = by ? nearest(far, by) : far[0]!;
+      if (k !== PIGS) return say({ things: [{ what: 'hay', x, z, a: r() * 6, s: a.yard.s + 1, born }] });
+      // somewhere to wallow, on level ground
+      const slope = ([u, v]: Pt) =>
+          Math.abs(samp(H, u + 1, v) - samp(H, u - 1, v)) + Math.abs(samp(H, u, v + 1) - samp(H, u, v - 1)),
+        [u, v] = far.filter((p) => edge(a.p, ...p) > 1.5).reduce((m, p) => (slope(p) < slope(m) ? p : m), far[0]!);
+      if (slope([u, v]) < 0.4) say({ things: [{ what: 'mud', x: u, z: v, a: r() * 6, s: a.yard.s + 1, born }] });
     },
   },
   {
     // left alone, it becomes a meadow
     of: 'area',
-    when: (a) => pasture(a) && !a.barn,
+    when: (a) => pasture(a) && herdIn(a) === MEADOW,
     then(a, say, r) {
       say({
         things: spots(a, Math.round(clamp(a.size / 2.2, 5, 60)), 0.4, r)

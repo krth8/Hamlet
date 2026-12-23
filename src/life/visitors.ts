@@ -46,7 +46,7 @@ function next(b: Being): Task {
   b.leaving = true;
   return { time: 9 };
 }
-export const way = (a: Spot, b: Spot): Pt[] | null => (clear([a.x, a.z], [b.x, b.z]) ? [[b.x, b.z]] : route(a, b));
+export const way = (a: Spot, b: Spot): Pt[] | null => route(a, b);
 /** Somewhere at a distance from which one can walk there */
 export function origin(to: Spot): Spot | null {
   for (let i = 0; i < 16; i++) {
@@ -199,7 +199,7 @@ export function visitors(): Being[] {
     if (t.homeward) continue;
     if (t.inn ? stillOpen(t) && !wet(b.x, b.z) : stillThere(b) && !walled) continue;
     t.homeward = true;
-    const back = b.pose || walled || wet(b.x, b.z) ? null : way(spot(b.x, b.z), t.from);
+    const back = b.pose || walled || wet(b.x, b.z) ? null : way(spot(b.x, b.z), spot(t.from.x, t.from.z));
     t.todo = [];
     leave(b);
     if (back) give(b, { route: back, pace: 1.2 });
@@ -230,7 +230,7 @@ export function arrive(dt: number, all: Being[]): Being[] {
     const b = here.find((o) => !trips.get(o.id)?.homeward && !trips.get(o.id)?.inn && !wet(o.x, o.z));
     if (b) {
       const t = trips.get(b.id)!,
-        back = b.inside ? null : way(spot(b.x, b.z), t.from);
+        back = b.inside ? null : way(spot(b.x, b.z), spot(t.from.x, t.from.z));
       t.homeward = true;
       t.todo = [];
       leave(b);

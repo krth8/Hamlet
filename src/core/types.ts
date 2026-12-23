@@ -32,7 +32,10 @@ export interface Stroke {
   born?: number;
 }
 /** A fence, or land that is grown on. Its kind is an index in KINDS.farm */
-export type Yard = Stroke;
+export interface Yard extends Stroke {
+  /** who lives within a fence, see HERDS in core/yards. Missing: sheep if there is a barn, and else flowers */
+  f?: number;
+}
 /** x, z, scale, kind (0-1, or above 1 for trees in blossom), born */
 export type Tree = [number, number, number, number, number?];
 export interface Lamp {

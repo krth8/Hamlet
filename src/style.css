@@ -755,7 +755,8 @@ input::-moz-range-thumb {
   padding: 6px;
   animation: rise 0.18s;
 }
-#sel .fold {
+#sel .fold,
+#thing .fold {
   right: auto;
   left: -4px;
 }
@@ -783,7 +784,13 @@ input::-moz-range-thumb {
   flex: 0 1 52px;
   height: 50px;
 }
-#thing svg {
+#thing .made {
+  flex: none;
+  margin-left: 5px;
+  padding-left: 8px;
+  border-left: 1px solid var(--hair);
+}
+#thing button > svg:first-child {
   width: min(44px, 100%);
   height: auto;
 }

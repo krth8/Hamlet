@@ -920,6 +920,320 @@ function field() {
       }
     }
 }
+/* ---- animals, on their way to the right ---- */
+interface Beast {
+  /** length, height and width of the body, half of each, and how long the legs are */
+  l: number;
+  h: number;
+  w: number;
+  leg: number;
+  thick: number;
+  coat: string;
+  legs?: string;
+  /** where the head is from the front of the back, how large it is, and its muzzle */
+  head: [x: number, y: number, r: number, long: number];
+  face?: string;
+  nose: string;
+}
+/** A body with rounded corners, seen from the side and the front */
+const barrel = (o: Beast, grow = 1): At[] =>
+  [-1, 1].flatMap((e) =>
+    [-1, -0.86, 0.86, 1].flatMap((u) => {
+      const k = Math.abs(u) === 1 ? 0.62 : 1;
+      return [-1, -0.6, 0.6, 1].map((v): At => [
+        u * o.l * grow,
+        o.leg + o.h + v * o.h * k * grow,
+        e * o.w * (Math.abs(v) === 1 ? 0.6 : 1) * k * grow,
+      ]);
+    }),
+  );
+function beast(o: Beast, more: (Y: number) => void = () => {}, last: (x: number, y: number) => void = () => {}) {
+  const Y = o.leg + o.h * 2,
+    leg = (x: number, z: number, c: string) =>
+      rod(
+        [
+          [x, o.leg + 0.25, z],
+          [x, 0, z],
+        ],
+        c,
+        o.thick,
+      ),
+    legs = o.legs ?? o.coat;
+  for (const x of [-o.l * 0.72, o.l * 0.72]) leg(x, -o.w * 0.62, dark(legs, 0.3));
+  for (const x of [-o.l * 0.72, o.l * 0.72]) leg(x, o.w * 0.62, legs);
+  hull(barrel(o), o.coat);
+  more(Y);
+  const [hx, hy, R, long] = o.head,
+    x = o.l + hx,
+    y = Y + hy,
+    face = o.face ?? o.coat;
+  // the neck, then the head and what is in front of it
+  hull(
+    [
+      [o.l * 0.55, Y - 0.1, 0],
+      [o.l * 0.95, Y - o.h * 1.1, 0],
+      [x - R * 0.8, y + R * 0.55, 0],
+      [x + R * 0.1, y - R * 0.7, 0],
+    ],
+    o.coat,
+  );
+  hull(
+    [-1, 1].flatMap((e): At[] => [
+      [x - R, y + R * 0.7, e * R * 0.55],
+      [x - R * 0.9, y - R * 0.6, e * R * 0.6],
+      [x + long * 0.55, y + R * 0.45, e * R * 0.5],
+      [x + long * 0.6, y - R * 0.75, e * R * 0.5],
+    ]),
+    face,
+  );
+  hull(
+    [-1, 1].flatMap((e): At[] => [
+      [x + long * 0.5, y + R * 0.4, e * R * 0.52],
+      [x + long * 0.55, y - R * 0.78, e * R * 0.52],
+      [x + long, y + R * 0.15, e * R * 0.42],
+      [x + long, y - R * 0.75, e * R * 0.42],
+    ]),
+    o.nose,
+    M,
+  );
+  ball([x + long * 0.12, y + R * 0.2, R * 0.6], 0.1, '#2f2a35', 0);
+  last(x, y);
+}
+const ear = (x: number, y: number, z: number, c: string, dx = -0.35, dy = 0.1, dz = 0.4) =>
+  poly(
+    [
+      [x, y, z],
+      [x + dx, y + dy + 0.12, z + dz],
+      [x + dx * 0.4, y - 0.18, z + dz * 0.7],
+    ],
+    c,
+    M,
+  );
+function sheep() {
+  const wool = '#f3e8d0',
+    dim = '#4f4440';
+  for (const [x, z] of [
+    [-0.75, -0.35],
+    [0.7, -0.35],
+    [-0.75, 0.4],
+    [0.7, 0.4],
+  ] as const)
+    rod(
+      [
+        [x, 0.8, z],
+        [x, 0, z],
+      ],
+      dim,
+      5.5,
+    );
+  for (const [x, y, z, k] of [
+    [-1.05, 1.35, 0, 0.62],
+    [-0.55, 1.75, -0.1, 0.66],
+    [0.2, 1.8, -0.1, 0.68],
+    [0.85, 1.6, 0, 0.6],
+    [-0.8, 1.05, 0.35, 0.55],
+    [0.75, 1.05, 0.35, 0.55],
+    [0, 1.1, 0.45, 0.62],
+  ] as const)
+    ball([x, y, z], k, wool, O);
+  hull(
+    barrel({ l: 1.15, h: 0.52, w: 0.5, leg: 0.95, thick: 1, coat: wool, head: [0, 0, 0, 0], nose: wool }, 1),
+    wool,
+    0,
+  );
+  for (const [x, y] of [
+    [-0.7, 1.75],
+    [-0.1, 1.35],
+    [0.45, 1.8],
+    [-0.75, 1.15],
+  ] as const)
+    line(
+      [
+        [x - 0.18, y, 0.7],
+        [x, y - 0.13, 0.7],
+        [x + 0.18, y, 0.7],
+      ],
+      S,
+      dark(wool, 0.4),
+    );
+  hull(
+    [-1, 1].flatMap((e): At[] => [
+      [1.2, 2.2, e * 0.26 + 0.2],
+      [1.15, 1.6, e * 0.24 + 0.2],
+      [1.95, 1.75, e * 0.2 + 0.2],
+      [1.9, 1.38, e * 0.18 + 0.2],
+    ]),
+    dim,
+  );
+  ear(1.3, 2.05, 0.45, dim);
+  ball([1.18, 2.28, 0.2], 0.34, wool, M);
+  ball([1.5, 1.9, 0.46], 0.09, wool, 0);
+}
+function cow() {
+  const coat = '#f1e6d2',
+    spot = '#8a5638';
+  beast(
+    {
+      ...{ l: 1.6, h: 0.68, w: 0.56, leg: 0.95, thick: 7, coat },
+      head: [0.35, 0.05, 0.42, 0.7],
+      nose: '#e2ab98',
+    },
+    () => {
+      const patch = (p: [number, number][]) =>
+        poly(
+          p.map(([x, y]): At => [x, y, 0.58]),
+          spot,
+          S,
+        );
+      patch([
+        [-1.5, 2.05],
+        [-1.55, 1.3],
+        [-1.05, 1.12],
+        [-0.72, 1.5],
+        [-0.85, 2.18],
+      ]);
+      patch([
+        [0.05, 2.2],
+        [-0.12, 1.7],
+        [0.35, 1.38],
+        [0.85, 1.62],
+        [0.8, 2.2],
+      ]);
+      line(
+        [
+          [-1.62, 2, 0.1],
+          [-1.85, 1.7, 0.15],
+          [-1.82, 1.05, 0.2],
+        ],
+        M + 1,
+      );
+      ball([-0.75, 0.92, 0.35], 0.3, '#e6b3a2', M);
+    },
+    (x, y) => {
+      for (const e of [-1, 1])
+        rod(
+          [
+            [x - 0.2, y + 0.3, e * 0.2],
+            [x - 0.2, y + 0.62, e * 0.42],
+            [x - 0.02, y + 0.85, e * 0.42],
+          ],
+          '#efe3c8',
+          3.4,
+        );
+      ear(x - 0.25, y + 0.18, 0.3, spot);
+    },
+  );
+}
+function pig() {
+  const coat = '#eab6a2';
+  beast(
+    {
+      ...{ l: 1.45, h: 0.68, w: 0.62, leg: 0.42, thick: 7, coat },
+      head: [0.12, -0.45, 0.52, 0.72],
+      nose: '#d98f80',
+    },
+    () => {
+      line(
+        [
+          [-1.5, 1.4, 0.1],
+          [-1.85, 1.62, 0.1],
+          [-1.78, 1.32, 0.1],
+          [-2.02, 1.45, 0.1],
+        ],
+        M + 0.6,
+      );
+      // been in the mud
+      poly(
+        [
+          [-1.3, 0.62, 0.62],
+          [-0.3, 0.5, 0.64],
+          [0.9, 0.6, 0.62],
+          [0.2, 0.86, 0.64],
+          [-0.7, 0.8, 0.64],
+        ],
+        '#a87f63',
+        0,
+      );
+    },
+    (x, y) => {
+      ear(x - 0.25, y + 0.45, 0.3, '#d98f80', 0.25, -0.35, 0.3);
+      for (const z of [0.02, 0.22]) ball([x + 0.74, y - 0.18, z], 0.055, '#8d4d42', 0);
+    },
+  );
+}
+function cob() {
+  const coat = '#9a6a46',
+    mane = '#4a362b';
+  beast(
+    {
+      ...{ l: 1.35, h: 0.58, w: 0.5, leg: 1.2, thick: 7, coat, legs: '#ead9bd' },
+      head: [0.42, 0.85, 0.36, 0.72],
+      nose: '#ead9bd',
+    },
+    () => {
+      hull(
+        [
+          [-1.3, 2.2, 0],
+          [-1.45, 2.05, 0],
+          [-1.95, 1.1, 0.1],
+          [-1.6, 0.95, 0.1],
+        ],
+        mane,
+        M,
+      );
+    },
+    (x, y) => {
+      poly(
+        [
+          [x - 0.05, y + 0.42, 0.1],
+          [x - 0.4, y + 0.42, 0.1],
+          [x - 0.95, y - 0.55, 0.2],
+          [x - 1.1, y - 0.95, 0.3],
+          [x - 0.72, y - 0.6, 0.3],
+          [x - 0.3, y + 0.05, 0.2],
+        ],
+        mane,
+        M,
+      );
+      ear(x - 0.15, y + 0.2, 0.16, coat, -0.02, 0.45, 0.05);
+      // the collar
+      rod(
+        [
+          [1.0, 2.55, 0.1],
+          [1.3, 2.05, 0.45],
+          [1.35, 1.45, 0.3],
+        ],
+        '#a5503f',
+        6,
+      );
+    },
+  );
+}
+function blooms() {
+  ground();
+  for (const [x, z, h, c] of [
+    [-1.1, -0.9, 1.3, '#f1cd62'],
+    [0.3, -1.1, 1.15, '#e8a9b6'],
+    [1.2, -0.4, 1.35, '#f7efe0'],
+    [-0.4, 0, 1.45, '#d26a58'],
+    [-1.2, 0.8, 1.05, '#b9a4d6'],
+    [0.7, 0.7, 1.2, '#f1cd62'],
+  ] as const) {
+    line(
+      [
+        [x, 0, z],
+        [x, h, z],
+      ],
+      O,
+      '#5f7f38',
+    );
+    for (let k = 0; k < 5; k++) {
+      const a = k * 1.257 + 0.3;
+      ball([x + Math.cos(a) * 0.24, h + Math.sin(a) * 0.24, z], 0.2, c, S);
+    }
+    ball([x, h, z + 0.05], 0.15, c === '#f1cd62' ? '#b9763f' : '#f1cd62', S);
+  }
+}
 function garden() {
   ground('#a5744c');
   for (const z of [-1.15, 0]) {
@@ -2256,6 +2570,11 @@ export const PICTURES = {
   ofStone: picture(cube('stone'), 34, 28),
   ofWood: picture(cube('wood'), 34, 28),
   picket: picture(picket, 36, 22),
+  blooms: picture(blooms, 34, 24),
+  sheep: picture(sheep, 30, 12),
+  cow: picture(cow, 32, 12),
+  pig: picture(pig, 32, 12),
+  cob: picture(cob, 30, 10),
   poles: picture(poles, 24, 18),
   stones: picture(stoneWall, 30),
   field: picture(field, 36, 28),

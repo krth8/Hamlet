@@ -31,6 +31,8 @@ const MOST = touch ? 1 : 2,
     chests: ['crates', '#8d6a48'],
     wood: ['logs', '#9a7350'],
     stone: ['blocks', '#cfc4ad'],
+    cheese: ['wheels', '#f0c558'],
+    eggs: ['crates', '#f6ecd9'],
   },
   r = Math.random;
 interface Stop {

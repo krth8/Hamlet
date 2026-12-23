@@ -45,6 +45,9 @@ export const ACTS = [
   'saw',
   'haul',
   'row',
+  'milk',
+  'groom',
+  'steer',
 ] as const;
 export type Act = (typeof ACTS)[number];
 /** What someone has in the right hand. The order is known to render/figures, which has the shape of each. */
@@ -66,6 +69,8 @@ export const KITS = [
   'saw',
   'timber',
   'barrow',
+  'stool',
+  'crook',
 ] as const;
 export type Kit = (typeof KITS)[number];
 /** Long ones are carried over the shoulder, and the others hang from the hand */
@@ -98,6 +103,11 @@ export type Look =
   | 'knight'
   | 'rider'
   | 'horse'
+  // on the farms, see life/herds
+  | 'cow'
+  | 'pig'
+  | 'goat'
+  | 'cob'
   // things that move, see life/leisure
   | 'swing'
   | 'seesaw'
@@ -118,6 +128,8 @@ export type Look =
   | 'crates'
   | 'logs'
   | 'blocks'
+  | 'wheels'
+  | 'plough'
   // at the places of work, see life/work
   | 'boat'
   | 'trout'
@@ -244,7 +256,15 @@ export const busyWith = (b: Being) => b.halt?.act ?? b.act;
 export const out = (b: Being) => b.here > 0.9 && !b.leaving && !b.inside;
 
 /** How fast the legs go for the way that is covered. The longer they are, the fewer steps it takes. */
-const STRIDE: Partial<Record<Look, number>> = { rider: 3.5, horse: 3.5, stag: 4.6, doe: 4.6 };
+const STRIDE: Partial<Record<Look, number>> = {
+  rider: 3.5,
+  horse: 3.5,
+  stag: 4.6,
+  doe: 4.6,
+  cow: 4.2,
+  cob: 3.5,
+  goat: 6,
+};
 /** Move everyone on. Returns those who are still there. */
 export function live(all: Being[], dt: number): Being[] {
   for (const b of all) {
@@ -321,11 +341,19 @@ function shove(b: Being, x: number, z: number) {
   b.x += x;
   b.z += z;
 }
-const girth = (b: Being) =>
-  (b.look === 'sheep'
-    ? 1.2
-    : b.look === 'rider' || b.look === 'horse' || b.look === 'stag' || b.look === 'doe'
-      ? 1.5
-      : b.look === 'dog' || b.look === 'cat'
-        ? 0.5
-        : 0.8) * b.size;
+const GIRTH: Partial<Record<Look, number>> = {
+  ...{
+    sheep: 1.2,
+    rider: 1.5,
+    horse: 1.5,
+    stag: 1.5,
+    doe: 1.5,
+    dog: 0.5,
+    cat: 0.5,
+    cow: 1.75,
+    cob: 1.7,
+    pig: 1,
+    goat: 0.95,
+  },
+};
+const girth = (b: Being) => (GIRTH[b.look] ?? 0.8) * b.size;

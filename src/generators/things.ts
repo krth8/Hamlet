@@ -18,6 +18,43 @@ const BUILD: Record<Thing['what'], (r: Rand) => void> = {
     }
     put('box', 0, 0.36, 0, 1.2, 0.03, 0.4, '#9cc4cc', 0.2);
   },
+  mud(r) {
+    // puddles that run into one another
+    for (let k = 0; k < 7; k++) {
+      const a = k * 1.05,
+        d = k ? 0.55 : 0,
+        w = k ? 0.75 + r() * 0.35 : 1.5;
+      put(
+        'bud',
+        Math.sin(a) * d,
+        0,
+        Math.cos(a) * d,
+        w,
+        0.09,
+        w,
+        pick(['#8a6a4e', '#81624a', '#927152'], r),
+        k * 0.03,
+        0,
+        r() * 6,
+      );
+    }
+    for (let k = 0; k < 3; k++) {
+      const a = r() * 6.283;
+      put(
+        'cyl',
+        Math.sin(a) * 0.35,
+        0.045,
+        Math.cos(a) * 0.35,
+        0.5 + r() * 0.25,
+        0.02,
+        0.4 + r() * 0.2,
+        '#6f6257',
+        0.2,
+        0,
+        r() * 6,
+      );
+    }
+  },
   hay(r) {
     put('trunk', 0, 1.05, 0, 0.09, 2.3, 0.09, WOOD, 0.2);
     for (let k = 0; k < 4; k++)

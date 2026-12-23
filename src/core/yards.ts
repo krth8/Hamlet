@@ -9,6 +9,13 @@ export const FENCE = 0,
   FIELD = 4,
   ORCHARD = 5,
   GARDEN = 6;
+/** What a pasture can be, in the order of HERDS in ui/builders: grass and flowers, or a farm of some kind */
+export const MEADOW = 0,
+  SHEEP = 1,
+  COWS = 2,
+  /** with goats and hens */
+  PIGS = 3,
+  HORSES = 4;
 const kind = (y: Yard) => y.k ?? FENCE;
 /** Grown on, and so an area however it is drawn. The others only close something in when their ends meet. */
 export const grown = (y: Yard) => kind(y) >= FIELD;

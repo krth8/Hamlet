@@ -53,7 +53,7 @@ import {
   KINDS,
 } from './icons';
 import type { Thing } from '../input/things';
-import { MADE, OUTLINES, shelf, uses, type Choice } from './builders';
+import { HERDS, MADE, OUTLINES, shelf, uses, type Choice } from './builders';
 import { openHouse, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
 import { holdThing, pullLine, startGrips } from './grips';
@@ -143,14 +143,14 @@ function showPopup() {
         b.setAttribute('aria-expanded', String(b.dataset.g === groupOf(tool.name) && !$('sub').hidden)),
     );
   if (chosen) {
-    const { tool: t, kinds: list, now } = chosen;
+    const { tool: t, kinds: list, now, herd } = chosen,
+      kinds = list.map((k): Choice => ({ item: KINDS[t]![k]!, on: k === now(), pick() {} }));
     $('thing').innerHTML =
-      list
-        .map((k) => {
-          const [n, i] = KINDS[t]![k]!;
-          return `<button data-kind="${k}" aria-pressed="${k === now()}" ${named(n)}>${svg(i, 44)}</button>`;
-        })
-        .join('') +
+      // who lives there comes first, and what the fence is made of unfolds
+      (herd
+        ? HERDS.map((item, f) => choice({ item, on: f === herd.now(), pick() {} }, `data-herd="${f}"`, 44)).join('') +
+          material(kinds, 'kind', 'Fence')
+        : kinds.map((c, i) => choice(c, `data-kind="${list[i]}"`, 44)).join('')) +
       (chosen.remove ? `<hr><button data-kind="del" ${named(HOUSE.del[0])}>${svg(HOUSE.del[1])}</button>` : '');
   }
   if (h) {
@@ -490,8 +490,21 @@ export function startUi() {
     },
   );
   $('thing').onclick = (e) => {
-    const k = button(e)?.dataset.kind,
+    const { kind: k, herd, fold } = button(e)?.dataset ?? {},
       t = chosen;
+    if (fold) {
+      unfolded = unfolded === fold ? '' : fold;
+      return showPopup();
+    }
+    unfolded = '';
+    if (herd && t?.herd) {
+      if (+herd === t.herd.now()) return showPopup();
+      mark();
+      t.herd.set(+herd);
+      showPopup();
+      run.dirty = true;
+      return changed();
+    }
     if (!k || !t || +k === t.now()) return;
     mark();
     if (k === 'del') {

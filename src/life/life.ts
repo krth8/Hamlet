@@ -14,9 +14,10 @@ import { forgetToys, keepToys, stepToys } from './toys';
 import { forgetSites, keepSites, stepSites } from './sites';
 import { forgetWork, keepWork, stepWork } from './work';
 import { forgetCarts, keepCarts, stepCarts } from './carts';
+import { forgetTeams, keepTeams, stepTeams } from './plough';
 import { pets } from './pets';
 import { folk, greet, meet, mount } from './people';
-import { forgetFlocks, sheep, startle } from './sheep';
+import { forgetHerds, herds as flocks, startle, stepHerds } from './herds';
 
 /** Everyone in the landscape. Nothing here is saved: the village says who there should be. */
 export let beings: Being[] = [];
@@ -35,15 +36,9 @@ export function settle() {
   known = sig;
   const { place, herds, things } = world,
     old = new Map(beings.filter((b) => !b.leaving).map((b) => [b.id, b]));
-  forgetFlocks();
   chart(plans, place.forts);
   const moving = chartFun(old);
-  const living = folk(
-      place,
-      things,
-      old,
-      herds.flatMap((h) => h.area.barn ?? []),
-    ),
+  const living = folk(place, things, old, herds),
     now = [
       ...moving,
       ...living,
@@ -53,7 +48,8 @@ export function settle() {
       ...keepCarts(),
       ...keepWork(),
       ...pets(old, living),
-      ...sheep(herds, things, old),
+      ...flocks(herds, things, old, living),
+      ...keepTeams(living),
       ...fowl(old),
       ...wildlife(old),
       ...guards(place.forts, things, old),
@@ -72,6 +68,8 @@ export function forgetBeings() {
   forgetSites();
   forgetCarts();
   forgetWork();
+  forgetHerds();
+  forgetTeams();
 }
 export function stepLife(dt: number) {
   if ((wait -= dt) <= 0) settle();
@@ -82,6 +80,8 @@ export function stepLife(dt: number) {
   stepSites(beings, dt);
   stepCarts(beings, dt);
   stepWork(beings, dt);
+  stepHerds(dt);
+  stepTeams(beings, dt);
   mount(beings);
   meet(beings, dt);
   wary(beings, dt);

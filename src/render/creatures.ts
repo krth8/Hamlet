@@ -73,6 +73,10 @@ const LOW: Partial<Record<Look | 'kit', number>> = {
   rabbit: 0.04,
   dog: 0.13,
   cat: 0.08,
+  cow: 0.32,
+  cob: 0.36,
+  pig: 0.09,
+  goat: 0.2,
 };
 
 const tone: Bit = varyingProperty('vec3', 'vTone'),
@@ -123,12 +127,30 @@ const THINGS = new Set<Shape>([
     'stump',
     'trunk',
     'hoist',
+    'wheels',
+    'plough',
   ]),
   /** the only things with a shadow */
-  SHADED = new Set<Look>(['snowman', 'cart', 'fir', 'oak']),
+  SHADED = new Set<Look>(['snowman', 'cart', 'plough', 'fir', 'oak']),
   /** too small or too far up to be seen from as far as a swing or a fire */
   LITTLE = new Set<Look>(['arrow', 'ball', 'snowman', 'kite', 'string', 'trout']),
-  ANIMALS = new Set<Shape>(['dog', 'cat', 'sheep', 'horse', 'hen', 'duck', 'stag', 'doe', 'rabbit', 'bird', 'moth']);
+  ANIMALS = new Set<Shape>([
+    'dog',
+    'cat',
+    'sheep',
+    'horse',
+    'hen',
+    'duck',
+    'stag',
+    'doe',
+    'rabbit',
+    'bird',
+    'moth',
+    'cow',
+    'cob',
+    'pig',
+    'goat',
+  ]);
 /** Things are moved whole, see life/leisure */
 function still(look: Shape) {
   const k = attribute('aLimb', 'vec4').w,
@@ -208,7 +230,7 @@ const moving = (look: Shape) => () => {
     carries = floor(M.z.mul(0.5)).toVar(),
     // they dance on the move
     busy = select(is('dance', 'skate', 'roll'), 1, M.z.sub(carries.mul(2))).toVar(),
-    sits = act.equal(6).or(act.equal(11)).or(is('row')).toVar(),
+    sits = act.equal(6).or(act.equal(11)).or(is('row', 'milk')).toVar(),
     limbs = attribute('aLimb', 'vec4'),
     limb = int(limbs.z.add(0.5)).toVar(),
     hinge = limbs.yx,
@@ -333,7 +355,7 @@ const moving = (look: Shape) => () => {
           .mul(0.6)
           .add(select(right, 1, 1.1)),
       );
-      doing(5, select(right, sin(t.mul(12)).mul(0.4).add(2.6), 0));
+      doing(5, select(select(carries.greaterThan(0), right.not(), right), sin(t.mul(12)).mul(0.4).add(2.6), 0));
       // now and then a sip
       doing(
         6,
@@ -447,6 +469,19 @@ const moving = (look: Shape) => () => {
           .mul(0.5)
           .add(1.1),
       );
+      doing(
+        'milk',
+        sin(t.mul(6).add(select(right, 0, 3.14)))
+          .mul(0.16)
+          .add(1.15),
+      );
+      doing(
+        'groom',
+        sin(t.mul(3.4).add(select(right, 0, 1.2)))
+          .mul(0.4)
+          .add(1.35),
+      );
+      doing('steer', 0.8);
       doing('row', cos(T0.mul(ROW)).mul(-0.42).add(1.3));
       doing('light', select(right, 1.4, 0.2));
       // at a show
@@ -586,6 +621,9 @@ const moving = (look: Shape) => () => {
     leans('fell', float(0.16).add(axe.mul(-0.1)));
     leans('saw', sin(t.mul(5.4)).mul(0.07).add(0.32));
     leans('haul', sin(t.mul(2.8)).mul(0.14).add(0.42));
+    leans('milk', 0.5);
+    leans('groom', sin(t.mul(3.4)).mul(0.07).add(0.34));
+    leans('steer', 0.16);
     leans('row', cos(T0.mul(ROW)).mul(0.24).add(0.02));
     leans('scoop', sin(t.mul(2.6)).mul(-0.16).add(0.36));
     leans('bow', curtsy.mul(1.05));
@@ -733,9 +771,31 @@ const CALM: Partial<Record<Shape, [number, number]>> = {
   rider: [0.24, 0.46],
   stag: [0.3, 0.6],
   doe: [0.3, 0.6],
+  cob: [0.26, 0.46],
+  cow: [0.42, 0.42],
+  goat: [0.42, 0.6],
 };
-const HOP: Partial<Record<Shape, number>> = { rabbit: 0.11, bird: 0, moth: 0, horse: 0.014, rider: 0.014 },
-  EAT: Partial<Record<Shape, number>> = { hen: 1.5, duck: 1.2, stag: 1.55, doe: 1.55, horse: 1.45 };
+const HOP: Partial<Record<Shape, number>> = {
+    rabbit: 0.11,
+    bird: 0,
+    moth: 0,
+    horse: 0.014,
+    rider: 0.014,
+    cob: 0.014,
+    cow: 0.012,
+    pig: 0.022,
+  },
+  EAT: Partial<Record<Shape, number>> = {
+    hen: 1.5,
+    duck: 1.2,
+    stag: 1.55,
+    doe: 1.55,
+    horse: 1.45,
+    cob: 1.4,
+    cow: 1.15,
+    goat: 1.4,
+    pig: 0.6,
+  };
 
 const CAP = touch ? 90 : 240;
 interface Crowd {
@@ -872,7 +932,20 @@ const M = new T.Matrix4(),
   Z = new T.Vector3(),
   UP = new T.Vector3(0, 1, 0),
   col = new T.Color();
-const SMALL = new Set<Look>(['sheep', 'horse', 'hen', 'stag', 'doe', 'rabbit', 'dog', 'cat']),
+const SMALL = new Set<Look>([
+    'sheep',
+    'horse',
+    'hen',
+    'stag',
+    'doe',
+    'rabbit',
+    'dog',
+    'cat',
+    'cow',
+    'cob',
+    'pig',
+    'goat',
+  ]),
   WIDE: Partial<Record<Look, [number, number]>> = {
     sheep: [0.72, 1.05],
     rider: [0.8, 1.6],
@@ -887,6 +960,11 @@ const SMALL = new Set<Look>(['sheep', 'horse', 'hen', 'stag', 'doe', 'rabbit', '
     rabbit: [0.26, 0.4],
     dog: [0.3, 0.6],
     cat: [0.2, 0.42],
+    cow: [0.85, 1.5],
+    cob: [0.8, 1.55],
+    pig: [0.52, 0.95],
+    goat: [0.42, 0.85],
+    plough: [0.4, 1.1],
     bird: [0.3, 0.3],
     moth: [0.12, 0.12],
   };

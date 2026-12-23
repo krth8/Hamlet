@@ -9,8 +9,8 @@ import { posts, type Posts } from '../generators/trade';
 import { fruitTrees } from '../generators/yard';
 import { plans } from '../generators/build';
 import { spots, type Place } from '../world/place';
-import { toWall, clear, doors, housesBy, lengthOf, net, route, spot, wet, type Spot } from '../world/roads';
-import type { Thing } from '../world/rules';
+import { toWall, clear, doors, housesBy, joined, lengthOf, net, route, spot, wet, type Spot } from '../world/roads';
+import type { Herd, Thing } from '../world/rules';
 import { run, touch } from '../state';
 import { move, newGame, type Game } from './games';
 import { downwind, kiteRoom } from './toys';
@@ -18,7 +18,9 @@ import { anywhere, leave, outing, stillThere } from './leisure';
 import { farming, housework, rounds, type Chore, type Land } from './chores';
 import { CLOTH, HEADS, SKIN } from './dress';
 import { shade } from '../world/nature';
-import { FARM, FOLD, buy, market, open, type Store } from './goods';
+import { PRODUCE, drop, lead, takeOut, tending, type Drive } from './herds';
+import { harness, plod, unharness, type Team } from './plough';
+import { FARM, buy, market, open, type Store } from './goods';
 import { workStores } from './work';
 import { being, give, out, type Act, type Being, type Kit, type Look, type Say, type Task } from './being';
 
@@ -37,6 +39,10 @@ interface Person {
   todo: Task[];
   /** a game that is going on */
   game?: Game;
+  /** out with the sheep */
+  drive?: Drive;
+  /** out with a horse */
+  team?: Team;
   /** out to enjoy themselves */
   idling?: boolean;
   /** what they look like on foot */
@@ -147,7 +153,7 @@ function flee(all: Being[]) {
     const b = caught.pop()!,
       p = people.get(b.id);
     // riders are soon there anyway, and whoever is in the water is wet already
-    if (!p || !out(b) || b.look === 'rider' || wet(b.x, b.z)) continue;
+    if (!p || !out(b) || p.drive || p.team || b.look === 'rider' || wet(b.x, b.z)) continue;
     planning++;
     const tasks = shelter(b);
     if (!tasks) continue;
@@ -236,7 +242,7 @@ const bring = (b: Being, p: Person, from: Spot, c: Chore | null) => c && go(b, p
   };
 /** Call on someone, usually nearby but now and then in another village as far as the paths go */
 const visit: Errand = (b, p, from) => {
-    const all = doors.filter((d) => d.h !== p.home.h && (net(d) === net(p.home) || net(p.home) < 0));
+    const all = doors.filter((d) => d.h !== p.home.h && (joined(d, p.home) || p.home.node < 0));
     if (!all.length) return null;
     const some = Array.from({ length: 6 }, () => pick(all, r)).sort(
         (m, n) => Math.hypot(m.x - from.x, m.z - from.z) - Math.hypot(n.x - from.x, n.z - from.z),
@@ -245,7 +251,11 @@ const visit: Errand = (b, p, from) => {
     return go(b, p, d, [inside(d, undefined, raining), { route: [[d.x, d.z]] }], from);
   },
   fetch: Errand = (b, p, from) => bring(b, p, from, draws()),
-  toil: Errand = (b, p, from) => (p.land.length ? bring(b, p, from, farming(pick(p.land, r))) : null),
+  toil: Errand = (b, p, from) => {
+    if (!p.land.length) return null;
+    const land = pick(p.land, r);
+    return bring(b, p, from, land.herd ? tending(land.herd) : farming(land));
+  },
   stroll: Errand = (b, p, from) =>
     corners.length ? go(b, p, pick(corners, r), [{ act: 'stand', time: 5 + r() * 8 }], from) : null,
   /** out to whatever stands outside one's own door */
@@ -414,6 +424,16 @@ const PLANS = 2;
 
 function next(b: Being): Task {
   const p = people.get(b.id)!;
+  if (p.drive && !p.todo.length) {
+    const t = lead(p.drive, b);
+    if (t) return { ...t, look: p.self };
+    delete p.drive;
+  }
+  if (p.team && !p.todo.length) {
+    const t = plod(p.team, b);
+    if (t) return { ...t, look: p.self };
+    delete p.team;
+  }
   if (p.game && !p.todo.length) {
     if (p.game.until > clock && !night())
       return move(
@@ -436,7 +456,7 @@ function next(b: Being): Task {
   }
   // they may be out on the grass without being quite there yet, so where they stand is what counts
   const near = [[p.home.x, p.home.z], p.home.into ?? []].some(([x = 1e9, z = 1e9]) => Math.hypot(x - b.x, z - b.z) < 1),
-    at = near ? p.home : spot(b.x, b.z);
+    at = near ? p.home : spot(b.x, b.z, 26);
   // most are in bed at night, but a few are out with a lantern
   const free = anywhere();
   if (run.rain && !brave(b, p)) {
@@ -456,7 +476,17 @@ function next(b: Being): Task {
       route: b.here > 0.5 ? [...(route(at, p.home) ?? []), ...(p.home.into ? [p.home.into] : [])] : [],
     };
   const day = !night() && !evening(),
-    wish = r(),
+    herds = day && !p.child && near ? p.land.flatMap((l) => l.herd ?? []) : [];
+  if (herds.length && r() < 0.4) {
+    const yard = pick(herds, r),
+      d = takeOut(yard, b, at),
+      t = d ? null : harness(yard, b, at);
+    if (d) p.drive = d;
+    if (t) p.team = t;
+    const task = d ? lead(d, b) : t && plod(t, b);
+    if (task) return { ...task, look: p.self };
+  }
+  const wish = r(),
     first =
       market.until > run.time + 10 && !night() && r() < 0.45
         ? fair
@@ -545,7 +575,7 @@ export function mount(all: Being[]) {
 }
 
 /** Who lives where. Those who still have a home keep it, and carry on unless something was built in their way. */
-export function folk(place: Place, things: Thing[], old: Map<string, Being>, herds: House[] = []): Being[] {
+export function folk(place: Place, things: Thing[], old: Map<string, Being>, herds: Herd[] = []): Being[] {
   about = things;
   wells = things
     .filter((t) => t.what === 'well')
@@ -572,14 +602,26 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
       },
     ];
   });
-  const farms = new Map<House, Land[]>();
+  const farms = new Map<House, Land[]>(),
+    door = (h: House) => doors.find((d) => d.h === h);
+  const barns: Store[] = [];
   for (const a of place.areas) {
-    if (!grown(a.yard)) continue;
+    const herd = herds.find((h) => h.area === a);
+    if (!grown(a.yard) && !herd) continue;
     let owner: House | null = null,
       best = 30;
     for (const h of st.houses) {
       const d = outside(h, ...a.p[0]!) + (plans.get(h.s)?.kind === 'barn' ? 10 : 0);
       if (d < best) [best, owner] = [d, h];
+    }
+    if (herd) {
+      const h = a.barn ?? owner,
+        way = h && door(h),
+        use = PRODUCE[herd.k] ?? (herds.length && place.areas.some((o) => o.yard.k === FIELD) ? FARM : 0);
+      // whoever has the barn at hand looks after them
+      if (owner) farms.set(owner, [...(farms.get(owner) ?? []), { k: -1, places: [], herd: a.yard.s }]);
+      if (h && way && use) barns.push({ h, use, way, herd: a.yard.s });
+      continue;
     }
     // mostly along the edge, where the crops do not hide them
     const places = dug(a.yard)
@@ -587,7 +629,6 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
       : fruitTrees(a.p);
     if (owner && places.length) farms.set(owner, [...(farms.get(owner) ?? []), { k: a.yard.k!, places }]);
   }
-  const door = (h: House) => doors.find((d) => d.h === h);
   open([
     ...workStores(),
     ...trades.map((t): Store => ({ h: t.h, use: t.use, way: t.way, keeper: t.keeper.at })),
@@ -595,10 +636,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
       const way = l.some((o) => o.k === FIELD) && door(h);
       return way ? [{ h, use: FARM, way }] : [];
     }),
-    ...herds.flatMap((h): Store[] => {
-      const way = door(h);
-      return way ? [{ h, use: FOLD, way }] : [];
-    }),
+    ...barns,
   ]);
   const now: Being[] = [];
   for (const home of doors) {
@@ -607,9 +645,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
       land = farms.get(h) ?? [],
       n =
         kind === 'barn' || kind === 'shed'
-          ? land.length
-            ? 1
-            : 0
+          ? Math.min(3, land.length)
           : clamp(Math.round((h.n * (h.r ? 8 : h.w * h.d)) / 12), 1, 4 + plans.get(h.s)!.grade),
       place = trades.find((t) => t.h === h) ?? null,
       // a large one has more hands than one
@@ -665,6 +701,8 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
             p.todo = [];
           }
         } else if (stuck && !(p.idling && was.pose)) {
+          if (p.drive) drop(p.drive);
+          if (p.team) unharness(p.team);
           p.todo = [];
           if (wet(was.x, was.z) || housesBy(was.x, was.z).some((o) => toWall(o, was.x, was.z) < 0))
             Object.assign(was, { x: home.x, z: home.z, here: 0 });
@@ -728,7 +766,16 @@ function admire(all: Being[]) {
       .filter((b) => {
         const p = people.get(b.id);
         return (
-          p && p.home.h !== h && !p.idling && !p.game && !b.pose && !b.halt && b.look !== 'rider' && b.look !== 'horse'
+          p &&
+          p.home.h !== h &&
+          !p.idling &&
+          !p.drive &&
+          !p.team &&
+          !p.game &&
+          !b.pose &&
+          !b.halt &&
+          b.look !== 'rider' &&
+          b.look !== 'horse'
         );
       })
       .map((b) => ({ b, far: Math.hypot(b.x - d.x, b.z - d.z) }))

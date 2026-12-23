@@ -31,6 +31,14 @@ export const OUTLINES: Item[] = [
   ['Bent roof', P.gambrelled],
   ['Rooms on posts', P.arcade],
 ];
+/** What a pasture can be, in the order of core/yards */
+export const HERDS: Item[] = [
+  ['Flower meadow', P.blooms],
+  ['Sheep farm', P.sheep],
+  ['Dairy farm', P.cow],
+  ['Smallholding with pigs, goats and hens', P.pig],
+  ['Horses for the plough', P.cob],
+];
 const HOUSES = [P.timbered, P.stony, P.logged],
   /** these are buildings of their own, and the others are known by what is made there */
   BUILT: Record<number, string[]> = {

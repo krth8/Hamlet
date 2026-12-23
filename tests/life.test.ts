@@ -95,10 +95,13 @@ describe('farms', () => {
     st.houses.push(barn(11, 0));
     build();
     const p = world.place.areas[0]!.p,
-      inside = () => kind('sheep').forEach((b) => expect(within(p, b.x, b.z)).toBe(true));
+      here = () => kind('sheep').every((b) => within(p, b.x, b.z)),
+      // unless there is somebody with them, see farms.test
+      inside = () => expect(here() || beings.some((b) => b.kit === 'crook')).toBe(true);
     pass(400, inside);
     run.light = 2;
-    pass(200, inside);
+    for (let i = 0; i < 150 && !here(); i++) pass(1);
+    pass(200, () => expect(here()).toBe(true));
   });
   it('digs up a field, and only opens a fence where a path goes through', () => {
     st.yards.push(
@@ -197,7 +200,9 @@ describe('people', () => {
       }
     });
     expect(most).toBeGreaterThan(2);
-    expect([...seen]).toEqual(expect.arrayContaining(['work', 'halt talk']));
+    expect([...seen]).toContain('halt talk');
+    // whichever of these there was to do in the field
+    expect(['work', 'sow', 'reap'].some((k) => seen.has(k))).toBe(true);
     expect(far.size).toBeGreaterThan(0);
   });
   it('never walk through walls or wade through the stream', () => {

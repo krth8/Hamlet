@@ -205,7 +205,7 @@ function next(s: Site, w: Worker): Task {
   }
   if (s.phase === 'down' || run.rain || run.light === 2) {
     const [x, z] = row.at(row.end, 1.5),
-      back = way(spot(b.x, b.z), w.home);
+      back = way(spot(b.x, b.z), spot(w.home.x, w.home.z));
     w.off = true;
     if (s.phase === 'down' && r() < 0.8) {
       b.say = { what: 'heart', time: 2 };

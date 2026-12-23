@@ -7,7 +7,20 @@ import { run } from '../state';
  * What is made in a village, and where it is wanted. Corn becomes flour, flour becomes bread, and bread is eaten. The
  * carts in life/carts take things from one place to the next. Nothing here is saved.
  */
-export const GOODS = ['grain', 'flour', 'bread', 'fish', 'wool', 'cloth', 'pots', 'chests', 'wood', 'stone'] as const;
+export const GOODS = [
+  'grain',
+  'flour',
+  'bread',
+  'fish',
+  'wool',
+  'cloth',
+  'pots',
+  'chests',
+  'wood',
+  'stone',
+  'cheese',
+  'eggs',
+] as const;
 export type Good = (typeof GOODS)[number];
 /** For uses that are not in core/uses: land that is grown on, and barns with animals */
 export const FARM = -1,
@@ -15,11 +28,16 @@ export const FARM = -1,
   /** and for the places of work in core/fun */
   CATCH = -3,
   TIMBER = -4,
-  ROCK = -5;
+  ROCK = -5,
+  /** barns with cows, and with pigs, goats and hens */
+  DAIRY = -6,
+  HENS = -7;
 /** What is made at each, and out of what */
 const MAKES: Record<number, { good: Good; of?: Good; byHand?: boolean }> = {
     [FARM]: { good: 'grain' },
     [FOLD]: { good: 'wool' },
+    [DAIRY]: { good: 'cheese' },
+    [HENS]: { good: 'eggs' },
     [MILL]: { good: 'flour', of: 'grain' },
     [BAKERY]: { good: 'bread', of: 'flour' },
     [WEAVER]: { good: 'cloth', of: 'wool' },
@@ -34,9 +52,9 @@ const MAKES: Record<number, { good: Good; of?: Good; byHand?: boolean }> = {
   /** what is only sold there */
   SELLS: Record<number, Good[]> = {
     [KEEP]: ['stone', 'wood'],
-    [PUB]: ['bread', 'fish'],
-    [INN]: ['bread', 'fish'],
-    [SHOP]: ['bread', 'cloth', 'fish', 'pots', 'chests'],
+    [PUB]: ['bread', 'fish', 'cheese'],
+    [INN]: ['bread', 'fish', 'cheese', 'eggs'],
+    [SHOP]: ['bread', 'cheese', 'eggs', 'cloth', 'fish', 'pots', 'chests'],
   },
   FULL = 4,
   /** seconds to make one, and until one is used up without anybody seeing it */
@@ -50,6 +68,8 @@ export interface Store {
   way: Spot;
   /** whoever works there, when they are out */
   keeper?: Pt;
+  /** the pasture its goods come from */
+  herd?: number;
 }
 export let stores: Store[] = [];
 const stock = new Map<string, number>(),
