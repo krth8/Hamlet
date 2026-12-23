@@ -1864,7 +1864,85 @@ function quarry() {
   );
 }
 
+/** Land, and deep water beside it */
+function shore() {
+  box(-2, 0.1, -0.7, 0.35, -1.7, 1.7, SOIL);
+  poly(
+    [
+      [-2, 0.36, 1.7],
+      [0.1, 0.36, 1.7],
+      [0.1, 0.36, -1.7],
+      [-2, 0.36, -1.7],
+    ],
+    GRASS,
+    M,
+  );
+  box(0.1, 2.3, -0.7, -0.05, -1.7, 1.7, WATER);
+  for (const [x, z] of [
+    [0.8, 1],
+    [1.6, 0.1],
+    [0.9, -0.8],
+  ] as const)
+    line(
+      [
+        [x - 0.35, -0.04, z],
+        [x, -0.04, z - 0.14],
+        [x + 0.35, -0.04, z],
+      ],
+      M,
+      '#e3f1f0',
+    );
+}
+/** A hillside as steep as a wall */
+function cliff() {
+  box(-1.9, 1.9, -0.5, 0, -1.9, 1.9, GRASS);
+  box(-1.9, 1.9, 0, 2.5, -1.9, -0.1, '#b9ad97');
+  box(-1.9, 1.9, 2.5, 2.85, -1.9, -0.1, GRASS);
+  for (const p of [
+    [
+      [-1.2, 2.4],
+      [-0.9, 1.5],
+      [-1.2, 0.7],
+    ],
+    [
+      [0.1, 2.4],
+      [-0.1, 1.7],
+      [0.35, 1.1],
+      [0.1, 0.2],
+    ],
+    [
+      [1.2, 2.3],
+      [0.95, 1.4],
+      [1.25, 0.8],
+    ],
+  ] as const)
+    line(p.map(([x, y]): At => [x!, y!, -0.08]));
+  box(0.7, 1.4, 0, 0.5, 0.5, 1.1, STONE, M);
+  box(-1.2, -0.7, 0, 0.36, 0.6, 1, STONE, M);
+}
+function meadow() {
+  ground();
+  for (const [x, z, c] of [
+    [-0.9, 0.9, '#f6cf72'],
+    [0.7, 0.3, '#e8a9b6'],
+    [-0.2, -0.9, '#fbf6e8'],
+  ] as const) {
+    rod(
+      [
+        [x, 0, z],
+        [x, 0.75, z],
+      ],
+      LEAF,
+      2,
+    );
+    ball([x, 0.9, z], 0.3, c, M);
+  }
+}
+
 export const PICTURES = {
+  shore: picture(shore, 24, 30),
+  cliff: picture(cliff, 30, 22),
+  meadow: picture(meadow, 36, 34),
   hills: picture(hills),
   stream: picture(stream(0.6), 40, 42),
   brook: picture(stream(0.32), 40, 42),

@@ -7,6 +7,7 @@ import type { Action } from '../input/tools';
 import { run } from '../state';
 import { HANDLES, svg } from './icons';
 import { project } from './knobs';
+import { release } from '../input/wraith';
 
 /** Handles on whatever is chosen that is not a house */
 const box = () => document.getElementById('grips')!;
@@ -92,6 +93,7 @@ function button(g: Grip) {
   b.title = b.ariaLabel = name;
   b.innerHTML = g.kind === 'bend' ? '' : svg(icon, 32);
   const done = () => {
+    release();
     held = null;
     run.dirty = true;
     run.shadow = 2;

@@ -1,12 +1,28 @@
 import { GAP, along, bend, joints, nearestOn, round, supple } from '../core/bend';
+import { treeId, woodsOf } from '../core/forest';
 import { curve } from '../core/curves';
 import { outside } from '../core/terrain';
 import { clamp } from '../core/math';
 import { EDGE, samp, H, W, tilesNear } from '../core/grid';
 import type { Fun, Pt, Stroke, Tree } from '../core/types';
 import { st } from '../core/village';
-import { CAMP, FISHERY, JETTY, MAYPOLE, QUARRY, STAGE, ashore, from, isWork, moor, plot, rim } from '../core/fun';
+import {
+  CAMP,
+  FISHERY,
+  JETTY,
+  LOGGING,
+  MAYPOLE,
+  QUARRY,
+  STAGE,
+  ashore,
+  from,
+  isWork,
+  moor,
+  plot,
+  rim,
+} from '../core/fun';
 import { harbour } from '../world/waters';
+import { haunt, lay, type Need } from './wraith';
 import { STONES, grown, outline, within } from '../core/yards';
 import { TREE } from '../generators/style';
 import { spans } from '../generators/bridge';
@@ -233,16 +249,77 @@ function grew(id: number, w: { x: number; z: number; size: number; pine: boolean
   };
 }
 
-/** Put a place for leisure somewhere, if it can be there. A jetty goes to the nearest shore, and finds its own way out. */
-export function settleAt(f: Fun, x: number, z: number, a = f.a): boolean {
+/** The way up a hillside, for a quarry to be cut into it, or null where the land is too gentle */
+function uphill(x: number, z: number): number | null {
+  const y = samp(H, x, z);
+  let best = 0,
+    a: number | null = null;
+  for (let k = 0; k < 16; k++) {
+    const t = (k / 16) * Math.PI * 2,
+      [s, c] = [Math.sin(t), Math.cos(t)],
+      // up behind it soon, and not down a precipice in front
+      ups = [2.5, 4, 5.5].map((d) => samp(H, x + s * d, z + c * d) - y),
+      drop = y - Math.max(0, samp(H, x - s * 2.5, z - c * 2.5)),
+      all = ups[0]! + ups[1]! + ups[2]!;
+    // straight up, and not along the slope
+    if (all > best && Math.max(...ups) > 1.7 && drop < 1.8) [best, a] = [all, t];
+  }
+  return a === null ? null : a + Math.PI;
+}
+/** Trees enough to live off, close by */
+export function wooded(x: number, z: number): boolean {
+  const near = (a: number, b: number) => Math.hypot(a - x, b - z) < 18;
+  let n = st.trees.filter((t) => near(t[0], t[1]) && sortsAsTree(t)).length;
+  if (n < WOOD) {
+    const cut = new Set(st.cut);
+    tilesNear(
+      x,
+      z,
+      18,
+      (t) => void (n += woodsOf(t).filter((w, k) => near(w.x, w.z) && !cut.has(treeId(t, k))).length),
+    );
+  }
+  return n >= WOOD;
+}
+const WOOD = 5,
+  sortsAsTree = (t: Tree) => t[3] < 0.88 || t[3] >= 1;
+/**
+ * Put a place for leisure or work somewhere, if it can be there, or else say what is missing. What needs water goes to
+ * the nearest shore and finds its own way out, and a quarry turns its face to the hill.
+ */
+export function fitAt(f: Fun, x: number, z: number, a = f.a): Need | null {
   if (ashore(f)) {
     const m = f.k === JETTY ? moor(x, z) : harbour(x, z);
-    return !!m && !!Object.assign(f, m);
+    if (m) Object.assign(f, m);
+    return m ? null : f.k === JETTY ? 'water' : 'lake';
   }
-  if (Math.abs(x) > EDGE || Math.abs(z) > EDGE || samp(H, x, z) <= Math.max(0.1, samp(W, x, z))) return false;
-  if (st.houses.some((h) => outside(h, x, z) < 0.6)) return false;
+  if (Math.abs(x) > EDGE || Math.abs(z) > EDGE || samp(H, x, z) <= Math.max(0.1, samp(W, x, z))) return 'land';
+  if (st.houses.some((h) => outside(h, x, z) < (isWork(f) ? 2.4 : 0.6))) return 'room';
+  if (isWork(f) && st.fun.some((o) => o.s !== f.s && covers(o, x, z))) return 'room';
+  if (f.k === LOGGING && !wooded(x, z)) return 'trees';
+  if (f.k === QUARRY) {
+    // the foot of the hill may be a few steps away
+    for (const [u, v] of FOOT) {
+      const to = uphill(x + u, z + v);
+      if (to === null || samp(H, x + u, z + v) <= Math.max(0.1, samp(W, x + u, z + v))) continue;
+      return (Object.assign(f, { x: x + u, z: z + v, a: to }), null);
+    }
+    return 'cliff';
+  }
   Object.assign(f, { x, z, a });
-  return true;
+  return null;
+}
+const FOOT: Pt[] = [
+  [0, 0],
+  ...Array.from({ length: 12 }, (_, i): Pt => [Math.sin(i * 2.4) * (1 + i / 5), Math.cos(i * 2.4) * (1 + i / 5)]),
+];
+export const settleAt = (f: Fun, x: number, z: number, a = f.a) => !fitAt(f, x, z, a);
+/** The same, but where it cannot be it is seen as a ghost with what it needs. True when it is in its place. */
+export function tryAt(f: Fun, x: number, z: number, a = f.a): boolean {
+  const need = fitAt(f, x, z, a);
+  if (need) haunt({ ...f, x, z, a }, need, settleAt);
+  else lay();
+  return !need;
 }
 /** Is a point on what stands there? */
 export const covers = (f: Fun, x: number, z: number) => (ashore(f) ? within(rim(f), x, z) : outside(plot(f), x, z) < 0);
@@ -251,7 +328,11 @@ const HANDLE = [3.2, 2.6, 1.6, 0, 2.2, 3.4, 3.2, 0, 3.1, 3.7];
 const leisure = (f: Fun): Thing => ({
   tool: isWork(f) ? 'work' : 'fun',
   kinds: isWork(f)
-    ? upTo(3).filter((k) => k || f.k === FISHERY || !!harbour(f.x, f.z))
+    ? upTo(3).filter(
+        (k) =>
+          f.k === k + FISHERY ||
+          settleAt({ ...f, k: k + FISHERY }, ...(ashore(f) && k ? from(f, 0, -3.4) : ([f.x, f.z] as Pt))),
+      )
     : upTo(7).filter((k) => f.k === JETTY || k !== JETTY || !!moor(f.x, f.z)),
   now: () => (f.k ?? 0) - (isWork(f) ? FISHERY : 0),
   set(kind, born) {
@@ -273,7 +354,7 @@ const leisure = (f: Fun): Thing => ({
       at: () => on(f.x, f.z),
       pull() {
         const { x, z } = f;
-        return (dx, dz) => void settleAt(f, x + dx, z + dz);
+        return (dx, dz) => void tryAt(f, x + dx, z + dz);
       },
     },
     ...(ashore(f)

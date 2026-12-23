@@ -293,7 +293,10 @@ export function moor(x: number, z: number, long = JETTY_LONG): Pick<Fun, 'x' | '
 }
 /** Height of the planks of a jetty */
 export const planks = (f: Fun) =>
-  Math.max(...[1.5, 3, longOf(f)].map((v) => Math.max(0, samp(W, ...from(f, 0, v))))) + JETTY_HIGH;
+  Math.max(
+    // the land matters only to one that is drawn where it cannot be
+    ...[1.5, 3, longOf(f)].map((v) => Math.max(0, samp(W, ...from(f, 0, v)), samp(H, ...from(f, 0, v)))),
+  ) + JETTY_HIGH;
 /** Height of the floor of a stage: level, and over the ground everywhere */
 export const boards = (f: Fun) =>
   Math.max(

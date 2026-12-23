@@ -1,6 +1,8 @@
 import { beforeEach, expect, it } from 'vitest';
 import { FISHERY, LOGGING, QUARRY } from '../src/core/fun';
-import { H, W, samp } from '../src/core/grid';
+import { B, H, N, W, at, opened, samp, touched } from '../src/core/grid';
+import { fitAt, tryAt } from '../src/input/things';
+import { wraith } from '../src/input/wraith';
 import { startLand } from '../src/core/scenes';
 import { rebuildGround } from '../src/core/terrain';
 import { clearVillage, pack, st } from '../src/core/village';
@@ -122,4 +124,32 @@ it('cuts stone, and lifts it with the crane', () => {
   build();
   pass(3);
   expect(mine()).toHaveLength(0);
+});
+
+it('says what is missing where something cannot stand, and shows where it can', () => {
+  st.trees = [];
+  const f = (k: number) => ({ x: 0, z: 0, a: 0, s: 77, k });
+  // out on the lawn there is neither a hill, a lake nor a wood
+  expect(fitAt(f(LOGGING), 0, 0)).toBe('trees');
+  expect(fitAt(f(QUARRY), 0, 0)).toBe('cliff');
+  for (let i = 0; i < 6; i++) st.trees.push([6 + i, 5, 1, 0.2]);
+  expect(fitAt(f(LOGGING), 0, 0)).toBeNull();
+  st.trees = [];
+  expect(tryAt(f(QUARRY), 0, 0)).toBe(false);
+  expect(wraith!.need).toBe('cliff');
+  expect(wraith!.parts.length).toBeGreaterThan(50);
+  // nothing of it is built
+  expect(st.fun).toHaveLength(0);
+  // a hillside in the middle of the lawn
+  for (let j = 0, i = 0; i < B.length; i++, j = Math.floor(i / N)) {
+    const [x, z] = [at(i % N), at(j)];
+    if (Math.abs(x) < 9 && z < -4 && z > -12) B[i] = B[i]! + Math.min(4, (-4 - z) * 1.6);
+  }
+  for (let t = 0; t < opened.length; t++) if (opened[t]) touched(t);
+  rebuildGround();
+  const q = f(QUARRY);
+  expect(tryAt(q, 0, -3.5)).toBe(true);
+  expect(wraith).toBeNull();
+  // with its back to the hill
+  expect(Math.cos(q.a)).toBeGreaterThan(0.8);
 });

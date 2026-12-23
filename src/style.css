@@ -1111,3 +1111,83 @@ input::-moz-range-thumb {
 #knobs [data-s='3'] svg {
   rotate: var(--turn);
 }
+
+/* what is missing where something cannot stand */
+#need {
+  position: fixed;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+#need .sheet {
+  position: absolute;
+  left: -40px;
+  bottom: 10px;
+  width: 80px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  border: 3px solid #c93a2b;
+  border-radius: 16px;
+  box-shadow: 0 3px 0 #2b211866;
+  animation: refuse 0.4s ease-out;
+}
+#need .sheet::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  width: 13px;
+  height: 13px;
+  background: var(--paper);
+  border: solid #c93a2b;
+  border-width: 0 3px 3px 0;
+  transform: translateX(-50%) rotate(45deg);
+}
+#need b {
+  position: absolute;
+  right: -11px;
+  top: -11px;
+}
+/* towards the nearest place that will do */
+#need i {
+  position: absolute;
+  left: -9px;
+  top: -57px;
+  width: 18px;
+  height: 18px;
+  transform: rotate(var(--to)) translateX(66px);
+}
+#need i::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #6fae3f;
+  clip-path: polygon(10% 0, 100% 50%, 10% 100%, 32% 50%);
+  filter: drop-shadow(0 1px 0 #2b2118);
+  animation: beckon 0.8s ease-in-out infinite alternate;
+}
+@keyframes refuse {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+@keyframes beckon {
+  to {
+    transform: translateX(7px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #need .sheet,
+  #need i::before {
+    animation: none;
+  }
+}

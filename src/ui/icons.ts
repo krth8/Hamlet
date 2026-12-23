@@ -1,5 +1,6 @@
 import type { SculptMode } from '../core/sculpt';
 import type { Group, ToolName } from '../input/tools';
+import type { Need } from '../input/wraith';
 import { PICTURES as P } from './pictures';
 
 /** Everything in the interface is a small painted drawing on a 32-unit square, with ink lines like the game itself. */
@@ -172,6 +173,19 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
     ['Lantern', P.lantern],
     ['Stone lantern', P.stoneLantern],
     ['Fire basket', P.brazier],
+  ],
+};
+/** What a place has to have, on the sign over something that cannot stand there */
+export const NEEDS: Record<Need | 'no', Item> = {
+  water: ['Needs deep water', P.shore],
+  lake: ['Needs the shore of a large water', P.shore],
+  cliff: ['Needs a steep hillside', P.cliff],
+  trees: ['Needs a wood', P.pines],
+  land: ['Needs dry land', P.meadow],
+  room: ['No room here', P.timbered],
+  no: [
+    'No',
+    disc(16, 16, 14, '#c93a2b') + p('M10 10 22 22M22 10 10 22', 'none', 'stroke="#fbf3df" stroke-width="4.5"'),
   ],
 };
 /** On the handles around a chosen house */

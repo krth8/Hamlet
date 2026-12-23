@@ -11,6 +11,7 @@ import { growGrass, moveGrass, quality, thin } from './render/grass';
 import { lightLamps } from './render/lamps';
 import { pick } from './render/herd';
 import { detailRocks } from './render/rocks';
+import { drawWraith } from './render/wraith';
 import { drawCreatures } from './render/creatures';
 import { beings, stepLife } from './life/life';
 import { stepSound } from './sound';
@@ -43,6 +44,7 @@ import { pacer } from './core/pace';
 import { run, touch } from './state';
 import { stepWeather, unpackSky } from './weather';
 import { overlook } from './travel';
+import { placeSign } from './ui/sign';
 import { placeGrips } from './ui/grips';
 import { placeKnobs } from './ui/knobs';
 import { changed, panelOpen, showSky, showSpeed, startUi, ui } from './ui/ui';
@@ -124,6 +126,7 @@ export function step(now: number) {
     () => beings,
   );
   drawCreatures();
+  drawWraith(U.t.value);
   if (run.shadow > 0) {
     run.shadow -= dt;
     if (frame % (touch ? 3 : 2) === 0 || run.shadow <= 0) redrawShadows();
@@ -132,6 +135,7 @@ export function step(now: number) {
   farCrowns(cs.d);
   placeKnobs();
   placeGrips();
+  placeSign();
   pick();
   draw(dt);
 }

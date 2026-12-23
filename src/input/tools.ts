@@ -2,6 +2,7 @@ import { round, rub } from '../core/bend';
 import { curve } from '../core/curves';
 import { treeId, woodsOf } from '../core/forest';
 import { B, EDGE, H, W, pathAt, samp, tilesNear } from '../core/grid';
+import { hauntLamp, lay, release, sigh, wraith, type Need } from './wraith';
 import { clamp, noise } from '../core/math';
 import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
@@ -17,7 +18,7 @@ import { dig } from '../sound';
 import { run } from '../state';
 import { ct } from './camera';
 import type { Hit } from './pick';
-import { TREES, covers, settleAt, thingAt, type Thing } from './things';
+import { TREES, covers, thingAt, tryAt, type Thing } from './things';
 
 export type ToolName =
   | 'look'
@@ -253,9 +254,13 @@ function forester(x: number, z: number, edge: number): [size: number, kind: numb
 }
 function plant(q: Hit): Action {
   let last = q;
-  const forest = kind() === FOREST,
+  const before = st.trees.length,
+    forest = kind() === FOREST,
     reach = forest ? 4 : 1.2;
   const add = () => {
+    // nothing would be seen of trees under water
+    if (samp(H, last.x, last.z) < Math.max(0.35, samp(W, last.x, last.z) + 0.05)) return sigh(last.x, last.z, 'land');
+    lay();
     for (let i = 0; i < (forest ? 14 : 2); i++) {
       const a = Math.random() * Math.PI * 2,
         far = Math.sqrt(Math.random()),
@@ -276,7 +281,10 @@ function plant(q: Hit): Action {
       last = p;
       add();
     },
-    end: () => true,
+    end() {
+      release();
+      return st.trees.length > before;
+    },
   };
 }
 
@@ -284,21 +292,36 @@ function hang(q0: Hit, ui: Feedback): Action | null {
   const old = thingAt(q0);
   if (old?.tool === 'lamp') return { end: () => (ui.choose(old), false) };
   const dry = (q: Hit) => samp(H, q.x, q.z) > Math.max(0, samp(W, q.x, q.z)) && !q.h;
-  if (!dry(q0) || st.lamps.length >= MAX) {
-    ui.no(st.lamps.length >= MAX ? 'There is no room for more lanterns.' : 'Lanterns need dry land.');
+  if (st.lamps.length >= MAX) {
+    ui.no('There is no room for more lanterns.');
     return { end: () => false };
   }
   const l: Lamp = { x: q0.x, z: q0.z, s: seed(), ...chosen(), born: now() };
-  st.lamps.push(l);
-  change();
+  let stands = false;
+  const put = (q: Hit) => {
+    const was = stands;
+    stands = dry(q);
+    l.x = q.x;
+    l.z = q.z;
+    if (stands) lay();
+    else hauntLamp(l, q.h ? 'room' : 'land');
+    if (stands && !was) st.lamps.push(l);
+    if (!stands && was) st.lamps = st.lamps.filter((o) => o !== l);
+    if (stands || was) change();
+  };
+  put(q0);
   return {
-    move(q) {
-      if (!dry(q)) return;
-      l.x = q.x;
-      l.z = q.z;
+    move: put,
+    end() {
+      if (!stands && wraith) ui.no(LACKS[wraith.need]);
+      release();
+      return stands;
+    },
+    cancel() {
+      lay();
+      st.lamps = st.lamps.filter((o) => o !== l);
       change();
     },
-    end: () => true,
   };
 }
 
@@ -314,25 +337,39 @@ function pitch(q0: Hit, ui: Feedback): Action {
       born: now(),
     },
     turn = Math.round(ct.yaw / (Math.PI / 12)) * (Math.PI / 12);
-  if (!settleAt(f, q0.x, q0.z, turn)) {
-    ui.no(
-      f.k === JETTY
-        ? 'A jetty needs deep water close by.'
-        : f.k === FISHERY
-          ? 'A fishery needs the shore of a large water.'
-          : 'That needs dry land.',
-    );
-    return { end: () => false };
-  }
-  st.fun.push(f);
-  change();
+  /** in the village, or only a ghost where the finger is */
+  let stands = false;
+  const put = (q: Hit) => {
+    const was = stands;
+    stands = tryAt(f, q.x, q.z, turn);
+    if (stands && !was) st.fun.push(f);
+    if (!stands && was) st.fun = st.fun.filter((o) => o !== f);
+    if (stands || was) change();
+  };
+  put(q0);
   return {
-    move(q) {
-      if (settleAt(f, q.x, q.z, turn)) change();
+    move: put,
+    end() {
+      if (!stands && wraith) ui.no(LACKS[wraith.need]);
+      release();
+      return stands;
     },
-    end: () => true,
+    cancel() {
+      lay();
+      st.fun = st.fun.filter((o) => o !== f);
+      change();
+    },
   };
 }
+/** Only spoken, for the sign shows it */
+const LACKS: Record<Need, string> = {
+  water: 'That needs deep water close by.',
+  lake: 'A fishery needs the shore of a large water.',
+  cliff: 'A quarry needs a steep hillside.',
+  trees: 'A logging camp needs a wood close by.',
+  land: 'That needs dry land.',
+  room: 'There is no room for that here.',
+};
 
 /** Lines that can be rubbed out bit by bit, topmost first, and how wide they are to the finger */
 const LINES = [
@@ -488,6 +525,7 @@ export function begin(q: Hit, ui: Feedback): Action | null {
 }
 
 export function finish(a: Action, cancelled: boolean) {
+  if (cancelled) lay();
   if (cancelled && a.cancel) {
     a.cancel();
     unmark();
