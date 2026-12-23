@@ -38,6 +38,7 @@ import { farCrowns } from './render/parts';
 import { explore } from './explore';
 import { rebuild } from './rebuild';
 import { readSave } from './save';
+import { pacer } from './core/pace';
 import { run, touch } from './state';
 import { overlook } from './travel';
 import { placeGrips } from './ui/grips';
@@ -69,12 +70,13 @@ function adapt(ms: number) {
   }
 }
 
+const due = pacer(60);
 export function step(now: number) {
   const ms = now - last;
   // a phone left alone runs at half rate to stay cool
   const idle = touch && !busy() && !run.dirty && run.shadow <= 0 && performance.now() - touched > 2500 && !panelOpen();
-  // and a tablet with a quick screen gets no more frames than an eye needs: 72 of 144, or 60 of 120
-  if (idle ? ms < 30 : touch && ms < 11) return;
+  // phones and tablets with quick screens stop at 60. A computer draws as fast as its screen.
+  if (touch && (idle ? ms < 30 : !due(now))) return;
   last = now;
   const dt = Math.min(0.05, ms / 1000 || 0.016);
   U.t.value += dt;
