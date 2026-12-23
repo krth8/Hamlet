@@ -28,7 +28,10 @@ import type { Pt } from '../src/core/types';
 import { CHAPEL } from '../src/core/uses';
 import { clearVillage, st } from '../src/core/village';
 import { groundAt } from '../src/core/grid';
-import { buildParts } from '../src/generators/build';
+import { buildParts, plans } from '../src/generators/build';
+import { STAGE } from '../src/core/fun';
+import { scout } from '../src/film/shots';
+import { venues } from '../src/life/leisure';
 import { filmNow, filming, listenFilm, setFilmAuto, stepFilm } from '../src/film/film';
 import { eyeOf } from '../src/film/rig';
 import { cs, ct } from '../src/input/camera';
@@ -93,6 +96,8 @@ it('shows different things, never from inside a house or under the ground, and m
   let was = { ...cs },
     inside = 0,
     fast = 0,
+    still = 0,
+    behind = 0,
     frames = 0;
   for (let i = 0; i < 20 * 420; i++) {
     run.time += 0.05;
@@ -108,8 +113,19 @@ it('shows different things, never from inside a house or under the ground, and m
         inside++;
       if (Math.hypot(cs.x - was.x, cs.z - was.z) > 0.05 * 14) fast++;
     }
+    // it never stands still, also while one take gives way to the next
+    if (shot && Object.keys(cs).every((k) => Math.abs(cs[k as 'x'] - was[k as 'x']) < 1e-5)) still++;
+    // houses are not shown from behind
+    if (shot?.kind === 'orbit' && dark < 0) {
+      const h = shot.but!,
+        p = plans.get(h.s)!,
+        to = Math.cos(cs.yaw - h.a - (p.front * Math.PI) / 2);
+      if (Math.hypot(cs.x - h.x, cs.z - h.z) < 0.01 && !p.pass && !p.stall && to < 0) behind++;
+    }
     was = { ...cs };
   }
+  expect(still).toBeLessThan(3);
+  expect(behind).toBe(0);
   expect(kinds.size).toBeGreaterThan(3);
   expect(of.size).toBeGreaterThan(8);
   expect(inside / frames).toBeLessThan(0.005);
@@ -143,4 +159,19 @@ it('has something to show where nobody lives', () => {
   page.keys[0]!({ preventDefault() {}, stopImmediatePropagation: () => (stopped = true) });
   expect(stopped).toBe(true);
   expect(filmNow().phase).toBe('home');
+});
+it('sees a show from where the audience sits', () => {
+  village();
+  const f = { x: 0, z: 22, a: 2, s: 9, k: STAGE };
+  st.fun.push(f);
+  build();
+  venues.find((v) => v.f.s === 9)!.show = { what: 0, phase: 'play', time: 0, long: 60 };
+  let n = 0;
+  for (let i = 0; i < 400; i++) {
+    const s = scout();
+    if (s?.of !== 'show9') continue;
+    n++;
+    for (const dt of [0, s.long / 2, s.long / 2]) expect(Math.cos(s.step(dt).yaw - f.a)).toBeGreaterThan(0.6);
+  }
+  expect(n).toBeGreaterThan(3);
 });

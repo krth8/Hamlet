@@ -2,9 +2,11 @@ import { rocksOf } from '../core/rocks';
 import { groundAt, tilesNear } from '../core/grid';
 import { mix } from '../core/math';
 import { outside } from '../core/terrain';
-import type { House } from '../core/types';
+import type { Fun, House } from '../core/types';
+import { DECK, STAGE, from, hutOf, isWork } from '../core/fun';
 import { st } from '../core/village';
 import { plans, world } from '../generators/build';
+import { stands } from '../generators/trees';
 import { FH, TREE } from '../generators/style';
 import { standing } from '../world/nature';
 import { aimAt, eyeOf, type Rig } from './rig';
@@ -30,7 +32,11 @@ export function survey(x: number, z: number, reach: number): Scene {
       if (k.size > 1 && by(k) && Math.abs(groundAt(k.x, k.z) - k.y) < 1)
         round.push({ x: k.x, z: k.z, r: k.size, low: -9, top: k.y + k.size });
   });
-  for (const [u, v, size] of st.trees) if (by({ x: u, z: v })) tree({ x: u, z: v }, groundAt(u, v), size * TREE);
+  for (const t of st.trees) {
+    const [u, v, size] = t;
+    // some are hidden by what was built there
+    if (by({ x: u, z: v }) && stands(t)) tree({ x: u, z: v }, groundAt(u, v), size * TREE);
+  }
   return {
     x,
     z,
@@ -38,14 +44,28 @@ export function survey(x: number, z: number, reach: number): Scene {
     houses: st.houses
       .filter((h) => by(h, 8))
       .map((h) => ({ h, top: h.y + h.n * FH + (plans.get(h.s)?.rise ?? 1.5) + 0.3 })),
-    walls: world.place.forts.flatMap((f) => [
-      ...f.sides.map((s) => ({
-        ...{ ax: s.a[0], az: s.a[1], bx: s.b[0], bz: s.b[1], r: 0.8 },
-        top: Math.max(s.ya, s.yb) + 1.2,
-      })),
-      ...f.corners.map((c) => ({ ax: c.x, az: c.z, bx: c.x, bz: c.z, r: 1.7, top: c.top + 2.4 })),
-    ]),
+    walls: world.place.forts
+      .flatMap((f) => [
+        ...f.sides.map((s) => ({
+          ...{ ax: s.a[0], az: s.a[1], bx: s.b[0], bz: s.b[1], r: 0.8 },
+          top: Math.max(s.ya, s.yb) + 1.2,
+        })),
+        ...f.corners.map((c) => ({ ax: c.x, az: c.z, bx: c.x, bz: c.z, r: 1.7, top: c.top + 2.4 })),
+      ])
+      .concat(st.fun.filter((f) => by(f, 6)).flatMap(backOf)),
   };
+}
+/** The curtain at the back of a stage, and the huts where people work */
+function backOf(f: Fun): Scene['walls'] {
+  const wall = (u: number, v: number, half: number, r: number, high: number) => {
+    const [[ax, az], [bx, bz]] = [from(f, u - half, v), from(f, u + half, v)];
+    return [{ ax, az, bx, bz, r, top: groundAt(f.x, f.z) + high }];
+  };
+  if (isWork(f)) {
+    const { u, v, w, d } = hutOf(f);
+    return wall(u, v, Math.max(0, (w - d) / 2), d / 2, 2.6);
+  }
+  return f.k === STAGE ? wall(0, DECK.v - DECK.d / 2, DECK.w / 2, 0.15, 3) : [];
 }
 /** Is there something at a point, or closer to it than `room`? */
 function solid(s: Scene, x: number, y: number, z: number, room: number, but?: House) {

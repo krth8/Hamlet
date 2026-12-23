@@ -48,8 +48,8 @@ let phase: 'off' | 'on' | 'home' = 'off',
   time = 0,
   /** the first frame of a take that did not glide in */
   fresh = false,
-  /** where the last take ended, while one glides over into the next */
-  left: { from: Rig; since: number } | null = null,
+  /** the take before, which goes on while one glides over into the next */
+  left: { go(dt: number): Rig; since: number } | null = null,
   /** seconds since it began to go dark for the next take */
   dark = -1,
   /** on the way back: from where, for how long, and how high the way goes */
@@ -133,16 +133,26 @@ function cut() {
   const s = near && survey(first.x, first.z, 50),
     clear = s && [0.2, 0.4, 0.6, 0.8].every((t) => roomAt(s, between(from, first, t)));
   next = to;
-  if (clear) begin(from);
+  if (clear) begin(shot ? going() : () => from);
   else dark = 0;
 }
-function begin(from?: Rig) {
+/** What moves the camera now, to go on with while the next take comes in */
+function going() {
+  const [on, was] = [shot!, left];
+  return (dt: number) => {
+    const rig = on.step(dt);
+    if (!was || was.since >= BLEND) return rig;
+    was.since += dt;
+    return between(was.go(dt), rig, soft(Math.min(1, was.since / BLEND)));
+  };
+}
+function begin(go?: (dt: number) => Rig) {
   shot = next!;
   next = null;
   show(shot);
   time = 0;
-  fresh = !from;
-  left = from ? { from, since: 0 } : null;
+  fresh = !go;
+  left = go ? { go, since: 0 } : null;
   sight = null;
 }
 /** Is whatever we look at still in view? People go where nobody expected. */
@@ -188,7 +198,7 @@ export function stepFilm(dt: number, idle: number): number {
   let rig = shot.step(dt);
   if (left) {
     const t = Math.min(1, (left.since += dt) / BLEND);
-    rig = between(left.from, rig, soft(t));
+    rig = between(left.go(dt), rig, soft(t));
     if (t === 1) left = null;
   }
   Object.assign(cs, rig);
