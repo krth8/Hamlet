@@ -107,6 +107,9 @@ const THINGS = new Set<Shape>([
     'kite',
     'scaffold',
     'ladder',
+    'cart',
+    'sacks',
+    'crates',
     'string',
   ]),
   /** too small or too far up to be seen from as far as a swing or a fire */
@@ -132,6 +135,12 @@ function still(look: Shape) {
     // as tall as it has to be
     const tall = attribute('iM', 'vec4').x;
     p.y.assign(select(attribute('aLimb', 'vec4').z.greaterThan(0.5), p.y.add(tall), p.y.mul(tall)));
+  }
+  if (look === 'cart') {
+    // the wheels go round
+    const own = attribute('aLimb', 'vec4'),
+      way = turned(p.yz.sub(own.xy), attribute('iM', 'vec4').x);
+    p.yz.assign(select(own.z.greaterThan(0.5), way.add(own.xy), p.yz));
   }
   if (look === 'snowman') {
     // the balls come one after the other, each from its foot up
@@ -795,6 +804,7 @@ const SMALL = new Set<Look>(['sheep', 'horse', 'hen', 'stag', 'doe', 'rabbit', '
     sheep: [0.72, 1.05],
     rider: [0.8, 1.6],
     horse: [0.7, 1.5],
+    cart: [1.1, 1.7],
     hen: [0.34, 0.42],
     duck: [0.36, 0.55],
     stag: [0.55, 1.15],
@@ -890,7 +900,8 @@ export function drawCreatures() {
       say.at.setXYZ(bubbles, V.x, y + (b.look === 'rider' ? 2.05 : 1.5) * size, V.z);
       say.rest.aSay!.setXY(bubbles++, SAYS.indexOf(b.say.what), b.say.time);
     }
-    if (shadows >= shade.instanceMatrix.count || (THINGS.has(b.look) && b.look !== 'snowman')) continue;
+    if (shadows >= shade.instanceMatrix.count || (THINGS.has(b.look) && b.look !== 'snowman' && b.look !== 'cart'))
+      continue;
     // on the ground under whoever is in the air
     if (pose) V.y = b.act === 'skate' ? y : Math.max(groundAt(V.x, V.z), Math.min(y, floorAt(V.x, V.z)));
     L.setFromUnitVectors(UP, N);

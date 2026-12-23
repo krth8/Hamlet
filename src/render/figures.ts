@@ -1332,6 +1332,157 @@ function scaffold() {
   f.add(rod([-w - 0.06, 0.5, d], [w + 0.06, 0.5, d], 0.02), POLE, deck, 0);
   return f;
 }
+/** Two wheels, a bed with low sides, a seat and the shafts for a horse. The middle is on the ground under the axle. */
+function cart() {
+  const f = new Figure(0.004),
+    R = 0.31,
+    DARK = '#6e4f35';
+  for (const e of [-1, 1]) {
+    const x = e * 0.42,
+      turn: Joint = [1, R, 0],
+      n = 10,
+      at = (k: number, q: number): Corner => {
+        const a = (k / n) * Math.PI * 2;
+        return [x, R + Math.cos(a) * q, Math.sin(a) * q];
+      };
+    for (let k = 0; k < n; k++) f.add(rod(at(k, R - 0.025), at(k + 1, R - 0.025), 0.034), DARK, turn, 0);
+    for (let k = 0; k < n; k += 2) f.add(rod(at(k, 0.04), at(k, R - 0.03), 0.018), '#a5805a', turn, 0);
+    f.add(rod([x - e * 0.05, R, 0], [x + e * 0.05, R, 0], 0.062, 0.05, 6), IRON, turn, 0);
+    // the shafts run along the sides of the horse
+    f.add(rod([e * 0.25, 0.42, 0.5], [e * 0.29, 0.6, 1.72], 0.028, 0.022), '#9a7347');
+    f.add(box(e * 0.33, 0.55, -0.02, 0.035, 0.2, 1.2), '#a87e52');
+    f.add(box(e * 0.33, 0.67, -0.02, 0.05, 0.035, 1.24), WOOD);
+  }
+  f.add(rod([-0.42, R, 0], [0.42, R, 0], 0.03), DARK);
+  for (let i = 0; i < 4; i++) f.add(box((i - 1.5) * 0.165, 0.435, 0, 0.155, 0.04, 1.2), i % 2 ? '#b08a5c' : '#a27c50');
+  for (const z of [-0.62, 0.58]) f.add(box(0, 0.55, z, 0.68, 0.2, 0.035), '#a87e52');
+  // the seat, and behind it what the merchant always has along
+  f.add(box(0, 0.69, 0.42, 0.7, 0.04, 0.22), WOOD);
+  f.add(
+    up(
+      [
+        [0.45, 0.1],
+        [0.55, 0.125],
+        [0.68, 0.1],
+        [0.72, 0.055],
+        [0.78, 0.07],
+      ],
+      7,
+    ).map((v) => v.clone().add(v3(-0.18, 0, 0.17))),
+    '#b8694f',
+  );
+  f.add(
+    up(
+      [
+        [0.45, 0.085],
+        [0.6, 0.11],
+        [0.7, 0.06],
+        [0.75, 0.075],
+      ],
+      7,
+    ).map((v) => v.clone().add(v3(0.05, 0, 0.2))),
+    '#6f94a4',
+  );
+  f.add(
+    lie(
+      [
+        [-0.1, 0.07],
+        [0.1, 0.07],
+      ],
+      7,
+    ).map((v) => v.clone().add(v3(0.22, 0.53, 0.17))),
+    '#c9a14a',
+  );
+  return f;
+}
+/** What is on it, in the colour of what that is */
+function sacks() {
+  const f = new Figure(0.012);
+  for (const [x, y, z, s] of [
+    [-0.16, 0.45, -0.42, 1],
+    [0.15, 0.45, -0.38, 1.05],
+    [-0.14, 0.45, -0.12, 0.95],
+    [0.16, 0.45, -0.08, 0.9],
+    [0, 0.68, -0.27, 0.95],
+  ] as const) {
+    const at = (m: Mesh) =>
+      m.map((v) =>
+        v
+          .clone()
+          .multiplyScalar(s)
+          .add(v3(x, y, z)),
+      );
+    f.add(
+      at(
+        up(
+          [
+            [0, 0.11],
+            [0.08, 0.15],
+            [0.2, 0.13],
+            [0.27, 0.045],
+          ],
+          7,
+        ),
+      ),
+      1,
+    );
+    f.add(
+      at(
+        up(
+          [
+            [0.26, 0.04],
+            [0.34, 0.075],
+          ],
+          6,
+        ),
+      ),
+      1,
+    );
+    f.add(
+      at(
+        up(
+          [
+            [0.25, 0.052],
+            [0.28, 0.052],
+          ],
+          6,
+        ),
+      ),
+      '#8a6a45',
+    );
+  }
+  return f;
+}
+function crates() {
+  const f = new Figure(0.004);
+  for (const [x, z, y] of [
+    [-0.15, -0.42, 0.45],
+    [0.16, -0.42, 0.45],
+    [-0.15, -0.12, 0.45],
+    [0.16, -0.1, 0.45],
+    [0.01, -0.27, 0.71],
+  ] as const) {
+    f.add(box(x, y + 0.09, z, 0.28, 0.18, 0.26), '#c29a66');
+    for (const h of [0.04, 0.14]) f.add(box(x, y + h, z, 0.3, 0.045, 0.28), '#a27c50');
+    for (let k = 0; k < 4; k++) {
+      const c = v3(x + ((k % 2) - 0.5) * 0.13, y + 0.15, z + ((k >> 1) - 0.5) * 0.12);
+      f.add(
+        up(
+          [
+            [0, 0.05],
+            [0.05, 0.07],
+            [0.1, 0.035],
+          ],
+          6,
+        ).map((v) => v.clone().add(c)),
+        1,
+        undefined,
+        0.008,
+      );
+    }
+  }
+  return f;
+}
 function ladder() {
   const f = new Figure(0);
   for (const x of [-0.15, 0.15]) f.add(rod([x, 0, 0.16], [x, 1.12, 0.1], 0.022), '#9a7347');
@@ -1377,6 +1528,9 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   string: () => string().done(),
   scaffold: () => scaffold().done(),
   ladder: () => ladder().done(),
+  cart: () => cart().done(),
+  sacks: () => sacks().done(),
+  crates: () => crates().done(),
   child: () => person(CHILD, { coat: 1, hat: 'cap' }).done(),
   tot: () => person(CHILD, { coat: 1, hat: 'none', hair: '#a9743f' }).done(),
   guard: () => person(GROWN, { coat: '#77818a', hat: 'helm', armed: true, spear: true, legs: '#565d63' }).done(),

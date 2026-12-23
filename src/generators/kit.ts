@@ -4,7 +4,7 @@ import { rng } from '../core/math';
 import type { House, Rand } from '../core/types';
 import { F, put, type PartName } from './parts';
 import { inside, world, type Plan, type Side } from './plan';
-import { STYLES, type Style } from './style';
+import { STYLES, painted, type Style } from './style';
 
 /** Frames: a house is built from pieces, and each piece only knows its own frame. */
 export const T = (x: number, y: number, z: number) => new Matrix4().makeTranslation(x, y, z),
@@ -45,6 +45,7 @@ export function begin(h: House, plan: Plan, lod: number) {
     wall: style.wall[Math.floor(r() * style.wall.length)],
     door: style.doors[Math.floor(r() * style.doors.length)],
   });
+  if (plan.paint) Object.assign(now, painted(style, h.s, plan.paint));
 }
 /** Random numbers that belong to one spot, so the rest stays put when a wall grows */
 export const spot = (a: number, b = 0) => rng(now.h.s + a * 977 + b * 31);

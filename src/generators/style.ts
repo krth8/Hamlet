@@ -186,6 +186,36 @@ const RAW: Style[] = [
     },
   },
 ];
+/** What a house is painted with when it is done up. Those of stone get a wash of it. */
+const PAINTS: Record<Style['name'], string[]> = {
+  tale: ['#e3bf86', '#d9a592', '#b9c6a6', '#aabfc6', '#ead79a', '#f3ead6', '#cdb2c0'],
+  stone: ['#ecd3a2', '#e0b6a0', '#cfd3b6', '#c3d0d2', '#f0e8d6'],
+  norse: ['#a9523f', '#c9954f', '#6d8d86', '#64829a', '#d9cba8', '#7d8a55'],
+};
+const blend = (a: string, b: string, k: number) =>
+  '#' +
+  [1, 3, 5]
+    .map((i) =>
+      Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('');
+/** The style in new colours, never the same twice in a row */
+export function painted(s: Style, seed: number, times: number): { style: Style; wall: string; door: string } {
+  const l = PAINTS[s.name],
+    // steps through all of them, from a place of its own
+    wall = l[(seed + times * (l.length % 2 ? 2 : 5)) % l.length]!,
+    door = s.doors[(seed + times) % s.doors.length]!,
+    wash = (c: string) => blend(c, wall, 0.62);
+  if (s.name === 'norse') return { style: s, wall, door };
+  return {
+    // only walls of nothing but stone are washed: elsewhere it is the plaster that is painted
+    style: s.name === 'stone' ? { ...s, stone: s.stone.map(wash), far: wash(s.far), mortar: wash(s.mortar) } : s,
+    wall,
+    door,
+  };
+}
 export const STYLES = RAW.map((s) => ({
   ...s,
   roofs: s.roofs.map((l) => l.map((c) => mute(c, 0.36))),

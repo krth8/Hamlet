@@ -4,7 +4,7 @@ import { outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
 import { FISHER, FLORIST, PUB, SHOP, SMITHY, WEAVER } from '../core/uses';
-import { GARDEN, dug, grown, within } from '../core/yards';
+import { FIELD, GARDEN, dug, grown, within } from '../core/yards';
 import { posts, type Posts } from '../generators/trade';
 import { fruitTrees } from '../generators/yard';
 import { plans } from '../generators/build';
@@ -18,6 +18,7 @@ import { anywhere, leave, outing, stillThere } from './leisure';
 import { farming, housework, rounds, type Chore, type Land } from './chores';
 import { CLOTH, HEADS, SKIN } from './dress';
 import { shade } from '../world/nature';
+import { FARM, FOLD, buy, market, open, type Store } from './goods';
 import { being, give, out, type Being, type Kit, type Look, type Say, type Task } from './being';
 
 /** Someone who lives in the village: a being with a home, work and things to do one after the other */
@@ -50,9 +51,10 @@ interface Post extends Posts {
 }
 let trades: Post[] = [];
 const people = new Map<string, Person>();
+/** where paths meet, and by the lamps */
+export let corners: Spot[] = [];
 /** where to stand at each well, and where its middle is */
 let wells: { by: Spot; at: Pt }[] = [],
-  corners: Spot[] = [],
   about: readonly Thing[] = [],
   /** until when someone sees to the lamps this evening */
   lit = 0,
@@ -161,7 +163,7 @@ const upTo = (way: Pt[], q: Spot): Pt[] => {
   return [...way.slice(0, -1), [q.x + ((x - q.x) / d) * 0.85, q.z + ((z - q.z) / d) * 0.85]];
 };
 /** Room for a horse near a door, clear of the walls and the way in */
-function hitch(to: Spot): Spot | null {
+export function hitch(to: Spot): Spot | null {
   // off the path if there is room, and else beside whoever goes by
   let second: Spot | null = null;
   for (let i = 0; i < 48; i++) {
@@ -288,8 +290,26 @@ const visit: Errand = (b, p, from) => {
           from,
         );
       if (tasks) t.taken[i] = clock + time + 40;
+      // home with something, if there was anything left to buy
+      if (tasks && !pub && buy(t.h.s)) tasks[tasks.length - 2]!.kit = 'basket';
       return tasks;
     };
+  },
+  /** to the cart of a merchant, while it is there */
+  fair: Errand = (b, p, from) => {
+    const { way, at, until } = market,
+      left = until - run.time;
+    if (left < 8 || Math.hypot(from.x - at[0], from.z - at[1]) > 34) return null;
+    for (let i = 0; i < 6; i++) {
+      const a = r() * 6.283,
+        d = 0.9 + r() * 0.7,
+        q: Pt = [at[0] + Math.cos(a) * d, at[1] + Math.sin(a) * d];
+      if (!clear([way.x, way.z], q) || wet(...q)) continue;
+      const tasks = go(b, p, spot(...q), [{ act: r() < 0.7 ? 'talk' : 'stand', time: 4 + r() * 6, face: at }], from);
+      if (tasks && !p.child) tasks[tasks.length - 2]!.kit = 'basket';
+      return tasks;
+    }
+    return null;
   },
   /** a turn around the house, for want of anywhere else */
   potter: Errand = (_, p, from) => {
@@ -418,29 +438,31 @@ function next(b: Being): Task {
   const day = !night() && !evening(),
     wish = r(),
     first =
-      evening() && st.lamps.length && lit < clock && !p.child && !p.works
-        ? kindle
-        : free && r() < (night() ? 0.7 : p.child ? 0.6 : evening() ? 0.65 : 0.42)
-          ? relax
-          : p.child && !night() && r() < 0.75
-            ? r() < 0.35 && !evening()
-              ? kite
-              : play
-            : day && p.land.length && wish < 0.6
-              ? toil
-              : p.works && wish < (day ? 0.62 : evening() && p.works.use === PUB ? 0.6 : 0.15)
-                ? tend
-                : !p.child && r() < (day ? 0.12 : 0.6)
-                  ? call(true)
-                  : day && r() < 0.4
-                    ? call(false)
-                    : wish < 0.68
-                      ? visit
-                      : wish < 0.77
-                        ? fetch
-                        : wish < 0.92
-                          ? chores
-                          : stroll;
+      market.until > run.time + 10 && !night() && r() < 0.45
+        ? fair
+        : evening() && st.lamps.length && lit < clock && !p.child && !p.works
+          ? kindle
+          : free && r() < (night() ? 0.7 : p.child ? 0.6 : evening() ? 0.65 : 0.42)
+            ? relax
+            : p.child && !night() && r() < 0.75
+              ? r() < 0.35 && !evening()
+                ? kite
+                : play
+              : day && p.land.length && wish < 0.6
+                ? toil
+                : p.works && wish < (day ? 0.62 : evening() && p.works.use === PUB ? 0.6 : 0.15)
+                  ? tend
+                  : !p.child && r() < (day ? 0.12 : 0.6)
+                    ? call(true)
+                    : day && r() < 0.4
+                      ? call(false)
+                      : wish < 0.68
+                        ? visit
+                        : wish < 0.77
+                          ? fetch
+                          : wish < 0.92
+                            ? chores
+                            : stroll;
   for (const e of [
     first,
     p.child && first === kite ? play : first,
@@ -503,7 +525,7 @@ export function mount(all: Being[]) {
 }
 
 /** Who lives where. Those who still have a home keep it, and carry on unless something was built in their way. */
-export function folk(place: Place, things: Thing[], old: Map<string, Being>): Being[] {
+export function folk(place: Place, things: Thing[], old: Map<string, Being>, herds: House[] = []): Being[] {
   about = things;
   wells = things
     .filter((t) => t.what === 'well')
@@ -545,6 +567,18 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>): Be
       : fruitTrees(a.p);
     if (owner && places.length) farms.set(owner, [...(farms.get(owner) ?? []), { k: a.yard.k!, places }]);
   }
+  const door = (h: House) => doors.find((d) => d.h === h);
+  open([
+    ...trades.map((t): Store => ({ h: t.h, use: t.use, way: t.way, keeper: t.keeper.at })),
+    ...[...farms].flatMap(([h, l]): Store[] => {
+      const way = l.some((o) => o.k === FIELD) && door(h);
+      return way ? [{ h, use: FARM, way }] : [];
+    }),
+    ...herds.flatMap((h): Store[] => {
+      const way = door(h);
+      return way ? [{ h, use: FOLD, way }] : [];
+    }),
+  ]);
   const now: Being[] = [];
   for (const home of doors) {
     const h = home.h!,

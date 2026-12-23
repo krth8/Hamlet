@@ -138,6 +138,8 @@ it('does up a house now and then: a scaffold, people on it, and then it is gone'
   expect(sites).toBeGreaterThan(1);
   expect(high).toBeGreaterThan(2);
   expect(work).toBeGreaterThan(100);
+  // in new colours afterwards
+  expect(st.houses.some((h) => h.q)).toBe(true);
   // it goes when the house does
   let tries = 0;
   while (!st.houses.some((h) => startSite(h)) && tries++ < 5) pass(100);

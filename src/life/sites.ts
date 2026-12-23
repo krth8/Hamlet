@@ -280,7 +280,14 @@ export function stepSites(all: Being[], dt: number) {
       if (s.crew.length) s.left -= dt;
       else if (free && Math.floor(s.time / 5) !== Math.floor((s.time - dt) / 5)) hire(s);
       // it does not stand there for ever, even when nobody can come
-      if (s.left < 0 || s.time > 420) s.phase = 'down';
+      if (s.left < 0 || s.time > 420) {
+        s.phase = 'down';
+        // behind the planks it has a new colour
+        if (s.time < 420) {
+          s.h.q = (s.h.q ?? 0) + 1;
+          run.dirty = true;
+        }
+      }
     } else if (s.crew.every((w) => w.high < 0.05 && !w.to)) {
       const b = s.parts[s.parts.length - 1];
       s.left -= dt;

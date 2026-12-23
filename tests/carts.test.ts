@@ -1,0 +1,97 @@
+import { beforeEach, expect, it } from 'vitest';
+import { startLand } from '../src/core/scenes';
+import { outside, rebuildGround } from '../src/core/terrain';
+import type { Pt } from '../src/core/types';
+import { BAKERY, HOME, MILL, SHOP } from '../src/core/uses';
+import { clearVillage, st } from '../src/core/village';
+import { buildParts, forgetChunks, plans } from '../src/generators/build';
+import { out } from '../src/life/being';
+import { setOut } from '../src/life/carts';
+import { buy, has, market, stores } from '../src/life/goods';
+import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
+import { run } from '../src/state';
+import { turnSky } from '../src/weather';
+
+const pass = (seconds: number, look?: () => void) => {
+  for (let i = 0; i < seconds * 10; i++) {
+    run.time += 0.1;
+    stepLife(0.1);
+    look?.();
+  }
+};
+const on = (look: string) => beings.filter((b) => b.look === look && b.id[0] === 'z' && !b.leaving);
+const at = (use: number) => stores.find((s) => s.use === use)!;
+
+beforeEach(() => {
+  forgetChunks();
+  clearVillage();
+  forgetBeings();
+  startLand(false);
+  run.light = 0;
+  turnSky('fair');
+  [MILL, HOME, BAKERY, HOME, SHOP].forEach((u, i) =>
+    st.houses.push({ x: i * 9 - 18, z: -5, w: 4.6, d: 4, a: 0, n: 2, s: 300 + i * 7, c: 0, k: 0, y: 0, u }),
+  );
+  st.paths.push({ p: [-34, -12, 0, 12, 34].map((x): Pt => [x, 0]), s: 5 });
+  rebuildGround();
+  buildParts();
+  settle();
+});
+
+it('brings corn to the mill, flour to the baker and bread to the shop', () => {
+  let bread = 0,
+    walls = 0,
+    folded = 0,
+    trips = 0,
+    was = 0;
+  const seen = new Set<string>();
+  pass(700, () => {
+    bread = Math.max(bread, has(at(SHOP), 'bread'));
+    const now = on('cart').length;
+    if (now > was) trips++;
+    was = now;
+    for (const b of on('sacks').concat(on('crates'))) if (b.here > 0.5) seen.add(b.tints[0]);
+    for (const h of on('horse')) {
+      if (st.houses.some((o) => !plans.get(o.s)?.pass && outside(o, h.x, h.z) < -0.1)) walls++;
+      const c = beings.find((b) => b.id === h.id.slice(0, -1) + 'c')!;
+      if (Math.abs(Math.hypot(c.x - h.x, c.z - h.z) - 1.62) > 0.3 || Math.cos(c.a - h.a) < 0.5) folded++;
+    }
+  });
+  expect(trips).toBeGreaterThan(2);
+  expect(bread).toBeGreaterThan(1);
+  // corn, flour and bread at least
+  expect(seen.size).toBeGreaterThan(2);
+  expect([walls, folded]).toEqual([0, 0]);
+});
+it('has people come to the cart when it is open, and it leaves again', () => {
+  let most = 0,
+    baskets = 0;
+  pass(400, () => {
+    if (market.until > run.time)
+      most = Math.max(
+        most,
+        beings.filter((b) => b.id[0] === 'p' && out(b) && Math.hypot(b.x - market.at[0], b.z - market.at[1]) < 2)
+          .length,
+      );
+    baskets += +beings.some((b) => b.id[0] === 'p' && b.kit === 'basket' && b.route.length > 0);
+  });
+  expect(most).toBeGreaterThan(1);
+  expect(baskets).toBeGreaterThan(20);
+  run.light = 2;
+  pass(300);
+  expect(beings.some((b) => b.id[0] === 'z')).toBe(false);
+});
+it('is gone with the place it was going to, and shelves can be empty', () => {
+  if (!on('cart').length) expect(setOut()).toBe(true);
+  pass(2);
+  expect(on('cart').length).toBeGreaterThan(0);
+  for (let i = 0; i < 20; i++) buy(at(BAKERY).h.s);
+  expect(buy(at(BAKERY).h.s)).toBe(false);
+  expect(buy(-1)).toBe(false);
+  st.houses = [];
+  st.paths = [];
+  buildParts();
+  settle();
+  pass(2);
+  expect(on('cart')).toHaveLength(0);
+});

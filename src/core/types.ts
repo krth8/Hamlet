@@ -12,6 +12,7 @@ export interface House {
   /** floors */ n: number;
   /** seed */ s: number;
   /** roof colour */ c: number;
+  /** painted anew this many times since it was built */ q?: number;
   /** building style, an index in STYLES */ k?: number;
   /** what the player wants it used for, see core/uses. Missing: `t` */ u?: number;
   /** what it came to be used for by itself. 0: a home, or a barn if it looks like one */ t?: number;

@@ -48,6 +48,11 @@ export function listen(e: Ear, beings: Being[]) {
       busy('craft').filter((b) => !b.pose),
       24,
     ),
+    /** hooves on the road */
+    hoof: at(
+      beings.filter((b) => (b.look === 'rider' || b.look === 'horse') && b.v > 0.7 && !b.inside),
+      18,
+    ),
     /** hammers on a scaffold */
     knock: at(
       busy('craft').filter((b) => b.pose),
@@ -390,6 +395,7 @@ const next = {
   drop: 0,
   thud: 0,
   knock: 0,
+  hoof: 0,
 };
 /** Every frame */
 export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
@@ -506,6 +512,11 @@ export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
   if (next.thud <= 0 && h.thud.loud > 0.01) {
     next.thud = 0.3;
     BLOWS.snow(h.thud.loud * 1.4, h.thud.pan, now + 0.01, 1);
+  }
+  if (next.hoof <= 0) {
+    // four beats, not quite even
+    next.hoof = 0.17 + r() * 0.05;
+    if (h.hoof.loud > 0.02) BLOWS.wood(h.hoof.loud * (0.1 + r() * 0.08), h.hoof.pan, now + 0.01, 1.5 + r() * 0.5);
   }
   if (next.knock <= 0) {
     // three or four blows, and a pause

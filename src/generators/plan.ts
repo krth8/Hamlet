@@ -42,6 +42,8 @@ export interface Plan {
   sail: 1 | -1;
   color: number;
   seed: number;
+  /** how many times it has been painted anew */
+  paint: number;
   w: number;
   d: number;
   r: number;
@@ -380,6 +382,7 @@ export function plan(h: House, all: House[] = st.houses): Plan {
     sail,
     color: h.c % 4,
     seed: h.s,
+    paint: h.q ?? 0,
     w,
     d,
     r,

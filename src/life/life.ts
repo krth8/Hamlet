@@ -12,6 +12,7 @@ import { chartFun, stepFun } from './leisure';
 import { arrive, forgetVisitors, visitors } from './visitors';
 import { forgetToys, keepToys, stepToys } from './toys';
 import { forgetSites, keepSites, stepSites } from './sites';
+import { forgetCarts, keepCarts, stepCarts } from './carts';
 import { pets } from './pets';
 import { folk, greet, meet, mount } from './people';
 import { forgetFlocks, sheep, startle } from './sheep';
@@ -36,13 +37,19 @@ export function settle() {
   forgetFlocks();
   chart(plans, place.forts);
   const moving = chartFun(old);
-  const living = folk(place, things, old),
+  const living = folk(
+      place,
+      things,
+      old,
+      herds.flatMap((h) => h.area.barn ?? []),
+    ),
     now = [
       ...moving,
       ...living,
       ...visitors(),
       ...keepToys(),
       ...keepSites(),
+      ...keepCarts(),
       ...pets(old, living),
       ...sheep(herds, things, old),
       ...fowl(old),
@@ -61,6 +68,7 @@ export function forgetBeings() {
   forgetVisitors();
   forgetToys();
   forgetSites();
+  forgetCarts();
 }
 export function stepLife(dt: number) {
   if ((wait -= dt) <= 0) settle();
@@ -69,6 +77,7 @@ export function stepLife(dt: number) {
   stepFun(beings, dt, run.time);
   stepToys(beings, dt);
   stepSites(beings, dt);
+  stepCarts(beings, dt);
   mount(beings);
   meet(beings, dt);
   wary(beings, dt);

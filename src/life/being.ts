@@ -102,7 +102,11 @@ export type Look =
   | 'string'
   // around a house that is being done up, see life/sites
   | 'scaffold'
-  | 'ladder';
+  | 'ladder'
+  // on the road, see life/carts
+  | 'cart'
+  | 'sacks'
+  | 'crates';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
 export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
 export type Say = (typeof SAYS)[number];
@@ -160,6 +164,8 @@ export interface Being {
   /** how near the next point it has been, and for how long it has come no nearer */
   jam: [near: number, time: number];
   pace: number;
+  /** how fast it turns when that is slower than others do */
+  turn?: number;
   act: Act;
   time: number;
   face?: Pt;
@@ -239,7 +245,7 @@ export function live(all: Being[], dt: number): Being[] {
         b.route.shift();
         b.jam = [Infinity, 0];
       } else {
-        const off = turnTo(b, ...to, dt * 4.5);
+        const off = turnTo(b, ...to, dt * (b.turn ?? 4.5));
         want = off > 1.2 ? 0 : b.pace * Math.cos(off) * (last ? Math.min(1, 0.25 + far) : 1);
       }
     } else {
