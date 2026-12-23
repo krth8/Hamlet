@@ -127,3 +127,15 @@ it('goes for a swim', () => {
   for (const b of beings)
     if (b.id[0] === 'p' && !b.inside) expect(samp(H, b.x, b.z)).toBeGreaterThan(samp(W, b.x, b.z) - 0.2);
 });
+
+it('keeps its swings and flames where they belong, however long it stands', () => {
+  st.fun.push({ x: -4, z: 0, a: 0, s: 11, k: CAMP }, { x: 4, z: 0, a: 0, s: 12, k: PLAYGROUND });
+  build();
+  const things = () => beings.filter((b) => ['swing', 'seesaw', 'blaze'].includes(b.look));
+  for (let i = 0; i < 1500; i++) {
+    run.time += 0.1;
+    stepLife(0.1);
+    expect(things().map((b) => !!b.pose)).toEqual([true, true, true, true]);
+  }
+  for (const b of things()) expect(b.pose!(b, run.time)!.y).toBeGreaterThan(samp(H, b.x, b.z));
+});

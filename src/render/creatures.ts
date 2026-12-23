@@ -6,7 +6,7 @@ import { beings } from '../life/life';
 import { DRAW, LOOSE } from '../life/leisure';
 import { indoors } from '../life/indoors';
 import { touch } from '../state';
-import { spots } from './air';
+import { FIRES, spots } from './air';
 import {
   AHEAD,
   ARM,
@@ -579,7 +579,9 @@ const SMALL = new Set<Look>(['sheep', 'horse', 'hen', 'stag', 'doe', 'rabbit']),
     bird: [0.3, 0.3],
     moth: [0.12, 0.12],
   };
-const FAR = touch ? 80 : 120;
+const FAR = touch ? 80 : 120,
+  /** swings, flames and such belong to something that is always there, so they are seen as far away as that matters */
+  farOf = (look: Look) => (THINGS.has(look) && look !== 'arrow' ? FIRES : FAR);
 /** What the camera sees, to leave out everyone else */
 const view = new T.Frustum(),
   ball = new T.Sphere(new T.Vector3(), 2.2);
@@ -602,7 +604,8 @@ export function drawCreatures() {
     if (b.here < 0.02) continue;
     // first a rough look, before their exact place is worked out
     const away = Math.hypot(b.x - cam.position.x, groundAt(b.x, b.z) - cam.position.y, b.z - cam.position.z);
-    if (away > FAR) continue;
+    const far = farOf(b.look);
+    if (away > far) continue;
     ball.center.set(b.x, groundAt(b.x, b.z) + 0.8 + (b.up ?? 0), b.z);
     if (!view.intersectsSphere(ball)) continue;
     const pose = b.pose?.(b, U.t.value),
@@ -621,7 +624,7 @@ export function drawCreatures() {
       // pops up a little too big before it settles, like the buildings do
       q = b.here - 1,
       // and shrinks away in the distance
-      size = b.size * Math.max(0.001, 1 + 2.7 * q * q * q + 1.7 * q * q) * Math.min(1, (FAR - away) / 8 + 0.01);
+      size = b.size * Math.max(0.001, 1 + 2.7 * q * q * q + 1.7 * q * q) * Math.min(1, (far - away) / 8 + 0.01);
     if (pose || swims || y > groundAt(b.x, b.z) + 0.05) N.copy(UP);
     else
       N.set(

@@ -13,6 +13,7 @@ import {
   type Bit,
   Fn,
   attribute,
+  cameraPosition,
   cameraProjectionMatrix,
   cameraViewMatrix,
   cos,
@@ -69,6 +70,8 @@ export function spots(
 const seeds = (a: T.BufferAttribute) => {
   for (let i = 0; i < a.count; i++) a.setX(i, hash(i, 7));
 };
+/** How far away a fire is seen. Its smoke is gone before that. */
+export const FIRES = 400;
 const PUFF = 16,
   smoke = spots(
     60 * PUFF,
@@ -97,7 +100,11 @@ const PUFF = 16,
           ),
         ),
         size: a.mul(1.25).add(0.3),
-        pass: ss(0, 0.12, a).mul(a.oneMinus()).mul(a.oneMinus()).mul(0.42),
+        pass: ss(0, 0.12, a)
+          .mul(a.oneMinus())
+          .mul(a.oneMinus())
+          .mul(0.42)
+          .mul(ss(FIRES - 20, FIRES - 120, length(p.sub(cameraPosition)))),
       };
     },
     (a, q) =>

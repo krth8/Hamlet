@@ -287,11 +287,13 @@ function props(old: Map<string, Being>): Being[] {
           a,
           size: 1,
           tints: [tint, tint, tint],
-          next: () => ({ time: 60 }),
+          next: () => ({ time: Infinity }),
         });
     // it does not go anywhere, and nobody gives way to it
     Object.assign(b, { x: at[0], z: at[1], a, face: undefined, level: () => 0 });
+    // its place and turn are its own for good: a new task would take them away
     b.pose = pose;
+    b.time = Infinity;
     list.push(b);
   };
   for (const v of venues) {
