@@ -3,14 +3,41 @@ import { clamp, hash, rng } from '../core/math';
 import { outside } from '../core/terrain';
 import type { House, Pt, Rand } from '../core/types';
 import { st } from '../core/village';
-import { HOME } from '../core/uses';
-import { FIELD, GARDEN, HORSES, MEADOW, PIGS, COWS, SHEEP, areaOf, dug, edge, grown, within } from '../core/yards';
+import { CHAPEL, HOME } from '../core/uses';
+import {
+  FIELD,
+  GARDEN,
+  GRAVES,
+  HORSES,
+  MEADOW,
+  PIGS,
+  COWS,
+  SHEEP,
+  areaOf,
+  dug,
+  edge,
+  grown,
+  within,
+} from '../core/yards';
+import { gateOf } from '../generators/yard';
 import type { Fort } from './fort';
 import { spots, type Area, type Crossing, type Place } from './place';
 
 /** A thing the rules put somewhere. `what` names its builder in generators/things.ts */
 export interface Thing {
-  what: 'trough' | 'hay' | 'mud' | 'flowers' | 'scarecrow' | 'hive' | 'well' | 'dummy' | 'rack' | 'tent' | 'block';
+  what:
+    | 'trough'
+    | 'hay'
+    | 'mud'
+    | 'flowers'
+    | 'scarecrow'
+    | 'hive'
+    | 'well'
+    | 'dummy'
+    | 'rack'
+    | 'tent'
+    | 'block'
+    | 'grave';
   x: number;
   z: number;
   /** which way it faces */
@@ -40,7 +67,7 @@ type Rule =
 
 const pasture = (a: Area) => !grown(a.yard) && a.size > 12;
 /** What the player chose for it, or else what goes with where it lies */
-export const herdIn = (a: Area) => a.yard.f ?? (a.barn ? SHEEP : MEADOW);
+export const herdIn = (a: Area) => a.yard.f ?? (a.barn ? SHEEP : a.chapel ? GRAVES : MEADOW);
 /** How much room each of them needs, and how many there are at least and at most */
 const ROOM: Record<number, [room: number, least: number, most: number]> = {
   [SHEEP]: [13, 2, 9],
@@ -53,11 +80,28 @@ const since = (a: Area) => Math.max(a.yard.born ?? -99, a.barn?.born ?? -99);
 const dry = (x: number, z: number) => samp(H, x, z) > Math.max(0.2, samp(W, x, z) + 0.05);
 const nearest = (l: Pt[], h: House) => l.reduce((a, b) => (outside(h, ...b) < outside(h, ...a) ? b : a));
 
+/** Places in rows around a point, turned as much as `a`, and the nearest first */
+function plots(x: number, z: number, a: number, far: number, r: Rand): Pt[] {
+  const out: Pt[] = [];
+  for (let i = -Math.ceil(far / 1.2); i * 1.2 <= far; i++)
+    for (let j = -Math.ceil(far / 1.75); j * 1.75 <= far; j++) {
+      const u = i * 1.2 + (r() - 0.5) * 0.16,
+        v = j * 1.75 + (r() - 0.5) * 0.16;
+      out.push([x + Math.cos(a) * u + Math.sin(a) * v, z - Math.sin(a) * u + Math.cos(a) * v]);
+    }
+  return out.sort((p, q) => Math.hypot(p[0] - x, p[1] - z) - Math.hypot(q[0] - x, q[1] - z));
+}
+/** Dry, off the paths and not too steep */
+const level = (x: number, z: number) =>
+  dry(x, z) &&
+  [0, 1, 2, 3, 4].every((k) => pathAt(x + Math.cos(k * 1.26) * 0.7, z + Math.sin(k * 1.26) * 0.7) < 20) &&
+  Math.abs(samp(H, x + 0.5, z) - samp(H, x - 0.5, z)) + Math.abs(samp(H, x, z + 0.5) - samp(H, x, z - 0.5)) < 0.5;
+
 export const RULES: Rule[] = [
   {
     // a pasture that belongs to a barn has animals, with water and hay on the side of the barn
     of: 'area',
-    when: (a) => pasture(a) && herdIn(a) !== MEADOW,
+    when: (a) => pasture(a) && ROOM[herdIn(a)] !== undefined,
     then(a, say, r) {
       const k = herdIn(a),
         free = spots(a, 40, k === SHEEP ? 0.9 : 1.25, r).filter((p) => dry(...p) && pathAt(...p) < 20),
@@ -95,6 +139,63 @@ export const RULES: Rule[] = [
         things: spots(a, Math.round(clamp(a.size / 2.2, 5, 60)), 0.4, r)
           .filter((p) => dry(...p) && pathAt(...p) < 20)
           .map(([x, z], i) => ({ what: 'flowers', x, z, a: r() * 6, s: a.yard.s + i, born: a.yard.born })),
+      });
+    },
+  },
+  {
+    // stones in rows that face the way the chapel does, some with more room around them than others
+    of: 'area',
+    when: (a) => pasture(a) && herdIn(a) === GRAVES,
+    then(a, say, r) {
+      const gate = gateOf(a.yard),
+        turn = a.chapel?.a ?? 0,
+        born = Math.max(a.yard.born ?? -99, a.chapel?.born ?? -99),
+        [x, z] = a.p.reduce(([m, n], [u, v]) => [m + u / a.p.length, n + v / a.p.length], [0, 0]),
+        free = plots(x, z, turn, 22, r).filter(
+          (p) =>
+            within(a.p, ...p) &&
+            edge(a.p, ...p) > 0.95 &&
+            level(...p) &&
+            // where one comes in there is no grave
+            !gate?.some((g) => Math.hypot(g[0] - p[0], g[1] - p[1]) < 1.8) &&
+            !st.houses.some((h) => outside(h, ...p) < 1.2),
+        );
+      say({
+        things: free
+          .filter(() => r() < 0.84)
+          .slice(0, 44)
+          .map(([u, v], i) => ({ what: 'grave', x: u, z: v, a: turn + (r() - 0.5) * 0.14, s: a.yard.s + i, born })),
+      });
+    },
+  },
+  {
+    // and without a yard for them there are a few beside the chapel
+    of: 'house',
+    when: (h) => (h.u ?? h.t) === CHAPEL,
+    then(h, say, r, { steps, areas }) {
+      if (areas.some((a) => a.chapel === h && herdIn(a) === GRAVES)) return;
+      const free = plots(h.x, h.z, h.a, 7, r).filter((p) => {
+        const out = outside(h, ...p);
+        return (
+          out > 1.1 &&
+          out < 3.8 &&
+          level(...p) &&
+          !st.houses.some((o) => o !== h && outside(o, ...p) < 1.3) &&
+          !steps.some((s) => Math.hypot(s[0] - p[0], s[1] - p[1]) < 2) &&
+          !areas.some((o) => within(o.p, ...p) || edge(o.p, ...p) < 1) &&
+          !st.fun.some((f) => Math.hypot(f.x - p[0], f.z - p[1]) < 4.5) &&
+          !st.trees.some((t) => Math.hypot(t[0] - p[0], t[1] - p[1]) < 1.2)
+        );
+      });
+      // all of them together, on the side with the most room
+      const side = ([x, z]: Pt) => Math.round((Math.atan2(x - h.x, z - h.z) - h.a) / (Math.PI / 2) + 8) % 4,
+        many = [0, 1, 2, 3].map((k) => free.filter((p) => side(p) === k)),
+        best = many.reduce((m, l) => (l.length > m.length ? l : m));
+      say({
+        things: best
+          .sort((p, q) => outside(h, ...p) - outside(h, ...q))
+          .slice(0, 6)
+          .map(([x, z], i) => ({ what: 'grave', x, z, a: h.a + (r() - 0.5) * 0.14, s: h.s + i, born: h.born })),
       });
     },
   },

@@ -2,7 +2,7 @@ import { H, samp } from '../core/grid';
 import { pick, rng } from '../core/math';
 import type { Rand } from '../core/types';
 import type { Thing } from '../world/rules';
-import { frame, put, setBorn } from './parts';
+import { BURNS, frame, put, setBorn } from './parts';
 import { STONE } from './style';
 
 const WOOD = '#94785c',
@@ -53,6 +53,46 @@ const BUILD: Record<Thing['what'], (r: Rand) => void> = {
         0,
         r() * 6,
       );
+    }
+  },
+  // the stone stands at the back and faces +z
+  grave(r) {
+    const c = pick(['#b9b5aa', '#a9a89f', '#c4beaf', '#9fa39b'], r),
+      moss = '#8a9a66',
+      kind = r(),
+      h = 0.5 + r() * 0.22,
+      lean = (r() - 0.5) * 0.12;
+    // what lies in front of it, grown over long ago
+    put('bud', 0, 0.0, 0.42, 0.56, 0.16, 1.02, pick(['#8fae5c', '#86a556', '#99b566'], r), 0.1);
+    if (kind < 0.42) {
+      put('stone', 0, h * 0.42, -0.12, 0.46, h * 0.95, 0.13, c, 0, lean, 0, lean);
+      put('cyl', 0, h * 0.87, -0.12 + lean * h * 0.6, 0.46, 0.13, 0.46, c, 0.05, Math.PI / 2 + lean, 0, 0);
+      put('box', 0, h * 0.72, -0.045 + lean * h * 0.4, 0.2, 0.025, 0.02, '#8b887e', 0.1, lean);
+      put('box', 0, h * 0.58, -0.045 + lean * h * 0.3, 0.26, 0.025, 0.02, '#8b887e', 0.1, lean);
+    } else if (kind < 0.68) {
+      put('stone', 0, 0.09, -0.12, 0.44, 0.2, 0.3, c);
+      put('stone', 0, 0.55, -0.12, 0.13, 0.86, 0.12, c, 0.05, 0, 0, lean);
+      put('stone', 0, 0.68, -0.12, 0.46, 0.13, 0.12, c, 0.1, 0, 0, lean);
+    } else if (kind < 0.84) {
+      put('stone', 0, h * 0.4, -0.12, 0.5, h * 0.9, 0.12, c, 0, lean, 0, lean * 0.5);
+      put('stone', 0, h * 0.86, -0.12, 0.58, 0.09, 0.19, c, 0.05, lean, 0, lean * 0.5);
+    } else {
+      // of wood, until there is money for a stone
+      put('stone', 0, 0.38, -0.12, 0.08, 0.86, 0.07, WOOD, 0, lean, 0, lean);
+      put('stone', 0, 0.56, -0.1, 0.42, 0.08, 0.06, WOOD, 0.05, lean, 0, lean + 0.05);
+    }
+    if (r() < 0.45) put('bud', (r() - 0.5) * 0.3, 0.06, -0.08, 0.26, 0.2, 0.24, moss, 0.15);
+    if (r() < 0.4)
+      for (let k = 0; k < 4; k++) {
+        const x = (r() - 0.5) * 0.34,
+          z = 0.08 + r() * 0.2;
+        put('trunk', x, 0.1, z, 0.02, 0.18, 0.02, '#7d9a4a', 0.2);
+        put('bud', x, 0.21, z, 0.1, 0.08, 0.1, pick(['#e8a9b6', '#f5efe4', '#f1cd62', '#b9a4d6'], r), 0.25);
+      }
+    // a light for somebody
+    if (r() < 0.3) {
+      put('cyl', 0.2, 0.07, 0.1, 0.1, 0.13, 0.1, '#a5503f', 0.2);
+      put('glass', 0.2, 0.17, 0.1, 0.07, 0.09, 0.07, 0, 0.25, 0, 0, 0, BURNS);
     }
   },
   hay(r) {

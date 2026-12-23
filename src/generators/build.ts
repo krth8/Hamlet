@@ -21,7 +21,7 @@ import { tower } from './tower';
 import { thing } from './things';
 import { fortify, keep } from './castle';
 import { fort } from '../world/fort';
-import { KEEP } from '../core/uses';
+import { KEEP, CHAPEL } from '../core/uses';
 import { interior } from './inside';
 import { carve, section } from './section';
 import { trees } from './trees';
@@ -236,6 +236,7 @@ export function buildParts() {
       const p = plans.get(h.s)!;
       return p.doors.map(([s, u]) => outTo(body(h, p), ...offSide(s, u, edge(p, s) + 0.55)));
     }),
+    st.houses.filter((h) => plans.get(h.s)?.use === CHAPEL),
   );
   world = { place, ...answer(place) };
   const cells = new Map<string, Thing[]>();

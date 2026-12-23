@@ -48,6 +48,8 @@ export const ACTS = [
   'milk',
   'groom',
   'steer',
+  'pray',
+  'read',
 ] as const;
 export type Act = (typeof ACTS)[number];
 /** What someone has in the right hand. The order is known to render/figures, which has the shape of each. */
@@ -71,6 +73,8 @@ export const KITS = [
   'barrow',
   'stool',
   'crook',
+  'book',
+  'flowers',
 ] as const;
 export type Kit = (typeof KITS)[number];
 /** Long ones are carried over the shoulder, and the others hang from the hand */
@@ -96,6 +100,7 @@ export type Look =
   | 'hat'
   | 'merchant'
   | 'smith'
+  | 'priest'
   | 'child'
   | 'tot'
   | 'archer'
@@ -130,6 +135,10 @@ export type Look =
   | 'blocks'
   | 'wheels'
   | 'plough'
+  // see life/church and life/washing
+  | 'bell'
+  | 'posy'
+  | 'wash'
   // at the places of work, see life/work
   | 'boat'
   | 'trout'

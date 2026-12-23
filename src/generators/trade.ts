@@ -16,6 +16,7 @@ import {
   isPub,
 } from '../core/uses';
 import * as D from './details';
+import { bells } from './fittings';
 import { P, RX, RY, RZ, T, any, faces, ground, mul, now, spot, type Face } from './kit';
 import { BIG, bracket, pretzel } from './marks';
 import { body, offSide, world, type Plan } from './plan';
@@ -425,8 +426,10 @@ function belfry(p: Plan, rf: Matrix4, along: number, across: number, top: number
     for (const b of [-1, 1])
       P(g, 'stone', a * (w / 2 - 0.07), y1 + 0.42, b * (w / 2 - 0.07), 0.15, 0.95, 0.15, style.wood);
   for (const y of [y1, y1 + 0.88]) P(g, 'stone', 0, y, 0, w + 0.14, 0.12, w + 0.14, style.wood);
-  P(g, 'cone', 0, y1 + 0.42, 0, w * 0.58, 0.5, w * 0.58, GOLD);
-  P(g, 'bud', 0, y1 + 0.16, 0, 0.13, 0.13, 0.13, DARK);
+  // the bell itself moves, see life/church
+  P(g, 'box', 0, y1 + 0.78, 0, 0.09, 0.1, w, style.wood);
+  const e0 = mul(g, T(0, y1 + 0.74, 0)).elements;
+  bells.set(now.h.s, { x: e0[12]!, y: e0[13]!, z: e0[14]!, a: Math.atan2(e0[8]!, e0[10]!) + Math.PI / 2, w: w * 0.62 });
   const rise = w * 1.9,
     n = lod ? 0 : 7;
   P(g, 'cone', 0, y1 + 0.92 + rise / 2, 0, w * 1.42, rise, w * 1.42, now.roof[1]!);

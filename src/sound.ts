@@ -1,5 +1,6 @@
 import { curve } from './core/curves';
 import { fires } from './core/fun';
+import { toll } from './life/church';
 import { crash } from './life/work';
 import type { Pt } from './core/types';
 import { st } from './core/village';
@@ -413,7 +414,8 @@ const next = {
   saw: 0,
   oars: 0,
 };
-let fallen = -1;
+let fallen = -1,
+  tolled = 0;
 /** Every frame */
 export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
   if (!ctx || ctx.state !== 'running') return;
@@ -547,6 +549,12 @@ export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
       BLOWS.water(h.oars.loud * 0.7, h.oars.pan, now + 0.01, 0.8);
       click(480, 6, 0.05 * h.oars.loud, h.oars.pan, now + 0.9, 0.06);
     }
+  }
+  if (toll.n !== tolled) {
+    tolled = toll.n;
+    // one bell far off, softer than when it is hung up
+    const { loud, pan } = from(ear, toll.x, toll.z, 60);
+    if (loud > 0.01) BLOWS.bell(loud * 0.55, pan, now + 0.02, 0.84);
   }
   if (h.crash.at !== fallen) {
     fallen = h.crash.at;

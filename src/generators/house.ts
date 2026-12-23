@@ -1,6 +1,7 @@
 import type { Matrix4 } from 'three/webgpu';
 import type { House } from '../core/types';
 import * as D from './details';
+import { panes } from './fittings';
 import { P, RY, T, any, begin, clear, faces, ground, mul, now, spot, type Face } from './kit';
 import { setBorn } from './parts';
 import type { Plan, Side } from './plan';
@@ -202,6 +203,17 @@ export function house(h: House, p: Plan, lod = 0) {
   const at = (f: number): Face[] => faces(box(f).m, box(f).w, box(f).d),
     low = at(0),
     high = at(n - 1);
+  panes.set(
+    h.s,
+    windows
+      .filter((o) => o.f && !holy)
+      .flatMap((o) => {
+        const g = at(o.f)[o.s]!.m;
+        if (!clear(g, o.u, o.y, 0.6)) return [];
+        const e = mul(g, T(o.u, o.y, 0)).elements;
+        return [{ x: e[12]!, y: e[13]!, z: e[14]!, nx: e[8]!, nz: e[10]! }];
+      }),
+  );
   for (const o of windows) D.windowAt(at(o.f)[o.s]!.m, o.u, o.y, o.w, o.h, o);
 
   if (p.pass) portal(p, low);

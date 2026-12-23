@@ -13,6 +13,8 @@ export interface Area {
   size: number;
   /** the barn it belongs to, if one stands close */
   barn: House | null;
+  /** and the same for a chapel */
+  chapel?: House | null;
 }
 /** Where paths meet */
 export interface Crossing {
@@ -30,18 +32,27 @@ export interface Place {
 /** How near a barn must stand to the land it belongs to */
 const REACH = 9;
 
-export function survey(barns: House[], crossings: Crossing[], forts: Fort[], steps: Pt[] = []): Place {
+export function survey(
+  barns: House[],
+  crossings: Crossing[],
+  forts: Fort[],
+  steps: Pt[] = [],
+  chapels: House[] = [],
+): Place {
   const areas: Area[] = [];
   for (const yard of st.yards) {
     const p = outline(yard, (a, b) => st.houses.some((h) => outside(h, ...a) < 1.5 && outside(h, ...b) < 1.5));
     if (!p) continue;
-    let barn: House | null = null,
-      best = REACH;
-    for (const h of barns) {
-      const d = within(p, h.x, h.z) ? 0 : p.reduce((m, q) => Math.min(m, outside(h, ...q)), 99);
-      if (d < best) [best, barn] = [d, h];
-    }
-    areas.push({ yard, p, size: areaOf(p), barn });
+    const nearest = (l: House[]) => {
+      let by: House | null = null,
+        best = REACH;
+      for (const h of l) {
+        const d = within(p, h.x, h.z) ? 0 : p.reduce((m, q) => Math.min(m, outside(h, ...q)), 99);
+        if (d < best) [best, by] = [d, h];
+      }
+      return by;
+    };
+    areas.push({ yard, p, size: areaOf(p), barn: nearest(barns), chapel: nearest(chapels) });
   }
   return { areas, crossings, forts, steps };
 }

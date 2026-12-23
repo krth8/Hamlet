@@ -129,11 +129,14 @@ const THINGS = new Set<Shape>([
     'hoist',
     'wheels',
     'plough',
+    'bell',
+    'posy',
+    'wash',
   ]),
   /** the only things with a shadow */
   SHADED = new Set<Look>(['snowman', 'cart', 'plough', 'fir', 'oak']),
   /** too small or too far up to be seen from as far as a swing or a fire */
-  LITTLE = new Set<Look>(['arrow', 'ball', 'snowman', 'kite', 'string', 'trout']),
+  LITTLE = new Set<Look>(['arrow', 'ball', 'snowman', 'kite', 'string', 'trout', 'posy', 'wash']),
   ANIMALS = new Set<Shape>([
     'dog',
     'cat',
@@ -208,6 +211,33 @@ function still(look: Shape) {
     const own = attribute('aLimb', 'vec4'),
       k = attribute('iM', 'vec4').x.sub(own.z).clamp(0, 1).toVar();
     p.assign(vec3(p.x.mul(k), p.y.sub(own.x).mul(k).add(own.x.mul(k)), p.z.mul(k)));
+  }
+  if (look === 'wash') {
+    // one of the shapes, more in the wind the further it is from the line
+    const deep = p.y.negate().max(0).toVar(),
+      at = U.t
+        .mul(1.7)
+        .add(fract(attribute('iM', 'vec4').w).mul(50))
+        .toVar(),
+      gust = sin(U.t.mul(0.5).add(at.mul(0.2)))
+        .mul(0.5)
+        .add(0.6)
+        .toVar();
+    p.x.addAssign(
+      sin(at)
+        .mul(0.4)
+        .add(sin(at.mul(2.7).sub(deep.mul(5))).mul(0.22))
+        .add(0.25)
+        .mul(gust)
+        .mul(deep)
+        .mul(0.8),
+    );
+    p.z.addAssign(
+      sin(at.mul(1.3).add(p.y.mul(4)))
+        .mul(deep)
+        .mul(0.05),
+    );
+    p.assign(select(abs(attribute('aLimb', 'vec4').z.sub(attribute('iM', 'vec4').x)).lessThan(0.5), p, vec3(0)));
   }
   if (look === 'kite') {
     const tail = p.y.add(0.42).negate().max(0).toVar(),
@@ -318,6 +348,8 @@ const moving = (look: Shape) => () => {
       doing('pick', 0.35);
       doing('fly', 0.4);
       doing('light', 0.3);
+      doing('pray', 0.42);
+      doing('read', 0.36);
       // looks about now and then
       const about = (k: number) => ss(0.55, 0.8, sin(t.mul(0.47).add(k)));
       aside.assign(
@@ -482,6 +514,8 @@ const moving = (look: Shape) => () => {
           .add(1.35),
       );
       doing('steer', 0.8);
+      doing('pray', 1.2);
+      doing('read', 1.05);
       doing('row', cos(T0.mul(ROW)).mul(-0.42).add(1.3));
       doing('light', select(right, 1.4, 0.2));
       // at a show
@@ -536,6 +570,8 @@ const moving = (look: Shape) => () => {
           .add(0.4)
           .mul(select(right, 1, -1)),
       );
+      across('pray', select(right, 0.42, -0.42));
+      across('read', select(right, 0.3, -0.3));
       // wide out to the right, and into the trunk
       across('fell', axe.mul(1.25).sub(0.42));
       across('scoop', select(right, 0.25, -0.35));
@@ -558,6 +594,7 @@ const moving = (look: Shape) => () => {
             'lean',
             'light',
             'scoop',
+            'read',
           ),
           busy.oneMinus(),
           1,
@@ -624,6 +661,7 @@ const moving = (look: Shape) => () => {
     leans('milk', 0.5);
     leans('groom', sin(t.mul(3.4)).mul(0.07).add(0.34));
     leans('steer', 0.16);
+    leans('pray', 0.1);
     leans('row', cos(T0.mul(ROW)).mul(0.24).add(0.02));
     leans('scoop', sin(t.mul(2.6)).mul(-0.16).add(0.36));
     leans('bow', curtsy.mul(1.05));

@@ -15,7 +15,9 @@ export const MEADOW = 0,
   COWS = 2,
   /** with goats and hens */
   PIGS = 3,
-  HORSES = 4;
+  HORSES = 4,
+  /** where the dead of the village lie */
+  GRAVES = 5;
 const kind = (y: Yard) => y.k ?? FENCE;
 /** Grown on, and so an area however it is drawn. The others only close something in when their ends meet. */
 export const grown = (y: Yard) => kind(y) >= FIELD;

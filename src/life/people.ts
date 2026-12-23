@@ -3,7 +3,7 @@ import { clamp, hash, pick, rng } from '../core/math';
 import { outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
-import { FISHER, FLORIST, PUB, SHOP, SMITHY, WEAVER, isPub } from '../core/uses';
+import { CHAPEL, FISHER, FLORIST, PUB, SHOP, SMITHY, WEAVER, isPub } from '../core/uses';
 import { FIELD, GARDEN, dug, grown, within } from '../core/yards';
 import { posts, type Posts } from '../generators/trade';
 import { fruitTrees } from '../generators/yard';
@@ -19,6 +19,7 @@ import { farming, housework, rounds, type Chore, type Land } from './chores';
 import { CLOTH, HEADS, SKIN } from './dress';
 import { shade } from '../world/nature';
 import { PRODUCE, drop, lead, takeOut, tending, type Drive } from './herds';
+import { called, mourning } from './church';
 import { harness, plod, unharness, type Team } from './plough';
 import { FARM, buy, market, open, type Store } from './goods';
 import { workStores } from './work';
@@ -231,6 +232,32 @@ const bring = (b: Being, p: Person, from: Spot, c: Chore | null) => c && go(b, p
     if (!wells.length) return null;
     const { by, at } = pick(wells, r);
     return { to: by, kit: 'bucket', tasks: [{ route: [[by.x, by.z]], act: 'draw', time: 5 + r() * 4, face: at }] };
+  },
+  /** in to the others when the bell rings */
+  worship: Errand = (b, p, from) => {
+    const c = called(from, p.home);
+    return (
+      c &&
+      go(
+        b,
+        p,
+        c.door,
+        [
+          inside(c.door, 2, c.stay),
+          { route: [[c.door.x, c.door.z]], pace: 0.9 },
+          { act: r() < 0.6 ? 'talk' : 'stand', time: 1 + r() * 5, face: c.face },
+        ],
+        from,
+      )
+    );
+  },
+  /** to someone who is no longer here */
+  mourn: Errand = (b, p, from) => {
+    const c = p.child ? null : mourning(p.home),
+      tasks = bring(b, p, from, c);
+    // the flowers stay behind
+    if (tasks) tasks[tasks.length - 2]!.kit = undefined;
+    return tasks;
   },
   chores: Errand = (b, p, from) => (p.child ? null : bring(b, p, from, housework(p.home, about))),
   /** one of them goes around with a light on a pole */
@@ -488,31 +515,35 @@ function next(b: Being): Task {
   }
   const wish = r(),
     first =
-      market.until > run.time + 10 && !night() && r() < 0.45
-        ? fair
-        : evening() && st.lamps.length && lit < clock && !p.child && !p.works
-          ? kindle
-          : free && r() < (night() ? 0.7 : p.child ? 0.6 : evening() ? 0.65 : 0.42)
-            ? relax
-            : p.child && !night() && r() < 0.75
-              ? r() < 0.35 && !evening()
-                ? kite
-                : play
-              : day && p.land.length && wish < 0.6
-                ? toil
-                : p.works && wish < (day ? 0.62 : evening() && isPub(p.works.use) ? 0.6 : 0.15)
-                  ? tend
-                  : !p.child && r() < (day ? 0.12 : 0.6)
-                    ? call(true)
-                    : day && r() < 0.4
-                      ? call(false)
-                      : wish < 0.68
-                        ? visit
-                        : wish < 0.77
-                          ? fetch
-                          : wish < 0.92
-                            ? chores
-                            : stroll;
+      day && r() < 0.6 && called(at, p.home)
+        ? worship
+        : day && !p.child && r() < 0.07
+          ? mourn
+          : market.until > run.time + 10 && !night() && r() < 0.45
+            ? fair
+            : evening() && st.lamps.length && lit < clock && !p.child && !p.works
+              ? kindle
+              : free && r() < (night() ? 0.7 : p.child ? 0.6 : evening() ? 0.65 : 0.42)
+                ? relax
+                : p.child && !night() && r() < 0.75
+                  ? r() < 0.35 && !evening()
+                    ? kite
+                    : play
+                  : day && p.land.length && wish < 0.6
+                    ? toil
+                    : p.works && wish < (day ? 0.62 : evening() && isPub(p.works.use) ? 0.6 : 0.15)
+                      ? tend
+                      : !p.child && r() < (day ? 0.12 : 0.6)
+                        ? call(true)
+                        : day && r() < 0.4
+                          ? call(false)
+                          : wish < 0.68
+                            ? visit
+                            : wish < 0.77
+                              ? fetch
+                              : wish < 0.92
+                                ? chores
+                                : stroll;
   for (const e of [
     first,
     p.child && first === kite ? play : first,
@@ -644,9 +675,11 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
       kind = plans.get(h.s)!.kind,
       land = farms.get(h) ?? [],
       n =
-        kind === 'barn' || kind === 'shed'
-          ? Math.min(3, land.length)
-          : clamp(Math.round((h.n * (h.r ? 8 : h.w * h.d)) / 12), 1, 4 + plans.get(h.s)!.grade),
+        plans.get(h.s)!.use === CHAPEL
+          ? 0
+          : kind === 'barn' || kind === 'shed'
+            ? Math.min(3, land.length)
+            : clamp(Math.round((h.n * (h.r ? 8 : h.w * h.d)) / 12), 1, 4 + plans.get(h.s)!.grade),
       place = trades.find((t) => t.h === h) ?? null,
       // a large one has more hands than one
       staff = place ? 1 + place.hands.length : 0;
@@ -831,7 +864,7 @@ function waterFrom(x: number, z: number): Pt | undefined {
 }
 
 /** People, whether they live here or are on a visit */
-const known = (b: Being) => people.has(b.id) || b.id[0] === 'v';
+const known = (b: Being) => people.has(b.id) || b.id[0] === 'v' || b.look === 'priest';
 const met = new Map<string, number>();
 let clock = 0,
   due = 0;

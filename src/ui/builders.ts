@@ -38,6 +38,7 @@ export const HERDS: Item[] = [
   ['Dairy farm', P.cow],
   ['Smallholding with pigs, goats and hens', P.pig],
   ['Horses for the plough', P.cob],
+  ['Graveyard', P.graves],
 ];
 const HOUSES = [P.timbered, P.stony, P.logged],
   /** these are buildings of their own, and the others are known by what is made there */

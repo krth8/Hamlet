@@ -1209,6 +1209,37 @@ function cob() {
     },
   );
 }
+function graves() {
+  ground();
+  const c = '#c3beb0',
+    slab = (x: number, z: number) => {
+      box(x - 0.4, 0, z, 0.8, 0.85, 0.22, c);
+      poly(
+        Array.from({ length: 7 }, (_, i): At => {
+          const a = (i / 6) * Math.PI;
+          return [x + Math.cos(a) * 0.4, 0.85 + Math.sin(a) * 0.4, z + 0.22];
+        }),
+        c,
+      );
+      line(
+        [
+          [x - 0.18, 0.72, z + 0.23],
+          [x + 0.18, 0.72, z + 0.23],
+        ],
+        S,
+      );
+    };
+  slab(-1, -1);
+  box(0.75, 0, -1, 0.26, 1.75, 0.22, '#aeb0a8');
+  box(0.45, 1.05, -1, 0.86, 0.26, 0.22, '#aeb0a8');
+  slab(0.75, 0.55);
+  for (const [x, z, k] of [
+    [-1, 0.75, '#e8a9b6'],
+    [-0.7, 0.95, '#f1cd62'],
+    [-1.25, 1.05, '#f7efe0'],
+  ] as const)
+    ball([x, 0.24, z], 0.2, k, S);
+}
 function blooms() {
   ground();
   for (const [x, z, h, c] of [
@@ -2571,6 +2602,7 @@ export const PICTURES = {
   ofWood: picture(cube('wood'), 34, 28),
   picket: picture(picket, 36, 22),
   blooms: picture(blooms, 34, 24),
+  graves: picture(graves, 34, 24),
   sheep: picture(sheep, 30, 12),
   cow: picture(cow, 32, 12),
   pig: picture(pig, 32, 12),

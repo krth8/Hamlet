@@ -1474,6 +1474,154 @@ function kite() {
   }
   return f;
 }
+/** In black, with a white collar and a stole */
+function priest() {
+  const f = person(GROWN, { coat: 1, hat: 'none', long: true, hair: '#b3aa9c' }),
+    low = 0.78;
+  f.add(
+    up([
+      [low - 0.025, 0.1, 0.09],
+      [low + 0.03, 0.095, 0.09],
+    ]),
+    '#f6f0e2',
+    [HEAD, low, 0],
+  );
+  for (const e of [-1, 1]) {
+    f.add(
+      mirror(
+        e,
+        [
+          [0.035, 0.2, 0.235],
+          [0.095, 0.2, 0.225],
+          [0.1, 0.72, 0.135],
+          [0.05, 0.74, 0.15],
+        ],
+        0.012,
+      ),
+      '#efe4cb',
+    );
+    f.add(box(e * 0.065, 0.27, 0.238, 0.03, 0.06, 0.02), '#c99b45');
+  }
+  return f;
+}
+/** Hangs from its yoke, one unit wide */
+function bell() {
+  const f = new Figure(0);
+  f.add(
+    up(
+      [
+        [-0.92, 0.5],
+        [-0.84, 0.47],
+        [-0.55, 0.31],
+        [-0.25, 0.25],
+        [-0.13, 0.12],
+      ],
+      9,
+    ),
+    1,
+  );
+  f.add(rod([0, 0, 0], [0, -0.15, 0], 0.05), 2);
+  f.add(rod([0, -0.8, 0], [0, -1.02, 0], 0.05, 0.09, 6), 2);
+  return f;
+}
+/** Flowers that somebody has laid down */
+function posy() {
+  const f = new Figure(0.004);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 6 - 0.5) * 0.9,
+      l = 0.2 + hash(i, 3) * 0.07,
+      tip: Corner = [Math.sin(a) * l, 0.06 + hash(i, 5) * 0.05, Math.cos(a) * l];
+    f.add(rod([-Math.sin(a) * 0.08, 0.03, -0.12], tip, 0.008), '#6f9145');
+    f.add(
+      up(
+        [
+          [tip[1] - 0.02, 0.018, 0.018, tip[0], tip[2]],
+          [tip[1] + 0.012, 0.046, 0.046, tip[0], tip[2]],
+          [tip[1] + 0.035, 0.022, 0.022, tip[0], tip[2]],
+        ],
+        5,
+      ),
+      i % 3 ? 1 : 2,
+    );
+  }
+  f.add(rod([-0.045, 0.035, -0.03], [0.045, 0.035, -0.03], 0.022), '#e8dcc0');
+  return f;
+}
+/** What hangs on a line that runs along z: a shirt, a sheet, a pair of hose or a dress. The limb tells which it is. */
+function wash() {
+  const f = new Figure(0.004),
+    /** from the top down: height, half the width, and where its middle is */
+    cloth = (n: number, paint: Paint, rows: [number, number, number?][]) => {
+      for (let i = 0; i + 1 < rows.length; i++) {
+        const [y, w, m = 0] = rows[i]!,
+          [v, u, k = m] = rows[i + 1]!;
+        f.add(
+          plate(
+            [
+              [0, y, m - w],
+              [0, y, m + w],
+              [0, v, k + u],
+              [0, v, k - u],
+            ],
+            0.012,
+          ),
+          paint,
+          [n, 0, 0],
+          0,
+        );
+      }
+    },
+    pegs = (n: number, w: number) => {
+      for (const e of [-1, 1]) f.add(rod([0, 0.05, e * w], [0, -0.05, e * w], 0.016), '#b98f5d', [n, 0, 0], 0);
+    };
+  cloth(1, 1, [
+    [0, 0.13],
+    [-0.12, 0.17],
+    [-0.3, 0.155],
+    [-0.5, 0.185],
+  ]);
+  for (const e of [-1, 1])
+    cloth(1, 1, [
+      [-0.02, 0.04, e * 0.14],
+      [-0.16, 0.055, e * 0.22],
+      [-0.33, 0.05, e * 0.26],
+    ]);
+  cloth(2, 1, [
+    [0, 0.29],
+    [-0.2, 0.285],
+    [-0.42, 0.29],
+    [-0.62, 0.28],
+  ]);
+  cloth(2, '#fff', [
+    [-0.62, 0.28],
+    [-0.68, 0.28],
+  ]);
+  cloth(3, 1, [
+    [0, 0.14],
+    [-0.12, 0.155],
+  ]);
+  for (const e of [-1, 1])
+    cloth(3, 1, [
+      [-0.12, 0.07, e * 0.08],
+      [-0.35, 0.055, e * 0.09],
+      [-0.58, 0.045, e * 0.1],
+    ]);
+  cloth(4, 1, [
+    [0, 0.11],
+    [-0.2, 0.095],
+    [-0.45, 0.17],
+    [-0.7, 0.23],
+  ]);
+  cloth(4, '#efe4cb', [
+    [-0.18, 0.1],
+    [-0.23, 0.1],
+  ]);
+  pegs(1, 0.1);
+  pegs(2, 0.24);
+  pegs(3, 0.1);
+  pegs(4, 0.08);
+  return f;
+}
 /** A line one unit long, that hangs a little */
 function string() {
   const f = new Figure(0),
@@ -1978,6 +2126,10 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   merchant: () => person(STOUT, { coat: 1, hat: 'feather', cape: true, hair: '#3a2a20' }).done(),
   smith: () =>
     person(STOUT, { coat: 1, hat: 'none', beard: true, hair: '#8c4a2e', apron: '#6b4731', legs: '#4c4038' }).done(),
+  priest: () => priest().done(),
+  bell: () => bell().done(),
+  posy: () => posy().done(),
+  wash: () => wash().done(),
   archer: () => person(GROWN, { coat: 1, hat: 'feather', bow: true }).done(),
   bard: () => person(GROWN, { coat: 1, hat: 'feather', cape: true, lute: true }).done(),
   swing: () => swing().done(),
@@ -2456,6 +2608,54 @@ const KIT: Record<Kit, (add: Add) => void> = {
       BODY,
     );
   },
+  // open in both hands
+  book(add) {
+    for (const e of [-1, 1]) {
+      add(
+        mirror(e, [
+          [0, 0.56, 0.31],
+          [0.13, 0.575, 0.31],
+          [0.13, 0.68, 0.42],
+          [0, 0.665, 0.42],
+        ]),
+        '#7a4238',
+        BODY,
+      );
+      add(
+        mirror(
+          e,
+          [
+            [0.005, 0.585, 0.315],
+            [0.115, 0.6, 0.315],
+            [0.115, 0.69, 0.41],
+            [0.005, 0.675, 0.41],
+          ],
+          0.01,
+        ),
+        '#f6efdc',
+        BODY,
+      );
+    }
+  },
+  flowers(add) {
+    for (let i = 0; i < 7; i++) {
+      const a = i * 0.9,
+        d = i ? 0.06 : 0,
+        [x, z, y] = [HX + Math.sin(a) * d, AHEAD + 0.03 + Math.cos(a) * d, HY + 0.17 + hash(i, 2) * 0.05];
+      add(rod([HX, HY - 0.08, AHEAD], [x, y, z], 0.008), '#6f9145');
+      add(
+        up(
+          [
+            [y - 0.015, 0.018, 0.018, x, z],
+            [y + 0.015, 0.045, 0.045, x, z],
+            [y + 0.04, 0.02, 0.02, x, z],
+          ],
+          5,
+        ),
+        ['#e8788a', '#f5efe4', '#f3c14e'][i % 3]!,
+      );
+    }
+  },
   crook(add) {
     add(rod([HX, HY - 0.42, AHEAD], [HX, HY + 0.62, AHEAD], 0.017, 0.015), STICK);
     const bow: Corner[] = [
@@ -2468,7 +2668,7 @@ const KIT: Record<Kit, (add: Add) => void> = {
     for (let i = 0; i < 4; i++) add(rod(bow[i]!, bow[i + 1]!, 0.017, 0.016), '#b58a5e');
   },
 };
-const HANGING = new Set<Kit>(['bucket', 'can', 'basket', 'fish', 'crook']);
+const HANGING = new Set<Kit>(['bucket', 'can', 'basket', 'fish', 'crook', 'flowers']);
 /** Everything that can be held, in one shape. Which of them it is comes last in `aLimb`, and all others are hidden. */
 export function kits() {
   const f = new Figure(0),
