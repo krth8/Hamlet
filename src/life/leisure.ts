@@ -101,7 +101,7 @@ function leap(a: Pt, ya: number, b: Pt, yb: number, long: number): Pose {
   };
 }
 
-const onIce: Pose = (b) => ({ x: b.x, y: Math.max(samp(H, b.x, b.z), samp(W, b.x, b.z), 0) + 0.02, z: b.z });
+export const onIce: Pose = (b) => ({ x: b.x, y: Math.max(samp(H, b.x, b.z), samp(W, b.x, b.z), 0) + 0.02, z: b.z });
 /** Around and around, in and out a little, and now and then a turn on the spot */
 function glide(v: Venue, s: Seat, i: number, child: boolean): Task[] {
   const { x, z, r: wide } = v.rink!,
@@ -199,6 +199,16 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
         { route: [s.at], pace: 0.7 },
         { from: s.at, act: 'sit', time: rest, face: s.face, pose: seated(planks(f) + 0.03, 0) },
       ];
+    case 'angle': {
+      const wait = (): Task => ({ act: 'fish', time: 9 + r() * 14, face: s.face }),
+        tasks: Task[] = [{ route: [s.at], pace: 0.7 }];
+      for (let k = 0, n = 2 + Math.floor(r() * 3); k < n; k++) {
+        tasks.push(wait());
+        // one on the hook, to be shown to all
+        if (r() < 0.6) tasks.push({ act: 'cheer', kit: 'fish', time: 1.8, face: r() < 0.5 ? s.by : s.face });
+      }
+      return tasks;
+    }
     case 'swing':
       return [
         { route: [s.at], pace: 0.9 },
@@ -250,6 +260,10 @@ const LURE = [
   [1, 0.4, 0],
   [1, 1.6, 0],
   [0.8, 2.2, 0.5],
+  // from the end of the pier, and the other places of work
+  [0.8, 0.6, 0],
+  [0, 0, 0],
+  [0, 0, 0],
   // skating
   [5, 4, 0.8],
 ];
@@ -262,7 +276,8 @@ const vacant = (v: Venue, child: boolean, cast = false) =>
     s.until > clock ||
     (s.what === 'perform') !== cast ||
     (s.who && (s.who === 'child') !== child) ||
-    (s.what === 'swim' && (run.winter || !v.pool.length))
+    (s.what === 'swim' && (run.winter || !v.pool.length)) ||
+    (s.what === 'angle' && run.winter)
       ? []
       : [k],
   );
@@ -485,6 +500,7 @@ const BUSY: Partial<Record<Doing, Act>> = {
   sit: 'sit',
   lounge: 'lounge',
   dangle: 'sit',
+  angle: 'fish',
   swing: 'swing',
   seesaw: 'sit',
   dance: 'dance',

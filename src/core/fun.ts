@@ -10,7 +10,15 @@ export const CAMP = 0,
   JETTY = 3,
   ARCHERY = 4,
   MAYPOLE = 5,
-  STAGE = 6;
+  STAGE = 6,
+  /** and places of work, see life/work */
+  FISHERY = 7,
+  LOGGING = 8,
+  QUARRY = 9;
+/** Those that people work at are made with a tool of their own */
+export const isWork = (f: Fun) => (f.k ?? 0) >= FISHERY;
+/** They begin at the shore, and go out over the water */
+export const ashore = (f: Pick<Fun, 'k'>) => f.k === JETTY || f.k === FISHERY;
 
 /** From its own frame, where v is forward, to the land */
 export const from = (f: Pick<Fun, 'x' | 'z' | 'a'>, u: number, v: number): Pt => {
@@ -19,7 +27,8 @@ export const from = (f: Pick<Fun, 'x' | 'z' | 'a'>, u: number, v: number): Pt =>
   return [f.x + c * u + s * v, f.z - s * u + c * v];
 };
 /** What people come to do in a place */
-export type Doing = 'sit' | 'swing' | 'seesaw' | 'dance' | 'perform' | 'shoot' | 'swim' | 'skate' | 'lounge' | 'dangle';
+export type Doing =
+  'sit' | 'swing' | 'seesaw' | 'dance' | 'perform' | 'shoot' | 'swim' | 'skate' | 'lounge' | 'dangle' | 'angle';
 export interface Place {
   what: Doing;
   /** where they are, where they come from, and what they look at */
@@ -32,7 +41,40 @@ export interface Place {
 /** How far out from land a jetty goes, half its width and how high it lies over the water */
 export const JETTY_LONG = 4.4,
   JETTY_WIDE = 0.5,
-  JETTY_HIGH = 0.34;
+  JETTY_HIGH = 0.34,
+  PIER_LONG = 6.2,
+  PIER_WIDE = 0.72;
+export const longOf = (f: Pick<Fun, 'k'>) => (f.k === FISHERY ? PIER_LONG : JETTY_LONG);
+/** Buildings and what stands around them where people work: middle, width and depth, in their own frame */
+export const HUTS: Record<number, { u: number; v: number; w: number; d: number }> = {
+    [FISHERY]: { u: 2, v: -2, w: 2.3, d: 2 },
+    [LOGGING]: { u: -1.9, v: -1.5, w: 2.1, d: 1.8 },
+    [QUARRY]: { u: 2.9, v: -0.9, w: 1.5, d: 1.5 },
+  },
+  /** where fish hangs to dry, and where what has been made is piled up */
+  RACK = { u: -2, v: -1.7, long: 2 },
+  PILES: Record<number, Pt[]> = {
+    [FISHERY]: [
+      [0.15, -1.75],
+      [-0.6, -2.2],
+      [0.2, -2.75],
+    ],
+    [LOGGING]: [
+      [1.95, -1.55],
+      [1.95, -0.65],
+      [1.05, -1.75],
+    ],
+    [QUARRY]: [
+      [1.6, 2.2],
+      [2.7, 2.1],
+      [2.75, 1],
+    ],
+  },
+  /** where trunks are sawn, the face the stone is cut from, the crane and the bench of the mason */
+  BUCK = { u: 0.3, v: 0.75 },
+  FACE = { v: -1.75, w: 4.4, u: -0.6 },
+  CRANE = { u: -2.75, v: 0.1, boom: 1.9, high: 2.7 },
+  BENCH = { u: 0.35, v: 1.1 };
 /** Swings: how high they hang, how long they are, and how far apart from the middle of the playground */
 export const SWINGS = { y: 1.92, rope: 1.42, at: [-1.95, -0.85] },
   /** the plank goes along v */
@@ -96,6 +138,12 @@ const PLACES: Place[][] = [
       by: [0, JETTY_LONG - 1.2],
       face: [0, JETTY_LONG + 9],
     })),
+    ...[-1, 1].map((e): Place => ({
+      what: 'angle',
+      at: [e * 0.24, 2.6 + e * 0.35],
+      by: [0, 2.6 + e * 0.35],
+      face: [e * 9, 3.2 + e * 0.35],
+    })),
   ],
   BUTTS.u.map((u): Place => ({
     what: 'shoot',
@@ -122,6 +170,16 @@ const PLACES: Place[][] = [
       })),
     ),
   ],
+  [
+    {
+      what: 'angle',
+      at: [0, PIER_LONG - 0.3],
+      by: [0, PIER_LONG - 1],
+      face: [0, PIER_LONG + 9],
+    },
+  ],
+  [],
+  [],
 ];
 /** The places people can take, in the land */
 export const placesIn = (f: Fun): Place[] =>
@@ -141,6 +199,9 @@ const SIZE: ([r: number] | [w: number, d: number, ahead: number])[] = [
   [3.2, 8.4, 0],
   [2.9],
   [4.4, 5, 0],
+  [6.4, 3.4, -1.8],
+  [6.2, 5, 0],
+  [7.6, 6.2, 0],
 ];
 export function plot(f: Fun): Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'> {
   const [a, b, v = 0] = SIZE[f.k ?? 0]!;
@@ -152,6 +213,18 @@ export function plot(f: Fun): Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'> {
 export function rim(f: Fun): Pt[] {
   const p = plot(f);
   if (p.r) return around(33, p.r).map(([u, v]) => from(f, u, v));
+  if (f.k === FISHERY)
+    return [
+      [-3.2, -3.5],
+      [3.2, -3.5],
+      [3.2, 0.1],
+      [1, 0.1],
+      [1, PIER_LONG + 0.3],
+      [-1, PIER_LONG + 0.3],
+      [-1, 0.1],
+      [-3.2, 0.1],
+      [-3.2, -3.5],
+    ].map(([u, v]) => from(f, u!, v!));
   const long = (f.k ?? 0) === JETTY ? [-0.6, JETTY_LONG + 0.3] : [-p.d / 2, p.d / 2],
     w = p.w / 2;
   return [
@@ -178,12 +251,16 @@ export function worn(k: number, u: number, v: number): number {
     );
   if (k === MAYPOLE) return 0.75 * (1 - ss(0.45, 0.9, Math.abs(r - POLE.ring + 0.25)));
   if (k === STAGE) return Math.max(0.6 * box(u, v - DECK.v, DECK.w, DECK.d), 0.5 * box(u, v - 1.3, 3.4, 1.8));
+  if (k === FISHERY) return 0.55 * Math.max(box(u, v + 1.2, 1.7, 2.6), box(u + 0.4, v + 0.7, 5, 0.6));
+  if (k === LOGGING) return 0.6 * Math.max(1 - ss(0.9, 2.4, Math.hypot(u - 0.4, v - 0.2)), box(u, v + 0.3, 3.6, 1));
+  if (k === QUARRY) return 0.95 * box(u + 0.2, v + 0.1, 6, 4.4, 0.7);
   return 0;
 }
 
 const depth = (x: number, z: number) => Math.max(0, samp(W, x, z)) - samp(H, x, z);
 /** Where a jetty goes from land nearest to a point, or null when there is no water worth the while */
-export function moor(x: number, z: number): Pick<Fun, 'x' | 'z' | 'a'> | null {
+export function moor(x: number, z: number, long = JETTY_LONG): Pick<Fun, 'x' | 'z' | 'a'> | null {
+  const steps = [1, 1.8, 2.6, 3.4, 4.2, 5, 5.8, 6.6].filter((d) => d < long + 0.7);
   let best = 6,
     shore: Pt | null = null;
   // the nearest place where land and water meet
@@ -206,7 +283,7 @@ export function moor(x: number, z: number): Pick<Fun, 'x' | 'z' | 'a'> | null {
     const t = (k / 48) * Math.PI * 2;
     let sum = 0;
     // all the way out over water, and as deep as can be at the end
-    for (const d of [1, 1.8, 2.6, 3.4, 4.2, 5]) {
+    for (const d of steps) {
       const w = depth(shore[0] + Math.sin(t) * d, shore[1] + Math.cos(t) * d);
       sum += w > 0.05 ? clamp(w, 0, 0.9) : -1;
     }
@@ -216,7 +293,7 @@ export function moor(x: number, z: number): Pick<Fun, 'x' | 'z' | 'a'> | null {
 }
 /** Height of the planks of a jetty */
 export const planks = (f: Fun) =>
-  Math.max(...[1.5, 3, JETTY_LONG].map((v) => Math.max(0, samp(W, ...from(f, 0, v))))) + JETTY_HIGH;
+  Math.max(...[1.5, 3, longOf(f)].map((v) => Math.max(0, samp(W, ...from(f, 0, v))))) + JETTY_HIGH;
 /** Height of the floor of a stage: level, and over the ground everywhere */
 export const boards = (f: Fun) =>
   Math.max(
@@ -231,12 +308,27 @@ export function floors(f: Fun): { x: number; z: number; y: number }[] {
       const [x, z] = from(f, u, v);
       out.push({ x, z, y });
     };
-  if (f.k === JETTY) for (let v = 0.2; v <= JETTY_LONG; v += 0.3) add(0, v, planks(f));
+  if (ashore(f)) for (let v = 0.2; v <= longOf(f); v += 0.3) add(0, v, planks(f));
   if (f.k === STAGE)
     for (let u = -DECK.w / 2 + 0.7; u <= DECK.w / 2 - 0.6; u += 0.6)
       for (let v = -DECK.d / 2 + 0.7; v <= DECK.d / 2 - 0.6; v += 0.4) add(u, DECK.v + v, boards(f));
   return out;
 }
+const wallsOf = (k: number): Pt[] => {
+  const { u, v, w, d } = HUTS[k]!,
+    side = [-0.5, -0.17, 0.17, 0.5];
+  return side.flatMap((e): Pt[] => [
+    [u + e * w, v - d / 2],
+    [u + e * w, v + d / 2 - 0.15],
+    [u - w / 2, v + e * (d - 0.15)],
+    [u + w / 2, v + e * (d - 0.15)],
+  ]);
+};
+/** Right in front of the door of the hut there */
+export const doorOf = (f: Fun): Pt => {
+  const h = HUTS[f.k!]!;
+  return from(f, h.u, h.v + h.d / 2 + 0.28);
+};
 /** What one cannot walk through */
 export function solids(f: Fun): Pt[] {
   const k = f.k ?? 0,
@@ -251,7 +343,17 @@ export function solids(f: Fun): Pt[] {
               ? [[0, 0]]
               : k === STAGE
                 ? Array.from({ length: 13 }, (_, i): Pt => [(i / 6 - 1) * (DECK.w / 2), DECK.v - DECK.d / 2])
-                : [];
+                : k === FISHERY
+                  ? [...wallsOf(k), ...[-1, -0.5, 0, 0.5, 1].map((e): Pt => [RACK.u, RACK.v + e * 0.9])]
+                  : k === LOGGING
+                    ? wallsOf(k)
+                    : k === QUARRY
+                      ? [
+                          ...wallsOf(k),
+                          ...Array.from({ length: 12 }, (_, i): Pt => [FACE.u + (i / 11 - 0.5) * FACE.w, FACE.v]),
+                          [CRANE.u, CRANE.v],
+                        ]
+                      : [];
   return l.map(([u, v]) => from(f, u, v));
 }
 /** Where the fire is */

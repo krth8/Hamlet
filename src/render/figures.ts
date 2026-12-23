@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { SEESAW, SWINGS } from '../core/fun';
+import { CRANE, SEESAW, SWINGS } from '../core/fun';
 import { hash } from '../core/math';
 import { TIERS } from '../life/toys';
 import { KITS, type Kit, type Look } from '../life/being';
@@ -1483,6 +1483,257 @@ function crates() {
   }
   return f;
 }
+/** Trunks on top of one another, and what they are like after the saw */
+function logs() {
+  const f = new Figure(0.004);
+  for (const [x, y] of [
+    [-0.2, 0.55],
+    [0.02, 0.56],
+    [0.23, 0.55],
+    [-0.09, 0.74],
+    [0.13, 0.75],
+    [0.02, 0.92],
+  ] as const) {
+    const z = -0.05 + x * 0.3,
+      long = 0.62 - Math.abs(x) * 0.2;
+    f.add(rod([x, y, z - long], [x, y, z + long], 0.105, 0.098, 7), 1);
+    for (const e of [-1, 1])
+      f.add(rod([x, y, z + e * long], [x, y, z + e * (long + 0.012)], 0.084, 0.084, 7), '#ecd0a0', undefined, 0);
+  }
+  return f;
+}
+function blocks() {
+  const f = new Figure(0.012);
+  for (const [x, y, z, w, d] of [
+    [-0.16, 0.58, -0.38, 0.3, 0.36],
+    [0.16, 0.57, -0.36, 0.29, 0.4],
+    [-0.15, 0.58, 0.03, 0.29, 0.38],
+    [0.17, 0.57, 0.05, 0.3, 0.33],
+    [0.01, 0.82, -0.2, 0.36, 0.38],
+  ] as const)
+    f.add(box(x, y, z, w, 0.25, d), 1);
+  return f;
+}
+/** A rowing boat with its bow towards +z, floating at 0, and two oars */
+function boat() {
+  const f = new Figure(0.004),
+    /** half the width, how deep and how high, from stern to bow */
+    ribs = [
+      [-1.05, 0.3, -0.02, 0.36],
+      [-0.6, 0.43, -0.14, 0.29],
+      [0, 0.47, -0.16, 0.27],
+      [0.6, 0.38, -0.12, 0.31],
+      [1, 0.17, -0.02, 0.41],
+      [1.2, 0.025, 0.08, 0.5],
+    ] as const,
+    /** across: the rim, the side and the keel */
+    line = ([z, w, low, high]: readonly [number, number, number, number], k: number, wide = 1): T.Vector3[] => [
+      v3(-w * wide, high, z),
+      v3(-w * 0.8 * wide, (low + high) / 2 - k, z),
+      v3(-w * 0.35 * wide, low, z),
+      v3(w * 0.35 * wide, low, z),
+      v3(w * 0.8 * wide, (low + high) / 2 - k, z),
+      v3(w * wide, high, z),
+    ],
+    skin = (from: T.Vector3[][], out: boolean): Mesh => {
+      const m: Mesh = [];
+      for (let i = 0; i + 1 < from.length; i++)
+        for (let k = 0; k < 5; k++) {
+          const [a, b, c, d] = [from[i]![k]!, from[i]![k + 1]!, from[i + 1]![k + 1]!, from[i + 1]![k]!];
+          m.push(...(out ? [a, c, b, a, d, c] : [a, b, c, a, c, d]));
+        }
+      return m;
+    };
+  const hull = ribs.map((q) => line(q, 0.03)),
+    inside = ribs.map((q) => line([q[0] * 0.97, q[1] * 0.9, Math.max(q[2] + 0.05, 0.035), q[3] - 0.005], 0.02));
+  f.add(skin(hull, true), 1);
+  f.add(skin(inside, false), '#b48a5c');
+  // the flat stern
+  const s = hull[0]!;
+  f.add([s[0]!, s[1]!, s[4]!, s[0]!, s[4]!, s[5]!, s[1]!, s[2]!, s[3]!, s[1]!, s[3]!, s[4]!], 1);
+  const t = inside[0]!;
+  f.add([t[0]!, t[4]!, t[1]!, t[0]!, t[5]!, t[4]!, t[1]!, t[3]!, t[2]!, t[1]!, t[4]!, t[3]!], '#a57c50');
+  for (const e of [-1, 1])
+    for (let i = 0; i + 1 < ribs.length; i++) {
+      const [a, b] = [ribs[i]!, ribs[i + 1]!];
+      f.add(rod([e * a[1], a[3], a[0]], [e * b[1], b[3], b[0]], 0.03, 0.03), '#efe0bd', undefined, 0);
+    }
+  f.add(box(0, 0.36, -1.05, 0.58, 0.05, 0.05), '#efe0bd');
+  // to sit on
+  for (const [z, w] of [
+    [-0.72, 0.68],
+    [0.05, 0.82],
+    [0.72, 0.55],
+  ] as const)
+    f.add(box(0, 0.16, z, w, 0.035, 0.2), '#9a7347');
+  for (const [i, e] of [1, -1].entries()) {
+    const j: Joint = [i + 1, 0.31, 0.46],
+      at = (q: number): Corner => [e * q, 0.31, 0];
+    f.add(rod(at(0.12), at(1.3), 0.02, 0.018), '#c9a673', j, 0);
+    f.add(box(e * 1.42, 0.31, 0, 0.34, 0.02, 0.12), '#efe0bd', j, 0);
+    f.add(rod([e * 0.46, 0.25, 0], [e * 0.46, 0.35, 0], 0.03), '#6e4f35');
+  }
+  return f;
+}
+function trout() {
+  const f = new Figure(0.002);
+  f.add(
+    lie(
+      [
+        [-0.14, 0.012, 0.03],
+        [-0.02, 0.035, 0.06],
+        [0.1, 0.04, 0.065],
+        [0.2, 0.012, 0.02],
+      ],
+      6,
+    ),
+    '#8fb3c0',
+    undefined,
+    0,
+  );
+  f.add(
+    plate(
+      [
+        [0, 0, -0.12],
+        [0, 0.08, -0.24],
+        [0, 0, -0.2],
+        [0, -0.08, -0.24],
+      ],
+      0.008,
+    ),
+    '#6f97a6',
+    undefined,
+    0,
+  );
+  return f;
+}
+/** Cut through the ice */
+function hole() {
+  const f = new Figure(0);
+  f.add(
+    up(
+      [
+        [-0.05, 0.33],
+        [0.045, 0.3],
+      ],
+      9,
+    ),
+    '#eef6f8',
+  );
+  f.add(
+    up(
+      [
+        [0, 0.24],
+        [0.055, 0.24],
+      ],
+      9,
+    ),
+    '#2f5566',
+  );
+  return f;
+}
+/** Trees while they fall and while they grow up again, as those in generators/trees */
+function fir() {
+  const f = new Figure(0.01);
+  f.add(rod([0, -0.1, 0], [0, 0.85, 0], 0.13, 0.11, 6), '#6a4a33', undefined, 0);
+  for (let i = 0; i < 4; i++) {
+    const y = 1.1 + i * 0.62,
+      w = (1.75 - i * 0.38) / 2;
+    f.add(
+      up(
+        [
+          [y - 0.575, w],
+          [y + 0.575, 0.012],
+        ],
+        9,
+      ),
+      1,
+    );
+  }
+  return f;
+}
+function oak() {
+  const f = new Figure(0.03);
+  f.add(rod([0, -0.1, 0], [0, 1.35, 0], 0.15, 0.12, 6), '#6f5038', undefined, 0);
+  for (const [x, y, z, w, h] of [
+    [0, 1.9, 0, 0.92, 0.8],
+    [0.58, 1.75, 0.1, 0.56, 0.5],
+    [-0.35, 1.65, 0.5, 0.56, 0.5],
+    [-0.25, 1.95, -0.52, 0.56, 0.5],
+  ] as const)
+    f.add(
+      up(
+        [
+          [y - h * 0.95, w * 0.32, w * 0.32, x, z],
+          [y - h * 0.55, w * 0.85, w * 0.85, x, z],
+          [y + h * 0.05, w, w, x, z],
+          [y + h * 0.6, w * 0.78, w * 0.78, x, z],
+          [y + h * 0.97, w * 0.28, w * 0.28, x, z],
+        ],
+        8,
+      ),
+      1,
+    );
+  return f;
+}
+function stump() {
+  const f = new Figure(0.01);
+  f.add(
+    up(
+      [
+        [-0.1, 0.24],
+        [0.06, 0.18],
+        [0.24, 0.155],
+      ],
+      8,
+    ),
+    '#7f5c40',
+  );
+  f.add(
+    up(
+      [
+        [0.235, 0.135],
+        [0.25, 0.13],
+      ],
+      8,
+    ),
+    '#ecd0a0',
+    undefined,
+    0,
+  );
+  return f;
+}
+/** One that is felled and has lost its branches. It lies along z from its foot. */
+function trunk() {
+  const f = new Figure(0.008);
+  f.add(rod([0, 0.13, 0.1], [0, 0.11, 2.3], 0.135, 0.09, 7), '#8a6446');
+  f.add(rod([0, 0.13, 0.085], [0, 0.13, 0.1], 0.11, 0.11, 7), '#ecd0a0', undefined, 0);
+  f.add(rod([0, 0.11, 2.3], [0, 0.11, 2.315], 0.072, 0.072, 7), '#ecd0a0', undefined, 0);
+  for (const [z, e] of [
+    [0.8, 1],
+    [1.25, -1],
+    [1.7, 1],
+  ] as const)
+    f.add(rod([e * 0.06, 0.15, z], [e * 0.22, 0.24, z + 0.1], 0.035, 0.025, 5), '#7a573c');
+  return f;
+}
+/** The arm of a crane, turning about 0. A rope hangs from its end, with a block of stone in a sling. */
+function hoist() {
+  const f = new Figure(0.004),
+    { boom: b, high: y } = CRANE;
+  f.add(rod([0, y - 0.12, -0.5], [0, y + 0.1, b + 0.08], 0.075, 0.055, 6), '#8a6a4c');
+  f.add(rod([0, y - 0.95, 0], [0, y - 0.02, b * 0.55], 0.05, 0.045, 5), '#6b5140');
+  f.add(rod([-0.04, y + 0.02, b], [0.04, y + 0.02, b], 0.09, 0.09, 8), '#4d443d');
+  f.add(box(0, y - 0.16, -0.5, 0.26, 0.3, 0.26), '#a39a86');
+  // stretched by the shader, so it is as long as one unit here
+  f.add(rod([0, y - 1, b], [0, y, b], 0.018), '#d2bd8c', [1, y, 0], 0);
+  f.add(rod([0, y - 0.1, b], [0.06, y - 0.18, b], 0.022), '#4d443d', [2, y, 0], 0);
+  const j: Joint = [3, y, 0];
+  f.add(box(0, y - 0.4, b, 0.5, 0.34, 0.4), '#d0c5ae', j, 0.02);
+  for (const e of [-1, 1]) f.add(rod([e * 0.27, y - 0.26, b], [0, y, b], 0.016), '#d2bd8c', j, 0);
+  f.add(box(0, y - 0.4, b, 0.52, 0.36, 0.07), '#b89f6c', j, 0);
+  return f;
+}
 function ladder() {
   const f = new Figure(0);
   for (const x of [-0.15, 0.15]) f.add(rod([x, 0, 0.16], [x, 1.12, 0.1], 0.022), '#9a7347');
@@ -1531,6 +1782,16 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   cart: () => cart().done(),
   sacks: () => sacks().done(),
   crates: () => crates().done(),
+  logs: () => logs().done(),
+  blocks: () => blocks().done(),
+  boat: () => boat().done(),
+  trout: () => trout().done(),
+  hole: () => hole().done(),
+  fir: () => fir().done(),
+  oak: () => oak().done(),
+  stump: () => stump().done(),
+  trunk: () => trunk().done(),
+  hoist: () => hoist().done(),
   child: () => person(CHILD, { coat: 1, hat: 'cap' }).done(),
   tot: () => person(CHILD, { coat: 1, hat: 'none', hair: '#a9743f' }).done(),
   guard: () => person(GROWN, { coat: '#77818a', hat: 'helm', armed: true, spear: true, legs: '#565d63' }).done(),
@@ -1836,8 +2097,87 @@ const KIT: Record<Kit, (add: Add) => void> = {
       );
     for (const e of [-1, 1]) add(rod([HX + e * 0.11, HY - 0.1, AHEAD], [HX, HY + 0.01, AHEAD], 0.012), '#a67d45');
   },
+  // three on a string
+  fish(add) {
+    add(rod([HX, HY + 0.02, AHEAD], [HX, HY - 0.08, AHEAD], 0.007), LINEN);
+    for (const [x, z, a] of [
+      [-0.05, 0, 0.02],
+      [0.045, 0.02, -0.02],
+      [0, -0.05, 0],
+    ] as const) {
+      const c = x > 0 ? '#a9c3c9' : x < 0 ? '#7fa5b4' : '#94b4c0',
+        [X, Z] = [HX + x, AHEAD + z];
+      add(
+        up(
+          [
+            [HY - 0.34, 0.012, 0.016, X + a, Z],
+            [HY - 0.24, 0.026, 0.045, X + a, Z],
+            [HY - 0.13, 0.028, 0.05, X, Z],
+            [HY - 0.06, 0.01, 0.018, X, Z],
+          ],
+          6,
+        ),
+        c,
+      );
+      add(rod([X + a, HY - 0.33, Z], [X + a, HY - 0.4, Z], 0.012, 0.042), c);
+    }
+  },
+  pick(add) {
+    add(rod(out(0, -0.24), out(0, 0.5), 0.02), STICK);
+    const tip: [number, number][] = [
+      [-0.3, 0.38],
+      [-0.15, 0.455],
+      [0, 0.48],
+      [0.15, 0.455],
+      [0.3, 0.38],
+    ];
+    for (let i = 0; i < 4; i++) {
+      const at = ([h, far]: [number, number]): Corner => [HX, HY + h, AHEAD + far];
+      add(rod(at(tip[i]!), at(tip[i + 1]!), i ? 0.026 : 0.006, i < 3 ? 0.026 : 0.006), IRON);
+    }
+  },
+  saw(add) {
+    add(rod(out(0.5, -0.05), out(-0.7, 0.1), 0.02), '#a05c3a');
+    add(
+      plate(
+        [
+          [HX, HY + 0.05, AHEAD + 0.06],
+          [HX, HY - 0.08, AHEAD + 0.08],
+          [HX, HY - 0.05, AHEAD + 0.75],
+          [HX, HY + 0.02, AHEAD + 0.75],
+        ],
+        0.008,
+      ),
+      '#c3ccd0',
+    );
+  },
+  // over the shoulder, and more of it behind than ahead
+  timber(add) {
+    add(rod(out(0, -0.75), out(0, 0.95), 0.1, 0.075, 7), '#8a6446');
+    add(rod(out(0, -0.765), out(0, -0.75), 0.082, 0.082, 7), '#ecd0a0');
+    add(rod(out(0, 0.95), out(0, 0.965), 0.06, 0.06, 7), '#ecd0a0');
+  },
+  barrow(add) {
+    const wood = '#a87e52';
+    for (const e of [-1, 1]) {
+      add(rod([e * HX, HY, AHEAD - 0.08], [e * 0.13, 0.2, 1.02], 0.02), STICK, BODY);
+      add(rod([e * 0.19, 0.32, 0.38], [e * 0.21, 0.02, 0.3], 0.02), STICK, BODY);
+      add(box(e * 0.19, 0.45, 0.62, 0.03, 0.2, 0.52), wood, BODY);
+    }
+    add(box(0, 0.36, 0.62, 0.38, 0.03, 0.52), '#9a7347', BODY);
+    for (const z of [0.37, 0.87]) add(box(0, 0.45, z, 0.38, 0.2, 0.03), wood, BODY);
+    add(rod([-0.025, 0.17, 1.02], [0.025, 0.17, 1.02], 0.17, 0.17, 10), '#6e4f35', BODY);
+    add(rod([-0.03, 0.17, 1.02], [0.03, 0.17, 1.02], 0.11, 0.11, 8), wood, BODY);
+    for (const [x, y, z, s] of [
+      [-0.08, 0.5, 0.52, 0.2],
+      [0.09, 0.5, 0.56, 0.19],
+      [0, 0.51, 0.74, 0.21],
+      [0.01, 0.63, 0.6, 0.17],
+    ] as const)
+      add(box(x, y, z, s, s * 0.8, s), x > 0.05 ? '#b9ad97' : '#cfc4ad', BODY);
+  },
 };
-const HANGING = new Set<Kit>(['bucket', 'can', 'basket']);
+const HANGING = new Set<Kit>(['bucket', 'can', 'basket', 'fish']);
 /** Everything that can be held, in one shape. Which of them it is comes last in `aLimb`, and all others are hidden. */
 export function kits() {
   const f = new Figure(0),

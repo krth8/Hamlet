@@ -36,6 +36,7 @@ export const TOOLS: Record<ToolName, Item> = {
   house: ['House', P.timbered],
   tower: ['Castle', P.castle],
   farm: ['Farm', P.picket],
+  work: ['Work', P.logging],
   tree: ['Trees', P.mixed],
   fun: ['Leisure', P.tent],
   lamp: ['Lantern', P.lantern],
@@ -52,7 +53,7 @@ export const FAMILIES: Record<Group, Item> = {
   roads: ['Roads', P.gravel],
   houses: ['Houses', P.timbered],
   castle: ['Castle', P.castle],
-  farm: ['Farm', P.field],
+  farm: ['Farms and work', P.field],
   fun: ['Leisure', P.tent],
   erase: TOOLS.erase,
 };
@@ -150,6 +151,12 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
     ['Trees in blossom', P.blossom],
     ['Bushes', P.bushes],
     ['Forest', P.forest],
+  ],
+  // in the order of core/fun, after the places for leisure
+  work: [
+    ['Fishery', P.fishery],
+    ['Logging camp', P.logging],
+    ['Quarry', P.quarry],
   ],
   // in the order of core/fun
   fun: [

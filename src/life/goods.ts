@@ -1,5 +1,5 @@
 import type { House, Pt } from '../core/types';
-import { BAKERY, FISHER, JOINER, MILL, POTTER, PUB, SHOP, WEAVER } from '../core/uses';
+import { BAKERY, FISHER, JOINER, KEEP, MILL, POTTER, PUB, SHOP, WEAVER } from '../core/uses';
 import type { Spot } from '../world/roads';
 import { run } from '../state';
 
@@ -7,13 +7,17 @@ import { run } from '../state';
  * What is made in a village, and where it is wanted. Corn becomes flour, flour becomes bread, and bread is eaten. The
  * carts in life/carts take things from one place to the next. Nothing here is saved.
  */
-export const GOODS = ['grain', 'flour', 'bread', 'fish', 'wool', 'cloth', 'pots', 'chests'] as const;
+export const GOODS = ['grain', 'flour', 'bread', 'fish', 'wool', 'cloth', 'pots', 'chests', 'wood', 'stone'] as const;
 export type Good = (typeof GOODS)[number];
 /** For uses that are not in core/uses: land that is grown on, and barns with animals */
 export const FARM = -1,
-  FOLD = -2;
+  FOLD = -2,
+  /** and for the places of work in core/fun */
+  CATCH = -3,
+  TIMBER = -4,
+  ROCK = -5;
 /** What is made at each, and out of what */
-const MAKES: Record<number, { good: Good; of?: Good }> = {
+const MAKES: Record<number, { good: Good; of?: Good; byHand?: boolean }> = {
     [FARM]: { good: 'grain' },
     [FOLD]: { good: 'wool' },
     [MILL]: { good: 'flour', of: 'grain' },
@@ -21,17 +25,26 @@ const MAKES: Record<number, { good: Good; of?: Good }> = {
     [WEAVER]: { good: 'cloth', of: 'wool' },
     [FISHER]: { good: 'fish' },
     [POTTER]: { good: 'pots' },
-    [JOINER]: { good: 'chests' },
+    [JOINER]: { good: 'chests', of: 'wood' },
+    // these are only there when somebody has brought them in, see life/work
+    [CATCH]: { good: 'fish', byHand: true },
+    [TIMBER]: { good: 'wood', byHand: true },
+    [ROCK]: { good: 'stone', byHand: true },
   },
   /** what is only sold there */
-  SELLS: Record<number, Good[]> = { [PUB]: ['bread', 'fish'], [SHOP]: ['bread', 'cloth', 'fish', 'pots', 'chests'] },
+  SELLS: Record<number, Good[]> = {
+    [KEEP]: ['stone', 'wood'],
+    [PUB]: ['bread', 'fish'],
+    [SHOP]: ['bread', 'cloth', 'fish', 'pots', 'chests'],
+  },
   FULL = 4,
   /** seconds to make one, and until one is used up without anybody seeing it */
   MAKING = 22,
   USING = 80;
 
 export interface Store {
-  h: House;
+  /** whose it is, and where */
+  h: Pick<House, 's' | 'x' | 'z'>;
   use: number;
   way: Spot;
   /** whoever works there, when they are out */
@@ -44,6 +57,8 @@ export const has = (s: Store, g: Good) => stock.get(key(s, g)) ?? 0;
 export const add = (s: Store, g: Good, n: number) =>
   void stock.set(key(s, g), Math.max(0, Math.min(FULL * 2, has(s, g) + n)));
 export const makes = (s: Store): Good | undefined => MAKES[s.use]?.good;
+/** More than anybody here asks for can be taken along by those who go elsewhere */
+export const spare = (s: Store) => (MAKES[s.use]?.byHand && has(s, MAKES[s.use]!.good) >= 4 ? makes(s) : undefined);
 export function wants(s: Store): Good[] {
   const of = MAKES[s.use]?.of;
   return of ? [of] : (SELLS[s.use] ?? []);
@@ -78,7 +93,7 @@ export function stepGoods(dt: number) {
   for (const s of stores) {
     const m = MAKES[s.use];
     // nothing grows in the snow, but what was brought in lasts
-    if (m && has(s, m.good) < FULL && !(run.winter && s.use === FARM)) {
+    if (m && !m.byHand && has(s, m.good) < FULL && !(run.winter && s.use === FARM)) {
       const n = Math.min(dt / MAKING, m.of ? has(s, m.of) : 1);
       if (m.of) add(s, m.of, -n);
       add(s, m.good, n);

@@ -108,7 +108,7 @@ it.each([
   pass(60);
   st.fun = [];
   build();
-  expect(beings.some((b) => !/^[tyz]/.test(b.id) && !b.leaving && b.pose)).toBe(false);
+  expect(beings.some((b) => !/^[jtyz]/.test(b.id) && !b.leaving && b.pose)).toBe(false);
 });
 
 it('goes for a swim', () => {

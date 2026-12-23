@@ -48,6 +48,9 @@ const BODY: Stuff[][] = [
     ['wood', 'straw'],
     ['wood', 'leaves'],
     ['wood', 'cloth'],
+    ['wood', 'water'],
+    ['wood', 'wood'],
+    ['stone', 'stone'],
   ],
   LAMP: Stuff[][] = [['wood', 'metal'], ['stone', 'stone'], ['metal']];
 export function houseOf(h: House, k: Known): Stuff[] {

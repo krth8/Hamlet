@@ -1,5 +1,6 @@
+import { felledWild } from '../world/felled';
 import * as T from 'three/webgpu';
-import { type WildTree, grow, ringOf, woodsOf } from '../core/forest';
+import { type WildTree, grow, ringOf, woodsOf, colorOf } from '../core/forest';
 import { standing } from '../world/nature';
 import { H, HOME, S, TILE, TILES, W, middle, opened, pathAt, samp } from '../core/grid';
 import { outside } from '../core/terrain';
@@ -126,9 +127,6 @@ const bark = () =>
       at: () => place(positionGeometry, spot(), normalGeometry),
     }),
   leaves = bark();
-const PINE = ['#56753a', '#637f3e', '#4c6b3c'],
-  LEAF = ['#7c9a3f', '#8aa648', '#6b8c42', '#94a94c'];
-
 /** Every mesh with trees in it */
 const trees: T.InstancedMesh[] = [];
 /** Woods that swap to detailed trees when the camera comes close */
@@ -174,9 +172,8 @@ const M = new T.Matrix4(),
 function write(to: Float32Array, list: WildTree[]) {
   list.forEach((t, i) => {
     if ((i + 1) * 16 > to.length) return;
-    const shades = t.pine ? PINE : LEAF;
     M.compose(V.set(t.x, t.y - 0.15, t.z), Q.setFromAxisAngle(UP, t.x * 2.4), Z.setScalar(t.size));
-    mark(to, i, M, tint.set(shades[Math.floor(t.tint * shades.length)]!).multiplyScalar(t.shade));
+    mark(to, i, M, tint.set(colorOf(t)).multiplyScalar(t.shade));
   });
 }
 function fill(m: T.InstancedMesh, list: WildTree[]) {
@@ -229,7 +226,7 @@ function plant(t: number) {
 let felled = new Set<number>();
 /** Wild trees follow the ground and make way for whatever is built, in the tiles that changed. */
 export function tendWoods(changed: Iterable<number>) {
-  const cut = new Set(st.cut),
+  const cut = new Set([...st.cut, ...felledWild()]),
     todo = new Set(changed);
   for (const id of cut) if (!felled.has(id)) todo.add(Math.floor(id / 1000));
   for (const id of felled) if (!cut.has(id)) todo.add(Math.floor(id / 1000));

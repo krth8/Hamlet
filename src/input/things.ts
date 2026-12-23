@@ -5,7 +5,8 @@ import { clamp } from '../core/math';
 import { EDGE, samp, H, W, tilesNear } from '../core/grid';
 import type { Fun, Pt, Stroke, Tree } from '../core/types';
 import { st } from '../core/village';
-import { CAMP, JETTY, MAYPOLE, STAGE, from, moor, plot, rim } from '../core/fun';
+import { CAMP, FISHERY, JETTY, MAYPOLE, QUARRY, STAGE, ashore, from, isWork, moor, plot, rim } from '../core/fun';
+import { harbour } from '../world/waters';
 import { STONES, grown, outline, within } from '../core/yards';
 import { TREE } from '../generators/style';
 import { spans } from '../generators/bridge';
@@ -234,8 +235,8 @@ function grew(id: number, w: { x: number; z: number; size: number; pine: boolean
 
 /** Put a place for leisure somewhere, if it can be there. A jetty goes to the nearest shore, and finds its own way out. */
 export function settleAt(f: Fun, x: number, z: number, a = f.a): boolean {
-  if (f.k === JETTY) {
-    const m = moor(x, z);
+  if (ashore(f)) {
+    const m = f.k === JETTY ? moor(x, z) : harbour(x, z);
     return !!m && !!Object.assign(f, m);
   }
   if (Math.abs(x) > EDGE || Math.abs(z) > EDGE || samp(H, x, z) <= Math.max(0.1, samp(W, x, z))) return false;
@@ -244,21 +245,22 @@ export function settleAt(f: Fun, x: number, z: number, a = f.a): boolean {
   return true;
 }
 /** Is a point on what stands there? */
-export const covers = (f: Fun, x: number, z: number) =>
-  f.k === JETTY ? within(rim(f), x, z) : outside(plot(f), x, z) < 0;
+export const covers = (f: Fun, x: number, z: number) => (ashore(f) ? within(rim(f), x, z) : outside(plot(f), x, z) < 0);
 /** How far out the handle for turning is */
-const HANDLE = [3.2, 2.6, 1.6, 0, 2.2, 3.4, 3.2];
+const HANDLE = [3.2, 2.6, 1.6, 0, 2.2, 3.4, 3.2, 0, 3.1, 3.7];
 const leisure = (f: Fun): Thing => ({
-  tool: 'fun',
-  kinds: upTo(7).filter((k) => f.k === JETTY || k !== JETTY || !!moor(f.x, f.z)),
-  now: () => f.k ?? 0,
-  set(k, born) {
+  tool: isWork(f) ? 'work' : 'fun',
+  kinds: isWork(f)
+    ? upTo(3).filter((k) => k || f.k === FISHERY || !!harbour(f.x, f.z))
+    : upTo(7).filter((k) => f.k === JETTY || k !== JETTY || !!moor(f.x, f.z)),
+  now: () => (f.k ?? 0) - (isWork(f) ? FISHERY : 0),
+  set(kind, born) {
+    const k = kind + (isWork(f) ? FISHERY : 0);
     const was = { ...f };
     if (k) f.k = k;
     else delete f.k;
     // out of the water with it, unless it is a jetty
-    if (!settleAt(f, ...(was.k === JETTY && k !== JETTY ? from(f, 0, -3.4) : ([f.x, f.z] as Pt))))
-      Object.assign(f, was);
+    if (!settleAt(f, ...(ashore(was) && !ashore({ k }) ? from(f, 0, -3.4) : ([f.x, f.z] as Pt)))) Object.assign(f, was);
     f.born = born;
   },
   remove: () => void (st.fun = st.fun.filter((o) => o !== f)),
@@ -274,7 +276,7 @@ const leisure = (f: Fun): Thing => ({
         return (dx, dz) => void settleAt(f, x + dx, z + dz);
       },
     },
-    ...(f.k === JETTY
+    ...(ashore(f)
       ? []
       : [
           {
@@ -356,7 +358,7 @@ export function thingAt(q: Hit): Thing | null {
     }));
   for (const f of st.fun) {
     const k = f.k ?? 0,
-      tall = k === MAYPOLE ? 4.4 : k === STAGE ? 2.4 : k === CAMP ? 1.2 : 0;
+      tall = k === MAYPOLE ? 4.4 : k === STAGE ? 2.4 : k === CAMP ? 1.2 : k === QUARRY ? 1.6 : 0;
     if (tall)
       add(meets(sight, ...(k === STAGE ? from(f, 0, -1.4) : ([f.x, f.z] as Pt)), samp(H, f.x, f.z), tall, 0.5), 0, () =>
         leisure(f),

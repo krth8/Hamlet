@@ -12,6 +12,7 @@ import { chartFun, stepFun } from './leisure';
 import { arrive, forgetVisitors, visitors } from './visitors';
 import { forgetToys, keepToys, stepToys } from './toys';
 import { forgetSites, keepSites, stepSites } from './sites';
+import { forgetWork, keepWork, stepWork } from './work';
 import { forgetCarts, keepCarts, stepCarts } from './carts';
 import { pets } from './pets';
 import { folk, greet, meet, mount } from './people';
@@ -50,6 +51,7 @@ export function settle() {
       ...keepToys(),
       ...keepSites(),
       ...keepCarts(),
+      ...keepWork(),
       ...pets(old, living),
       ...sheep(herds, things, old),
       ...fowl(old),
@@ -69,6 +71,7 @@ export function forgetBeings() {
   forgetToys();
   forgetSites();
   forgetCarts();
+  forgetWork();
 }
 export function stepLife(dt: number) {
   if ((wait -= dt) <= 0) settle();
@@ -78,6 +81,7 @@ export function stepLife(dt: number) {
   stepToys(beings, dt);
   stepSites(beings, dt);
   stepCarts(beings, dt);
+  stepWork(beings, dt);
   mount(beings);
   meet(beings, dt);
   wary(beings, dt);

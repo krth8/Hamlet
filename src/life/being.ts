@@ -41,6 +41,10 @@ export const ACTS = [
   'throw',
   'roll',
   'fly',
+  'fell',
+  'saw',
+  'haul',
+  'row',
 ] as const;
 export type Act = (typeof ACTS)[number];
 /** What someone has in the right hand. The order is known to render/figures, which has the shape of each. */
@@ -57,10 +61,15 @@ export const KITS = [
   'bucket',
   'can',
   'basket',
+  'fish',
+  'pick',
+  'saw',
+  'timber',
+  'barrow',
 ] as const;
 export type Kit = (typeof KITS)[number];
 /** Long ones are carried over the shoulder, and the others hang from the hand */
-export const SHOULDERED: ReadonlySet<Kit> = new Set<Kit>(['hoe', 'rod', 'axe', 'pole', 'shovel']);
+export const SHOULDERED: ReadonlySet<Kit> = new Set<Kit>(['hoe', 'rod', 'axe', 'pole', 'shovel', 'pick', 'timber']);
 /** Work that says by itself what it is done with */
 const NEEDS: Partial<Record<Act, Kit>> = { craft: 'hammer', fish: 'rod' };
 export const kitOf = (b: Being): Kit | undefined =>
@@ -106,7 +115,18 @@ export type Look =
   // on the road, see life/carts
   | 'cart'
   | 'sacks'
-  | 'crates';
+  | 'crates'
+  | 'logs'
+  | 'blocks'
+  // at the places of work, see life/work
+  | 'boat'
+  | 'trout'
+  | 'hole'
+  | 'fir'
+  | 'oak'
+  | 'stump'
+  | 'trunk'
+  | 'hoist';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
 export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
 export type Say = (typeof SAYS)[number];

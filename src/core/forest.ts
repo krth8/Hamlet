@@ -12,6 +12,12 @@ export interface WildTree {
   tint: number;
   shade: number;
 }
+const PINE = ['#56753a', '#637f3e', '#4c6b3c'],
+  LEAF = ['#7c9a3f', '#8aa648', '#6b8c42', '#94a94c'];
+export function colorOf(t: WildTree) {
+  const shades = t.pine ? PINE : LEAF;
+  return shades[Math.floor(t.tint * shades.length)]!;
+}
 /** The trees that grow by themselves in a square of land. Always the same for the same square. */
 export function grow(cx: number, cz: number, size: number, gap: number, scale: number): WildTree[] {
   const r = rng((cx * 73 + cz * 179 + 5) | 0),

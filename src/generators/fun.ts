@@ -24,6 +24,7 @@ import { pick, rng } from '../core/math';
 import type { Fun, Rand } from '../core/types';
 import { frame, put, setBorn } from './parts';
 import { STONE } from './style';
+import { WORK, tide } from './work';
 
 const WOOD = '#8a6a4c',
   DARK = '#6b5140',
@@ -444,11 +445,13 @@ export function fun(f: Fun) {
   const y = samp(H, f.x, f.z);
   setBorn(f.born);
   frame(f.x, y, f.z, f.a);
-  BUILD[f.k ?? 0]!(f, rng(f.s), (u, v) => samp(H, ...from(f, u, v)) - y);
+  const up = (u: number, v: number) => samp(H, ...from(f, u, v)) - y;
+  if (WORK[f.k ?? 0]) WORK[f.k!]!(f, rng(f.s), up, pole);
+  else BUILD[f.k ?? 0]!(f, rng(f.s), up);
 }
 /** Changes when the ground it stands on does */
 export function groundUnder(f: Fun) {
-  let h = 7;
+  let h = 7 + tide(f);
   for (let u = -3; u <= 3; u += 1.5)
     for (let v = -4.5; v <= 4.5; v += 1.5) h = (Math.imul(h, 31) + Math.round(samp(H, ...from(f, u, v)) * 50)) | 0;
   return h;

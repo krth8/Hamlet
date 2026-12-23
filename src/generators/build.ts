@@ -1,4 +1,5 @@
 import { plot } from '../core/fun';
+import { felled, keyOf } from '../world/felled';
 import { fun, groundUnder } from './fun';
 import { curve } from '../core/curves';
 import { H, W, pathAt, samp, trodden } from '../core/grid';
@@ -159,6 +160,7 @@ export function buildParts() {
         ',' +
         Math.round(samp(H, x, z) * 50) +
         (samp(W, x, z) > 0 ? 'w' : '') +
+        (felled.has(keyOf(t)) ? 'c' : '') +
         (st.houses.some((h) => outside(h, x, z) < 0.7 * t[2]) ? 'h' : '') +
         (st.fun.some((f) => outside(plot(f), x, z) < -0.2) ? 'f' : '') +
         (pathAt(x, z) > 90 ? 'p;' : ';');

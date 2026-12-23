@@ -1,5 +1,6 @@
 import { curve } from './core/curves';
 import { fires } from './core/fun';
+import { crash } from './life/work';
 import type { Pt } from './core/types';
 import { st } from './core/village';
 import type { Being } from './life/being';
@@ -60,7 +61,19 @@ export function listen(e: Ear, beings: Being[]) {
     ),
     lute: at(busy('strum'), 26),
     clap: at([...busy('clap'), ...busy('cheer')], 22),
-    axe: at(busy('chop'), 18),
+    axe: at([...busy('chop').filter((b) => b.kit !== 'pick'), ...busy('fell')], 20),
+    /** picks and hammers on rock */
+    rock: at(
+      busy('chop').filter((b) => b.kit === 'pick'),
+      22,
+    ),
+    saw: at(busy('saw'), 18),
+    oars: at(
+      beings.filter((b) => b.look === 'boat' && b.step > 0.6),
+      20,
+    ),
+    /** the last tree that fell, and when */
+    crash: { ...from(e, crash.x, crash.z, 34), at: crash.at },
     steel: at(busy('duel'), 20),
     skates: at(
       beings.filter((b) => b.act === 'skate' && b.v > 1),
@@ -396,7 +409,11 @@ const next = {
   thud: 0,
   knock: 0,
   hoof: 0,
+  rock: 0,
+  saw: 0,
+  oars: 0,
 };
+let fallen = -1;
 /** Every frame */
 export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
   if (!ctx || ctx.state !== 'running') return;
@@ -512,6 +529,33 @@ export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
   if (next.thud <= 0 && h.thud.loud > 0.01) {
     next.thud = 0.3;
     BLOWS.snow(h.thud.loud * 1.4, h.thud.pan, now + 0.01, 1);
+  }
+  if (next.rock <= 0) {
+    next.rock = 0.8 + r() * 0.8;
+    if (h.rock.loud > 0.01) BLOWS.stone(h.rock.loud * 0.8, h.rock.pan, now + 0.01, 1.15 + r() * 0.2);
+  }
+  if (next.saw <= 0) {
+    // to and fro, the one a little brighter than the other
+    next.saw = 0.58;
+    if (h.saw.loud > 0.01)
+      for (const [k, f] of [1500, 1150].entries())
+        click(f, 1.1, 0.085 * h.saw.loud, h.saw.pan, now + 0.01 + k * 0.29, 0.22);
+  }
+  if (next.oars <= 0) {
+    next.oars = 2.51;
+    if (h.oars.loud > 0.01) {
+      BLOWS.water(h.oars.loud * 0.7, h.oars.pan, now + 0.01, 0.8);
+      click(480, 6, 0.05 * h.oars.loud, h.oars.pan, now + 0.9, 0.06);
+    }
+  }
+  if (h.crash.at !== fallen) {
+    fallen = h.crash.at;
+    if (h.crash.loud > 0.01) {
+      const { loud, pan } = h.crash;
+      BLOWS.leaves(loud * 3, pan, now + 0.01, 1);
+      BLOWS.earth(loud * 1.2, pan, now + 0.08, 0.8);
+      tone('sine', 82, 0.3 * loud, pan, now + 0.05, 0.3, 45);
+    }
   }
   if (next.hoof <= 0) {
     // four beats, not quite even

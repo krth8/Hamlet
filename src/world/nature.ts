@@ -1,7 +1,8 @@
 import { type WildTree, treeId, woodsOf } from '../core/forest';
 import { EDGE, H, SIDE, TILE, TILES, W, opened, pathAt, samp, tilesNear } from '../core/grid';
+import { felledWild } from './felled';
 import { clamp, hash, noise } from '../core/math';
-import { plot } from '../core/fun';
+import { FISHERY, PIER_LONG, from, plot } from '../core/fun';
 import { outside } from '../core/terrain';
 import { st } from '../core/village';
 import { grown, outline, within } from '../core/yards';
@@ -45,7 +46,7 @@ export function chartWoods() {
 }
 /** The wild trees left in a tile, with their names: not felled, and with nothing built where they stood */
 export function standing(t: number): [id: number, tree: WildTree][] {
-  const cut = new Set(st.cut),
+  const cut = new Set([...st.cut, ...felledWild()]),
     left = woodsOf(t)
       .map((w, k): [number, WildTree] => [treeId(t, k), w])
       .filter(([id]) => !cut.has(id));
@@ -75,6 +76,8 @@ export function sprouts(cx: number, cz: number, size: number): Sprout[] {
     j0 = Math.ceil((cz - size / 2) / GAP),
     j1 = Math.floor((cz + size / 2) / GAP);
   const plots = st.fun.map(plot),
+    // boats come and go there
+    harbours = st.fun.filter((f) => f.k === FISHERY).flatMap((f) => [3, PIER_LONG].map((v) => from(f, 0, v))),
     tended = (x: number, z: number) =>
       pathAt(x, z) > 40 ||
       plots.some((p) => outside(p, x, z) < 0) ||
@@ -99,7 +102,13 @@ export function sprouts(cx: number, cz: number, size: number): Sprout[] {
             pz = z + Math.sin(t * 40) * r,
             ground = samp(H, px, pz),
             level = Math.max(0, samp(W, px, pz));
-          if (k && (kind === 'lily' ? level - ground < 0.25 : tended(px, pz))) continue;
+          if (
+            (k || kind === 'lily') &&
+            (kind === 'lily'
+              ? level - ground < 0.25 || harbours.some((p) => Math.hypot(p[0] - px, p[1] - pz) < 2.8)
+              : tended(px, pz))
+          )
+            continue;
           if (kind === 'reed' && (level - ground > 0.6 || level - ground < -0.2)) continue;
           if (kind !== 'reed' && kind !== 'lily' && ground < level + 0.12) continue;
           const y = kind === 'lily' ? level + 0.015 : ground;

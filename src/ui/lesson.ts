@@ -54,6 +54,7 @@ const SCENES: Record<ToolName, string> = {
       thing(icon('tree'), 94, 16, 42, 'pop c') +
       hand('across'),
   ),
+  work: scene(thing(icon('work'), 45, 4, 60) + hand('tap')),
   fun: scene(thing(icon('fun'), 45, 4, 60) + hand('tap')),
   lamp: scene(thing(icon('lamp'), 45, 4, 60) + hand('tap')),
   erase: scene(

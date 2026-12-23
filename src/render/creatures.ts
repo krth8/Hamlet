@@ -62,6 +62,8 @@ import {
   vec4,
 } from './tsl';
 
+/** How fast oars go around */
+const ROW = 2.5;
 /** How far each sinks when it lies down */
 const LOW: Partial<Record<Look | 'kit', number>> = {
   sheep: 0.16,
@@ -111,9 +113,21 @@ const THINGS = new Set<Shape>([
     'sacks',
     'crates',
     'string',
+    'logs',
+    'blocks',
+    'boat',
+    'trout',
+    'hole',
+    'fir',
+    'oak',
+    'stump',
+    'trunk',
+    'hoist',
   ]),
+  /** the only things with a shadow */
+  SHADED = new Set<Look>(['snowman', 'cart', 'fir', 'oak']),
   /** too small or too far up to be seen from as far as a swing or a fire */
-  LITTLE = new Set<Look>(['arrow', 'ball', 'snowman', 'kite', 'string']),
+  LITTLE = new Set<Look>(['arrow', 'ball', 'snowman', 'kite', 'string', 'trout']),
   ANIMALS = new Set<Shape>(['dog', 'cat', 'sheep', 'horse', 'hen', 'duck', 'stag', 'doe', 'rabbit', 'bird', 'moth']);
 /** Things are moved whole, see life/leisure */
 function still(look: Shape) {
@@ -142,6 +156,31 @@ function still(look: Shape) {
       way = turned(p.yz.sub(own.xy), attribute('iM', 'vec4').x);
     p.yz.assign(select(own.z.greaterThan(0.5), way.add(own.xy), p.yz));
   }
+  if (look === 'boat') {
+    // both oars forward through the air and back in the water, in time with the one who rows. At rest they trail behind.
+    const own = attribute('aLimb', 'vec4'),
+      rowing = attribute('iM', 'vec4').x,
+      e = select(own.z.greaterThan(1.5), -1, 1).toVar(),
+      lock = vec3(e.mul(own.y), own.x, 0).toVar(),
+      o = p.sub(lock).toVar();
+    o.xz.assign(turned(o.xz, e.mul(mix(-1.5, cos(U.t.mul(ROW)).mul(0.5), rowing))));
+    o.xy.assign(turned(o.xy, e.mul(mix(0.16, sin(U.t.mul(ROW)).mul(0.2).sub(0.04), rowing))));
+    p.assign(select(own.z.greaterThan(0.5), o.add(lock), p));
+  }
+  if (look === 'hoist') {
+    // the rope is let out as far as `step` says, and what hangs on it is there unless that is over 10
+    const own = attribute('aLimb', 'vec4'),
+      far = attribute('iM', 'vec4').x.toVar(),
+      long = select(far.greaterThan(9.99), far.sub(10), far).toVar();
+    p.y.assign(
+      select(
+        own.z.greaterThan(1.5),
+        p.y.sub(long),
+        select(own.z.greaterThan(0.5), own.x.add(p.y.sub(own.x).mul(long)), p.y),
+      ),
+    );
+    If(own.z.greaterThan(2.5).and(far.greaterThan(9.99)), () => p.assign(vec3(0, own.x, 0)));
+  }
   if (look === 'snowman') {
     // the balls come one after the other, each from its foot up
     const own = attribute('aLimb', 'vec4'),
@@ -169,7 +208,7 @@ const moving = (look: Shape) => () => {
     carries = floor(M.z.mul(0.5)).toVar(),
     // they dance on the move
     busy = select(is('dance', 'skate', 'roll'), 1, M.z.sub(carries.mul(2))).toVar(),
-    sits = act.equal(6).or(act.equal(11)).toVar(),
+    sits = act.equal(6).or(act.equal(11)).or(is('row')).toVar(),
     limbs = attribute('aLimb', 'vec4'),
     limb = int(limbs.z.add(0.5)).toVar(),
     hinge = limbs.yx,
@@ -226,7 +265,7 @@ const moving = (look: Shape) => () => {
       be.assign(busy.mul(-1.15));
       beyond.assign(busy.mul(1.75));
     });
-    If(is('duel', 'chop', 'reap', 'scoop'), () => be.subAssign(e.mul(0.22).mul(busy)));
+    If(is('duel', 'chop', 'reap', 'scoop', 'fell', 'saw', 'haul'), () => be.subAssign(e.mul(0.22).mul(busy)));
     // the hind legs of animals bend the other way
     if (!person) beyond.mulAssign(select(limbs.y.lessThan(-0.01), -0.8, 1));
     joint.y.mulAssign(0.5);
@@ -392,6 +431,16 @@ const moving = (look: Shape) => () => {
       );
       doing('sweep', select(right, 0.3, 0.75));
       doing('chop', axe.mul(2.1).add(0.75));
+      // at work among trees and on the water
+      doing('fell', select(right, 1.5, 1.35));
+      doing('saw', select(right, sin(t.mul(5.4)).mul(0.42).add(0.95), 0.6));
+      doing(
+        'haul',
+        sin(t.mul(2.8).add(select(right, 0, 2.2)))
+          .mul(0.5)
+          .add(1.1),
+      );
+      doing('row', cos(T0.mul(ROW)).mul(-0.42).add(1.3));
       doing('light', select(right, 1.4, 0.2));
       // at a show
       doing('clap', 1.35);
@@ -445,6 +494,8 @@ const moving = (look: Shape) => () => {
           .add(0.4)
           .mul(select(right, 1, -1)),
       );
+      // wide out to the right, and into the trunk
+      across('fell', axe.mul(1.25).sub(0.42));
       across('scoop', select(right, 0.25, -0.35));
       // whoever carries something keeps that arm still, but for the work it is meant for
       If(right.and(carries.greaterThan(0)), () => {
@@ -459,6 +510,8 @@ const moving = (look: Shape) => () => {
             'pick',
             'sweep',
             'chop',
+            'fell',
+            'saw',
             'duel',
             'lean',
             'light',
@@ -469,6 +522,8 @@ const moving = (look: Shape) => () => {
         );
         be.assign(mix(be, select(carries.greaterThan(1.5), 0, -0.75), free));
       });
+      // both hands on the shafts
+      If(carries.greaterThan(2.5), () => be.assign(-0.02));
       if (look === 'rider') be.subAssign(0.3);
       // arms are never quite straight, and bend more the more they do. High up they are stretched out.
       const high = act
@@ -491,7 +546,7 @@ const moving = (look: Shape) => () => {
       // the forearm goes up beside the shoulder
       If(right.and(carries.equal(1)), () =>
         beyond.assign(
-          mix(beyond, -2.05, select(is('work', 'fish', 'chop', 'lean', 'light', 'scoop'), busy.oneMinus(), 1)),
+          mix(beyond, -2.05, select(is('work', 'fish', 'chop', 'fell', 'lean', 'light', 'scoop'), busy.oneMinus(), 1)),
         ),
       );
       joint.assign(vec2(0.01, hinge.y.sub(ELBOW)));
@@ -520,6 +575,10 @@ const moving = (look: Shape) => () => {
     leans('draw', sin(t.mul(3.6)).mul(0.08).add(0.25));
     leans('sweep', 0.16);
     leans('chop', float(0.42).sub(axe.mul(0.5)));
+    leans('fell', float(0.16).add(axe.mul(-0.1)));
+    leans('saw', sin(t.mul(5.4)).mul(0.07).add(0.32));
+    leans('haul', sin(t.mul(2.8)).mul(0.14).add(0.42));
+    leans('row', cos(T0.mul(ROW)).mul(0.24).add(0.02));
     leans('scoop', sin(t.mul(2.6)).mul(-0.16).add(0.36));
     leans('bow', curtsy.mul(1.05));
     leans('duel', strike.mul(0.12).add(0.08));
@@ -805,6 +864,8 @@ const SMALL = new Set<Look>(['sheep', 'horse', 'hen', 'stag', 'doe', 'rabbit', '
     rider: [0.8, 1.6],
     horse: [0.7, 1.5],
     cart: [1.1, 1.7],
+    fir: [2, 2],
+    oak: [2, 2],
     hen: [0.34, 0.42],
     duck: [0.36, 0.55],
     stag: [0.55, 1.15],
@@ -884,7 +945,7 @@ export function drawCreatures() {
     V.y -= up;
     c.mesh.setMatrixAt(i, M);
     const kit = b.look === 'rider' ? undefined : kitOf(b),
-      hold = b.settled + (kit ? (SHOULDERED.has(kit) ? 2 : 4) : 0),
+      hold = b.settled + (kit ? (kit === 'barrow' ? 6 : SHOULDERED.has(kit) ? 2 : 4) : 0),
       does = ACTS.indexOf(busyWith(b)) + (b.s % 97) / 100;
     c.move.setXYZW(i, b.step, b.v / b.size, hold, does);
     c.tints.setXYZ(i, dye(b.tints[0]), dye(b.tints[1]), dye(b.tints[2]));
@@ -900,8 +961,7 @@ export function drawCreatures() {
       say.at.setXYZ(bubbles, V.x, y + (b.look === 'rider' ? 2.05 : 1.5) * size, V.z);
       say.rest.aSay!.setXY(bubbles++, SAYS.indexOf(b.say.what), b.say.time);
     }
-    if (shadows >= shade.instanceMatrix.count || (THINGS.has(b.look) && b.look !== 'snowman' && b.look !== 'cart'))
-      continue;
+    if (shadows >= shade.instanceMatrix.count || (THINGS.has(b.look) && !SHADED.has(b.look))) continue;
     // on the ground under whoever is in the air
     if (pose) V.y = b.act === 'skate' ? y : Math.max(groundAt(V.x, V.z), Math.min(y, floorAt(V.x, V.z)));
     L.setFromUnitVectors(UP, N);

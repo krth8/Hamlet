@@ -166,14 +166,32 @@ export function crown(p: Plan, rf: Matrix4, along: number, top: number) {
     // a little glass house on the ridge
     const x = e * along * 0.16,
       g = mul(on(x), T(0, -0.35, 0)),
-      [w, d, h] = [1.5, 1.05, 1.05],
+      [w, d, h] = [1.55, 1.05, 0.72],
       white = '#f4f0e4';
     P(g, 'box', 0, 0.15, 0, w + 0.12, 0.5, d + 0.12, white);
-    P(g, 'box', 0, 0.5, 0, w - 0.1, 0.2, d - 0.1, '#6a9440');
     for (const s of [-1, 1]) {
-      P(g, 'box', 0, 0.4 + h / 2, (s * d) / 2, w, h, 0.03, '#c9dedb', 0);
-      P(g, 'box', (s * w) / 2, 0.4 + h / 2, 0, 0.03, h, d, '#c9dedb', 0);
-      P(g, 'box', 0, 0.4 + h + 0.27, s * d * 0.27, w + 0.1, 0.03, d * 0.78, '#c9dedb', s * 0.72);
+      // green inside up to the middle of the panes, with something in bloom against them
+      for (const [y, high, c] of [
+        [0.4 + h * 0.26, h * 0.52, '#7fa65a'],
+        [0.4 + h * 0.76, h * 0.48, '#b4d6c6'],
+      ] as const) {
+        P(g, 'box', 0, y, (s * d) / 2, w, high, 0.03, c);
+        P(g, 'box', (s * w) / 2, y, 0, 0.03, high, d, c);
+      }
+      if (!lod)
+        for (let i = 0; i < 5; i++)
+          P(
+            g,
+            'bud',
+            (i / 4 - 0.5) * w * 0.82,
+            0.4 + h * (0.42 + (i % 2) * 0.16),
+            s * (d / 2 + 0.01),
+            0.2,
+            0.2,
+            0.08,
+            i % 2 ? any(BLOOMS, r) : any(GREENS, r),
+          );
+      P(g, 'box', 0, 0.4 + h + 0.27, s * d * 0.27, w + 0.1, 0.03, d * 0.78, '#a5cdc4', s * 0.72);
       for (const q of [-1, -0.33, 0.33, 1]) {
         P(g, 'box', (q * w) / 2, 0.4 + h / 2, (s * d) / 2, 0.07, h, 0.07, white);
         P(g, 'box', (q * w) / 2, 0.4 + h + 0.28, s * d * 0.27, 0.06, 0.06, d * 0.82, white, s * 0.72);

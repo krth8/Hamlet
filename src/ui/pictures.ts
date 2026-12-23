@@ -1739,6 +1739,131 @@ function saw() {
   log([0, 0.8, 0.95], 0.8, 0.75, 'z', '#a9794f', '#e2c493');
 }
 
+/** A boat, its catch and the net it was caught in */
+function fishery() {
+  ground(WATER, dark(WATER, 0.2), 2);
+  for (const [x, z] of [
+    [-1.5, 1.5],
+    [1.4, 1.2],
+    [1.3, -1.5],
+  ] as const)
+    line(
+      [
+        [x - 0.3, 0, z],
+        [x + 0.3, 0, z],
+      ],
+      M,
+      '#e3f1f0',
+    );
+  const rim: At[] = [
+      [-1.75, 0.95, 0],
+      [-1, 0.75, -0.72],
+      [0.4, 0.72, -0.75],
+      [1.3, 0.85, -0.45],
+      [1.9, 1.15, 0],
+      [1.3, 0.85, 0.45],
+      [0.4, 0.72, 0.75],
+      [-1, 0.75, 0.72],
+    ],
+    foot: At[] = [
+      [-1.35, 0, 0],
+      [-0.8, 0, -0.45],
+      [0.9, 0, -0.4],
+      [1.3, 0, 0],
+      [0.9, 0, 0.4],
+      [-0.8, 0, 0.45],
+    ];
+  hull([...rim, ...foot], '#b8604a');
+  poly(rim, '#e0bf8c', M);
+  poly(
+    rim.map(([x, y, z]): At => [x * 0.82, y, z * 0.76]),
+    '#7d5638',
+    S,
+  );
+  // a fish as large as the catch deserves
+  const fish = (x: number, y: number, k: number, c: string) => {
+    poly(
+      [
+        [x - 0.95 * k, y + 0.42 * k, 0.1],
+        [x - 0.95 * k, y - 0.42 * k, 0.1],
+        [x - 0.45 * k, y, 0.1],
+      ],
+      dark(c),
+      M,
+    );
+    poly(
+      [
+        [x - 0.6 * k, y, 0.1],
+        [x - 0.2 * k, y + 0.36 * k, 0.1],
+        [x + 0.35 * k, y + 0.38 * k, 0.1],
+        [x + 0.85 * k, y, 0.1],
+        [x + 0.35 * k, y - 0.36 * k, 0.1],
+        [x - 0.2 * k, y - 0.3 * k, 0.1],
+      ],
+      c,
+      M,
+    );
+    ball([x + 0.45 * k, y + 0.1 * k, 0.12], 0.075 * k, '#2b2118', 0);
+  };
+  fish(0.1, 2.15, 1.35, '#8fb9c9');
+}
+function logging() {
+  for (const [x, y] of [
+    [-0.95, 0.62],
+    [0.95, 0.62],
+    [0, 1.72],
+  ] as const)
+    log([x, y, 0], 0.62, 1.5, 'z', '#8f6140', '#e8c993');
+  // the axe stands in the topmost
+  rod(
+    [
+      [0.15, 2.3, 0.7],
+      [1.75, 3.55, 0.7],
+    ],
+    '#c08a55',
+    6,
+  );
+  poly(
+    [
+      [-0.25, 2.15, 0.72],
+      [0.42, 1.85, 0.72],
+      [0.72, 2.6, 0.72],
+      [0.2, 3.1, 0.72],
+      [-0.12, 2.72, 0.72],
+    ],
+    '#c6ced0',
+    M,
+  );
+}
+function quarry() {
+  box(-1.9, 0.3, 0, 1.15, -0.9, 0.5, STONE);
+  box(0.45, 1.9, 0, 0.95, -0.7, 0.6, '#b9ad97');
+  box(-1.35, 0.75, 1.15, 2.1, -0.75, 0.4, light(STONE, 0.1));
+  // and a pick leans on them
+  rod(
+    [
+      [0.75, 0, 1.5],
+      [0.35, 2.7, 0.75],
+    ],
+    '#b07a48',
+    6,
+  );
+  poly(
+    [
+      [-0.95, 2.15, 0.8],
+      [-0.3, 2.72, 0.8],
+      [0.35, 2.95, 0.8],
+      [1, 2.8, 0.8],
+      [1.6, 2.35, 0.8],
+      [0.98, 2.5, 0.8],
+      [0.35, 2.58, 0.8],
+      [-0.25, 2.42, 0.8],
+    ],
+    IRON,
+    M,
+  );
+}
+
 export const PICTURES = {
   hills: picture(hills),
   stream: picture(stream(0.6), 40, 42),
@@ -1771,6 +1896,9 @@ export const PICTURES = {
   field: picture(field, 36, 28),
   orchard: picture(orchard, 20, 15),
   garden: picture(garden, 36, 38),
+  fishery: picture(fishery, 32, 24),
+  logging: picture(logging, 34, 20),
+  quarry: picture(quarry, 32, 24),
   tent: picture(tent, 38, 24),
   campsite: picture(campsite, 32, 24),
   playground: picture(playground, 30, 18),

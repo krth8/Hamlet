@@ -19,6 +19,7 @@ import { farming, housework, rounds, type Chore, type Land } from './chores';
 import { CLOTH, HEADS, SKIN } from './dress';
 import { shade } from '../world/nature';
 import { FARM, FOLD, buy, market, open, type Store } from './goods';
+import { workStores } from './work';
 import { being, give, out, type Being, type Kit, type Look, type Say, type Task } from './being';
 
 /** Someone who lives in the village: a being with a home, work and things to do one after the other */
@@ -569,6 +570,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
   }
   const door = (h: House) => doors.find((d) => d.h === h);
   open([
+    ...workStores(),
     ...trades.map((t): Store => ({ h: t.h, use: t.use, way: t.way, keeper: t.keeper.at })),
     ...[...farms].flatMap(([h, l]): Store[] => {
       const way = l.some((o) => o.k === FIELD) && door(h);

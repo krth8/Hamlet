@@ -7,7 +7,7 @@ import { doors, floorAt, housesBy, net, route, spot, wet, type Spot } from '../w
 import { run, touch } from '../state';
 import { being, give, type Being, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
-import { add, forgetGoods, has, makes, market, stepGoods, stores, wants, type Good, type Store } from './goods';
+import { add, forgetGoods, has, makes, market, spare, stepGoods, stores, wants, type Good, type Store } from './goods';
 import { corners, hitch } from './people';
 import { origin, way } from './visitors';
 
@@ -29,6 +29,8 @@ const MOST = touch ? 1 : 2,
     cloth: ['crates', '#a985b5'],
     pots: ['crates', '#c07a5f'],
     chests: ['crates', '#8d6a48'],
+    wood: ['logs', '#9a7350'],
+    stone: ['blocks', '#cfc4ad'],
   },
   r = Math.random;
 interface Stop {
@@ -109,6 +111,12 @@ function plan(): Stop[] {
       get = from && by(from);
     if (get) stops.push({ by: get, at: from, take: g }, { by: to, at: s, leave: g });
   }
+  // what is piled up at a quarry, say, is taken far away. It stays on the cart, so there is nothing after that.
+  const full = stores
+      .filter((s) => spare(s) && !busy.has(s) && !stops.some((o) => o.at === s))
+      .sort(() => r() - 0.5)[0],
+    pile = full && r() < 0.7 && by(full);
+  if (pile) return [...stops, { by: pile, at: full, take: spare(full)! }];
   // the first ones are where the road comes in; then something for everybody
   if (market.until < run.time && !run.rain) {
     const c = corners.length ? pick(corners, r) : pick(doors, r),

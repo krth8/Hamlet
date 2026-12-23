@@ -112,10 +112,13 @@ export function shelf(g: Group): Shelf {
       if (now < FIELD) fence = now;
       return {
         things: [
-          { item: ['Fence', list[fence]![1]], on: now < FIELD, pick: () => void (kinds.farm = fence) },
-          ...kindsOf('farm').filter((_, k) => k === FIELD || k === ORCHARD || k === GARDEN),
+          ...[
+            { item: ['Fence', list[fence]![1]] as Item, on: now < FIELD, pick: () => void (kinds.farm = fence) },
+            ...kindsOf('farm').filter((_, k) => k === FIELD || k === ORCHARD || k === GARDEN),
+          ].map((c) => ({ ...c, on: c.on && t === 'farm', pick: () => (use('farm'), c.pick()) })),
+          ...kindsOf('work').map((c) => ({ ...c, on: c.on && t === 'work', pick: () => (use('work'), c.pick()) })),
         ],
-        made: now < FIELD ? kindsOf('farm').slice(FENCE, FIELD) : [],
+        made: t === 'farm' && now < FIELD ? kindsOf('farm').slice(FENCE, FIELD) : [],
       };
     }
     case 'fun':

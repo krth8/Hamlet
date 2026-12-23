@@ -5,7 +5,7 @@ import { B, EDGE, H, W, pathAt, samp, tilesNear } from '../core/grid';
 import { clamp, noise } from '../core/math';
 import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
-import { JETTY } from '../core/fun';
+import { FISHERY, JETTY } from '../core/fun';
 import type { Fun, House, Lamp, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
 import { suit } from '../world/suit';
@@ -20,7 +20,19 @@ import type { Hit } from './pick';
 import { TREES, covers, settleAt, thingAt, type Thing } from './things';
 
 export type ToolName =
-  'look' | 'land' | 'stream' | 'bridge' | 'path' | 'house' | 'tower' | 'farm' | 'fun' | 'tree' | 'lamp' | 'erase';
+  | 'look'
+  | 'land'
+  | 'stream'
+  | 'bridge'
+  | 'path'
+  | 'house'
+  | 'tower'
+  | 'farm'
+  | 'work'
+  | 'fun'
+  | 'tree'
+  | 'lamp'
+  | 'erase';
 /** What stands together in the toolbar, and the tools in each */
 export const GROUPS = {
   look: ['look'],
@@ -28,7 +40,7 @@ export const GROUPS = {
   roads: ['path', 'bridge', 'lamp'],
   houses: ['house'],
   castle: ['tower'],
-  farm: ['farm'],
+  farm: ['farm', 'work'],
   fun: ['fun'],
   erase: ['erase'],
 } satisfies Record<string, ToolName[]>;
@@ -292,11 +304,24 @@ function hang(q0: Hit, ui: Feedback): Action | null {
 
 function pitch(q0: Hit, ui: Feedback): Action {
   const old = thingAt(q0);
-  if (old?.tool === 'fun') return { end: () => (ui.choose(old), false) };
-  const f: Fun = { x: 0, z: 0, a: 0, s: seed(), ...chosen(), born: now() },
+  if (old?.tool === 'fun' || old?.tool === 'work') return { end: () => (ui.choose(old), false) };
+  const f: Fun = {
+      x: 0,
+      z: 0,
+      a: 0,
+      s: seed(),
+      ...(tool.name === 'work' ? { k: FISHERY + kind() } : chosen()),
+      born: now(),
+    },
     turn = Math.round(ct.yaw / (Math.PI / 12)) * (Math.PI / 12);
   if (!settleAt(f, q0.x, q0.z, turn)) {
-    ui.no(f.k === JETTY ? 'A jetty needs deep water close by.' : 'That needs dry land.');
+    ui.no(
+      f.k === JETTY
+        ? 'A jetty needs deep water close by.'
+        : f.k === FISHERY
+          ? 'A fishery needs the shore of a large water.'
+          : 'That needs dry land.',
+    );
     return { end: () => false };
   }
   st.fun.push(f);
@@ -447,6 +472,7 @@ export function begin(q: Hit, ui: Feedback): Action | null {
     case 'lamp':
       return hang(q, ui);
     case 'fun':
+    case 'work':
       return pitch(q, ui);
     case 'erase':
       return erase(q);
