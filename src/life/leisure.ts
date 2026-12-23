@@ -254,7 +254,7 @@ const LURE = [
   [5, 4, 0.8],
 ];
 /** Is there anything to go to? A stage is only worth the while when something is on. */
-const open = (v: Venue) => !isStage(v.f) || lasts(v.show);
+const open = (v: Venue) => !run.rain && (!isStage(v.f) || lasts(v.show));
 export const anywhere = () => venues.some((v) => open(v) && LURE[v.k]![run.light]! > 0);
 /** Which seats someone could take. The stage itself is for the troupe. */
 const vacant = (v: Venue, child: boolean, cast = false) =>

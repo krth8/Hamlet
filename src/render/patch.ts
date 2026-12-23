@@ -189,6 +189,19 @@ export function dress<M extends T.NodeMaterial>(m: M, o: Look): M {
         gloss.assign(mix(gloss, 0.05, lies));
         own.mulAssign(lies.oneMinus());
       });
+    // rain makes everything darker, and what it falls on shines
+    if (o.snow !== false && m instanceof Lambert)
+      If(U.wet.greaterThan(0), () => {
+        const up = ss(0.05, 0.6, normalWorldGeometry.y)
+          .mul(bare(positionWorld))
+          .mul(within(positionWorld).oneMinus())
+          .mul(U.wet)
+          .toVar();
+        c.mulAssign(mix(1, 0.72, up));
+        gloss.assign(max(gloss, up.mul(mix(0.26, 0.09, U.night))));
+        shine.assign(mix(shine, max(shine, 22), up));
+        own.mulAssign(up.mul(-0.6).add(1));
+      });
     return vec4(c, 1);
   })();
   if (o.at) m.positionNode = Fn(o.at)();

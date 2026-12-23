@@ -12,6 +12,7 @@ import { U, scene } from './stage';
 import {
   type Bit,
   Fn,
+  abs,
   attribute,
   cameraPosition,
   cameraProjectionMatrix,
@@ -195,12 +196,42 @@ const sky = shared(new T.Vector3()),
     (a, q) =>
       vec4(mix(vec3(0.97, 0.98, 1), vec3(0.45, 0.55, 0.8), U.night.mul(U.night)), a.mul(ss(1, 0.35, length(q)))),
   );
+/** Rain in the same way, only straight down, in streaks, and in a hurry */
+const streaks = spots(
+  touch ? 380 : 700,
+  { aS: 1 },
+  (p) => {
+    const s = attribute('aS', 'float'),
+      wide = sky.z.mul(1.25).toVar(),
+      t = U.t.mul(fract(s.mul(23)).mul(0.25).add(0.95)).toVar(),
+      fall = fract(p.y.sub(t.mul(float(26).div(wide.add(10))))).toVar(),
+      // blown a little to the side on the way
+      q = p.xz.add(vec2(fall.mul(-0.05), 0)).toVar();
+    q.assign(fract(q.sub(sky.xy.div(wide))).sub(0.5));
+    return {
+      at: vec3(q.x.mul(wide).add(sky.x), fall.mul(wide.mul(0.5)), q.y.mul(wide).add(sky.y)),
+      size: vec2(0.0019, fract(s.mul(41)).mul(0.022).add(0.026)).mul(sky.z),
+      pass: ss(0, 0.06, fall)
+        .mul(ss(0.5, 0.35, length(q)))
+        // the heavier it rains the more of them there are
+        .mul(ss(s.sub(0.15), s, U.rain))
+        .mul(0.34),
+    };
+  },
+  (a, q) =>
+    vec4(
+      mix(vec3(0.86, 0.92, 0.95), vec3(0.3, 0.4, 0.62), U.night.mul(U.night)),
+      a.mul(ss(1, 0.2, abs(q.x))).mul(ss(1, 0.1, abs(q.y))),
+    ),
+);
+for (let i = 0; i < streaks.at.count; i++) streaks.at.setXYZ(i, hash(i, 13), hash(i, 14), hash(i, 15));
 for (let i = 0; i < flakes.at.count; i++) flakes.at.setXYZ(i, hash(i, 3), hash(i, 4), hash(i, 5));
-export function snowfall(x: number, z: number, dist: number) {
+export function fallout(x: number, z: number, dist: number) {
   flakes.mesh.visible = U.snow.value > 0;
+  streaks.mesh.visible = U.rain.value > 0;
   sky.value.set(x, z, clamp(dist, 14, 120));
 }
-for (const p of [smoke, flies, spray, flakes]) {
+for (const p of [smoke, flies, spray, flakes, streaks]) {
   seeds(p.rest.aS!);
   p.mesh.renderOrder = 3;
 }

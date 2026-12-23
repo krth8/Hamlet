@@ -10,6 +10,8 @@ import { stepIndoors } from './indoors';
 import { fowl, shoo } from './fowl';
 import { chartFun, stepFun } from './leisure';
 import { arrive, forgetVisitors, visitors } from './visitors';
+import { forgetToys, keepToys, stepToys } from './toys';
+import { forgetSites, keepSites, stepSites } from './sites';
 import { pets } from './pets';
 import { folk, greet, meet, mount } from './people';
 import { forgetFlocks, sheep, startle } from './sheep';
@@ -39,6 +41,8 @@ export function settle() {
       ...moving,
       ...living,
       ...visitors(),
+      ...keepToys(),
+      ...keepSites(),
       ...pets(old, living),
       ...sheep(herds, things, old),
       ...fowl(old),
@@ -55,12 +59,16 @@ export function forgetBeings() {
   beings = [];
   known = '';
   forgetVisitors();
+  forgetToys();
+  forgetSites();
 }
 export function stepLife(dt: number) {
   if ((wait -= dt) <= 0) settle();
   arrive(dt, beings);
   beings = live(beings, dt);
   stepFun(beings, dt, run.time);
+  stepToys(beings, dt);
+  stepSites(beings, dt);
   mount(beings);
   meet(beings, dt);
   wary(beings, dt);

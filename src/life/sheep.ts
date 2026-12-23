@@ -53,8 +53,8 @@ function next(b: Being): Task {
       }
       return [];
     };
-  // at night they lie down together by the barn
-  if (run.light === 2) {
+  // at night, and when it rains, they lie down together by the barn
+  if (run.light === 2 || run.rain) {
     const close = Math.hypot(b.x - home[0], b.z - home[1]) < 3.4;
     return { route: close ? [] : find(...home, 0.9, 3), act: 'rest', time: 8 + r() * 14 };
   }

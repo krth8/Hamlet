@@ -59,6 +59,9 @@ export const U = {
   night: shared(0),
   /** 1 when snow lies on everything */
   snow: shared(0),
+  /** how hard it rains, and how wet everything is, which it stays for a while */
+  rain: shared(0),
+  wet: shared(0),
   /** places swept for skating: middle and size */
   rinks: Array.from({ length: 4 }, () => shared(new T.Vector4())),
   /** where the haze starts and where it hides everything */
@@ -177,11 +180,43 @@ let from = read(LIGHTS[0]!),
 export const turning = () => progress < 1;
 const HORIZON = 0.07;
 
+/** How much of the sun comes through the clouds. The moon is only a little dimmed, or nothing would be seen. */
+const bright = () => 1 - U.rain.value * (0.62 - 0.3 * now.w),
+  CLOUD = [new T.Color('#b4c0c3'), new T.Color('#8c9ca5')] as const,
+  DARK = [new T.Color('#26375c'), new T.Color('#101a36')] as const,
+  haze0 = new T.Color();
+/** Colours of sky and light, as the time of day and the weather have them */
+function tinge() {
+  const k = U.rain.value,
+    grey = (to: T.Color, own: T.Color, i: 0 | 1) =>
+      to.copy(own).lerp(haze0.copy(CLOUD[i]).lerp(DARK[i], T.MathUtils.smoothstep(now.w, 0.5, 1)), k * 0.8);
+  sun.color.copy(now.c).lerp(haze0.set('#dfe6ea'), k * 0.5 * (1 - now.w));
+  hemi.color.copy(now.h);
+  shine();
+  balance();
+  U.sunC.value
+    .copy(sun.color)
+    .multiplyScalar(now.i / 3)
+    .multiplyScalar(bright());
+  grey(U.hor.value, now.hor, 0);
+  grey(U.top.value, now.top, 1);
+  fog.color.copy(U.hor.value);
+}
+/** Clouds gather in a few seconds. It takes longer for everything to be wet, and much longer to dry. */
+export function turnRain(dt: number) {
+  const goal = +run.rain,
+    k = U.rain.value,
+    w = U.wet.value;
+  if (w !== goal) U.wet.value = T.MathUtils.clamp(w + (goal ? dt / 9 : -dt / 45), 0, 1);
+  if (k === goal) return;
+  U.rain.value = calm || dt === Infinity ? goal : T.MathUtils.clamp(k + (Math.sign(goal - k) * dt) / 5, 0, 1);
+  tinge();
+}
 /** The drawn style wants a little more of both */
 export function balance() {
   const k = U.ink.value;
-  sun.intensity = now.i * (1 + 0.05 * k);
-  hemi.intensity = now.hi * (1 + 0.1 * k);
+  sun.intensity = now.i * (1 + 0.05 * k) * bright();
+  hemi.intensity = now.hi * (1 + 0.1 * k) * (1 + 0.15 * U.rain.value);
 }
 const WHITE = new T.Color('#c3cfe0');
 /** Snow throws light back up */
@@ -229,14 +264,7 @@ export function turnLight(dt: number) {
   }
   U.sun.value.copy(now.sun);
   aimSun();
-  sun.color.copy(now.c);
-  hemi.color.copy(now.h);
-  shine();
-  balance();
-  U.sunC.value.copy(now.c).multiplyScalar(now.i / 3);
-  U.hor.value.copy(now.hor);
-  U.top.value.copy(now.top);
-  fog.color.copy(now.hor);
+  tinge();
   U.night.value = now.w;
   (glow.value as T.Color).set('#33505c').lerp(LAMP, now.w);
   run.shadow = Math.max(run.shadow, progress < 1 ? 0.1 : 1);

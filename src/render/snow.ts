@@ -32,9 +32,9 @@ let stale = true,
   work: { x: number; z: number; steps: ReturnType<typeof charting> } | null = null;
 /** Something was built */
 export const roofsChanged = () => void (stale = true);
-/** The map is made anew only when something was built or the camera went far, and never in summer */
+/** The map is made anew only when something was built or the camera went far, and never in dry summer weather */
 export function chartSnow(x: number, z: number) {
-  if (!run.winter) return;
+  if (!run.winter && !run.rain && !U.wet.value) return;
   U.rinks.forEach((u, i) => {
     const q = rinks[i];
     (u.value as T.Vector4).set(q?.x ?? 0, q?.z ?? 0, q?.r ?? 0, 0);

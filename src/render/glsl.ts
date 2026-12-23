@@ -21,6 +21,7 @@ import {
   mix,
   select,
   ss,
+  step,
   texture,
   textureLoad,
   uint,
@@ -178,3 +179,18 @@ export const mAt = (w: Bit): Bit => {
 };
 /** Grass colour, as its root, with a noise beside it: from the painting around the camera */
 export const painted = (w: Bit): Bit => texture(U.G, w.sub(U.gc).div(TILE).add(0.5)).level(0);
+
+/** Rings that spread where rain falls on water: one at a time in each square, never twice in the same place */
+export const drops: Bit = func('drops', 'float', { p: 'vec2' }, (p) => {
+  const cell = floor(p).toVar(),
+    t = U.t.mul(1.3).add(h21(cell).mul(7)).toVar(),
+    turn = floor(t).toVar(),
+    a = fract(t).toVar(),
+    at = vec2(h21(cell.add(turn.mul(3))), h21(cell.add(turn.mul(5)).add(71)))
+      .mul(0.4)
+      .add(0.3),
+    d = length(fract(p).sub(at)).toVar();
+  return ss(0.07, 0.015, abs(d.sub(a.mul(0.3))))
+    .mul(a.oneMinus())
+    .mul(step(h21(cell.add(turn.mul(11)).add(5)), 0.7));
+});

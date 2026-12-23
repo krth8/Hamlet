@@ -38,6 +38,9 @@ export const ACTS = [
   'lean',
   'light',
   'scoop',
+  'throw',
+  'roll',
+  'fly',
 ] as const;
 export type Act = (typeof ACTS)[number];
 /** What someone has in the right hand. The order is known to render/figures, which has the shape of each. */
@@ -92,7 +95,14 @@ export type Look =
   | 'ribbon'
   | 'arrow'
   | 'ball'
-  | 'blaze';
+  | 'blaze'
+  // and what they play with, see life/toys
+  | 'snowman'
+  | 'kite'
+  | 'string'
+  // around a house that is being done up, see life/sites
+  | 'scaffold'
+  | 'ladder';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
 export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
 export type Say = (typeof SAYS)[number];

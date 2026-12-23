@@ -37,9 +37,9 @@ function next(b: Being): Task {
   b.leaving = true;
   return { time: 9 };
 }
-const way = (a: Spot, b: Spot): Pt[] | null => (clear([a.x, a.z], [b.x, b.z]) ? [[b.x, b.z]] : route(a, b));
+export const way = (a: Spot, b: Spot): Pt[] | null => (clear([a.x, a.z], [b.x, b.z]) ? [[b.x, b.z]] : route(a, b));
 /** Somewhere at a distance from which one can walk there */
-function origin(to: Spot): Spot | null {
+export function origin(to: Spot): Spot | null {
   for (let i = 0; i < 16; i++) {
     const a = r() * 6.283,
       d = 21 - i,
@@ -152,6 +152,22 @@ export function arrive(dt: number, all: Being[]): Being[] {
       if (b.act === 'sit' && out(b) && !b.say && r() < dt * 0.06) b.say = { what: 'heart', time: 1.8 };
   }
   for (const v of venues) v.due -= dt;
+  if (run.rain) {
+    // the day is spoilt: they go home, one after the other
+    const b = here.find((o) => !trips.get(o.id)?.homeward && !wet(o.x, o.z));
+    if (b) {
+      const t = trips.get(b.id)!,
+        back = b.inside ? null : way(spot(b.x, b.z), t.from);
+      t.homeward = true;
+      t.todo = [];
+      leave(b);
+      delete b.halt;
+      if (back) give(b, { route: back, pace: 2 });
+      else b.leaving = true;
+    }
+    for (const v of venues) if (v.show) v.show.phase = 'over';
+    return [];
+  }
   // one party at a time, since finding the way takes a while
   if ((wait -= dt) > 0 || here.length > MOST - 3) return [];
   wait = 0.4;

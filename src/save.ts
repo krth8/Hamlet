@@ -1,3 +1,4 @@
+import { packSky } from './weather';
 import { pack, readable } from './core/village';
 import type { Saved } from './core/types';
 import { run } from './state';
@@ -49,7 +50,7 @@ export const current = () => shelf.at;
 let timer: ReturnType<typeof setTimeout> | undefined;
 export function saveNow() {
   clearTimeout(timer);
-  put(key(shelf.at), JSON.stringify(pack(run.light, run.winter)));
+  put(key(shelf.at), JSON.stringify(pack(run.light, run.winter, packSky())));
 }
 /** Save shortly after the last change. */
 export function save() {

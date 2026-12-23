@@ -17,6 +17,8 @@ export interface Ear {
   yaw: number;
   light: number;
   winter?: boolean;
+  /** how hard it rains, 0 to 1 */
+  rain?: number;
 }
 /** A sound with a place: how loud, from 0 to 1, and how far to the left or right */
 interface Heard {
@@ -36,12 +38,21 @@ const best = (l: Heard[]) => l.reduce((a, b) => (b.loud > a.loud ? b : a), NONE)
 export function listen(e: Ear, beings: Being[]) {
   const at = (l: readonly { x: number; z: number }[], reach: number) => best(l.map((o) => from(e, o.x, o.z, reach))),
     busy = (act: Being['act']) => beings.filter((b) => b.act === act && !b.route.length && !b.inside && b.here > 0.9);
-  const water = st.streams.flatMap((s) => curve(s.p, 0.25).filter((_, i) => i % 6 === 0)) as Pt[];
+  const wet = e.rain ?? 0,
+    water = st.streams.flatMap((s) => curve(s.p, 0.25).filter((_, i) => i % 6 === 0)) as Pt[];
   return {
     wind: 0.25 + 0.75 * clamp(e.d / 120, 0, 1),
     brook: best(water.map(([x, z]) => from(e, x, z, 15))),
     fire: at(fires(), 14),
-    smith: at(busy('craft'), 24),
+    smith: at(
+      busy('craft').filter((b) => !b.pose),
+      24,
+    ),
+    /** hammers on a scaffold */
+    knock: at(
+      busy('craft').filter((b) => b.pose),
+      24,
+    ),
     lute: at(busy('strum'), 26),
     clap: at([...busy('clap'), ...busy('cheer')], 22),
     axe: at(busy('chop'), 18),
@@ -50,12 +61,20 @@ export function listen(e: Ear, beings: Being[]) {
       beings.filter((b) => b.act === 'skate' && b.v > 1),
       16,
     ),
+    /** a snowball that has just hit something */
+    thud: at(
+      beings.filter((b) => b.look === 'ball' && b.leaving),
+      18,
+    ),
+    /** rain is all around */
+    rain: wet * (0.45 + 0.55 / (1 + (e.d / 60) ** 2)),
     /** birds keep to the trees by day, and crickets to the grass at night */
     birds:
       e.light === 2
         ? 0
-        : ((e.winter ? 0.3 : 1) * (0.35 + 0.65 * clamp(shade(e.x, e.z) * 3, 0, 1))) / (1 + (e.d / 60) ** 2),
-    crickets: e.light === 2 && !e.winter ? 1 / (1 + (e.d / 36) ** 2) : 0,
+        : ((1 - 0.85 * wet) * (e.winter ? 0.3 : 1) * (0.35 + 0.65 * clamp(shade(e.x, e.z) * 3, 0, 1))) /
+          (1 + (e.d / 60) ** 2),
+    crickets: e.light === 2 && !e.winter ? (1 - wet) / (1 + (e.d / 36) ** 2) : 0,
   };
 }
 
@@ -78,7 +97,7 @@ interface Voice {
   gain: GainNode;
   pan: StereoPannerNode;
 }
-const voices = {} as Record<'wind' | 'brook' | 'fire', Voice>;
+const voices = {} as Record<'wind' | 'brook' | 'fire' | 'rain', Voice>;
 
 /** Twice as far up sounds about twice as loud */
 const gain = (k: Level) => levels[k] ** 2 * (k === 'sound' ? 3 : 1);
@@ -149,6 +168,11 @@ function begin() {
     ['bandpass', 760, 0.6],
   ]);
   drift(brook.frequency, 0.31, 120);
+  // a soft hush, and single drops on top of it
+  stream('rain', 0.9, [
+    ['highpass', 700, 0.3],
+    ['lowpass', 5200, 0.3],
+  ]);
   stream('fire', 0.4, [['lowpass', 190, 0.5]]);
   document.addEventListener('visibilitychange', wake);
 }
@@ -363,6 +387,9 @@ const next = {
   owl: 9,
   bubble: 0,
   skate: 0,
+  drop: 0,
+  thud: 0,
+  knock: 0,
 };
 /** Every frame */
 export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
@@ -379,6 +406,7 @@ export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
     set(voices.wind, { loud: heard.wind, pan: 0 }, 0.2);
     set(voices.brook, heard.brook, 0.07);
     set(voices.fire, heard.fire, 0.9);
+    set(voices.rain, { loud: heard.rain, pan: 0 }, 0.05);
   }
   if (levels.music) music.step(dt, ear.light, levels.sound && heard!.lute.loud);
   if (!levels.sound) return;
@@ -474,6 +502,24 @@ export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
   if (next.skate <= 0) {
     next.skate = 0.45 + r() * 0.35;
     if (h.skates.loud > 0.01) click(2600 + r() * 900, 0.8, 0.035 * h.skates.loud, h.skates.pan, now + 0.01, 0.3);
+  }
+  if (next.thud <= 0 && h.thud.loud > 0.01) {
+    next.thud = 0.3;
+    BLOWS.snow(h.thud.loud * 1.4, h.thud.pan, now + 0.01, 1);
+  }
+  if (next.knock <= 0) {
+    // three or four blows, and a pause
+    next.knock = r() < 0.27 ? 1 + r() : 0.36;
+    if (h.knock.loud > 0.01) BLOWS.wood(h.knock.loud * 0.8, h.knock.pan, now + 0.01, 1.15 + r() * 0.1);
+  }
+  if (next.drop <= 0) {
+    next.drop = 0.02 + r() * r() * 0.16;
+    if (h.rain > 0.05) {
+      const pan = r() * 1.6 - 0.8,
+        much = h.rain * (0.3 + r() * 0.7);
+      if (r() < 0.35) tone('sine', 700 + r() * 1500, 0.012 * much, pan, now, 0.05, 2600);
+      else click(1800 + r() * 3200, 3, 0.07 * much, pan, now, 0.025);
+    }
   }
   if (next.crack <= 0) {
     next.crack = 0.04 + r() * r() * 0.5;

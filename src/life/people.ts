@@ -12,9 +12,12 @@ import { spots, type Place } from '../world/place';
 import { clear, doors, housesBy, lengthOf, net, route, spot, wet, type Spot } from '../world/roads';
 import type { Thing } from '../world/rules';
 import { run, touch } from '../state';
+import { move, newGame, type Game } from './games';
+import { downwind, kiteRoom } from './toys';
 import { anywhere, leave, outing, stillThere } from './leisure';
 import { farming, housework, rounds, type Chore, type Land } from './chores';
 import { CLOTH, HEADS, SKIN } from './dress';
+import { shade } from '../world/nature';
 import { being, give, out, type Being, type Kit, type Look, type Say, type Task } from './being';
 
 /** Someone who lives in the village: a being with a home, work and things to do one after the other */
@@ -28,20 +31,12 @@ interface Person {
   /** what they do for a living at home, when it is not farming */
   works: Post | null;
   todo: Task[];
-  /** a game of tag that is going on */
+  /** a game that is going on */
   game?: Game;
   /** out to enjoy themselves */
   idling?: boolean;
   /** what they look like on foot */
   self: Look;
-}
-/** Children running after one another around some place */
-interface Game {
-  x: number;
-  z: number;
-  until: number;
-  /** whose turn it is to catch the others */
-  it: string;
 }
 let games: Game[] = [];
 /** A place of trade, and until when each seat is taken */
@@ -103,6 +98,62 @@ function go(
     inside(p.home),
   ];
 }
+const raining = () => run.rain,
+  /** some do not mind getting wet, and children least of all */
+  brave = (b: Being, p: Person) => hash(b.s, 8) < (p.child ? 0.3 : 0.08);
+/** Those still out in the rain, who have yet to find the way in. Not all of them at once: that takes a while. */
+let caught: Being[] = [],
+  dry = true;
+function shelter(b: Being): Task[] | null {
+  const p = people.get(b.id)!,
+    from = spot(b.x, b.z),
+    off = (d: Spot) => Math.hypot(d.x - b.x, d.z - b.z),
+    near = doors.filter((d) => d.into && off(d) < 40).sort((m, n) => off(m) - off(n)),
+    hurry = p.child ? 2.4 : 2.1;
+  // home if it is not much further than any other door
+  const list = near[0] && off(p.home) > 9 && off(p.home) > off(near[0]) * 1.6 ? [near[0], p.home] : [p.home, near[0]];
+  for (const d of list) {
+    if (!d) continue;
+    const way = route(from, d),
+      wait = inside(d, 1 + r() * 6, raining);
+    if (!way) continue;
+    if (d.h === p.home.h) return [{ route: way, pace: hurry, look: p.self }, wait];
+    const back = route(d, p.home);
+    if (back)
+      return [
+        { route: way, pace: hurry, look: p.self },
+        wait,
+        { route: [[d.x, d.z], ...back], look: p.self, pace: 1 },
+        inside(p.home),
+      ];
+  }
+  return null;
+}
+function flee(all: Being[]) {
+  if (dry === !run.rain) {
+    if (!caught.length) return;
+  } else {
+    dry = !run.rain;
+    caught = dry
+      ? []
+      : all.filter((b) => people.has(b.id) && out(b) && !brave(b, people.get(b.id)!)).sort(() => r() - 0.5);
+  }
+  while (caught.length && planning < PLANS) {
+    const b = caught.pop()!,
+      p = people.get(b.id);
+    // riders are soon there anyway, and whoever is in the water is wet already
+    if (!p || !out(b) || b.look === 'rider' || wet(b.x, b.z)) continue;
+    planning++;
+    const tasks = shelter(b);
+    if (!tasks) continue;
+    if (p.idling) leave(b);
+    p.idling = false;
+    delete p.game;
+    delete b.halt;
+    p.todo = tasks;
+    give(b, p.todo.shift()!);
+  }
+}
 /** Up to a horse, but not into it */
 const upTo = (way: Pt[], q: Spot): Pt[] => {
   const [x, z] = way[way.length - 2] ?? way[0]!,
@@ -153,7 +204,8 @@ function trip(p: Person, horse: { b: Being; home: Spot }, from: Spot, to: Spot) 
   };
 }
 /** In through a door, and out of sight for a while */
-const inside = (d: Spot, time = 6 + r() * 16): Task => ({
+const inside = (d: Spot, time = 6 + r() * 16, hold?: () => boolean): Task => ({
+  hold,
   route: d.into ? [d.into] : [],
   pace: 0.8,
   inside: true,
@@ -185,7 +237,7 @@ const visit: Errand = (b, p, from) => {
         (m, n) => Math.hypot(m.x - from.x, m.z - from.z) - Math.hypot(n.x - from.x, n.z - from.z),
       ),
       d = some[r() < (p.horse ? 0.55 : 0.2) ? 5 : 0]!;
-    return go(b, p, d, [inside(d), { route: [[d.x, d.z]] }], from);
+    return go(b, p, d, [inside(d, undefined, raining), { route: [[d.x, d.z]] }], from);
   },
   fetch: Errand = (b, p, from) => bring(b, p, from, draws()),
   toil: Errand = (b, p, from) => (p.land.length ? bring(b, p, from, farming(pick(p.land, r))) : null),
@@ -268,7 +320,7 @@ const play: Errand = (b, p, from) => {
         depth(x, z) < -0.15 &&
         [0, 1, 2, 3, 4].every((k) => clear([x, z], [x + Math.cos(k * 1.257) * 1.8, z + Math.sin(k * 1.257) * 1.8]))
       )
-        g = { x, z, until: clock + 35 + r() * 40, it: b.id };
+        g = newGame(x, z, clock, b.id, run.winter);
     }
     if (!g) return null;
     games.push(g);
@@ -278,6 +330,28 @@ const play: Errand = (b, p, from) => {
   p.game = g;
   // the way home is found when the game is over
   return [{ ...tasks[0]!, pace: 2 }];
+};
+/** A place with nothing overhead, where a kite can go up and its line meets no tree or roof */
+function meadow(home: Spot): Pt | null {
+  for (let i = 0; i < 12; i++) {
+    const a = r() * 6.283,
+      d = 6 + r() * 16,
+      at: Pt = [home.x + Math.cos(a) * d, home.z + Math.sin(a) * d],
+      free = [0, 2, 4, 6].every((k) => {
+        const [u, v] = downwind(...at),
+          x = at[0] + ((u - at[0]) * k) / 9,
+          z = at[1] + ((v - at[1]) * k) / 9;
+        return shade(x, z) < 0.12 && !housesBy(x, z).some((h) => outside(h, x, z) < 1.5);
+      });
+    if (free && depth(...at) < -0.15 && pathAt(...at) < 60) return at;
+  }
+  return null;
+}
+const kite: Errand = (b, p, from) => {
+  const at = !run.winter && !run.rain && kiteRoom() ? meadow(p.home) : null;
+  if (!at) return null;
+  const fly = (time: number): Task => ({ act: 'fly', time, face: downwind(...at) });
+  return go(b, p, spot(...at), [{ ...fly(28 + r() * 35), route: [at] }], from);
 };
 /** Out to a place made for leisure */
 const relax: Errand = (b, p, from) => {
@@ -289,37 +363,6 @@ const relax: Errand = (b, p, from) => {
   p.idling = true;
   return tasks;
 };
-/** The next move in a game of tag */
-function tag(b: Being, g: Game): Task {
-  const mates = [...friends(g)].filter((o) => o !== b),
-    hop: Task = { act: 'play', time: 0.8 + r() * 1.6 },
-    to = (x: number, z: number, pace: number): Task | null =>
-      clear([b.x, b.z], [x, z]) ? { route: [[x, z]], pace, time: 0.05 } : null;
-  if (g.it === b.id || !mates.some((o) => o.id === g.it)) {
-    g.it = b.id;
-    const near = mates.sort((m, n) => Math.hypot(m.x - b.x, m.z - b.z) - Math.hypot(n.x - b.x, n.z - b.z))[0];
-    if (near) {
-      if (Math.hypot(near.x - b.x, near.z - b.z) < 0.8) {
-        g.it = near.id;
-        speak(b, 'heart', 1.2);
-        return hop;
-      }
-      const run = to(near.x, near.z, 2.5);
-      if (run) return run;
-    }
-  } else if (r() < 0.3) return hop;
-  for (let i = 0; i < 8; i++) {
-    const a = r() * 6.283,
-      d = 1 + r() * 3,
-      it = mates.find((o) => o.id === g.it),
-      [x, z] = [g.x + Math.cos(a) * d, g.z + Math.sin(a) * d];
-    // not straight into the arms of who is after them
-    if (it && Math.hypot(it.x - x, it.z - z) < 1.6 && i < 6) continue;
-    const run = to(x, z, 2 + r() * 0.5);
-    if (run) return run;
-  }
-  return hop;
-}
 /** Those who are there and in the game */
 function* friends(g: Game) {
   for (const b of children) if (people.get(b.id)?.game === g && out(b) && Math.hypot(b.x - g.x, b.z - g.z) < 6) yield b;
@@ -332,7 +375,13 @@ const PLANS = 2;
 function next(b: Being): Task {
   const p = people.get(b.id)!;
   if (p.game && !p.todo.length) {
-    if (p.game.until > clock && !night()) return tag(b, p.game);
+    if (p.game.until > clock && !night())
+      return move(
+        b,
+        p.game,
+        [...friends(p.game)].filter((o) => o !== b),
+        clock,
+      );
     delete p.game;
   }
   const t = p.todo.shift();
@@ -350,6 +399,17 @@ function next(b: Being): Task {
     at = near ? p.home : spot(b.x, b.z);
   // most are in bed at night, but a few are out with a lantern
   const free = anywhere();
+  if (run.rain && !brave(b, p)) {
+    if (near) {
+      const stay = inside(p.home, 3 + r() * 8, raining);
+      return b.inside ? { ...stay, route: [] } : stay;
+    }
+    const tasks = shelter(b);
+    if (tasks) {
+      p.todo = tasks;
+      return p.todo.shift()!;
+    }
+  }
   if (night() && r() < (free ? 0.88 : 0.95))
     return {
       ...inside(p.home, 15 + r() * 30),
@@ -363,7 +423,9 @@ function next(b: Being): Task {
         : free && r() < (night() ? 0.7 : p.child ? 0.6 : evening() ? 0.65 : 0.42)
           ? relax
           : p.child && !night() && r() < 0.75
-            ? play
+            ? r() < 0.35 && !evening()
+              ? kite
+              : play
             : day && p.land.length && wish < 0.6
               ? toil
               : p.works && wish < (day ? 0.62 : evening() && p.works.use === PUB ? 0.6 : 0.15)
@@ -379,7 +441,14 @@ function next(b: Being): Task {
                         : wish < 0.92
                           ? chores
                           : stroll;
-  for (const e of [first, r() < 0.25 ? chores : visit, visit, stroll, potter]) {
+  for (const e of [
+    first,
+    p.child && first === kite ? play : first,
+    r() < 0.25 ? chores : visit,
+    visit,
+    stroll,
+    potter,
+  ]) {
     const tasks = e(b, p, at);
     if (!tasks) continue;
     p.todo = tasks;
@@ -662,12 +731,13 @@ let clock = 0,
   due = 0;
 /** Not sitting down or in the middle of something */
 const free = (b: Being) =>
-  !b.pose && b.act !== 'dance' && (b.route.length > 0 || b.act === 'stand' || b.act === 'talk');
+  !b.pose && b.act !== 'dance' && b.act !== 'roll' && (b.route.length > 0 || b.act === 'stand' || b.act === 'talk');
 const speak = (b: Being, what: Say, time = 1.8) => void (b.say = { what, time });
 /** People who come across one another stop for a chat, and riders shout at whoever is in their way */
 export function meet(all: Being[], dt: number) {
   clock += dt;
   planning = 0;
+  flee(all);
   if ((due -= dt) > 0) return;
   due = 0.25;
   if (met.size > 400) for (const [k, until] of met) if (until < clock) met.delete(k);

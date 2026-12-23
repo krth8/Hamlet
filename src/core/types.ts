@@ -74,6 +74,8 @@ export interface Saved {
   l?: number;
   /** snow lies on it */
   n?: boolean;
+  /** what the player chose for the weather, see weather.ts */
+  k?: number;
   /** 3: tiles. 2: one tile in a wide landscape. Before that, an island. */
   v?: number;
 }

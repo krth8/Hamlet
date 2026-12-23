@@ -101,10 +101,7 @@ svg {
 #top > button {
   width: 48px;
 }
-#season[aria-pressed='true'] {
-  background: #bcd6e2;
-}
-/* seven in a row on phones */
+/* six in a row on phones */
 .slimmer #top {
   gap: 5px;
   left: 6px;
@@ -113,18 +110,28 @@ svg {
 .slimmer #top > button {
   width: 40px;
 }
-.slimmer #light {
-  --w: 34px;
+.slimmer .dial {
+  --w: 36px;
 }
-#light {
+/* the second hangs below the row */
+#heaven {
+  position: relative;
+  margin-right: auto;
+}
+#sky {
+  position: absolute;
+  top: 54px;
+  left: 0;
+}
+.dial {
   --at: 0;
+  --n: 3;
   --w: 44px;
   position: relative;
   display: flex;
   box-sizing: content-box;
-  width: calc(var(--w) * 3);
+  width: calc(var(--w) * var(--n));
   height: 44px;
-  margin-right: auto;
   border: 2px solid var(--ink);
   border-radius: 44px;
   background: #cfe0dc;
@@ -137,8 +144,27 @@ svg {
 #light[data-at='2'] {
   background: #5f7d9c;
 }
-/* the coin that slides between the three */
-#light::before {
+#sky {
+  --n: 4;
+  background: #cfe0dc;
+}
+#sky[data-now='rain'] {
+  background: #a9bac0;
+}
+#sky[data-now='snow'] {
+  background: #dbe8f0;
+}
+#sky .now::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+/* the coin that slides from one to another */
+.dial::before {
   content: '';
   position: absolute;
   top: 2px;
@@ -152,7 +178,12 @@ svg {
   transform: translateX(calc(var(--at) * var(--w)));
   transition: transform 0.5s cubic-bezier(0.3, 1.35, 0.5, 1);
 }
-#light button {
+.dial button {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 0;
   width: var(--w);
   height: 44px;
   border-radius: 50%;

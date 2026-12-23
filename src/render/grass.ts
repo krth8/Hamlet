@@ -210,6 +210,7 @@ function sow(shape: T.BufferGeometry) {
         );
         // dry straws come up through the snow
         tone.assign(mix(tone, mix(SNOW, vec3(0.5, 0.47, 0.34), up), U.snow));
+        tone.mulAssign(U.wet.mul(-0.2).add(1));
         normalLocal.assign(vec3(lie.x, sqrt(max(0.01, lie.xy.dot(lie.xy).oneMinus())), lie.y));
         return vec3(
           b.x.mul(c).sub(b.y.mul(s)).add(lean.mul(0.8)),

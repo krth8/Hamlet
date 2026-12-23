@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { C, CELLS, H, N, S, SIDE, TILE, TILES, mask, middle, opened } from '../core/grid';
 import { touch } from '../state';
 import { sendTile } from './fields';
-import { askew, cob, drop, fb, grassC, h21, mAt, node, painted, run, vn } from './glsl';
+import { askew, cob, drop, drops, fb, grassC, h21, mAt, node, painted, run, vn } from './glsl';
 import { grain } from './grain';
 import { gloss, own, patch, shine, tilt } from './patch';
 import { SNOW, bare } from './snow';
@@ -190,6 +190,37 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
       col.assign(mix(col, drift, white));
       dome.mulAssign(white.mul(-0.7).add(1));
     });
+    // rain: everything is darker, bare earth most of all, and puddles stand where it is level
+    const damp = float(0).toVar(),
+      puddle = float(0).toVar();
+    If(U.wet.greaterThan(0), () => {
+      damp.assign(U.wet.mul(bare(at)));
+      col.mulAssign(mix(1, mix(0.8, 0.62, bald), damp));
+      if (start)
+        If(max(pa, mud).greaterThan(0.1), () => {
+          puddle.assign(
+            ss(0.6, 0.66, vn(askew(p, 0.62)).mul(0.75).add(q.mul(0.25)).add(damp.sub(1).mul(0.3)))
+              .mul(ss(0.5, 0.95, max(pa, mud)))
+              .mul(stone.oneMinus())
+              .mul(ss(0.965, 0.985, n.y))
+              .mul(step(0.01, damp)),
+          );
+          const above = mix(U.hor, U.top, 0.45).toVar();
+          col.assign(
+            mix(
+              col,
+              mix(col.mul(0.6), above.mul(0.8), 0.6).add(
+                above
+                  .mul(drops(p.mul(3.4)))
+                  .mul(U.rain)
+                  .mul(0.45),
+              ),
+              puddle.mul(0.9),
+            ),
+          );
+          dome.mulAssign(puddle.oneMinus());
+        });
+    });
     col.mulAssign(m.g.mul(-0.45).add(1));
     col.mulAssign(mix(1, 0.45, ss(0, -1.6, up)));
     // grass has a faint sheen. Wet sand, banks and rock glisten, each paving stone lies at its own angle, and snow glitters.
@@ -217,6 +248,8 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
       shine.assign(mix(shine, s, k));
     }
     gloss.mulAssign(fl.oneMinus());
+    gloss.assign(mix(mix(gloss, gloss.mul(1.35).add(U.night.mul(-0.09).add(0.12)), damp), 0.8, puddle));
+    shine.assign(mix(mix(shine, shine.mul(1.5), damp), 60, puddle));
     own.mulAssign(white.oneMinus());
     gloss.assign(
       mix(

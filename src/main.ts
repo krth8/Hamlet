@@ -17,7 +17,7 @@ import { stepSound } from './sound';
 import { stepSection } from './render/section';
 import { detailGround } from './render/ground';
 import { FX, PH, PW, draw, paintGrass } from './render/post';
-import { snowfall } from './render/air';
+import { fallout } from './render/air';
 import { chartSnow } from './render/snow';
 import {
   R3,
@@ -29,6 +29,7 @@ import {
   setLight,
   shade,
   turnLight,
+  turnRain,
   turnSeason,
   turning,
 } from './render/stage';
@@ -40,10 +41,11 @@ import { rebuild } from './rebuild';
 import { readSave } from './save';
 import { pacer } from './core/pace';
 import { run, touch } from './state';
+import { stepWeather, unpackSky } from './weather';
 import { overlook } from './travel';
 import { placeGrips } from './ui/grips';
 import { placeKnobs } from './ui/knobs';
-import { changed, panelOpen, showSpeed, startUi, ui } from './ui/ui';
+import { changed, panelOpen, showSky, showSpeed, startUi, ui } from './ui/ui';
 
 const backend = (R3.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU (basic)' : 'WebGL';
 let frame = 0,
@@ -101,8 +103,14 @@ export function step(now: number) {
   haze(cs.d);
   turnLight(dt);
   turnSeason(dt);
+  if (stepWeather(dt)) {
+    // some animals come and go with the snow
+    run.dirty = true;
+    showSky();
+  }
+  turnRain(dt);
   chartSnow(cs.x, cs.z);
-  snowfall(cs.x, cs.z, cs.d);
+  fallout(cs.x, cs.z, cs.d);
   lightLamps(dt);
   shade(cs.x, cs.z, cs.d);
   detailWoods();
@@ -110,7 +118,11 @@ export function step(now: number) {
   detailGround();
   stepSection(cs.yaw, dt);
   stepLife(dt);
-  stepSound(dt, { x: cs.x, z: cs.z, d: cs.d, yaw: cs.yaw, light: run.light, winter: run.winter }, () => beings);
+  stepSound(
+    dt,
+    { x: cs.x, z: cs.z, d: cs.d, yaw: cs.yaw, light: run.light, winter: run.winter, rain: U.rain.value },
+    () => beings,
+  );
   drawCreatures();
   if (run.shadow > 0) {
     run.shadow -= dt;
@@ -147,7 +159,7 @@ async function start() {
   if (saved) {
     unpack(saved);
     run.light = saved.l ?? 0;
-    run.winter = !!saved.n;
+    unpackSky(!!saved.n, saved.k);
   } else demo();
   await ready(2);
   buildBackdrop();

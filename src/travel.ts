@@ -1,4 +1,5 @@
 import { view } from './view';
+import { unpackSky } from './weather';
 import { clearest } from './core/outlook';
 import { newLand } from './core/scenes';
 import { st, unpack } from './core/village';
@@ -62,7 +63,7 @@ export function visit(id: number): boolean {
   turnTo(id);
   unpack(saved);
   run.light = saved.l ?? 0;
-  run.winter = !!saved.n;
+  unpackSky(!!saved.n, saved.k);
   arrive();
   return true;
 }
@@ -72,7 +73,7 @@ export function settle(kind: number = VALLEY) {
   newSlot();
   newLand([kind, NEWER + 1 + Math.floor(Math.random() * 1e5)]);
   run.light = 0;
-  run.winter = false;
+  unpackSky(false);
   arrive();
   saveNow();
 }

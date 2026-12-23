@@ -3,6 +3,7 @@ import { W, groundAt, samp } from '../core/grid';
 import { ACTS, KITS, SAYS, SHOULDERED, busyWith, kitOf, type Act, type Look } from '../life/being';
 import { floorAt } from '../world/roads';
 import { beings } from '../life/life';
+import { RELEASE, THROW } from '../life/toys';
 import { DRAW, LOOSE } from '../life/leisure';
 import { indoors } from '../life/indoors';
 import { touch } from '../state';
@@ -95,7 +96,21 @@ const unpack = (v: Bit): Bit => {
 };
 /** Something with a mesh of its own: everyone of a look, or all that is held in hands */
 type Shape = Look | 'kit';
-const THINGS = new Set<Shape>(['swing', 'seesaw', 'ribbon', 'arrow', 'ball', 'blaze']),
+const THINGS = new Set<Shape>([
+    'swing',
+    'seesaw',
+    'ribbon',
+    'arrow',
+    'ball',
+    'blaze',
+    'snowman',
+    'kite',
+    'scaffold',
+    'ladder',
+    'string',
+  ]),
+  /** too small or too far up to be seen from as far as a swing or a fire */
+  LITTLE = new Set<Look>(['arrow', 'ball', 'snowman', 'kite', 'string']),
   ANIMALS = new Set<Shape>(['dog', 'cat', 'sheep', 'horse', 'hen', 'duck', 'stag', 'doe', 'rabbit', 'bird', 'moth']);
 /** Things are moved whole, see life/leisure */
 function still(look: Shape) {
@@ -113,6 +128,23 @@ function still(look: Shape) {
     p.x.addAssign(sin(at.add(own)).mul(0.07).mul(high));
     p.z.addAssign(cos(at.mul(0.83).add(own)).mul(0.07).mul(high));
   }
+  if (look === 'scaffold' || look === 'ladder') {
+    // as tall as it has to be
+    const tall = attribute('iM', 'vec4').x;
+    p.y.assign(select(attribute('aLimb', 'vec4').z.greaterThan(0.5), p.y.add(tall), p.y.mul(tall)));
+  }
+  if (look === 'snowman') {
+    // the balls come one after the other, each from its foot up
+    const own = attribute('aLimb', 'vec4'),
+      k = attribute('iM', 'vec4').x.sub(own.z).clamp(0, 1).toVar();
+    p.assign(vec3(p.x.mul(k), p.y.sub(own.x).mul(k).add(own.x.mul(k)), p.z.mul(k)));
+  }
+  if (look === 'kite') {
+    const tail = p.y.add(0.42).negate().max(0).toVar(),
+      at = U.t.mul(4.2).sub(tail.mul(5));
+    p.x.addAssign(sin(at).mul(tail).mul(0.28));
+    p.z.addAssign(cos(at.mul(0.7)).mul(tail).mul(0.22).sub(tail.mul(0.35)));
+  }
   return place(p, spot(), normalGeometry);
 }
 /** Limbs and all else that moves. Knows the parts of the body in figures.ts, and what people do by the order of ACTS. */
@@ -127,7 +159,7 @@ const moving = (look: Shape) => () => {
     /** something in the right hand: 1 over the shoulder, 2 hanging down */
     carries = floor(M.z.mul(0.5)).toVar(),
     // they dance on the move
-    busy = select(is('dance', 'skate'), 1, M.z.sub(carries.mul(2))).toVar(),
+    busy = select(is('dance', 'skate', 'roll'), 1, M.z.sub(carries.mul(2))).toVar(),
     sits = act.equal(6).or(act.equal(11)).toVar(),
     limbs = attribute('aLimb', 'vec4'),
     limb = int(limbs.z.add(0.5)).toVar(),
@@ -207,6 +239,7 @@ const moving = (look: Shape) => () => {
         ),
       );
       doing('pick', 0.35);
+      doing('fly', 0.4);
       doing('light', 0.3);
       // looks about now and then
       const about = (k: number) => ss(0.55, 0.8, sin(t.mul(0.47).add(k)));
@@ -366,6 +399,21 @@ const moving = (look: Shape) => () => {
           .mul(0.22)
           .add(1.1),
       );
+      // back slowly and forward at once, and the ball goes in between
+      const pitch = fract(t.mul(THROW)).toVar();
+      doing(
+        'throw',
+        select(
+          right,
+          ss(0.05, 0.45, pitch)
+            .mul(ss(RELEASE + 0.1, RELEASE - 0.06, pitch))
+            .mul(2.6)
+            .add(0.55),
+          0.7,
+        ),
+      );
+      doing('roll', 1.15);
+      doing('fly', select(right, sin(t.mul(1.9)).mul(0.12).add(1.75), sin(t.mul(1.9).add(1)).mul(0.12).add(1.45)));
       doing('duel', select(right, strike.mul(0.85).add(1.35), 0.8));
       const across = (n: Act, a: Bit) => If(is(n), () => aside.assign(busy.mul(a)));
       across('sow', select(right, sin(t.mul(2.2)).mul(0.75), 0));
@@ -420,7 +468,7 @@ const moving = (look: Shape) => () => {
         .or(act.equal(13))
         .or(act.equal(16).and(right))
         .or(act.equal(14).and(right.not()))
-        .or(is('cheer'))
+        .or(is('cheer', 'throw'))
         .or(is('pick').and(right.not()))
         .toVar();
       beyond.assign(
@@ -761,7 +809,7 @@ const FAR = touch ? 80 : 120,
   /** what is held is too small to be seen from any further away */
   NEAR = 55,
   /** swings, flames and such belong to something that is always there, so they are seen as far away as that matters */
-  farOf = (look: Look) => (THINGS.has(look) && look !== 'arrow' ? FIRES : FAR);
+  farOf = (look: Look) => (THINGS.has(look) && !LITTLE.has(look) ? FIRES : FAR);
 /** What the camera sees, to leave out everyone else */
 const view = new T.Frustum(),
   ball = new T.Sphere(new T.Vector3(), 2.2);
@@ -842,7 +890,7 @@ export function drawCreatures() {
       say.at.setXYZ(bubbles, V.x, y + (b.look === 'rider' ? 2.05 : 1.5) * size, V.z);
       say.rest.aSay!.setXY(bubbles++, SAYS.indexOf(b.say.what), b.say.time);
     }
-    if (shadows >= shade.instanceMatrix.count || THINGS.has(b.look)) continue;
+    if (shadows >= shade.instanceMatrix.count || (THINGS.has(b.look) && b.look !== 'snowman')) continue;
     // on the ground under whoever is in the air
     if (pose) V.y = b.act === 'skate' ? y : Math.max(groundAt(V.x, V.z), Math.min(y, floorAt(V.x, V.z)));
     L.setFromUnitVectors(UP, N);

@@ -1,3 +1,4 @@
+import { SKYMODES, sky, skyMode, turnSky, type SkyMode } from '../weather';
 import { view } from '../view';
 import { mark, canUndo, st, undo } from '../core/village';
 import type { House } from '../core/types';
@@ -24,6 +25,9 @@ import {
   SKIES,
   SOUND,
   SNOW,
+  FAIR,
+  TURNS,
+  RAIN,
   MUSIC,
   SMALL,
   UNDO,
@@ -212,6 +216,23 @@ export function changed() {
   save();
 }
 
+const SKY: Record<SkyMode, [string, string]> = {
+  auto: ['Weather comes and goes', TURNS],
+  fair: ['Fair weather', FAIR],
+  rain: ['Rain', RAIN],
+  snow: ['Winter', SNOW],
+};
+/** The coin lies on what the player chose. When that is to let it come and go, a dot shows what it is right now. */
+export function showSky() {
+  const now = skyMode(),
+    box = $('sky');
+  box.dataset.now = sky();
+  box.style.setProperty('--at', String(SKYMODES.indexOf(now)));
+  box.querySelectorAll<HTMLElement>('[data-k]').forEach((b) => {
+    press(b, b.dataset.k === now);
+    b.classList.toggle('now', now === 'auto' && b.dataset.k === sky());
+  });
+}
 function refresh() {
   const t = tool.name,
     group = groupOf(t),
@@ -219,7 +240,7 @@ function refresh() {
   latest[group] = t;
   document.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => press(b, b.dataset.g === group));
   document.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => press(b, +b.dataset.l! === run.light));
-  press($('season'), run.winter);
+  showSky();
   $('light').dataset.at = String(run.light);
   $('light').style.setProperty('--at', String(run.light));
   $('pop').dataset.of = group;
@@ -351,9 +372,13 @@ export function startUi() {
   $('fx').onpointerdown = () => (hold = setTimeout(() => ($('fps').hidden = !$('fps').hidden), 700));
   $('fx').onpointerup = $('fx').onpointerleave = () => clearTimeout(hold);
   $('fx').oncontextmenu = (e) => e.preventDefault();
-  $('season').innerHTML = svg(SNOW);
-  $('season').onclick = () => {
-    run.winter = !run.winter;
+  $('sky').innerHTML = SKYMODES.map(
+    (k) => `<button data-k="${k}" ${named(SKY[k][0])}>${svg(SKY[k][1], 24)}</button>`,
+  ).join('');
+  $('sky').onclick = (e) => {
+    const k = button(e)?.dataset.k as SkyMode | undefined;
+    if (!k) return;
+    turnSky(k);
     // some animals come and go with it
     run.dirty = true;
     refresh();

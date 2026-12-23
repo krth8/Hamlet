@@ -6,6 +6,8 @@ export const run = {
   shadow: 9,
   light: 0,
   winter: false,
+  /** it rains just now. This is not saved. */
+  rain: false,
   /** seconds, the same as the shaders have */
   time: 0,
   /** milliseconds the last rebuild took */

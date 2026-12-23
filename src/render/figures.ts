@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { SEESAW, SWINGS } from '../core/fun';
 import { hash } from '../core/math';
+import { TIERS } from '../life/toys';
 import { KITS, type Kit, type Look } from '../life/being';
 
 /**
@@ -1195,6 +1196,148 @@ function blaze() {
     );
   return f;
 }
+/** Three balls, a face and a hat. The limb of each part tells when it comes, and `y` what it grows up from. */
+function snowman() {
+  const f = new Figure(0.012),
+    snow = '#dfeaf7',
+    part = (tier: number, y: number): Joint => [tier, y, 0];
+  let y = 0;
+  const mid: number[] = [];
+  TIERS.forEach((big, i) => {
+    const at = y + big * 0.88;
+    mid.push(at);
+    f.add(
+      up(
+        [-0.92, -0.55, 0, 0.55, 0.92].map((k): Ring => [at + k * big, big * Math.sqrt(1 - k * k) * 1.03]),
+        8,
+      ),
+      snow,
+      part(i, y),
+    );
+    y = at + big * 0.72;
+  });
+  const [, belly, head] = mid as [number, number, number],
+    face = part(3, head);
+  f.add(rod([0, head, 0.12], [0, head - 0.015, 0.27], 0.026, 0.004, 5), '#e07a2c', face, 0);
+  for (const e of [-1, 1]) {
+    f.add(box(e * 0.052, head + 0.045, 0.133, 0.03, 0.03, 0.02), INK, face, 0);
+    f.add(rod([e * 0.16, belly + 0.04, 0], [e * 0.4, belly + 0.17, 0.05], 0.013, 0.008), WOOD, face, 0);
+    f.add(rod([e * 0.33, belly + 0.132, 0.035], [e * 0.36, belly + 0.23, 0.02], 0.008, 0.005), WOOD, face, 0);
+  }
+  for (const k of [-0.05, 0.05]) f.add(box(0, belly + k, 0.2, 0.028, 0.028, 0.02), INK, face, 0);
+  // a scarf, and somebody's old hat
+  f.add(
+    up([
+      [head - 0.15, 0.125],
+      [head - 0.125, 0.15],
+      [head - 0.09, 0.14],
+    ]),
+    1,
+    face,
+  );
+  f.add(box(0.075, head - 0.215, 0.15, 0.06, 0.17, 0.02), 1, face);
+  f.add(
+    up([
+      [head + 0.1, 0.17],
+      [head + 0.115, 0.165],
+    ]),
+    '#4b3d33',
+    face,
+  );
+  f.add(
+    up([
+      [head + 0.11, 0.105],
+      [head + 0.25, 0.09],
+      [head + 0.265, 0.07],
+    ]),
+    '#54443a',
+    face,
+  );
+  return f;
+}
+/** Seen from the front with its tail down. `y` of the tail is how far along it is, for it to wave. */
+function kite() {
+  const f = new Figure(0),
+    [high, low, wide] = [0.3, -0.42, 0.27],
+    half = (e: number, top: Paint, bottom: Paint) => {
+      f.add(
+        mirror(
+          e,
+          [
+            [0, 0.08, 0.03],
+            [wide, 0.08, 0],
+            [0, high, 0],
+          ],
+          0.006,
+        ),
+        top,
+      );
+      f.add(
+        mirror(
+          e,
+          [
+            [0, low, 0],
+            [wide, 0.08, 0],
+            [0, 0.08, 0.03],
+          ],
+          0.006,
+        ),
+        bottom,
+      );
+    };
+  half(1, 1, 2);
+  half(-1, 2, 1);
+  f.add(rod([0, low, -0.012], [0, high, -0.012], 0.009), WOOD);
+  f.add(rod([-wide, 0.08, -0.012], [wide, 0.08, -0.012], 0.009), WOOD);
+  for (let i = 0; i < 6; i++) {
+    const [a, b] = [low - i * 0.15, low - (i + 1) * 0.15];
+    f.add(rod([0, a, 0], [0, b, 0], 0.006), LINEN);
+    if (i % 2)
+      f.add(
+        plate(
+          [
+            [-0.07, b - 0.03, 0],
+            [0.07, b + 0.03, 0],
+            [0.07, b - 0.03, 0],
+            [-0.07, b + 0.03, 0],
+          ],
+          0.006,
+        ),
+        i % 4 === 1 ? 1 : 2,
+      );
+  }
+  return f;
+}
+/** A line one unit long, that hangs a little */
+function string() {
+  const f = new Figure(0),
+    n = 8,
+    at = (i: number): Corner => [0, -0.28 * (i / n) * (1 - i / n), i / n];
+  for (let i = 0; i < n; i++) f.add(rod(at(i), at(i + 1), 0.0019, 0.0019, 3), 1);
+  return f;
+}
+/** One bay of a scaffold, one unit tall. What has limb 1 is measured from its floor and does not stretch. */
+function scaffold() {
+  const f = new Figure(0.004),
+    [w, d] = [0.625, 0.34],
+    deck: Joint = [1, 0, 0],
+    POLE = '#a07a4e';
+  for (const x of [-w, w]) for (const z of [-d, d]) f.add(rod([x, 0, z], [x, 1, z], 0.032, 0.03, 5), POLE);
+  // the brace goes one way or the other on its own side
+  f.add(rod([-w, 0.04, d + 0.03], [w, 0.92, d + 0.03], 0.02), '#8c6a43', undefined, 0);
+  for (const z of [-d, d]) f.add(rod([-w - 0.08, -0.05, z], [w + 0.08, -0.05, z], 0.024), POLE, deck, 0);
+  for (const [i, c] of ['#c2a06c', '#b4905c', '#cbac7a'].entries())
+    f.add(box(0.01 * (i - 1), -0.005, (i - 1) * 0.23, w * 2 + 0.06, 0.035, 0.21), c, deck, 0);
+  for (const x of [-w, w]) f.add(rod([x, -0.02, d], [x, 0.56, d], 0.028, 0.024, 5), POLE, deck);
+  f.add(rod([-w - 0.06, 0.5, d], [w + 0.06, 0.5, d], 0.02), POLE, deck, 0);
+  return f;
+}
+function ladder() {
+  const f = new Figure(0);
+  for (const x of [-0.15, 0.15]) f.add(rod([x, 0, 0.16], [x, 1.12, 0.1], 0.022), '#9a7347');
+  for (let i = 0; i < 5; i++) f.add(rod([-0.17, 0.1 + i * 0.2, 0.15], [0.17, 0.1 + i * 0.2, 0.15], 0.016), '#b58d5c');
+  return f;
+}
 function arrow() {
   const f = new Figure(0);
   f.add(rod([0, 0, -0.3], [0, 0, 0.26], 0.011), '#c4a273');
@@ -1229,6 +1372,11 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
       )
       .done(),
   blaze: () => blaze().done(),
+  snowman: () => snowman().done(),
+  kite: () => kite().done(),
+  string: () => string().done(),
+  scaffold: () => scaffold().done(),
+  ladder: () => ladder().done(),
   child: () => person(CHILD, { coat: 1, hat: 'cap' }).done(),
   tot: () => person(CHILD, { coat: 1, hat: 'none', hair: '#a9743f' }).done(),
   guard: () => person(GROWN, { coat: '#77818a', hat: 'helm', armed: true, spear: true, legs: '#565d63' }).done(),

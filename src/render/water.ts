@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { CELLS, N, SIDE, TILES, W, at, flow, opened } from '../core/grid';
 import './fields';
-import { askew, cob, hAt, mAt, open, vn, wAt } from './glsl';
+import { askew, cob, drops, hAt, mAt, open, vn, wAt } from './glsl';
 import { U, scene } from './stage';
 import {
   type Bit,
@@ -193,6 +193,15 @@ function water(creek: boolean) {
       c.assign(mix(c, mix(sheet, hor, fr.mul(0.35)), ice));
     });
     c.mulAssign(trough.mul(ice.oneMinus()).mul(-0.13).add(1));
+    const rings = float(0).toVar();
+    If(U.rain.greaterThan(0), () =>
+      rings.assign(
+        max(drops(p.mul(1.9)), drops(askew(p, 2.7)))
+          .mul(U.rain)
+          .mul(ss(75, 25, away))
+          .mul(steep.oneMinus()),
+      ),
+    );
     const edge = ss(0.13, 0.05, d.add(w.sub(0.5).mul(0.16))),
       fall = max(
         steep.mul(ss(0.3, 0.62, threads)),
@@ -207,7 +216,8 @@ function water(creek: boolean) {
           .add(fall)
           .add(ring.mul(0.5))
           .add(cr.mul(ss(0.7, 0.78, w)).mul(0.5))
-          .add(crest.mul(0.55)),
+          .add(crest.mul(0.55))
+          .add(rings.mul(0.6)),
         0,
         1,
       )
