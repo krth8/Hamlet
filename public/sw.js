@@ -1,6 +1,6 @@
 // Keeps the game for when there is no net. The newest one is always preferred when it can be had in time.
 const KEPT = 'lysningen',
-  FILES = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png'],
+  FILES = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-mask.png'],
   PATIENCE = 4000;
 
 addEventListener('install', (e) => {
