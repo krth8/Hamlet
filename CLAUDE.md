@@ -1,0 +1,38 @@
+# Hamlet
+
+A cosy 3D village builder in ink and watercolour. TypeScript, three.js (WebGPU/TSL with WebGL 2 as fallback), Vite.
+Nearly everything is made by code. `main` is built and put on https://krth8.github.io/Hamlet/ by GitHub Actions.
+What is next is in `TODO.md`: keep it up to date.
+
+## Working together
+
+- Answer in Norwegian bokmål, briefly. No readme or how-to files unless asked for. Code, comments and commits are in English.
+- No visible text in the game, only icons with English `aria-label`/`title`, in the parchment style. The menu and the
+  loading screen are the exceptions, with short English texts.
+- Every new building or detail ships with its own people and animations in the same round.
+- There are never more adults and children than there are beds in houses and hotels. New activities use those who live
+  there already. Travellers and the like are exempt.
+- When world logic is designed, leave room for needs and happiness (optional), years that pass into new eras, and other
+  themes. They are for later.
+
+## A round
+
+1. Build it, with tests.
+2. `npx prettier --write src tests`, `npx tsc --noEmit`, `npx vitest run`, `npm run build`.
+3. Look at it in a browser. When a shader changed, look with both WebGPU and WebGL.
+4. Commit and push to `main`, never by force. Check that the Pages run succeeded.
+
+## Good to know
+
+- `npm run dev`. Restart the server after editing sources before taking pictures: old modules may linger.
+- `#gl` draws with WebGL 2. In dev, `#test` and `#testgl` give `globalThis.game` and stop the animation loop: call
+  `game.step(ms)` by hand. Compiled builds have none of this.
+- Life is random. `LUCK=3 npx vitest run` tries another life. A change in life code shifts all that follows, so compare a
+  failing test over several `LUCK`s with the version before.
+- Old saves must load: new fields are optional. Keys in localStorage begin with `lysningen`, the old name. Keep them.
+- Villages are plain data in `st` (`src/core/village.ts`). A seed `s` is what identifies a thing.
+- Lists that saves or shaders index into (kinds, acts, kits) are only added to at the end.
+- `src/generators` builds the parts in cached chunks with three levels of detail (`src/lod.ts`), `src/world/roads.ts` is
+  what people walk on, `src/life` is everyone who lives there, `src/film` the camera that goes by itself when left alone,
+  `src/render/post.ts` the picture's effects.
+- Tests that import `input/tools` or `input/things` mock `render/lamps`, `render/stage` and `input/camera`.
