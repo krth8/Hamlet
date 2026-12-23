@@ -86,10 +86,13 @@ const change = () => void (run.dirty = true);
 
 function land(q: Hit): Action {
   const level = samp(B, q.x, q.z);
+  let held = 0;
   return {
     move: (p) => void (q = p),
     tick(dt) {
-      sculpt(q.x, q.z, tool.size, tool.mode, level, dt);
+      // gentle at first, so that a tap is a small change, and at full strength within a second
+      held += dt;
+      sculpt(q.x, q.z, tool.size, tool.mode, level, dt * Math.min(1.25, 0.5 + held));
       dig(dt);
       change();
     },

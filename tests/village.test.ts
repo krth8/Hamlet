@@ -66,7 +66,7 @@ describe('terrain rules', () => {
     expect(speed(7)).toBeLessThan(1.1);
   });
   it('levels the ground under a house and leaves the sculpted ground alone', () => {
-    sculpt(1, 0, 3, 'up', 0, 0.6);
+    sculpt(1, 0, 3, 'up', 0, 0.34);
     const sculpted = ground(HOME);
     st.houses.push(cottage());
     build();
