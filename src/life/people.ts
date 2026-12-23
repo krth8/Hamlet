@@ -1042,7 +1042,7 @@ export function meet(all: Being[], dt: number) {
   if ((due -= dt) > 0) return;
   due = 0.25;
   if (met.size > 400) for (const [k, until] of met) if (until < clock) met.delete(k);
-  const abroad = all.filter((b) => known(b) && out(b));
+  const abroad = all.filter((b) => known(b) && !b.level && out(b));
   abroad.forEach((b, i) => {
     if (!b.halt && !b.say && !b.route.length && (b.act === 'sit' || b.act === 'talk') && r() < 0.1)
       speak(b, b.act === 'talk' || r() < 0.4 ? 'chat' : r() < 0.7 ? 'tune' : 'heart', 1.8);

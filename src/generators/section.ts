@@ -28,7 +28,7 @@ function cutAt(p: Plan, s: Side): [walls: number, roof: number] {
 const V = new Vector3(),
   X = [new Vector3(), new Vector3(), new Vector3()] as const;
 /** Parts with flat sides, which can be made shorter */
-const LONG = new Set<PartName>(['stone', 'box', 'block', 'wall', 'slab', 'tile', 'thatch', 'glass', 'trunk']);
+const LONG = new Set<PartName>(['stone', 'box', 'block', 'wall', 'slab', 'tile', 'thatch', 'glass', 'trunk', 'door']);
 
 /** Takes the front off every part of a house, and makes what is solid inside hollow */
 function knife(whole: House, p: Plan): Knife {

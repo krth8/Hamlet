@@ -16,6 +16,13 @@ export const BARN = 1,
   JOINER = 14,
   /** where travellers sleep */
   INN = 15;
+/**
+ * What a part of a castle looks like, in House.f. Those from before have none, and are a whole castle by themselves: a
+ * great tower with turrets. The others are plain, to be put together by hand.
+ */
+export const GREAT = 0,
+  BLOCK = 1,
+  HALL = 2;
 /** Where one sits down with a drink */
 export const isPub = (use: number) => use === PUB || use === INN;
 /** Those with something standing outside for people to gather at */

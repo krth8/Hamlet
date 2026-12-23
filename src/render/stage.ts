@@ -67,6 +67,12 @@ export const U = {
   wet: shared(0),
   /** places swept for skating: middle and size */
   rinks: Array.from({ length: 4 }, () => shared(new T.Vector4())),
+  /**
+   * doors and gates that move just now. A door: where its hinge is and how far it is turned. A gate: its middle, and 10
+   * plus how far its grille is drawn up. `gates` is the same for all of them.
+   */
+  ajar: Array.from({ length: 10 }, () => shared(new T.Vector4())),
+  gates: shared(1),
   /** where the haze starts and where it hides everything */
   fog: shared(new T.Vector2(350, 950)),
   /** fine heights and wear of open land, one layer per tile, and which tiles are open. See fields.ts */

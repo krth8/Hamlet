@@ -1,5 +1,7 @@
 import type { Matrix4 } from 'three/webgpu';
 import type { House } from '../core/types';
+import { outside } from '../core/terrain';
+import { BLOCK, HALL } from '../core/uses';
 import { GATE, TOWER, type Corner, type Fort, type Stretch } from '../world/fort';
 import * as D from './details';
 import { blocks } from './masonry';
@@ -226,13 +228,8 @@ function gatehouse(m: Matrix4, y0: number, y1: number, cloth: string) {
           1.05,
         );
       }
-  // the grille is drawn up
-  const g = mul(m, T(0, 0, deep / 2 - 0.35));
-  for (let i = -3; i <= 3; i++) {
-    P(g, 'box', i * 0.3, crown - 0.3, 0, 0.07, 1, 0.07, IRON);
-    if (!lod) P(g, 'cone', i * 0.3, crown - 0.86, 0, 0.1, 0.16, 0.1, IRON, Math.PI);
-  }
-  for (const y of [crown - 0.55, crown - 0.15]) P(g, 'box', 0, y, 0, half * 2, 0.07, 0.06, IRON);
+  // the grille goes up and down in it, see life/doors
+  P(m, 'grille', 0, crown, deep / 2 - 0.35, half * 2, crown - y0 + 0.02, 1, IRON);
   P(m, 'block', 0, y1 + 0.03, 0, GATE * 2 + 0.1, 0.12, deep + 0.1, style.stone[2]!);
   const box = faces(m, GATE * 2, deep);
   for (const f of box) teeth(f.m, -f.len / 2, f.len / 2, y1 + 0.06, -0.02);
@@ -376,6 +373,7 @@ function lookout(c: Corner, i: number, seed: number) {
 export function keep(h: House, p: Plan, lod = 0) {
   begin(h, p, lod);
   setBorn(h.born, h.y);
+  if (p.form === BLOCK || p.form === HALL) return piece(h, p);
   if (now.style.name === 'norse') return blockhouse(h, p);
   const { m, style } = now,
     { w, d } = p,
@@ -448,6 +446,131 @@ export function keep(h: House, p: Plan, lod = 0) {
   }
   P(m, 'box', 0, up + 0.02, 0, u, 0.1, v, style.stone[3]!);
   flag(m, up);
+}
+
+/** Where a flat roof has an open edge: not where a neighbour stands on it, or carries on at the same height */
+function edges(m: Matrix4, len: number, top: number): [number, number][] {
+  const n = Math.max(2, Math.round(len / 0.2)),
+    out: [number, number][] = [];
+  let from: number | null = null;
+  for (let i = 0; i <= n; i++) {
+    const e = i < n ? mul(m, T(((i + 0.5) / n - 0.5) * len, 0, -0.05)).elements : null,
+      free = !!e && !now.plan.near.some((b) => outside(b, e[12]!, e[14]!) < 0.02 && b.top > e[13]! + top - 0.45),
+      x = (i / n - 0.5) * len;
+    if (free && from === null) from = x;
+    if (free || from === null) continue;
+    if (x - from > 0.55) out.push([from, x]);
+    from = null;
+  }
+  return out;
+}
+/** Sharpened logs along the edge of a flat roof */
+function spikes(m: Matrix4, x0: number, x1: number, y: number) {
+  const n = Math.max(2, Math.round((x1 - x0) / (now.lod ? 0.6 : 0.3))),
+    w = (x1 - x0) / n,
+    r = spot(870, Math.round(x0 * 9 + y)),
+    logs = ['#a5805e', '#94714f', '#b58f6b', '#9c7a58'];
+  for (let i = 0; i < n; i++) {
+    const h = 0.72 + r() * 0.1,
+      x = x0 + (i + 0.5) * w;
+    P(m, 'trunk', x, y + h / 2 - 0.25, 0.02, w * 1.08, h + 0.5, 0.26, any(logs, r), 0, r() * 6);
+    P(m, 'cone', x, y + h + 0.11, 0.02, w * 0.9, 0.24, 0.24, '#d9bd92');
+  }
+  P(m, 'box', (x0 + x1) / 2, y + 0.42, -0.12, x1 - x0, 0.1, 0.07, DARK);
+}
+/** Where the way up to a flat roof comes out: near the middle, and never under a neighbour */
+export const HATCH = 0.95;
+/**
+ * One part of a castle to put together by hand: a box with a flat roof and battlements, or a hall with a pitched roof.
+ * Where a path goes through there is a gate with a grille.
+ */
+function piece(h: House, p: Plan) {
+  const { m, style, lod } = now,
+    { w, d, n } = p,
+    logs = style.name === 'norse',
+    hall = p.form === HALL,
+    slim = Math.min(w, d) < 3.4,
+    // two that stand side by side do not flicker where their roofs meet
+    top = n * FH + (hall ? 0 : 0.3) + (h.s % 7) * 0.003,
+    cloth = CLOTH[h.c % CLOTH.length]!,
+    walls = faces(m, w, d);
+  now.door = cloth;
+  // the parts belong together, whatever each of them came to be painted
+  if (logs) now.wall = '#9a7a5c';
+  const spread = (len: number, every: number) => {
+    const k = Math.max(1, Math.floor((len - 1.1) / every));
+    return Array.from({ length: k }, (_, i) => ((i + 0.5) / k - 0.5) * (len - 0.9));
+  };
+  const wayIn = (s: number) => (p.pass && p.pass.axis === s % 2 ? (s === 0 || s === 3 ? p.pass.u : -p.pass.u) : null);
+  for (let f = 0; f < n; f++) {
+    const gaps: Gaps = {},
+      // the hall itself has tall windows, and further down there are only slits
+      tall = hall && f === n - 1,
+      [wide, high] = tall ? [0.62, 1.25] : f ? [0.4, 0.95] : [0.16, 0.85];
+    for (const { m: at, len, s } of walls) {
+      const list = (gaps[s] ??= []),
+        way = wayIn(s);
+      if (!f && way !== null)
+        list.push({ u: way, y: PASS_TOP / 2 - 0.3, w: p.pass!.w, h: PASS_TOP + 0.6, arch: !logs });
+      if (!f) for (const [q, u] of p.doors) if (q === s) list.push({ u, y: 0.8, w: 1.12, h: 1.8 });
+      for (const u of spread(len, tall ? 1.35 : f ? 1.7 : 2.4)) {
+        const y = f * FH + 1.1;
+        if (!f && list.some((g) => g.w > 1 && Math.abs(g.u - u) < g.w / 2 + 0.45)) continue;
+        if (!clear(at, u, y, 0.1)) continue;
+        list.push({ u, y, w: wide + 0.22, h: high + 0.24 });
+        if (f) D.windowAt(at, u, y, wide, high);
+        else P(at, 'box', u, y, -0.02, wide, high, 0.08, '#3f3a36');
+      }
+    }
+    storey(logs ? 'logs' : 'stone', m, w, d, f * FH, f === n - 1 ? top : (f + 1) * FH, gaps, {
+      foot: f ? 0 : p.base,
+      pass: f ? null : p.pass,
+    });
+  }
+  // a band of stone or a beam around it shows where the floors are
+  for (let f = 1; !lod && f < n; f++)
+    for (const q of walls)
+      P(q.m, logs ? 'box' : 'block', 0, f * FH, 0.03, q.len + 0.12, 0.13, 0.14, logs ? style.wood : style.stone[2]!);
+  if (p.pass) {
+    const s = p.pass.axis,
+      q = walls[s]!,
+      u = wayIn(s)!;
+    P(q.m, 'grille', u, PASS_TOP, -0.35, p.pass.w, PASS_TOP + 0.02, 0.8, IRON);
+    for (const e of [-1, 1])
+      if (Math.abs(u) + p.pass.w / 2 + 0.5 < q.len / 2) torch(q.m, u + e * (p.pass.w / 2 + 0.35), 1.35, 0.16);
+  }
+  for (const [s, u] of p.doors) {
+    const q = walls[s]!;
+    if (!clear(q.m, u, 0.8, 0.3)) continue;
+    D.doorAt(q.m, u);
+    for (const e of [-1, 1]) if (Math.abs(u + e) < q.len / 2 - 0.3) torch(q.m, u + e * 0.8, 1.35, 0.16);
+  }
+  for (const q of walls)
+    if (q.len > 3.4 && n > 1 && h.s % 2 === 0)
+      for (const e of [-1, 1])
+        if (clear(q.m, (e * q.len) / 2 - e * 0.55, top - 1, 0.2))
+          banner(q.m, (e * q.len) / 2 - e * 0.55, top - 0.4, 0.17, 1.3, cloth);
+  if (hall) {
+    const [r, a, b] = p.ridge ? [mul(m, RY(Math.PI / 2)), d, w] : [m, w, d];
+    roof(r, a, b, top, { rise: p.rise, sag: 0 });
+    if (p.chimney) D.chimneyAt(m, p.chimney[0], p.chimney[1], top + p.rise * 0.5, p.chimney[2]);
+    return;
+  }
+  P(m, 'box', 0, top + 0.02, 0, w, 0.1, d, logs ? '#b08c66' : style.stone[3]!);
+  for (const q of walls)
+    for (const [a, b] of edges(q.m, q.len, top))
+      if (logs) spikes(q.m, a, b, top);
+      else teeth(q.m, a, b, top + 0.02, -0.02);
+  // a trapdoor to come up through
+  if (Math.min(w, d) > 2 && clear(m, 0, top + 0.3, 0)) {
+    P(m, 'box', 0, top + 0.1, 0, HATCH, 0.1, HATCH, '#7a5b41');
+    for (const e of [-1, 1]) P(m, 'box', e * 0.26, top + 0.155, 0, 0.07, 0.03, HATCH, IRON);
+  }
+  // a tower is seen from afar
+  if (slim && n > 2) {
+    const g = mul(m, T(w / 2 - 0.2, 0, d / 2 - 0.2));
+    if (clear(g, 0, top + 0.5, 0)) flag(g, top + 0.25);
+  }
 }
 
 /** The same of logs: a storey of planks with a gallery's view reaches out over the others, under a grass roof and a turret */

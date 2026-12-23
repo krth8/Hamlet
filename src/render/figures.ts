@@ -2083,7 +2083,7 @@ function blocks() {
     f.add(box(x, y, z, w, 0.25, d), 1);
   return f;
 }
-/** A rowing boat with its bow towards +z, floating at 0, and two oars */
+/** A rowing boat with its bow towards +z, floating at 0, and two oars. Its floor is over the water, which is not seen in it. */
 function boat() {
   const f = new Figure(0.004),
     /** half the width, how deep and how high, from stern to bow */
@@ -2109,19 +2109,19 @@ function boat() {
       for (let i = 0; i + 1 < from.length; i++)
         for (let k = 0; k < 5; k++) {
           const [a, b, c, d] = [from[i]![k]!, from[i]![k + 1]!, from[i + 1]![k + 1]!, from[i + 1]![k]!];
-          m.push(...(out ? [a, c, b, a, d, c] : [a, b, c, a, c, d]));
+          m.push(...(out ? [a, b, c, a, c, d] : [a, c, b, a, d, c]));
         }
       return m;
     };
   const hull = ribs.map((q) => line(q, 0.03)),
-    inside = ribs.map((q) => line([q[0] * 0.97, q[1] * 0.9, Math.max(q[2] + 0.05, 0.035), q[3] - 0.005], 0.02));
+    inside = ribs.map((q) => line([q[0] * 0.97, q[1] * 0.9, Math.max(q[2] + 0.05, 0.075), q[3] - 0.005], 0.02));
   f.add(skin(hull, true), 1);
   f.add(skin(inside, false), '#b48a5c');
   // the flat stern
   const s = hull[0]!;
-  f.add([s[0]!, s[1]!, s[4]!, s[0]!, s[4]!, s[5]!, s[1]!, s[2]!, s[3]!, s[1]!, s[3]!, s[4]!], 1);
+  f.add([s[0]!, s[4]!, s[1]!, s[0]!, s[5]!, s[4]!, s[1]!, s[3]!, s[2]!, s[1]!, s[4]!, s[3]!], 1);
   const t = inside[0]!;
-  f.add([t[0]!, t[4]!, t[1]!, t[0]!, t[5]!, t[4]!, t[1]!, t[3]!, t[2]!, t[1]!, t[4]!, t[3]!], '#a57c50');
+  f.add([t[0]!, t[1]!, t[4]!, t[0]!, t[4]!, t[5]!, t[1]!, t[2]!, t[3]!, t[1]!, t[3]!, t[4]!], '#a57c50');
   for (const e of [-1, 1])
     for (let i = 0; i + 1 < ribs.length; i++) {
       const [a, b] = [ribs[i]!, ribs[i + 1]!];

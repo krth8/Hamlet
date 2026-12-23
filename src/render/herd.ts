@@ -7,7 +7,7 @@ import { type Bit, Fn, If, dot, float, instanceIndex, length, max, shared, tsl, 
  * out what is outside the picture or too small to see, and chooses a simple shape for those far away. The CPU never
  * hears of it. Only for WebGPU; in WebGL the same copies are plain instanced meshes.
  */
-const MOST = 96,
+const MOST = 112,
   WORDS = 5;
 /** how many of each to draw, written by the programs and read by the draw calls */
 export const orders = gpu ? new (T as Bit).IndirectStorageBufferAttribute(new Uint32Array(MOST * WORDS), 1) : null;

@@ -36,7 +36,7 @@ import {
 } from './render/stage';
 import { pickDetail } from './lod';
 import { keep } from './offline';
-import { farCrowns } from './render/parts';
+import { farCrowns, swing } from './render/parts';
 import { explore } from './explore';
 import { rebuild } from './rebuild';
 import { readSave } from './save';
@@ -136,6 +136,7 @@ export function step(now: number) {
     },
     () => beings,
   );
+  swing();
   drawCreatures();
   drawWraith(U.t.value);
   if (run.shadow > 0) {

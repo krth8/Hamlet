@@ -392,7 +392,7 @@ describe('houses and what is around them', () => {
           for (let i = 0; i < b.count * 16; i++)
             if (!Number.isFinite(b.matrix[i]!)) throw new Error(`${part} in style ${k}, seed ${s * 71}`);
         }
-        expect(batches.stone.count + batches.box.count).toBeGreaterThan(10);
+        expect(batches.stone.count + batches.box.count + batches.door.count).toBeGreaterThan(10);
       }
     });
     lods.clear();

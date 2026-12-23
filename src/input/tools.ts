@@ -12,8 +12,8 @@ import { FISHERY, JETTY } from '../core/fun';
 import type { Fun, House, Lamp, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
 import { suit } from '../world/suit';
-import { BARN, INN, KEEP } from '../core/uses';
-import { styleOf } from '../generators/plan';
+import { BARN, BLOCK, GREAT, HALL, INN, KEEP } from '../core/uses';
+import { styleOf, world } from '../generators/plan';
 import { fittingRoof } from '../generators/shape';
 import { STYLES } from '../generators/style';
 import { grown, outline, within } from '../core/yards';
@@ -60,9 +60,16 @@ export const kinds: Partial<Record<ToolName, number>> = {};
 export const trade: { use?: number } = {};
 /** What castles are built of */
 export const castle = { wood: false };
-/** What there is in a castle: walls, and after them round towers and the great one */
+/** What there is in a castle, in the order of CASTLE in ui/builders: walls first, then all that stands by itself */
 const ROUND = 1,
-  GREAT = 2;
+  /** the size they have when they are only put down, and the least of each */
+  PIECES = [
+    { w: 2.8, d: 2.8, n: 4, f: BLOCK, least: 2.2 },
+    { w: 5.4, d: 4.4, n: 2, f: BLOCK, least: 2.2 },
+    { w: 7, d: 4.2, n: 2, f: HALL, least: 3 },
+    { w: 5.4, d: 5, n: 3, f: GREAT, least: 3.6 },
+  ],
+  SQUARE = 2;
 const kind = () => kinds[tool.name] ?? 0;
 /** Left out when it is the ordinary one, to keep saves small */
 const chosen = () => {
@@ -179,11 +186,11 @@ function setBack(h: House) {
   if (!fitHouse(to)) Object.assign(h, { x: to.x, z: to.z });
 }
 
-function drawHouse(q0: Hit, ui: Feedback, great = false): Action {
+function drawHouse(q0: Hit, ui: Feedback, great?: (typeof PIECES)[number], top?: Top): Action {
   const use = great ? KEEP : trade.use,
     barn = use === BARN;
   // in line with the house next to it, so the two can grow together, or with the path it stands at
-  const a0 = lineUp(q0.x, q0.z) ?? looking(),
+  const a0 = top?.h.a ?? lineUp(q0.x, q0.z) ?? looking(),
     c = Math.cos(a0),
     s = Math.sin(a0);
   const h: House = {
@@ -202,8 +209,11 @@ function drawHouse(q0: Hit, ui: Feedback, great = false): Action {
     y: 0,
   };
   // a barn is bigger than a cottage
-  if (great || barn) [h.w, h.d] = great ? [5.4, 5] : [6.4, 4];
-  if (great) h.n = 3;
+  if (barn) [h.w, h.d] = [6.4, 4];
+  if (great) {
+    const { w, d, n, f } = great;
+    Object.assign(h, { w, d, n: Math.max(n, top ? top.h.n + 1 : 0), f });
+  }
   if (use === INN) Object.assign(h, { w: 6, d: 4.8, n: 2 });
   h.c = roofFor(h) ?? h.c;
   const it = newcomer('houses', h, ui);
@@ -216,9 +226,10 @@ function drawHouse(q0: Hit, ui: Feedback, great = false): Action {
         v = s * dx + c * dz;
       if (!placed && Math.hypot(u, v) < 0.8) return;
       placed = true;
-      const least = great ? 3.6 : 2.2,
-        w = clamp(Math.abs(u), least, 9),
-        d = clamp(Math.abs(v), least, 9);
+      const least = great?.least ?? 2.2,
+        most = great ? 13 : 9,
+        w = clamp(Math.abs(u), least, most),
+        d = clamp(Math.abs(v), least, most);
       const mu = (Math.sign(u || 1) * w) / 2,
         mv = (Math.sign(v || 1) * d) / 2;
       h.x = q0.x + c * mu + s * mv;
@@ -229,7 +240,7 @@ function drawHouse(q0: Hit, ui: Feedback, great = false): Action {
     },
     end() {
       if (!placed) {
-        setBack(h);
+        if (!top) setBack(h);
         it.put(tryHouse(h));
       }
       if (!it.settle()) return false;
@@ -245,7 +256,34 @@ function drawHouse(q0: Hit, ui: Feedback, great = false): Action {
 
 /** The style of log houses, which wooden castles are built in too */
 const LOGS = 2;
-function drawTower(q0: Hit, ui: Feedback): Action {
+/** The corner of a box in a castle, which a tower is put right on */
+interface Top {
+  h: House;
+  x: number;
+  z: number;
+}
+function cornerBy(x: number, z: number): Top | undefined {
+  let best = 1.35,
+    found: Top | undefined;
+  for (const h of st.houses) {
+    if (h.r || h.u !== KEEP) continue;
+    for (const [a, b] of [
+      [1, 1],
+      [1, -1],
+      [-1, -1],
+      [-1, 1],
+    ] as const) {
+      const [u, v] = world(h, (a * h.w) / 2, (b * h.d) / 2),
+        d = Math.hypot(u - x, v - z);
+      // only one tower to a corner, and none where two boxes have grown together
+      if (d >= best || st.houses.some((o) => o !== h && outside(o, u, v) < 0.3)) continue;
+      best = d;
+      found = { h, x: u, z: v };
+    }
+  }
+  return found;
+}
+function drawTower(q0: Hit, ui: Feedback, top?: Top): Action {
   const near = styleAt(q0.x, q0.z);
   const h: House = {
     x: q0.x,
@@ -253,8 +291,8 @@ function drawTower(q0: Hit, ui: Feedback): Action {
     w: 0,
     d: 0,
     r: 1.2,
-    a: lineUp(q0.x, q0.z) ?? ct.yaw,
-    n: 2,
+    a: top?.h.a ?? lineUp(q0.x, q0.z) ?? ct.yaw,
+    n: top ? top.h.n + 1 : 2,
     s: seed(),
     c: color(),
     k: castle.wood ? LOGS : near === LOGS ? 1 : near,
@@ -535,7 +573,11 @@ export function begin(q: Hit, ui: Feedback): Action | null {
     // a tap opens the house, a drag turns the camera
     return null;
   }
-  const onHouse = grabs() && q.h;
+  // a tower goes on the corner of a box, also when that is what was pressed
+  const slim = t === 'tower' && (kind() === ROUND || kind() === SQUARE),
+    corner = slim && (!q.h || q.h.u === KEEP) ? cornerBy(...(q.wall ?? [q.x, q.z])) : undefined;
+  if (corner) q = { ...q, x: corner.x, z: corner.z, ok: true };
+  const onHouse = !corner && grabs() && q.h;
   if (!onHouse) ui.select(null);
   if (!onHouse && !q.ok) return null;
   mark();
@@ -546,7 +588,11 @@ export function begin(q: Hit, ui: Feedback): Action | null {
     case 'house':
       return drawHouse(q, ui);
     case 'tower':
-      return kind() === ROUND ? drawTower(q, ui) : kind() === GREAT ? drawHouse(q, ui, true) : draw(q, 'walls', ui);
+      return kind() === ROUND
+        ? drawTower(q, ui, corner)
+        : kind() >= SQUARE
+          ? drawHouse(q, ui, PIECES[kind() - SQUARE], corner)
+          : draw(q, 'walls', ui);
     case 'tree':
       return plant(q);
     case 'lamp':

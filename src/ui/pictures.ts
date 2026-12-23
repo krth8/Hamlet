@@ -472,6 +472,72 @@ function woodKeep() {
   peak(0, 0, 2.2, 3, 4.5, GRASS);
   flag(0, 4.5, 0);
 }
+/** Pointed logs along the top of a wall, from the back */
+function points(x0: number, x1: number, y: number, z: number) {
+  const n = Math.round((x1 - x0) / 0.5),
+    w = (x1 - x0) / n;
+  for (let i = 0; i < n; i++) {
+    const x = x0 + i * w,
+      c = i % 2 ? LOG : PINEWOOD;
+    poly(
+      [
+        [x, y, z],
+        [x + w, y, z],
+        [x + w, y + 0.45, z],
+        [x + w / 2, y + 0.75, z],
+        [x, y + 0.45, z],
+      ],
+      c,
+      M,
+    );
+  }
+}
+/** A plain box with a flat roof, to build a castle of */
+const boxed = (X: number, Z: number, H: number, wood: boolean, tower: boolean) => () => {
+  const [F, G] = [front(Z), right(X)];
+  box(-X, X, 0, H, -Z, Z, wood ? LOG : STONE);
+  if (wood) {
+    for (let v = 0.45; v < H - 0.1; v += 0.45) {
+      line([F(-X, v), F(X, v)]);
+      line([G(-Z, v), G(Z, v)]);
+    }
+    points(-X, X, H, Z);
+  } else {
+    const e = 0.14;
+    box(-X - e, X + e, H, H + 0.3, -Z - e, Z + e, light(STONE, 0.15));
+    teeth(-X - e, X + e, H + 0.3, -Z - e, -Z + 0.2, STONE);
+    for (let z = -Z + 0.7; z < Z - 0.5; z += 0.85) box(X - 0.16, X + e, H + 0.3, H + 0.75, z, z + 0.44, STONE, M);
+    teeth(-X - e, X + e, H + 0.3, Z - 0.2, Z + e, STONE);
+    stones(
+      F,
+      tower
+        ? [
+            [-X + 0.12, 0.6],
+            [X - 0.6, 1.5],
+            [-X + 0.12, H - 0.8],
+          ]
+        : [
+            [-X + 0.2, 0.35],
+            [X - 0.75, 0.9],
+            [-X + 0.2, H - 0.6],
+          ],
+    );
+  }
+  door(F, 0, tower ? 0.36 : 0.48, tower ? 1.05 : 1.2, wood ? '#5c4a3a' : WOOD);
+  if (tower) {
+    for (const v of [1.7, 2.8]) door(F, 0, 0.19, 0.65, LIT, v);
+    flag(X * 0.6, H + 0.3, 0);
+  } else for (const u of [-1.25, 1.25]) door(F, u, 0.2, 0.7, LIT, 0.95);
+};
+/** Long and tall, with a row of high windows under a steep roof */
+const greatHall = (wood: boolean) => () => {
+  const [X, Z, H] = [1.35, 2.1, 1.9],
+    G = right(X);
+  gabled(-X, X, -Z, Z, H, 3.7, wood ? LOG : STONE, wood ? GRASS : BLUE);
+  for (const u of [-1.3, 0, 1.3]) door(G, u, 0.24, 1.05, '#e9b355', 0.55);
+  door(front(Z), 0, 0.45, 1.25, wood ? '#5c4a3a' : WOOD);
+  door(front(Z), 0, 0.22, 0.75, LIT, 1.85);
+};
 /** A block of what something is made of */
 const cube = (of: 'frame' | 'stone' | 'wood') => () => {
   const X = 1.2,
@@ -2595,6 +2661,12 @@ export const PICTURES = {
   palisade: picture(palisade, 26, 20),
   tower: picture(roundTower, 30, 20),
   keep: picture(keep, 33, 22),
+  squareTower: picture(boxed(1.05, 1.05, 3.9, false, true), 30, 18),
+  logTower: picture(boxed(1.05, 1.05, 3.9, true, true), 30, 18),
+  block: picture(boxed(1.9, 1.35, 2.2, false, false), 30, 22),
+  logBlock: picture(boxed(1.9, 1.35, 2.2, true, false), 30, 22),
+  hall: picture(greatHall(false), 38, 22),
+  logHall: picture(greatHall(true), 38, 22),
   woodTower: picture(woodTower, 30, 18),
   woodKeep: picture(woodKeep, 32, 18),
   ofFrame: picture(cube('frame'), 34, 28),

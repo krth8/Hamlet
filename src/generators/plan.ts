@@ -6,7 +6,23 @@ import { joined, local, outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
 import { grown } from '../core/yards';
-import { BAKERY, BARN, CHAPEL, HOME, INN, JOINER, KEEP, MILL, PUB, SHOP, SMITHY, TRADES, WEAVER } from '../core/uses';
+import {
+  BAKERY,
+  BARN,
+  CHAPEL,
+  GREAT,
+  HALL,
+  HOME,
+  INN,
+  JOINER,
+  KEEP,
+  MILL,
+  PUB,
+  SHOP,
+  SMITHY,
+  TRADES,
+  WEAVER,
+} from '../core/uses';
 import { gradeOfHouse, roofed, shapeOf, strip, turretSize, type Shape } from './shape';
 import { FH, STYLES } from './style';
 
@@ -49,6 +65,8 @@ export interface Plan {
   style: number;
   /** what it is used for, see core/uses. 0: a home like any other */
   use: number;
+  /** which part of a castle it is, see core/uses */
+  form: number;
   /** where the things of the trade stand, beside a wall */
   stall: { s: Side; u: number; wide: boolean } | null;
   /** the end of the ridge with the sails of a mill or the bell of a chapel */
@@ -116,13 +134,19 @@ export function covered(p: Pick<Plan, 'shape' | 'beside' | 'w' | 'd'>) {
   const [x, z] = offSide(b.s, 0, b.size / 2);
   return { x, z, w: p.w + (b.s % 2 ? b.size : 0), d: p.d + (b.s % 2 ? 0 : b.size) };
 }
+const hallRise = (across: number) => clamp(across * 0.55, 1.4, 3.6);
 const riseOf = (h: House, v: number[]) => {
+  if (!h.r && h.u === KEEP) return h.f === HALL ? hallRise(Math.min(h.w, h.d)) : h.f ? 0 : 0.6;
   const s = styleOf(h);
   return h.r
     ? h.r * (s.name === 'tale' ? 2.9 : s.name === 'stone' ? 1.9 : 2.6)
     : Math.min(3.6, mix(...s.rise, v[0]!) * Math.min(h.w, h.d));
 };
 const wet = (x: number, z: number) => samp(H, x, z) < Math.max(0, samp(W, x, z)) - 0.02;
+
+/** The smoke of a great hall comes out at one end of its ridge */
+const hearthOf = (w: number, d: number, top: number): [number, number, number] =>
+  w >= d ? [w * 0.32, 0.25, top + 0.75] : [0.25, d * 0.32, top + 0.75];
 
 const PASS = 1.5,
   FAR = 99;
@@ -208,7 +232,8 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
   const v = luck(h),
     s = styleOf(h),
     { odds } = s,
-    r = h.r ?? 0;
+    r = h.r ?? 0,
+    form = use === KEEP ? (h.f ?? GREAT) : 0;
   let w = r ? r * 2 : h.w,
     d = r ? r * 2 : h.d;
   const box = r ? { ...h, w, d, r: undefined } : h,
@@ -376,21 +401,27 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
     out: 0 | 1 = beside && beside.s % 2 ? 0 : 1,
     square = long / span < 1.3,
     ridge: 0 | 1 =
-      shape === 'stepped' || shape === 'boatshed' || shape === 'glasshouse'
-        ? ((1 - side) as 0 | 1)
-        : shape === 'catslide' || shape === 'arcade' || shape === 'gallery' || shape === 'turret' || use === PUB
-          ? side
-          : beside
-            ? out
-            : plain && square && (busy ? v[2]! < 0.8 : v[2]! < 0.3)
-              ? ((1 - side) as 0 | 1)
-              : w >= d
-                ? 0
-                : 1,
+      form === HALL
+        ? w >= d
+          ? 0
+          : 1
+        : shape === 'stepped' || shape === 'boatshed' || shape === 'glasshouse'
+          ? ((1 - side) as 0 | 1)
+          : shape === 'catslide' || shape === 'arcade' || shape === 'gallery' || shape === 'turret' || use === PUB
+            ? side
+            : beside
+              ? out
+              : plain && square && (busy ? v[2]! < 0.8 : v[2]! < 0.3)
+                ? ((1 - side) as 0 | 1)
+                : w >= d
+                  ? 0
+                  : 1,
     across = ridge ? cover.w : cover.d,
     rise =
       use === KEEP
-        ? 0.6
+        ? form === HALL
+          ? hallRise(across)
+          : 0.6
         : shape === 'gambrel'
           ? clamp(across * 0.66, 1.7, 2.7)
           : shape === 'forge'
@@ -618,6 +649,7 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
     kind,
     style: STYLES.indexOf(s),
     use,
+    form,
     stall,
     sail,
     color: h.c % 4,
@@ -650,7 +682,7 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
       !busy &&
       v[15]! < odds.porch &&
       !stilts,
-    chimney,
+    chimney: form === HALL ? hearthOf(w, d, h.n * FH + rise) : chimney,
     garden,
     mossy: trees > 3 || noise(h.x * 0.1, h.z * 0.1) > 0.7,
     busy,

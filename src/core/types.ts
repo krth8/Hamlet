@@ -15,7 +15,8 @@ export interface House {
   /** painted anew this many times since it was built */ q?: number;
   /** building style, an index in STYLES */ k?: number;
   /** what the player wants it used for, see core/uses. Missing: `t` */ u?: number;
-  /** how it is put together, an index in SHAPES, if the player chose. Missing: left to its seed */ f?: number;
+  /** how it is put together, an index in SHAPES, if the player chose. Missing: left to its seed.
+   * For the parts of a castle see core/uses. */ f?: number;
   /** what it came to be used for by itself. 0: a home, or a barn if it looks like one */ t?: number;
   /** ground level, set when the terrain is rebuilt */ y: number;
   /** clock time it was built, drives the pop-in animation */ born?: number;

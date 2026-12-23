@@ -53,7 +53,7 @@ import {
   KINDS,
 } from './icons';
 import type { Thing } from '../input/things';
-import { HERDS, MADE, OUTLINES, shelf, uses, type Choice } from './builders';
+import { HERDS, MADE, OUTLINES, PARTS, shelf, uses, type Choice } from './builders';
 import { openHouse, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
 import { holdThing, pullLine, startGrips } from './grips';
@@ -109,6 +109,12 @@ function madeOf(h: House): Choice[] {
 
 /** How a home can be put together. Everything else has a shape that goes with its use. */
 function shapesOf(h: House): Choice[] {
+  if (h.u === KEEP && !h.r)
+    return PARTS(STYLES.indexOf(styleOf(h)) === 2).map((item, k) => ({
+      item,
+      on: (h.f ?? 0) === k,
+      pick: () => void (h.f = k),
+    }));
   const p = plans.get(h.s),
     now = p ? shapeOf(h, p.use, STYLES.indexOf(styleOf(h)), p.kind) : 'plain';
   return !p || h.r || (h.u ?? p.use) || p.kind === 'shed' || p.kind === 'barn'
@@ -530,7 +536,7 @@ export function startUi() {
     if (a === 'luck') {
       h.s = Math.floor(Math.random() * 1e6);
       h.t = suit(h);
-      delete h.f;
+      if (h.u !== KEEP) delete h.f;
       h.c = roofFor(h) ?? h.c;
       h.born = U.t.value;
     } else if (a === 'del') {

@@ -4,6 +4,7 @@ import { EDGE } from '../core/grid';
 import { clamp } from '../core/math';
 import { local } from '../core/terrain';
 import type { House } from '../core/types';
+import { KEEP } from '../core/uses';
 import { mark, unmark } from '../core/village';
 import { offSide, plan, world } from '../generators/plan';
 import { FH } from '../generators/style';
@@ -19,8 +20,9 @@ import { HANDLES, svg } from './icons';
 
 /** Handles around the chosen house: one on each wall, one on the roof and one that turns it. */
 const LEAST = 2,
-  MOST = 11,
-  FLOORS = 5,
+  /** the parts of a castle may be larger */
+  most = (h: House) => (h.u === KEEP ? 14 : 11),
+  floors = (h: House) => (h.r || h.u === KEEP ? 7 : 5),
   RADIUS = [1.1, 3] as const;
 const box = () => document.getElementById('knobs')!;
 let house: House | null = null;
@@ -75,7 +77,7 @@ function stretch(h: House, s: number, to: number) {
     return;
   }
   const old = size(h, s),
-    now = clamp(old / 2 + to, LEAST, MOST),
+    now = clamp(old / 2 + to, LEAST, most(h)),
     [x, z] = world(h, ...offSide(s, 0, (now - old) / 2));
   if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) return;
   h.x = x;
@@ -134,7 +136,7 @@ export function startKnobs(changed: () => void) {
       if (!h || drag?.id !== e.pointerId) return;
       const { x, z, a, w, d, r } = h;
       if (s === 'top') {
-        const n = clamp(drag.n + Math.round((drag.y - e.clientY) / drag.floor), 1, FLOORS);
+        const n = clamp(drag.n + Math.round((drag.y - e.clientY) / drag.floor), 1, floors(h));
         if (n === h.n) return;
         h.n = n;
       } else if (s === 'turn') {
@@ -175,7 +177,7 @@ export function startKnobs(changed: () => void) {
       e.preventDefault();
       e.stopPropagation();
       mark();
-      if (s === 'top') h.n = clamp(h.n + by, 1, FLOORS);
+      if (s === 'top') h.n = clamp(h.n + by, 1, floors(h));
       else if (s === 'turn') h.a += (by * Math.PI) / 36;
       else stretch(h, +s, size(h, +s) / 2 + by * 0.25);
       dirty();

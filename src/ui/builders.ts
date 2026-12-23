@@ -55,8 +55,14 @@ export const uses = (style: number): [use: number, item: Item][] =>
 const CASTLE: [name: string, stone: string, wood: string][] = [
   ['Castle wall', P.wall, P.palisade],
   ['Tower', P.tower, P.woodTower],
+  ['Square tower', P.squareTower, P.logTower],
+  ['Block', P.block, P.logBlock],
+  ['Hall', P.hall, P.logHall],
   ['Great tower', P.keep, P.woodKeep],
 ];
+/** What a box in a castle can be made into, in the order of core/uses */
+export const PARTS = (wood: boolean): Item[] =>
+  [CASTLE[5]!, CASTLE[3]!, CASTLE[4]!].map(([name, ...by]) => [name, by[+wood]!]);
 
 const use = (t: ToolName) => void (tool.name = t),
   /** a kind of what a tool makes */

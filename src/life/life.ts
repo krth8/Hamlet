@@ -19,6 +19,8 @@ import { pets } from './pets';
 import { chapels, forgetChurch, keepChurch, stepChurch } from './church';
 import { forgetWash, keepWash, stepWash } from './washing';
 import { forgetSills, stepSills } from './sill';
+import { forgetDoors, stepDoors } from './doors';
+import { forgetWatch, stepWatch } from './watch';
 import { forgetWeddings, keepWeddings, stepWeddings } from './wedding';
 import { forgetSweep, keepSweep, stepSweep } from './sweep';
 import { keepStorks } from './storks';
@@ -86,6 +88,8 @@ export function forgetBeings() {
   forgetChurch();
   forgetWash();
   forgetSills();
+  forgetDoors();
+  forgetWatch();
   forgetWeddings();
   forgetSweep();
   forgetPost();
@@ -103,6 +107,8 @@ export function stepLife(dt: number) {
   stepTeams(beings, dt);
   stepChurch(beings, dt);
   stepSills(dt);
+  stepWatch(dt);
+  stepDoors(beings, dt);
   stepWash(beings, dt);
   stepWeddings(beings, dt, chapels());
   stepSweep(beings, dt);

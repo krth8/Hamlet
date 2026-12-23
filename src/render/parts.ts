@@ -3,6 +3,7 @@ import { noise } from '../core/math';
 import { changedFrom } from '../generators/build';
 import { batches, partNames, type PartName } from '../generators/parts';
 import { FLAT, UNIT } from '../generators/masonry';
+import { ajar, gates } from '../life/doors';
 import { touch } from '../state';
 import { vn } from './glsl';
 import { Herd } from './herd';
@@ -30,6 +31,7 @@ import {
   min,
   mix,
   normalGeometry,
+  normalLocal,
   normalize,
   place,
   positionGeometry,
@@ -397,6 +399,59 @@ function sails(cloth: boolean) {
   }
   return join(parts);
 }
+/** A door turns about its hinge when somebody goes through, see life/doors */
+const leafOf: Look = {
+  color: () => shadeOf,
+  at: () => {
+    const I = spot(),
+      at = I.element(3).xyz.toVar(),
+      w = stand()().toVar(),
+      turn = float(0).toVar(),
+      by = vec2(0).toVar();
+    for (const e of U.ajar)
+      If(
+        abs(e.w)
+          .sub(2.5)
+          .abs()
+          .lessThan(2.499)
+          .and(length(at.xz.sub(e.xz)).lessThan(0.86))
+          .and(abs(at.y.sub(e.y)).lessThan(1)),
+        () => {
+          turn.assign(e.w);
+          by.assign(e.xz);
+        },
+      );
+    const [c, s] = [cos(turn).toVar(), sin(turn).toVar()],
+      spun = (v: Bit): Bit => vec2(v.x.mul(c).add(v.y.mul(s)), v.y.mul(c).sub(v.x.mul(s)));
+    w.xz.assign(spun(w.xz.sub(by)).add(by));
+    normalLocal.xz.assign(spun(normalLocal.xz.toVar()));
+    return w;
+  },
+};
+/** The grille of a gate hangs from its top, and goes up into the wall */
+const drawn: Look = {
+  color: () => shadeOf,
+  at: stand((p, I) => {
+    const up = float(U.gates).toVar(),
+      at = I.element(3).xyz.toVar();
+    for (const e of U.ajar)
+      If(e.w.greaterThan(9.5).and(length(at.sub(e.xyz)).lessThan(1.6)), () => up.assign(max(up, e.w.sub(10))));
+    // what has come up into the wall is not seen
+    p.y.assign(min(p.y.add(up.mul(0.86)), 0));
+    return 1;
+  }),
+};
+/** One wide and one high, from its top down */
+function grille() {
+  const parts: T.BufferGeometry[] = [];
+  for (let i = 0; i < 7; i++) {
+    const x = i / 6 - 0.5;
+    parts.push(new T.BoxGeometry(0.035, 0.94, 0.07).translate(x * 0.96, -0.47, 0));
+    parts.push(new T.ConeGeometry(0.03, 0.06, 4).rotateX(Math.PI).translate(x * 0.96, -0.97, 0));
+  }
+  for (let i = 0; i < 6; i++) parts.push(new T.BoxGeometry(1, 0.03, 0.05).translate(0, -0.06 - i * 0.165, 0));
+  return join(parts);
+}
 /** Window panes mirror a little sky, and flash when the sun or moon stands right */
 const pane: Look = {
   at: stand((_, I) => {
@@ -547,6 +602,8 @@ const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
   wheel: [wheel(), turning],
   sail: [sails(true), turning],
   spar: [sails(false), turning],
+  door: [box(), leafOf, [0.08, 16]],
+  grille: [grille(), drawn, [0.14, 18]],
 };
 /** Tree crowns are the heaviest shapes, so from afar they use rounder numbers. */
 const crown = shapes.leaf[0],
@@ -599,6 +656,14 @@ export const farCrowns = (dist: number) => {
   if (crowns) crowns.geometry = dist > CROWN ? crownFar : crown;
 };
 
+/** Once a frame: how far the doors and gates have come */
+export function swing() {
+  U.gates.value = gates.up;
+  U.ajar.forEach((u, i) => {
+    const q = ajar[i];
+    (u.value as T.Vector4).set(...(q ?? ([0, 0, 0, 0] as const)));
+  });
+}
 /** Send changed instances to the GPU. */
 export function uploadParts() {
   for (const k of partNames) sent[k](changedFrom[k], batches[k].count);

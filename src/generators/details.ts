@@ -108,11 +108,20 @@ export function doorAt(m: Matrix4, u: number, y = 0, steps = true, wide = 0.82) 
   const { style, lod, door } = now;
   if (lod) P(m, 'box', u, y + 0.74, 0.06, wide + 0.1, 1.5, 0.14, door);
   else {
-    P(m, 'box', u, y + 0.72, 0.02, wide, 1.44, 0.12, door);
-    for (let x = -wide / 2 + 0.2; x < wide / 2 - 0.1; x += 0.2)
-      P(m, 'box', u + x, y + 0.72, 0.085, 0.03, 1.38, 0.02, style.wood);
-    for (const h of [0.35, 1.1]) P(m, 'box', u - 0.12, y + h, 0.1, wide * 0.6, 0.06, 0.03, '#3a3029');
-    P(m, 'box', u + wide / 2 - 0.13, y + 0.68, 0.12, 0.07, 0.07, 0.07, '#e2b34c');
+    // it is dark inside by day, and warm at night
+    P(m, 'glass', u, y + 0.72, 0, wide, 1.44, 0.04, 0, 0, 0, 0, 0.55);
+    // wide ones have two leaves
+    const two = wide > 1.2,
+      w = two ? wide / 2 : wide;
+    for (const e of two ? [-1, 1] : [1]) {
+      const c = two ? u + (e * w) / 2 : u;
+      P(m, 'door', c, y + 0.72, 0.03, w - (two ? 0.01 : 0), 1.44, 0.1, door);
+      for (let x = -w / 2 + 0.2; x < w / 2 - 0.1; x += 0.2)
+        P(m, 'door', c + x, y + 0.72, 0.085, 0.03, 1.38, 0.02, style.wood);
+      const side = two ? e : -1;
+      for (const h of [0.35, 1.1]) P(m, 'door', c + side * 0.12, y + h, 0.1, w * 0.6, 0.06, 0.03, '#3a3029');
+      P(m, 'door', c - side * (w / 2 - 0.13), y + 0.68, 0.12, 0.07, 0.07, 0.07, '#e2b34c');
+    }
     if (style.name === 'norse') {
       for (const s of [-1, 1]) P(m, 'box', u + s * (wide / 2 + 0.11), y + 0.75, 0.08, 0.2, 1.55, 0.18, style.trim);
       P(m, 'box', u, y + 1.58, 0.09, wide + 0.54, 0.22, 0.2, style.trim);
