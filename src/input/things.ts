@@ -1,4 +1,5 @@
 import { GAP, along, bend, joints, nearestOn, round, supple } from '../core/bend';
+import { outOf } from '../core/walls';
 import { treeId, woodsOf } from '../core/forest';
 import { curve } from '../core/curves';
 import { facing, lampTurn } from '../core/facing';
@@ -71,12 +72,14 @@ export interface Thing {
 }
 export interface Grip {
   /** moved over the ground, one place of a line bent, pulled up and down, made wider, or turned */
-  kind: 'move' | 'bend' | 'top' | 'side' | 'turn';
+  kind: 'move' | 'bend' | 'top' | 'side' | 'turn' | 'flip';
   at(): [x: number, y: number, z: number];
   /** for `side`: the way that is out */
   out?: Pt;
   /** Begins a pull. What it gives back is told how far it has been pulled since then. */
   pull(): (dx: number, dz: number, dy: number) => void;
+  /** what a tap on it does */
+  tap?(): void;
 }
 
 const LEAST = 0.6,
@@ -113,6 +116,20 @@ const arch = (f: Stroke, line: () => Pt[]): Grip => ({
   pull() {
     const h = f.h ?? 1;
     return (_x, _z, dy) => void (f.h = clamp(h + dy, 0, 5));
+  },
+});
+/** On the side of a wall that is out: a tap turns the wall around, with its guards */
+const flipper = (f: Stroke): Grip => ({
+  kind: 'flip',
+  at() {
+    const [x, z] = along(f.p, 0.5),
+      [u, v] = outOf(f, x, z);
+    return on(x + u * 3, z + v * 3, 0.8);
+  },
+  pull: () => () => {},
+  tap() {
+    if (f.flip) delete f.flip;
+    else f.flip = true;
   },
 });
 /** Bridges are pulled by their ends and bent in the middle, and everything else in more places */
@@ -194,6 +211,7 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
       ...bends(f, tool).map(fitting),
       ...(tool === 'bridge' ? [widen(f, () => f.p, 0.5, 0.72), arch(f, () => f.p)] : []),
       ...(tool === 'path' ? [widen(f, () => f.p, 0.5, 0.85, 'wide')] : []),
+      ...(tool === 'tower' ? [flipper(f)] : []),
       ...(tool === 'stream' ? [widen(f, () => f.p, 0.4, [1, 0.6, 2][f.k ?? 0]!)] : []),
     ],
   };

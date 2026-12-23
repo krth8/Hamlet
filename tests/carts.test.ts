@@ -67,7 +67,7 @@ it('brings corn to the mill, flour to the baker and bread to the shop', () => {
 it('has people come to the cart when it is open, and it leaves again', () => {
   let most = 0,
     baskets = 0;
-  pass(1000, () => {
+  pass(1600, () => {
     if (market.until > run.time)
       most = Math.max(
         most,

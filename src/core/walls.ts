@@ -11,7 +11,7 @@ export interface Bones {
   p: Pt[];
   closed: boolean;
 }
-const known = new WeakMap<Pt[], { n: number; bones: Bones }>();
+const known = new WeakMap<Pt[], { n: number; flip: boolean; bones: Bones }>();
 
 /** Points that matter: everything else lies close to the line between them */
 function simple(p: Pt[], loose: number): Pt[] {
@@ -34,7 +34,7 @@ function simple(p: Pt[], loose: number): Pt[] {
 const LEAST = 2.6;
 export function bones(w: Stroke): Bones {
   const old = known.get(w.p);
-  if (old?.n === w.p.length) return old.bones;
+  if (old?.n === w.p.length && old.flip === !!w.flip) return old.bones;
   const c = curve(w.p, 0.5),
     a = c[0]!,
     b = c[c.length - 1]!,
@@ -63,6 +63,17 @@ export function bones(w: Stroke): Bones {
     if (within(p, (u[0] + v[0]) / 2 - ((v[1] - u[1]) / l) * 0.1, (u[1] + v[1]) / 2 + ((v[0] - u[0]) / l) * 0.1))
       p.reverse();
   }
+  // one that is open lies around what is on the inside of its bend
+  if (!closed && p.length > 2) {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let area = 0;
+    p.forEach(([x, z], i) => {
+      const [u, v] = p[(i + 1) % p.length]!;
+      area += (x * v - u * z) / 2;
+    });
+    if (area > Math.max(6, l * l * 0.05)) p.reverse();
+  }
+  if (w.flip) p.reverse();
   // a long stretch gets towers along the way
   const out: Pt[] = [];
   p.forEach((q, i) => {
@@ -74,8 +85,36 @@ export function bones(w: Stroke): Bones {
     for (let k = 1; k < parts; k++) out.push([q[0] + ((n[0] - q[0]) * k) / parts, q[1] + ((n[1] - q[1]) * k) / parts]);
   });
   const made = { p: out, closed: closed && p.length > 2 };
-  known.set(w.p, { n: w.p.length, bones: made });
+  known.set(w.p, { n: w.p.length, flip: !!w.flip, bones: made });
   return made;
+}
+/** The way that is out, at the stretch closest to a point */
+export function outOf(w: Stroke, x: number, z: number): Pt {
+  const b = bones(w);
+  let far = Infinity,
+    out: Pt = [0, 1];
+  for (const [i, j] of stretches(b)) {
+    const [p, q] = [b.p[i]!, b.p[j]!],
+      [u, v] = [q[0] - p[0], q[1] - p[1]],
+      l = Math.hypot(u, v) || 1,
+      t = Math.max(0, Math.min(1, ((x - p[0]) * u + (z - p[1]) * v) / l ** 2)),
+      d = Math.hypot(p[0] + u * t - x, p[1] + v * t - z);
+    if (d < far) [far, out] = [d, [-v / l, u / l]];
+  }
+  return out;
+}
+/** A new wall is there to guard the houses, so if most are on its outside it turns around */
+export function guardThe(w: Stroke, houses: readonly { x: number; z: number }[]) {
+  const c = curve(w.p, 0.5),
+    long = c.length * 0.5;
+  if (bones(w).closed) return;
+  let sum = 0;
+  for (const h of houses) {
+    const q = c.reduce((a, b) => (Math.hypot(b[0] - h.x, b[1] - h.z) < Math.hypot(a[0] - h.x, a[1] - h.z) ? b : a)),
+      [u, v] = outOf(w, ...q);
+    if (Math.hypot(q[0] - h.x, q[1] - h.z) < Math.max(20, long)) sum += Math.sign((h.x - q[0]) * u + (h.z - q[1]) * v);
+  }
+  if (sum > 0) w.flip = !w.flip;
 }
 /** The stretches, corner to corner */
 export const stretches = ({ p, closed }: Bones): [a: number, b: number][] =>

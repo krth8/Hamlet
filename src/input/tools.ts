@@ -1,4 +1,4 @@
-import { round, rub } from '../core/bend';
+import { flowing, round, rub } from '../core/bend';
 import { curve } from '../core/curves';
 import { askew, facing, lineUp, squared, wayBy } from '../core/facing';
 import { treeId, woodsOf } from '../core/forest';
@@ -9,7 +9,7 @@ import { clamp, noise } from '../core/math';
 import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
 import { FISHERY, JETTY } from '../core/fun';
-import type { Fun, House, Lamp, Stroke } from '../core/types';
+import type { Fun, House, Lamp, Pt, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
 import { suit } from '../world/suit';
 import { BARN, BLOCK, GREAT, HALL, INN, KEEP } from '../core/uses';
@@ -17,6 +17,7 @@ import { styleOf, world } from '../generators/plan';
 import { fittingRoof } from '../generators/shape';
 import { STYLES } from '../generators/style';
 import { grown, outline, within } from '../core/yards';
+import { guardThe } from '../core/walls';
 import { MAX } from '../render/lamps';
 import { U } from '../render/stage';
 import { dig } from '../sound';
@@ -548,6 +549,14 @@ function draw(q0: Hit, key: 'streams' | 'paths' | 'yards' | 'walls' | 'bridges',
     },
     end() {
       f.born = now();
+      if (drawn && key === 'paths') {
+        const soft = flowing(f.p),
+          hits = (p: Pt[]) => st.houses.filter((h) => p.some((q) => outside(h, ...q) < -0.1)).length;
+        // but not through a house that it went around
+        if (hits(soft) <= hits(f.p)) f.p = soft;
+        change();
+      }
+      if (drawn && key === 'walls') guardThe(f, st.houses);
       if (drawn) return it.settle();
       // a tap draws nothing, but may be meant for one that is there
       const old = thingAt(q0);

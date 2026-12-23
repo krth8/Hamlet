@@ -19,8 +19,10 @@ export function windowAt(m: Matrix4, u: number, y: number, w = 0.56, h = 0.78, o
     { trim, name } = style;
   if (o.pointed) {
     // two halves of an arch lean on each other
-    P(m, 'glass', u, y, 0.02, w, h, 0.08, 0);
-    P(m, 'glass', u, y + h / 2, 0.018, w * 0.7, w * 0.7, 0.08, 0, 0, 0, Math.PI / 4);
+    // from afar the wall is painted on a face that stands further out, and the glass must not lie in it
+    const z = lod ? 0.08 : 0.02;
+    P(m, 'glass', u, y, z, w, h, 0.08, 0);
+    P(m, 'glass', u, y + h / 2, z - 0.015, w * 0.7, w * 0.7, 0.08, 0, 0, 0, Math.PI / 4);
     const stone = name === 'norse' ? trim : style.stone[2]!;
     for (const s of [-1, 1]) {
       P(m, 'block', u + s * (w / 2 + 0.05), y, 0.07, 0.13, h, 0.2, stone);

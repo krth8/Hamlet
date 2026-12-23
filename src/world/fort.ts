@@ -24,6 +24,8 @@ export interface Corner {
   low: number;
   top: number;
   tower: boolean;
+  /** which way it is turned, in line with the wall */
+  a: number;
 }
 export interface Fort {
   wall: Stroke;
@@ -35,7 +37,8 @@ export interface Fort {
 }
 /** Half of what a gatehouse takes of the wall */
 export const GATE = 2,
-  TOWER = 1.3;
+  /** half of a tower at a corner */
+  TOWER = 1.25;
 const HIGH = 2.8;
 
 /** The least from a corner to the middle of a gate. A tower may lean on the gatehouse, but not stand in the way. */
@@ -117,6 +120,7 @@ export function fort(wall: Stroke): Fort {
       const g = [samp(H, ...p), ...around(p, 1.2)],
         before = b.p[i - 1] ?? (b.closed ? b.p.at(-1)! : null),
         after = b.p[i + 1] ?? (b.closed ? b.p[0]! : null);
+      const on = after ?? before ?? [p[0] + 1, p[1]];
       let turn = 9;
       if (before && after) {
         const d = Math.atan2(after[1] - p[1], after[0] - p[0]) - Math.atan2(p[1] - before[1], p[0] - before[0]);
@@ -129,6 +133,7 @@ export function fort(wall: Stroke): Fort {
         low: Math.min(...g),
         top: Math.max(...g) + HIGH,
         tower: turn > 0.5 || (turn < 0.02 && !wood),
+        a: Math.atan2(p[1] - on[1], on[0] - p[0]),
       };
     }),
     parts = stretches(b);

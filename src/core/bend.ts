@@ -50,6 +50,31 @@ export function bend(p: Pt[], u: number, span: number, dx: number, dz: number, c
     return [clamp(x + dx * w, -EDGE, EDGE), clamp(z + dz * w, -EDGE, EDGE)];
   });
 }
+/**
+ * A line drawn by hand without the shaking of the hand: evenly spaced, and in soft curves. The ends stay where they are,
+ * and what was drawn straight stays straight.
+ */
+export function flowing(p: Pt[], soft = 1.5): Pt[] {
+  if (p.length < 4) return p;
+  const c = curve(p, 0.35),
+    n = c.length - 1,
+    out: Pt[] = [];
+  for (let i = 0; i <= n; i += 2) {
+    // near an end it looks no further than to that end, so that it runs out into it
+    const reach = Math.min(i, n - i, Math.ceil((soft * 2) / 0.35));
+    let [x, z, all] = [0, 0, 0];
+    for (let k = -reach; k <= reach; k++) {
+      const w = Math.exp(-0.5 * ((k * 0.35) / soft) ** 2),
+        q = c[i + k]!;
+      x += q[0] * w;
+      z += q[1] * w;
+      all += w;
+    }
+    out.push([x / all, z / all]);
+  }
+  if (n % 2) out.push([...c[n]!]);
+  return out;
+}
 /** The part of a line that is nearest to a point, and how far away it is */
 export function nearestOn(p: Pt[], x: number, z: number): { u: number; far: number } {
   const s = lengths(p);

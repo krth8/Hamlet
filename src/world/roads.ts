@@ -184,13 +184,14 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
           }
     for (const c of f.corners)
       if (c.tower)
-        for (let k = 0; k < 24; k++) {
-          const q = k < 16 ? TOWER : TOWER * 0.5;
-          fences.add({
-            x: c.x + Math.cos(k * 0.785 + (k > 7 ? 0.39 : 0)) * q,
-            z: c.z + Math.sin(k * 0.785 + (k > 7 ? 0.39 : 0)) * q,
-          });
-        }
+        for (let i = -4; i <= 4; i++)
+          for (let j = -4; j <= 4; j++) {
+            const [u, v] = [(i / 4) * TOWER, (j / 4) * TOWER];
+            fences.add({
+              x: c.x + Math.cos(c.a) * u + Math.sin(c.a) * v,
+              z: c.z - Math.sin(c.a) * u + Math.cos(c.a) * v,
+            });
+          }
   }
 
   const link = (a: number, b: number, planks = false) => {
@@ -274,6 +275,18 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
       return { ...spot(x, z, 26), into: world(b, ...offSide(s, u, half - 0.25)), h };
     });
   });
+}
+/** Where roads end out in the open, by the part of the net they are in. This is where travellers come from. */
+export function roadEnds(): Spot[][] {
+  const by = new Map<number, Spot[]>();
+  nodes.forEach((n, node) => {
+    if (n.to.filter(([j]) => nodes[j]!.net === n.net).length !== 1 || wet(n.x, n.z)) return;
+    if (st.houses.some((h) => outside(h, n.x, n.z) < 3)) return;
+    const s = { x: n.x, z: n.z, node };
+    if (by.has(n.net)) by.get(n.net)!.push(s);
+    else by.set(n.net, [s]);
+  });
+  return [...by.values()];
 }
 /** From one part of the net to the next nearest ones, over the grass. No road, so it is on foot only. */
 function across() {

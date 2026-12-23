@@ -134,14 +134,24 @@ function button(g: Grip) {
       if (o.pointerId !== e.pointerId) return;
       b.onpointermove = b.onpointerup = b.onpointercancel = null;
       if (held !== me) return;
-      if (moved) return done();
+      if (moved && !g.tap) return done();
+      if (g.tap && o.type === 'pointerup') {
+        g.tap();
+        return done();
+      }
       held = null;
       unmark();
     };
   };
   b.onkeydown = (e) => {
+    if (g.tap && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      mark();
+      g.tap();
+      return done();
+    }
     const by = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
-    if (!by) return;
+    if (!by || g.tap) return;
     e.preventDefault();
     e.stopPropagation();
     mark();

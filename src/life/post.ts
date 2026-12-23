@@ -47,7 +47,7 @@ export function ride(): boolean {
     next: () => next(who),
   });
   round = { who, board, back, phase: 'comes' };
-  give(who, { route: way, pace: 3, time: 0.3, face: [board.x, board.z] });
+  give(who, { route: way, pace: 2.1, time: 0.3, face: [board.x, board.z] });
   fresh.push(who);
   return true;
 }
@@ -69,7 +69,7 @@ function next(who: Being): Task {
     return { act: 'wave', time: 3.5, face };
   }
   o.phase = 'leaves';
-  return { route: o.back, pace: 3, time: 0.1 };
+  return { route: o.back, pace: 2.1, time: 0.1 };
 }
 /** The new one over all the old ones */
 function pin(board: Thing) {

@@ -13,7 +13,8 @@ addEventListener('fetch', (e) => {
     page = e.request.mode === 'navigate';
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   const key = page ? './' : e.request;
-  const fresh = fetch(e.request).then(async (r) => {
+  // ask whether there is a newer one, whatever the browser has kept for itself
+  const fresh = fetch(page ? new Request(url, { cache: 'no-cache' }) : e.request).then(async (r) => {
     if (r.ok) await (await caches.open(KEPT)).put(key, r.clone());
     return r;
   });

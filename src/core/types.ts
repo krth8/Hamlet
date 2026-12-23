@@ -32,6 +32,8 @@ export interface Stroke {
   h?: number;
   /** how wide a path is, where 1 is the ordinary. Its bridges follow, unless they have a width of their own. */
   wide?: number;
+  /** a wall that was turned to face the other way */
+  flip?: boolean;
   born?: number;
 }
 /** A fence, or land that is grown on. Its kind is an index in KINDS.farm */

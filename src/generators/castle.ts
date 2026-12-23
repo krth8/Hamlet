@@ -48,18 +48,6 @@ function teeth(m: Matrix4, x0: number, x1: number, y: number, z: number) {
   for (let i = 0, k = Math.round(len / 0.52); i < k; i++)
     P(m, 'block', x0 + ((i + 0.5) / k) * len, y - 0.14, z - 0.02, 0.2, 0.26, 0.34, any(style.stone, r), 0, 0.25);
 }
-function ringOfTeeth(m: Matrix4, R: number, y: number) {
-  const { style, lod } = now;
-  if (lod) return P(m, 'drum', 0, y + 0.25, 0, R * 2 + 0.3, 0.6, R * 2 + 0.3, style.far);
-  P(m, 'cyl', 0, y - 0.02, 0, R * 2 + 0.1, 0.1, R * 2 + 0.1, style.stone[3]!);
-  for (let k = 0, n = Math.max(6, Math.round(R * 6)); k < n; k++) {
-    const g = mul(m, RY((k / n) * 6.283)),
-      wide = (6.283 * R) / n;
-    P(g, 'block', 0, y - 0.12, R + 0.04, wide * 0.55, 0.26, 0.3, any(style.stone), 0, 0.25);
-    P(g, 'block', 0, y + 0.18, R + 0.06, wide + 0.02, 0.36, 0.26, any(style.stone));
-    P(g, 'block', 0, y + 0.55, R + 0.06, wide * 0.55, 0.42, 0.28, any(style.stone));
-  }
-}
 /** A long banner hanging down a wall */
 function banner(m: Matrix4, x: number, y: number, z: number, h: number, color: string) {
   P(m, 'box', x, y, z + 0.03, 0.62, 0.06, 0.06, WOOD);
@@ -256,22 +244,23 @@ function turret(c: Corner, i: number, seed: number) {
     P(m, 'cyl', 0, c.top + 0.05, 0, 1.26, 0.1, 1.26, now.style.stone[2]!);
     return;
   }
-  const top = c.top + 1.1,
-    a0 = spot(860, i)() * 6,
-    open = [0, 1, 2].map((k): [number, number, number, number] => [a0 + k * 2.094, top - 1.2, 0.5, 0.8]);
-  drum(m, TOWER, c.low - 0.4, top, now.lod ? [] : open);
-  for (const [a, y] of open) D.windowAt(mul(m, RY(a), T(0, 0, TOWER)), 0, y, 0.3, 0.6);
-  ringOfTeeth(m, TOWER, top);
-  if ((i + seed) % 2 === 0) {
-    const y = top + 0.75;
-    if (!now.lod)
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * 6.283;
-        P(m, 'stone', Math.sin(a) * TOWER * 0.85, top + 0.4, Math.cos(a) * TOWER * 0.85, 0.13, 0.9, 0.13, WOOD);
-      }
-    spire(m, TOWER + 0.35, y, 2.5);
-    flag(m, y + 2.5);
-  } else flag(m, top);
+  // square and plain, like the other parts of a castle
+  const { style, lod } = now,
+    g = mul(m, RY(c.a)),
+    top = c.top + 1.5,
+    low = c.low - 0.4,
+    w = TOWER * 2;
+  P(g, 'box', 0, (low + top) / 2, 0, w, top - low, w, lod ? style.far : style.mortar);
+  P(g, 'block', 0, top + 0.03, 0, w + 0.1, 0.12, w + 0.1, style.stone[2]!);
+  for (const f of faces(g, w, w)) {
+    teeth(f.m, -w / 2, w / 2, top + 0.06, -0.02);
+    D.windowAt(f.m, 0, c.top + 0.72, 0.26, 0.6);
+    if (lod) continue;
+    stones(f.m, -w / 2, w / 2, low, top, 0, (u) => ground(f.m, u, 0), 860 + i * 4 + f.s);
+    for (let y = low + 0.2, k = f.s; y < top - 0.2; y += 0.4, k++)
+      P(f.m, 'block', w / 2 - 0.16, y, -0.14, k % 2 ? 0.5 : 0.36, 0.37, 0.5, any(style.stone));
+  }
+  if ((i + seed) % 2 === 0) flag(m, top);
 }
 
 /** Sharpened logs side by side */

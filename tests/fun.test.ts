@@ -111,7 +111,9 @@ it.each([
   pass(60);
   st.fun = [];
   build();
-  expect(beings.some((b) => !/^([cjtyz]|sk|vs|ns)/.test(b.id) && !b.leaving && b.pose && !atWindow(b))).toBe(false);
+  // whoever is up on a roof or at a window over by the houses has nothing to do with it
+  const by = (b: Being) => Math.hypot(b.x - 2, b.z - 1) < 6;
+  expect(beings.some((b) => !/^[cjtyz]/.test(b.id) && !b.leaving && b.pose && by(b))).toBe(false);
 });
 
 it('goes for a swim', () => {

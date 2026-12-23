@@ -179,7 +179,7 @@ function fly(who: Being, dt: number, on: boolean) {
   let k = kites.get(who.id);
   if (!k) {
     if (!on) return;
-    const [one, two] = DYES[who.s % DYES.length]!,
+    const [one, two] = DYES[Math.abs(who.s) % DYES.length]!,
       still = () => ({ x: who.x, y: groundAt(who.x, who.z), z: who.z });
     k = {
       b: toy('kite', who.x, who.z, one, 1.6, still, two),
