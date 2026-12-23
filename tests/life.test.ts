@@ -31,6 +31,7 @@ import { beside, fort } from '../src/world/fort';
 import { clear, doors, fenced, floorAt, route, toWall } from '../src/world/roads';
 import { section, sidesBy } from '../src/generators/section';
 import { seats } from '../src/generators/inside';
+import { bedsIn } from '../src/life/census';
 import { indoors } from '../src/life/indoors';
 import { run } from '../src/state';
 
@@ -210,7 +211,8 @@ describe('people', () => {
     let wrong = 0,
       steps = 0;
     pass(300, () => {
-      for (const b of people().filter(out)) {
+      // those who lean out of a window are half inside
+      for (const b of people().filter((q) => out(q) && !q.pose)) {
         steps++;
         if (st.houses.some((h) => !plans.get(h.s)!.pass && toWall(h, b.x, b.z) < -0.6)) wrong++;
         if (samp(W, b.x, b.z) - samp(H, b.x, b.z) > 0.12 && Math.abs(b.z - 4.5) > 2.5) wrong++;
@@ -434,7 +436,12 @@ describe('a house cut open', () => {
         build();
         pass(20);
         expect(seats.length).toBeGreaterThan(0);
-        expect(indoors.filter((b) => b.here > 0.9).length).toBeGreaterThan(0);
+        // whoever lives there comes home soon. Nobody lives in a barn without land, and nobody is made up.
+        if (bedsIn(h)) {
+          let seen = 0;
+          for (let i = 0; i < 12 && !seen; i++, pass(10)) seen = indoors.filter((b) => b.here > 0.9).length;
+          expect(seen, `${u}`).toBeGreaterThan(0);
+        } else expect(indoors.filter((b) => b.id.startsWith('inx'))).toHaveLength(0);
         for (const b of indoors) expect(outside(h, b.x, b.z)).toBeLessThan(0.1);
         for (const b of Object.values(batches))
           for (let k = 0; k < b.count * 16; k++) if (!Number.isFinite(b.matrix[k])) throw new Error('broken part');

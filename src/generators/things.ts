@@ -95,6 +95,59 @@ const BUILD: Record<Thing['what'], (r: Rand) => void> = {
       put('glass', 0.2, 0.17, 0.1, 0.07, 0.09, 0.07, 0, 0.25, 0, 0, 0, BURNS);
     }
   },
+  // two posts, a little roof and a lot of old paper. It is read from +z.
+  board(r) {
+    for (const e of [-1, 1]) put('stone', e * 0.52, 0.72, 0, 0.1, 1.5, 0.1, '#7a5a40');
+    put('box', 0, 0.88, 0, 1.0, 0.72, 0.06, '#a5825c', 0.1);
+    for (const y of [0.52, 1.24]) put('box', 0, y, 0.01, 1.08, 0.07, 0.1, '#7a5a40', 0.15);
+    for (const e of [-1, 1]) put('box', 0, 1.5, e * 0.13, 1.3, 0.05, 0.36, '#b5654a', 0.2, e * 0.55);
+    for (let i = 0; i < 6; i++)
+      put(
+        'box',
+        -0.34 + (i % 3) * 0.33 + (r() - 0.5) * 0.07,
+        0.74 + (i > 2 ? 0.31 : 0) + (r() - 0.5) * 0.04,
+        0.036 + i * 0.002,
+        0.18 + r() * 0.08,
+        0.2 + r() * 0.07,
+        0.01,
+        pick(['#efe2c4', '#e4d3ae', '#f3ead2', '#d9c7a0'], r),
+        0.25 + i * 0.04,
+        0,
+        0,
+        (r() - 0.5) * 0.2,
+      );
+  },
+  // planks at the edge of the water, which lies towards +z
+  laundry() {
+    for (let i = 0; i < 4; i++)
+      put(
+        'box',
+        0,
+        0.07,
+        -0.25 + i * 0.27,
+        1.75,
+        0.06,
+        0.25,
+        ['#b08a5e', '#a37d52', '#b9946a', '#a8845a'][i]!,
+        i * 0.04,
+      );
+    for (const e of [-1, 1]) put('trunk', e * 0.75, -0.1, 0.55, 0.11, 0.6, 0.11, '#7d624a');
+    // a tub, a basket of linen, and boards to rub it on
+    put('cyl', -1.15, 0.2, -0.35, 0.56, 0.36, 0.56, '#9a7450', 0.1);
+    put('cyl', -1.15, 0.28, -0.35, 0.59, 0.05, 0.59, '#6d6f70', 0.12);
+    put('cyl', -1.15, 0.385, -0.35, 0.5, 0.01, 0.5, '#bcd7dc', 0.14);
+    put('cyl', 1.12, 0.14, -0.4, 0.46, 0.26, 0.46, '#c49a5e', 0.1);
+    for (const [x, z, c] of [
+      [1.05, -0.45, '#f3ead6'],
+      [1.2, -0.33, '#d99a86'],
+      [1.1, -0.28, '#c9d7dc'],
+    ] as const)
+      put('bud', x, 0.29, z, 0.26, 0.15, 0.24, c, 0.2);
+    for (const e of [-1, 1]) {
+      put('box', e * 0.42, 0.16, 0.58, 0.3, 0.03, 0.42, '#c6a478', 0.15, 0.35);
+      put('bud', e * 0.42, 0.2, 0.62, 0.2, 0.08, 0.16, e > 0 ? '#f3ead6' : '#9db8c4', 0.2);
+    }
+  },
   hay(r) {
     put('trunk', 0, 1.05, 0, 0.09, 2.3, 0.09, WOOD, 0.2);
     for (let k = 0; k < 4; k++)

@@ -3,7 +3,7 @@ import { clamp, hash, rng } from '../core/math';
 import { outside } from '../core/terrain';
 import type { House, Pt, Rand } from '../core/types';
 import { st } from '../core/village';
-import { CHAPEL, HOME } from '../core/uses';
+import { BARN, CHAPEL, HOME, KEEP, isPub } from '../core/uses';
 import {
   FIELD,
   GARDEN,
@@ -37,7 +37,9 @@ export interface Thing {
     | 'rack'
     | 'tent'
     | 'block'
-    | 'grave';
+    | 'grave'
+    | 'board'
+    | 'laundry';
   x: number;
   z: number;
   /** which way it faces */
@@ -96,6 +98,66 @@ const level = (x: number, z: number) =>
   dry(x, z) &&
   [0, 1, 2, 3, 4].every((k) => pathAt(x + Math.cos(k * 1.26) * 0.7, z + Math.sin(k * 1.26) * 0.7) < 20) &&
   Math.abs(samp(H, x + 0.5, z) - samp(H, x - 0.5, z)) + Math.abs(samp(H, x, z + 0.5) - samp(H, x, z - 0.5)) < 0.5;
+
+/** A board near a point, facing it, and clear of what stands at `not` */
+function board(cx: number, cz: number, say: Say, not?: Pt) {
+  for (let i = 0; i < 60; i++) {
+    const a = i * 2.4 + cx,
+      d = 1.9 + (i / 60) * 3.6,
+      [x, z] = [cx + Math.cos(a) * d, cz + Math.sin(a) * d];
+    if (not && Math.hypot(x - not[0], z - not[1]) < 1.7) continue;
+    // it is thin, so it can stand right at the edge of the road
+    if (!dry(x, z) || st.houses.some((h) => outside(h, x, z) < 0.7)) continue;
+    const [u, v] = [(cz - z) / d, (x - cx) / d];
+    if ([-0.6, 0, 0.6].some((k) => pathAt(x + u * k, z + v * k) > 30)) continue;
+    if (Math.abs(samp(H, x + u * 0.6, z + v * 0.6) - samp(H, x - u * 0.6, z - v * 0.6)) > 0.3) continue;
+    if (st.lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 1)) continue;
+    if (
+      st.trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 1) ||
+      st.fun.some((f) => Math.hypot(f.x - x, f.z - z) < 4)
+    )
+      continue;
+    return say({ things: [{ what: 'board', x, z, a: Math.atan2(cx - x, cz - z), s: Math.round(cx * 13 + cz * 71) }] });
+  }
+}
+/** Which houses speak for those around them, so that there is one of a thing for a whole neighbourhood */
+const elder = (h: House, reach: number, of: (o: House) => boolean) =>
+  !st.houses.some((o) => o !== h && of(o) && o.s < h.s && Math.hypot(o.x - h.x, o.z - h.z) < reach);
+const home = (h: House) => ![BARN, CHAPEL, KEEP].includes(h.u ?? h.t ?? 0);
+const LAKE = 20;
+/** Where one can kneel by the water: dry ground, with the water right in front */
+function bank(h: House): [x: number, z: number, a: number] | null {
+  const deep = (x: number, z: number) => Math.max(0, samp(W, x, z)) - samp(H, x, z);
+  for (let d = 3; d < LAKE; d += 0.8)
+    for (let k = 0; k < 20; k++) {
+      const b = k * 0.314 + hash(h.s, 6) * 6,
+        [x, z] = [h.x + Math.cos(b) * d, h.z + Math.sin(b) * d];
+      if (
+        deep(x, z) > -0.04 ||
+        deep(x, z) < -0.4 ||
+        [0, 1, 2, 3, 4, 5].some((q) => pathAt(x + Math.cos(q * 1.047) * 1.6, z + Math.sin(q * 1.047) * 1.6) > 20)
+      )
+        continue;
+      if (st.houses.some((o) => outside(o, x, z) < 1.4) || st.fun.some((f) => Math.hypot(f.x - x, f.z - z) < 5))
+        continue;
+      if (st.trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 1)) continue;
+      let best = 0,
+        turn = -1;
+      for (let e = 0; e < 16; e++) {
+        const a = e * 0.3927,
+          [u, v] = [Math.sin(a), Math.cos(a)],
+          at = (p: number, q: number) => deep(x + v * p + u * q, z - u * p + v * q);
+        // wet ahead, dry where the tub and the basket stand, and square to the water
+        const wetAt = Math.min(at(-0.6, 0.95), at(0, 0.95), at(0.6, 0.95)),
+          dryAt = -Math.max(at(-1.15, -0.4), at(1.12, -0.4), at(0, -1.1));
+        if (wetAt < 0.05 || dryAt < 0.02 || Math.abs(samp(H, x - u, z - v) - samp(H, x, z)) > 0.6) continue;
+        const good = Math.min(wetAt, dryAt);
+        if (good > best) [best, turn] = [good, a];
+      }
+      if (turn >= 0) return [x, z, turn];
+    }
+  return null;
+}
 
 export const RULES: Rule[] = [
   {
@@ -263,6 +325,9 @@ export const RULES: Rule[] = [
     of: 'crossing',
     when: (c) => st.houses.filter((h) => outside(h, c.x, c.z) < 9).length > 2,
     then(c, say, r) {
+      // where there are more than a few to read it, there is also a board with news
+      const news = (well?: Pt) =>
+        st.houses.filter((h) => outside(h, c.x, c.z) < 11).length > 3 && board(c.x, c.z, say, well);
       for (let i = 0, a = r() * 6; i < 24; i++, a += 0.79) {
         const d = 1.9 + Math.floor(i / 8) * 0.7,
           x = c.x + Math.cos(a) * d,
@@ -274,8 +339,35 @@ export const RULES: Rule[] = [
           0.5
         )
           continue;
-        return say({ things: [{ what: 'well', x, z, a, s: Math.round(c.x * 10 + c.z * 77) }] });
+        say({ things: [{ what: 'well', x, z, a, s: Math.round(c.x * 10 + c.z * 77) }] });
+        news([x, z]);
+        return;
       }
+      news();
+    },
+  },
+  {
+    // in a village without a crossing the board stands by the tavern
+    of: 'house',
+    when: (h) => isPub(h.u ?? h.t ?? 0) && elder(h, 26, (o) => isPub(o.u ?? o.t ?? 0)),
+    then(h, say, r, { crossings }) {
+      if (
+        crossings.some(
+          (c) => outside(h, c.x, c.z) < 26 && st.houses.filter((o) => outside(o, c.x, c.z) < 11).length > 3,
+        )
+      )
+        return;
+      const d = Math.max(h.w, h.d) / 2 + 1.2;
+      board(h.x + Math.sin(h.a) * d, h.z + Math.cos(h.a) * d, say);
+    },
+  },
+  {
+    // where people live close to water they wash their clothes in it
+    of: 'house',
+    when: (h) => !h.r && home(h) && elder(h, 24, home),
+    then(h, say) {
+      const at = bank(h);
+      if (at) say({ things: [{ what: 'laundry', x: at[0], z: at[1], a: at[2], s: h.s, born: h.born }] });
     },
   },
 ];

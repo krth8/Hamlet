@@ -73,6 +73,7 @@ const LOW: Partial<Record<Look | 'kit', number>> = {
   rabbit: 0.04,
   dog: 0.13,
   cat: 0.08,
+  stork: 0.2,
   cow: 0.32,
   cob: 0.36,
   pig: 0.09,
@@ -132,11 +133,29 @@ const THINGS = new Set<Shape>([
     'bell',
     'posy',
     'wash',
+    'petals',
+    'soot',
+    'nest',
+    'sheet',
+    'hoop',
   ]),
   /** the only things with a shadow */
   SHADED = new Set<Look>(['snowman', 'cart', 'plough', 'fir', 'oak']),
   /** too small or too far up to be seen from as far as a swing or a fire */
-  LITTLE = new Set<Look>(['arrow', 'ball', 'snowman', 'kite', 'string', 'trout', 'posy', 'wash']),
+  LITTLE = new Set<Look>([
+    'arrow',
+    'ball',
+    'snowman',
+    'kite',
+    'string',
+    'trout',
+    'posy',
+    'wash',
+    'petals',
+    'soot',
+    'sheet',
+    'hoop',
+  ]),
   ANIMALS = new Set<Shape>([
     'dog',
     'cat',
@@ -149,6 +168,7 @@ const THINGS = new Set<Shape>([
     'rabbit',
     'bird',
     'moth',
+    'stork',
     'cow',
     'cob',
     'pig',
@@ -273,7 +293,7 @@ const moving = (look: Shape) => () => {
     person = !ANIMALS.has(look),
     afoot = person && look !== 'rider',
     hoofed = CALM[look] !== undefined,
-    winged = look === 'bird' || look === 'moth' || look === 'hen' || look === 'duck',
+    winged = look === 'bird' || look === 'moth' || look === 'hen' || look === 'duck' || look === 'stork',
     isLeg = limb.equal(LEG).or(limb.equal(OTHER)).toVar(),
     isArm = limb.greaterThan(HEAD).and(limb.lessThan(WING)).or(limb.greaterThanEqual(HELD)).toVar(),
     right = limb.equal(ARM).or(limb.equal(TOOL)).or(limb.equal(HELD)).or(limb.greaterThanEqual(USED)).toVar(),
@@ -314,7 +334,7 @@ const moving = (look: Shape) => () => {
     If(act.equal(13), () => be.assign(sin(t.mul(6)).mul(e).mul(0.4)));
     If(act.equal(14), () => be.subAssign(e.mul(0.16).mul(busy)));
     // on their knees
-    If(is('weed'), () => {
+    If(is('weed', 'scrub'), () => {
       be.assign(busy.mul(-1.15));
       beyond.assign(busy.mul(1.75));
     });
@@ -350,6 +370,14 @@ const moving = (look: Shape) => () => {
       doing('light', 0.3);
       doing('pray', 0.42);
       doing('read', 0.36);
+      doing('scrub', 0.2);
+      // the bill goes up and back, and claps
+      doing(
+        'clatter',
+        sin(t.mul(34))
+          .mul(0.07)
+          .sub(ss(-0.4, 0.8, sin(t.mul(2.2))).mul(1.5)),
+      );
       // looks about now and then
       const about = (k: number) => ss(0.55, 0.8, sin(t.mul(0.47).add(k)));
       aside.assign(
@@ -516,6 +544,8 @@ const moving = (look: Shape) => () => {
       doing('steer', 0.8);
       doing('pray', 1.2);
       doing('read', 1.05);
+      doing('scrub', sin(t.mul(6)).mul(0.4).add(1));
+      doing('plunge', sin(t.mul(3.4)).mul(0.5).add(1.75));
       doing('row', cos(T0.mul(ROW)).mul(-0.42).add(1.3));
       doing('light', select(right, 1.4, 0.2));
       // at a show
@@ -595,6 +625,7 @@ const moving = (look: Shape) => () => {
             'light',
             'scoop',
             'read',
+            'plunge',
           ),
           busy.oneMinus(),
           1,
@@ -650,6 +681,8 @@ const moving = (look: Shape) => () => {
   if (afoot) {
     leans('reap', sin(t.mul(2.7)).mul(0.06).add(0.72));
     leans('weed', 0.62);
+    leans('scrub', sin(t.mul(6)).mul(0.12).add(0.62));
+    leans('plunge', sin(t.mul(3.4)).mul(0.1).add(0.12));
     leans('sow', 0.08);
     leans('water', 0.2);
     leans('draw', sin(t.mul(3.6)).mul(0.08).add(0.25));
@@ -749,7 +782,7 @@ const moving = (look: Shape) => () => {
   });
   If(sits, () => q.y.subAssign(busy.mul(0.1)));
   if (afoot) {
-    If(is('weed'), () => q.y.subAssign(busy.mul(0.13)));
+    If(is('weed', 'scrub'), () => q.y.subAssign(busy.mul(0.13)));
     If(is('cheer'), () =>
       q.y.addAssign(
         abs(sin(t.mul(6)))
@@ -816,6 +849,7 @@ const CALM: Partial<Record<Shape, [number, number]>> = {
 const HOP: Partial<Record<Shape, number>> = {
     rabbit: 0.11,
     bird: 0,
+    stork: 0.01,
     moth: 0,
     horse: 0.014,
     rider: 0.014,
@@ -833,6 +867,7 @@ const HOP: Partial<Record<Shape, number>> = {
     cow: 1.15,
     goat: 1.4,
     pig: 0.6,
+    stork: 1.7,
   };
 
 const CAP = touch ? 90 : 240;
@@ -1005,6 +1040,7 @@ const SMALL = new Set<Look>([
     plough: [0.4, 1.1],
     bird: [0.3, 0.3],
     moth: [0.12, 0.12],
+    stork: [0.4, 0.6],
   };
 const FAR = touch ? 80 : 120,
   /** what is held is too small to be seen from any further away */
@@ -1035,10 +1071,11 @@ export function drawCreatures() {
     const away = Math.hypot(b.x - cam.position.x, groundAt(b.x, b.z) - cam.position.y, b.z - cam.position.z);
     const far = farOf(b.look);
     if (away > far) continue;
-    ball.center.set(b.x, groundAt(b.x, b.z) + 0.8 + (b.up ?? 0), b.z);
+    // they may be up on a roof or in a window
+    const pose = b.pose?.(b, U.t.value);
+    ball.center.set(b.x, (pose?.y ?? groundAt(b.x, b.z)) + 0.8 + (b.up ?? 0), b.z);
     if (!view.intersectsSphere(ball)) continue;
-    const pose = b.pose?.(b, U.t.value),
-      swims = b.look === 'duck',
+    const swims = b.look === 'duck',
       y = pose
         ? pose.y
         : swims

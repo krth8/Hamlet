@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { CRANE, SEESAW, SWINGS } from '../core/fun';
 import { hash } from '../core/math';
-import { TIERS } from '../life/toys';
+import { HOOP, TIERS } from '../life/toys';
 import { KITS, type Kit, type Look } from '../life/being';
 
 /**
@@ -1101,6 +1101,8 @@ interface Fowl {
   /** how far wings that can fly reach */
   span?: number;
   lift?: number;
+  /** a bill as long as that of a stork */
+  spear?: boolean;
 }
 function fowl(o: Fowl): Figure {
   const f = new Figure(0.004),
@@ -1146,7 +1148,12 @@ function fowl(o: Fowl): Figure {
     lie(
       [
         [nz + r * 0.7, r * (o.bill ? 0.55 : 0.38), r * 0.32, ny - r * 0.05],
-        [nz + r * (o.bill ? 1.9 : 1.6), r * (o.bill ? 0.5 : 0.05), r * (o.bill ? 0.12 : 0.05), ny - r * 0.15],
+        [
+          nz + r * (o.spear ? 5 : o.bill ? 1.9 : 1.6),
+          r * (o.bill ? 0.5 : 0.05),
+          r * (o.bill ? 0.12 : 0.05),
+          ny - r * 0.15,
+        ],
       ],
       4,
     ),
@@ -1502,6 +1509,197 @@ function priest() {
     );
     f.add(box(e * 0.065, 0.27, 0.238, 0.03, 0.06, 0.02), '#c99b45');
   }
+  return f;
+}
+/** In white down to the feet, with flowers in the hair and in the hands */
+function bride() {
+  const f = person(GROWN, { coat: '#f8f2e6', hat: 'none', long: true, hair: '#8a5a38', cape: true }),
+    [low, high, w] = GROWN.head,
+    head: Joint = [HEAD, low, 0];
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * 6.283,
+      [x, z] = [Math.sin(a) * w * 1.08, Math.cos(a) * w * 1.02 - 0.02],
+      y = low + high * 0.86;
+    f.add(
+      up(
+        [
+          [y - 0.025, 0.02, 0.02, x, z],
+          [y + 0.01, 0.042, 0.042, x, z],
+          [y + 0.04, 0.02, 0.02, x, z],
+        ],
+        5,
+      ),
+      ['#f0a9b8', '#fdf6e8', '#f3cf6b'][i % 3]!,
+      head,
+    );
+  }
+  f.add(
+    plate(
+      [
+        [w * 0.8, low + high * 0.95, -w * 0.75],
+        [-w * 0.8, low + high * 0.95, -w * 0.75],
+        [-w * 1.5, low - 0.42, -w * 1.75],
+        [w * 1.5, low - 0.42, -w * 1.75],
+      ],
+      0.008,
+    ),
+    '#fffaf0',
+    head,
+  );
+  return f;
+}
+function groom() {
+  const f = person(GROWN, { coat: '#3f5f7d', sleeve: '#f3ead6', hat: 'feather', cape: false, legs: '#4c4038' });
+  // a flower for the day
+  f.add(
+    up(
+      [
+        [0.64, 0.02, 0.02, 0.09, 0.135],
+        [0.66, 0.042, 0.03, 0.09, 0.15],
+        [0.69, 0.02, 0.02, 0.09, 0.14],
+      ],
+      5,
+    ),
+    '#f0a9b8',
+  );
+  return f;
+}
+/** All in black, with a tall hat and a coil of rope over the shoulder */
+function sweep() {
+  const f = person(GROWN, { coat: 1, hat: 'none', hair: '#3a302a', legs: '#2f2c2d' }),
+    [low, high, w] = GROWN.head,
+    head: Joint = [HEAD, low, 0],
+    y = low + high * 0.84;
+  f.add(
+    up(
+      [
+        [y, w * 1.6],
+        [y + 0.025, w * 1.6],
+        [y + 0.03, w * 0.98],
+        [y + 0.27, w * 1.06],
+      ],
+      7,
+    ),
+    2,
+    head,
+  );
+  f.add(
+    up(
+      [
+        [y + 0.03, w * 1.03],
+        [y + 0.075, w * 1.04],
+      ],
+      7,
+    ),
+    '#8d3f35',
+    head,
+  );
+  f.add(rod([-0.17, 0.72, 0.1], [0.17, 0.42, 0.13], 0.028), '#c2a273');
+  f.add(rod([-0.17, 0.72, -0.1], [0.17, 0.42, -0.12], 0.028), '#c2a273');
+  return f;
+}
+/** A handful in the air */
+function petals() {
+  const f = new Figure(0);
+  for (let i = 0; i < 14; i++) {
+    const a = hash(i, 1) * 6.283,
+      d = hash(i, 2) * 0.3,
+      [x, y, z] = [Math.sin(a) * d, (hash(i, 3) - 0.5) * 0.4, Math.cos(a) * d],
+      t = hash(i, 4) * 3,
+      s = 0.024 + hash(i, 5) * 0.014;
+    f.add(
+      plate(
+        [
+          [x - s, y + Math.sin(t) * s, z - s],
+          [x + s, y - Math.sin(t) * s, z - s],
+          [x + s, y - Math.cos(t) * s, z + s],
+          [x - s, y + Math.cos(t) * s, z + s],
+        ],
+        0.003,
+      ),
+      i % 4 ? 1 : '#fff6ea',
+    );
+  }
+  return f;
+}
+function soot() {
+  const f = new Figure(0.03);
+  for (const [x, y, z, w] of [
+    [0, 0, 0, 0.2],
+    [0.16, 0.08, 0.05, 0.13],
+    [-0.12, 0.12, -0.08, 0.14],
+    [0.02, 0.2, 0.06, 0.1],
+  ] as const)
+    f.add(
+      up([
+        [y - w, w * 0.4, w * 0.4, x, z],
+        [y - w * 0.3, w, w, x, z],
+        [y + w * 0.4, w * 0.9, w * 0.9, x, z],
+        [y + w, w * 0.35, w * 0.35, x, z],
+      ]),
+      1,
+    );
+  return f;
+}
+/** Sticks, more or less in a ring, on top of a ridge */
+function nest() {
+  const f = new Figure(0.012);
+  f.add(
+    up(
+      [
+        [-0.12, 0.2],
+        [0.05, 0.36],
+        [0.16, 0.4],
+        [0.17, 0.27],
+      ],
+      9,
+    ),
+    '#8a6c49',
+  );
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4,
+      d = 0.33 + hash(i, 6) * 0.08,
+      y = 0.02 + hash(i, 7) * 0.16,
+      l = 0.2 + hash(i, 8) * 0.14,
+      t = a + 1.57 + (hash(i, 9) - 0.5) * 0.7;
+    f.add(
+      rod(
+        [Math.sin(a) * d - Math.sin(t) * l, y, Math.cos(a) * d - Math.cos(t) * l],
+        [Math.sin(a) * d + Math.sin(t) * l, y + (hash(i, 3) - 0.4) * 0.12, Math.cos(a) * d + Math.cos(t) * l],
+        0.014,
+        0.009,
+        3,
+      ),
+      ['#7a5d3e', '#a08055', '#6b5238', '#b99a68'][i % 4]!,
+    );
+  }
+  return f;
+}
+/** With a seal, on the board in generators/things */
+function sheet() {
+  const f = new Figure(0);
+  f.add(box(0.02, 0.92, 0, 0.32, 0.44, 0.012), 1);
+  for (let i = 0; i < 5; i++)
+    f.add(box(0.02 - (i === 4 ? 0.05 : 0), 1.05 - i * 0.055, 0.009, i === 4 ? 0.12 : 0.23, 0.014, 0.006), '#6a5846');
+  f.add(
+    up(
+      [
+        [0.72, 0.02, 0.008, 0.1, 0.014],
+        [0.755, 0.04, 0.012, 0.1, 0.014],
+        [0.79, 0.02, 0.008, 0.1, 0.014],
+      ],
+      6,
+    ),
+    2,
+  );
+  return f;
+}
+/** Off a barrel. It rolls along z. */
+function hoop() {
+  const f = new Figure(0),
+    n = 12,
+    at = (i: number): Corner => [0, Math.cos((i / n) * 6.2832) * HOOP, Math.sin((i / n) * 6.2832) * HOOP];
+  for (let i = 0; i < n; i++) f.add(rod(at(i), at(i + 1), 0.016, 0.016, 4), i % 4 ? 1 : '#cfa574');
   return f;
 }
 /** Hangs from its yoke, one unit wide */
@@ -2127,6 +2325,30 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   smith: () =>
     person(STOUT, { coat: 1, hat: 'none', beard: true, hair: '#8c4a2e', apron: '#6b4731', legs: '#4c4038' }).done(),
   priest: () => priest().done(),
+  bride: () => bride().done(),
+  groom: () => groom().done(),
+  sweep: () => sweep().done(),
+  petals: () => petals().done(),
+  soot: () => soot().done(),
+  nest: () => nest().done(),
+  sheet: () => sheet().done(),
+  hoop: () => hoop().done(),
+  stork: () =>
+    fowl({
+      leg: 0.34,
+      y: 0.43,
+      w: 0.1,
+      h: 0.095,
+      l: 0.42,
+      head: 0.05,
+      neck: [0.27, 0.07, 0.05],
+      coat: 1,
+      wing: 2,
+      beak: 3,
+      span: 0.55,
+      lift: 0.3,
+      spear: true,
+    }).done(),
   bell: () => bell().done(),
   posy: () => posy().done(),
   wash: () => wash().done(),
@@ -2636,6 +2858,22 @@ const KIT: Record<Kit, (add: Add) => void> = {
         BODY,
       );
     }
+  },
+  // a round one of stiff wire, on a long rod
+  brush(add) {
+    add(rod(out(-1.5, -0.62), out(-1.5, 0.35), 0.012), '#5a4c40');
+    const [x, y, z] = out(-1.5, -0.64);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * 6.283;
+      add(
+        rod([x, y, z], [x + Math.cos(a) * 0.13, y + (i % 2 ? 0.05 : -0.03), z + Math.sin(a) * 0.13], 0.011, 0.006, 3),
+        '#3b3633',
+      );
+    }
+    add(rod([x, y - 0.04, z], [x, y + 0.05, z], 0.035, 0.03, 5), '#3b3633');
+  },
+  stick(add) {
+    add(rod(out(-0.5, -0.05), out(-0.5, 0.36), 0.012), STICK);
   },
   flowers(add) {
     for (let i = 0; i < 7; i++) {

@@ -1,10 +1,11 @@
 import { outside } from '../core/terrain';
 import { rng } from '../core/math';
-import { CHAPEL, KEEP, PUB } from '../core/uses';
+import { INN, KEEP, PUB } from '../core/uses';
 import { plans } from '../generators/build';
 import { seats, type Seat } from '../generators/inside';
 import { section } from '../generators/section';
 import { run } from '../state';
+import { callHome } from './people';
 import { being, give, live, type Being, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
 
@@ -13,7 +14,8 @@ export let indoors: Being[] = [];
 const r = Math.random;
 const place = new Map<string, Seat>();
 let known: Seat[] = [],
-  where = -1;
+  where = -1,
+  due = 0;
 
 const beast = (b: Being) => b.look === 'sheep';
 /** A place nobody has, on the same floor for those who are there already */
@@ -76,7 +78,8 @@ export function stepIndoors(all: Being[], dt: number) {
     }
   // never quite empty
   const people = seats.filter((s) => !s.beast).length,
-    want = Math.min(Math.ceil(people * 0.6), p.use === PUB || p.use === CHAPEL || p.use === KEEP ? 5 : 2),
+    // in a castle or a tavern there is always someone. In a home it is those who live there, and they may well be out.
+    want = Math.min(Math.ceil(people * 0.6), p.use === PUB || p.use === INN || p.use === KEEP ? 4 : 0),
     q = rng(h.s + indoors.length * 7),
     pick = (l: string[]) => l[Math.floor(q() * l.length)]!;
   const add = (o: Parameters<typeof enter>[0]) => {
@@ -84,6 +87,10 @@ export function stepIndoors(all: Being[], dt: number) {
     if (b) indoors.push(b);
     return !!b;
   };
+  if (!here.length && (due -= dt) <= 0) {
+    due = 1;
+    callHome(h.s);
+  }
   let count = indoors.filter((b) => !b.leaving && !beast(b)).length;
   for (let i = 0; i < 6 && count < want; i++) {
     const id = 'inx' + i;

@@ -9,6 +9,7 @@ import { section } from '../generators/section';
 import { clear, doors, joined, route, spot, type Spot } from '../world/roads';
 import type { Thing } from '../world/rules';
 import { run } from '../state';
+import { marry, turn, type Feast } from './wedding';
 import { being, give, type Being, type Task } from './being';
 import type { Chore } from './chores';
 
@@ -28,9 +29,13 @@ interface Parish {
   since: number;
   /** how far the bell swings, 0 to 1 */
   swing: number;
+  /** two who marry this time */
+  feast?: Feast | null;
 }
 const r = Math.random,
   SPEED = 3.4,
+  /** how many of the services are weddings */
+  WED = 0.4,
   LONG = { call: 42, leave: 16 };
 let parishes: Parish[] = [],
   posies: { b: Being; left: number }[] = [],
@@ -100,6 +105,8 @@ function next(b: Being): Task {
 }
 function begin(o: Parish, phase: Parish['phase'], left: number) {
   Object.assign(o, { phase, left, since: 0 });
+  if (phase === 'call') o.feast = r() < WED ? marry(o.h.s, o.door) : null;
+  else if (o.feast && phase !== 'rest') turn(o.feast, phase === 'mass' ? 'mass' : 'out');
   // a prayer can wait, but not the whole village
   if (!o.priest.halt) give(o.priest, next(o.priest));
 }
@@ -190,7 +197,7 @@ export function stepChurch(all: Being[], dt: number) {
       else if (o.phase === 'mass') begin(o, 'leave', LONG.leave);
       else begin(o, 'rest', 170 + r() * 130);
     }
-    const rings = o.phase === 'call' && o.left > 5;
+    const rings = (o.phase === 'call' && o.left > 5) || (o.phase === 'leave' && !!o.feast);
     o.swing = Math.max(0, Math.min(1, o.swing + (rings ? dt / 2.5 : -dt / 5)));
     if (o.bell) o.bell.inside = section.h === o.h;
     // the clapper strikes at the end of each swing
@@ -203,12 +210,20 @@ export function stepChurch(all: Being[], dt: number) {
   all.push(...fresh);
   fresh = [];
 }
+/** For whoever comes to look: the next service is about to begin */
+export function hasten(s: number) {
+  const o = parishes.find((p) => p.h.s === s);
+  if (o?.phase === 'rest') o.left = 0;
+}
+export const chapels = (): ReadonlySet<number> => new Set(parishes.map((p) => p.h.s));
 /** Where the bell calls now, if that is not far, and how long one stays there */
 export function called(from: Spot, home: Spot) {
   const o = parishes.find(
     (p) =>
       p.phase === 'call' &&
       p.left > 7 &&
+      // those who are asked to a wedding know it already
+      !p.feast &&
       p.h !== home.h &&
       Math.hypot(p.h.x - from.x, p.h.z - from.z) < 42 &&
       joined(p.door, from),

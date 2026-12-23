@@ -132,6 +132,28 @@ function roll(who: Being, dt: number) {
   Object.assign(q.b, { x: who.x, z: who.z, size: q.big / 0.055 });
 }
 
+/* ---- hoops ---- */
+/** Known to render/figures */
+export const HOOP = 0.25;
+const hoops = new Map<string, { b: Being; way: number }>();
+/** It runs ahead of the stick, and wobbles */
+function bowl(who: Being, dt: number) {
+  let q = hoops.get(who.id);
+  if (!q) {
+    const own = { b: null! as Being, way: 0 };
+    own.b = toy('hoop', who.x, who.z, '#a9794a', 1, () => {
+      const far = 0.5 + Math.sin(own.way * 0.7) * 0.06,
+        side = 0.1 + Math.sin(own.way * 0.43) * 0.05,
+        x = who.x + Math.sin(who.a) * far - Math.cos(who.a) * side,
+        z = who.z + Math.cos(who.a) * far + Math.sin(who.a) * side;
+      return { x, y: groundAt(x, z) + HOOP, z, a: who.a + Math.sin(own.way * 0.9) * 0.12, pitch: own.way };
+    });
+    hoops.set(who.id, (q = own));
+  }
+  q.way += (who.v * dt) / HOOP;
+  Object.assign(q.b, { x: who.x, z: who.z });
+}
+
 /* ---- kites ---- */
 /** Where the wind goes, the same way as the rain and the snow */
 const WIND: Pt = [0.94, 0.34],
@@ -214,6 +236,7 @@ export function forgetToys() {
   men = [];
   flying = [];
   rolled.clear();
+  hoops.clear();
   kites.clear();
 }
 export function stepToys(all: Being[], dt: number) {
@@ -221,6 +244,9 @@ export function stepToys(all: Being[], dt: number) {
   for (const b of all) {
     if (b.act === 'roll' && b.route.length && !b.halt && out(b)) {
       roll(b, dt);
+      who.set(b.id, b);
+    } else if (b.act === 'hoop' && out(b)) {
+      bowl(b, dt);
       who.set(b.id, b);
     } else if (b.act === 'fly' && !b.route.length && out(b)) {
       fly(b, dt, true);
@@ -235,6 +261,11 @@ export function stepToys(all: Being[], dt: number) {
     if (!who.has(id)) {
       q.b.leaving = true;
       rolled.delete(id);
+    }
+  for (const [id, q] of hoops)
+    if (!who.has(id)) {
+      q.b.leaving = true;
+      hoops.delete(id);
     }
   if (kites.size) for (const b of all) if (kites.has(b.id) && !who.has(b.id)) fly(b, dt, false);
   for (const [id, k] of kites)

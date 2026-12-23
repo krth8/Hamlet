@@ -61,7 +61,7 @@ let carts: Cart[] = [],
   count = 0;
 
 /** Where a road leads out of the village, or else just out of sight */
-function edge(to: Spot): Spot | null {
+export function edge(to: Spot): Spot | null {
   const ends = st.paths
     .flatMap((f) => [f.p[0]!, f.p[f.p.length - 1]!])
     .filter(([x, z]) => !wet(x, z) && !st.houses.some((h) => outside(h, x, z) < 5))

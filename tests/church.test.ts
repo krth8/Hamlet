@@ -151,14 +151,15 @@ describe('washing', () => {
     let out = 0,
       most = 0,
       home = 0;
+    const was = new Map(washing().map((o) => [o, o.out]));
     pass(600, () => {
       for (const o of washing()) {
         const n = o.wash.filter((b) => !b.inside).length;
         most = Math.max(most, n);
-        if (o.way && o.out > 0.1) {
-          out++;
-          expect(o.who[0]).not.toBeNull();
-        }
+        if (o.way && o.out > 0.1 && o.who[0]) out++;
+        // it does not move by itself, and whoever pulls lives there
+        if (o.out !== was.get(o)) expect(o.who[0]?.b.id).toMatch(new RegExp(`^p${o.hs[0]}_`));
+        was.set(o, o.out);
         if (!o.out && !o.way) home++;
       }
     });

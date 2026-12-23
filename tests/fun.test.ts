@@ -1,3 +1,5 @@
+import type { Being } from '../src/life/being';
+import { leaners } from '../src/life/sill';
 import { beforeEach, expect, it } from 'vitest';
 import { ARCHERY, CAMP, JETTY, MAYPOLE, PICNIC, PLAYGROUND, STAGE, from, moor, planks } from '../src/core/fun';
 import { H, W, samp } from '../src/core/grid';
@@ -87,6 +89,7 @@ it('puts jetties out from the shore', () => {
   expect(floorAt(x, z)).toBeCloseTo(planks(f), 1);
 });
 
+const atWindow = (b: Being) => b.look === 'cat' || leaners().some((l) => l.b === b);
 it.each([
   [PLAYGROUND, ['swing', 'sit']],
   [PICNIC, ['lounge']],
@@ -104,11 +107,11 @@ it.each([
   // moved, and taken away, while they are at it
   st.fun[0]!.x = 2;
   build();
-  for (const b of beings) if (b.id[0] === 'p') expect(b.pose, b.id).toBeUndefined();
+  for (const b of beings) if (b.id[0] === 'p' && !atWindow(b)) expect(b.pose, b.id).toBeUndefined();
   pass(60);
   st.fun = [];
   build();
-  expect(beings.some((b) => !/^[jtyz]/.test(b.id) && !b.leaving && b.pose)).toBe(false);
+  expect(beings.some((b) => !/^([cjtyz]|sk|vs|ns)/.test(b.id) && !b.leaving && b.pose && !atWindow(b))).toBe(false);
 });
 
 it('goes for a swim', () => {

@@ -1,7 +1,7 @@
 import type { Matrix4 } from 'three/webgpu';
 import type { House } from '../core/types';
 import * as D from './details';
-import { panes } from './fittings';
+import { climbs, panes, perches } from './fittings';
 import { P, RY, T, any, begin, clear, faces, ground, mul, now, spot, type Face } from './kit';
 import { setBorn } from './parts';
 import type { Plan, Side } from './plan';
@@ -206,12 +206,12 @@ export function house(h: House, p: Plan, lod = 0) {
   panes.set(
     h.s,
     windows
-      .filter((o) => o.f && !holy)
+      .filter(() => !holy)
       .flatMap((o) => {
         const g = at(o.f)[o.s]!.m;
         if (!clear(g, o.u, o.y, 0.6)) return [];
         const e = mul(g, T(o.u, o.y, 0)).elements;
-        return [{ x: e[12]!, y: e[13]!, z: e[14]!, nx: e[8]!, nz: e[10]! }];
+        return [{ x: e[12]!, y: e[13]!, z: e[14]!, nx: e[8]!, nz: e[10]!, f: o.f, h: o.h, flowers: !!o.flowers }];
       }),
   );
   for (const o of windows) D.windowAt(at(o.f)[o.s]!.m, o.u, o.y, o.w, o.h, o);
@@ -265,6 +265,40 @@ export function house(h: House, p: Plan, lod = 0) {
     const [x, z, y] = p.chimney;
     if (!stack(m, p, x, z, top - 0.1, y))
       D.chimneyAt(m, x, z, top - (style.name === 'stone' && !p.hip ? 0.1 : -0.3), y);
+  }
+  climbs.delete(h.s);
+  perches.delete(h.s);
+  if (surface && !barn && !holy) {
+    const at3 = (u: number, y: number, v: number): [number, number, number] => {
+      const e = mul(rf, T(u, y, v)).elements;
+      return [e[12]!, e[13]!, e[14]!];
+    };
+    const c = p.chimney && p.shape !== 'oven' ? p.chimney : null,
+      e = c ? mul(rf.clone().invert(), m, T(c[0], 0, c[1])).elements : null,
+      [u, v] = e ? [e[12]!, e[14]!] : [-1, 0];
+    if (!p.hip && !p.wing?.tall) {
+      const [x, y, z] = at3((u > 0 ? -1 : 1) * (along / 2 - 0.2), surface(0) - 0.02, 0);
+      if (clear(rf, (u > 0 ? -1 : 1) * (along / 2 - 0.2), surface(0) + 0.4, 0)) perches.set(h.s, { x, y, z });
+    }
+    if (c && Math.abs(v) < reach - 0.8 && Math.abs(u) < along / 2 + 0.1)
+      for (const q of Math.abs(v) > 0.1 ? [Math.sign(v)] : [1, -1]) {
+        const side = q > 0 ? (p.ridge ? 1 : 0) : p.ridge ? 3 : 2,
+          out = Math.abs(v) + 0.55,
+          uu = Math.max(-along / 2 + 0.3, Math.min(along / 2 - 0.3, u));
+        if (
+          [p.lean, p.beside?.s, p.wing?.s, p.wheel?.s, p.gallery?.s, p.balcony].includes(side) ||
+          p.decks.includes(side)
+        )
+          continue;
+        if (p.dormers.some((o) => o.e === q && Math.abs(q * o.u - uu) < 0.95)) continue;
+        const ts = [0.97, 0.7, 0.4, 0].map((k) => out / reach + (0.97 - out / reach) * k).sort((a, b) => b - a),
+          path = ts.map((t) => at3(uu, surface(t) + 0.02, q * t * reach));
+        if (!ts.every((t) => clear(rf, uu, surface(t) + 0.6, q * t * reach))) continue;
+        const o = mul(rf, RY(q > 0 ? 0 : Math.PI)).elements,
+          k = mul(m, T(c[0], c[2] + 0.4, c[1])).elements;
+        climbs.set(h.s, { path, nx: o[8]!, nz: o[10]!, top: [k[12]!, k[13]!, k[14]!] });
+        break;
+      }
   }
   crown(p, rf, along, top);
   const ends = faces(under.m, W, K);

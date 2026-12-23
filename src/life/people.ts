@@ -1,5 +1,5 @@
 import { H, W, pathAt, samp } from '../core/grid';
-import { clamp, hash, pick, rng } from '../core/math';
+import { hash, pick, rng } from '../core/math';
 import { outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
@@ -19,7 +19,13 @@ import { farming, housework, rounds, type Chore, type Land } from './chores';
 import { CLOTH, HEADS, SKIN } from './dress';
 import { shade } from '../world/nature';
 import { PRODUCE, drop, lead, takeOut, tending, type Drive } from './herds';
+import { bedsIn, fields } from './census';
 import { called, mourning } from './church';
+import { comeTo } from './sill';
+import { wetClothes } from './washing';
+import { reading, news } from './post';
+import { panes } from '../generators/fittings';
+import { celebrate, type Feast } from './wedding';
 import { harness, plod, unharness, type Team } from './plough';
 import { FARM, buy, market, open, type Store } from './goods';
 import { workStores } from './work';
@@ -44,6 +50,8 @@ interface Person {
   drive?: Drive;
   /** out with a horse */
   team?: Team;
+  /** at a wedding, see life/wedding */
+  feast?: Feast;
   /** out to enjoy themselves */
   idling?: boolean;
   /** what they look like on foot */
@@ -61,6 +69,83 @@ interface Post extends Posts {
 }
 let trades: Post[] = [];
 const people = new Map<string, Person>();
+/** the same ones, by the house they live in */
+let families = new Map<number, Being[]>();
+/** A grown-up who is at home and has nothing to do */
+export function atHome(house: number): Being | null {
+  const free = (families.get(house) ?? []).filter((b) => {
+    const p = people.get(b.id);
+    return (
+      p &&
+      !p.child &&
+      !p.feast &&
+      !p.todo.length &&
+      !b.leaving &&
+      b.inside &&
+      !b.route.length &&
+      p.home.into &&
+      Math.hypot(b.x - p.home.into[0], b.z - p.home.into[1]) < 0.6
+    );
+  });
+  return free.length ? pick(free, r) : null;
+}
+/** Everyone who lives in the village, and whether they are free to do something else */
+export const residents = (): Being[] => [...families.values()].flat();
+export const homeOf = (b: Being): Spot | undefined => people.get(b.id)?.home;
+export const isChild = (b: Being) => !!people.get(b.id)?.child;
+export const isFree = (b: Being) => {
+  const p = people.get(b.id);
+  return (
+    !!p &&
+    !p.idling &&
+    !p.drive &&
+    !p.team &&
+    !p.game &&
+    !p.feast &&
+    !b.pose &&
+    !b.leaving &&
+    // not from the middle of a visit
+    (!b.inside || atDoor(b)) &&
+    b.look !== 'rider' &&
+    !p.horse?.b.inside
+  );
+};
+/** Whose door someone is right inside of */
+export const doorAt = (b: Being) => doors.find((d) => d.into && Math.hypot(d.into[0] - b.x, d.into[1] - b.z) < 0.6);
+/** Leave everything else for this */
+export function join(b: Being, f: Feast) {
+  const p = people.get(b.id)!;
+  p.feast = f;
+  p.todo = [];
+  if (b.halt) delete b.halt;
+  // not all of them in the same moment, since finding the way takes a while
+  give(b, { act: 'stand', inside: b.inside, time: 0.2 + f.guests.indexOf(b) * 0.4 + 0.4 });
+}
+/** Whoever is closest comes home, when someone wants to see how they live there */
+export function callHome(house: number) {
+  const list = (families.get(house) ?? []).filter((b) => !b.leaving);
+  // somebody is there, or on the way in
+  if (!list.length || list.some((b) => b.inside && atDoor(b))) return;
+  const far = (b: Being) => Math.hypot(b.x - people.get(b.id)!.home.x, b.z - people.get(b.id)!.home.z),
+    b = list.filter((o) => isFree(o) && out(o)).sort((m, n) => far(m) - far(n))[0],
+    home = b && people.get(b.id)!.home,
+    way = home && route(spot(b.x, b.z), home);
+  if (way) ask(b, [{ route: [...way, home.into!], inside: true, pace: 1.6, time: 25 }]);
+}
+/** Where they end up is their own home */
+const atDoor = (b: Being) => {
+  const { into } = people.get(b.id)!.home,
+    [x, z] = b.route[b.route.length - 1] ?? [b.x, b.z];
+  return !!into && Math.hypot(x - into[0], z - into[1]) < 0.6;
+};
+/** Do this, and then go home and carry on */
+export function ask(b: Being, tasks: Task[]) {
+  const p = people.get(b.id)!;
+  p.todo = [...tasks, { ...inside(p.home, 1 + r() * 5), from: p.home.into, route: [] }];
+  const t = p.todo.shift()!;
+  give(b, t);
+  return t;
+}
 /** where paths meet, and by the lamps */
 export let corners: Spot[] = [];
 /** where to stand at each well, and where its middle is */
@@ -154,13 +239,14 @@ function flee(all: Being[]) {
     const b = caught.pop()!,
       p = people.get(b.id);
     // riders are soon there anyway, and whoever is in the water is wet already
-    if (!p || !out(b) || p.drive || p.team || b.look === 'rider' || wet(b.x, b.z)) continue;
+    if (!p || !out(b) || p.drive || p.team || b.pose || b.look === 'rider' || wet(b.x, b.z)) continue;
     planning++;
     const tasks = shelter(b);
     if (!tasks) continue;
     if (p.idling) leave(b);
     p.idling = false;
     delete p.game;
+    delete p.feast;
     delete b.halt;
     p.todo = tasks;
     give(b, p.todo.shift()!);
@@ -258,6 +344,62 @@ const bring = (b: Being, p: Person, from: Spot, c: Chore | null) => c && go(b, p
     // the flowers stay behind
     if (tasks) tasks[tasks.length - 2]!.kit = undefined;
     return tasks;
+  },
+  /** down to the water with the dirty clothes. Those of the house are hung out afterwards. */
+  launder: Errand = (b, p, from) => {
+    const at =
+        run.winter || p.child
+          ? []
+          : about.filter((t) => t.what === 'laundry' && Math.hypot(t.x - from.x, t.z - from.z) < 32),
+      t = at.length ? pick(at, r) : null,
+      side = r() < 0.5 ? 0.42 : -0.42;
+    if (!t) return null;
+    const on = (u: number, v: number): Pt => [
+        t.x + Math.cos(t.a) * u + Math.sin(t.a) * v,
+        t.z - Math.sin(t.a) * u + Math.cos(t.a) * v,
+      ],
+      place = on(side, 0.12);
+    if (residents().some((o) => o !== b && o.act === 'scrub' && Math.hypot(o.x - place[0], o.z - place[1]) < 0.7))
+      return null;
+    const tasks = go(
+      b,
+      p,
+      spot(...on(side, -1)),
+      [
+        { route: [place], pace: 0.7, act: 'scrub', time: 16 + r() * 16, face: on(side, 2) },
+        { route: [on(side, -1)], kit: 'basket', time: 0.3 },
+      ],
+      from,
+      { kit: 'basket' },
+    );
+    if (tasks) tasks[tasks.length - 1] = { ...tasks[tasks.length - 1]!, hold: () => (wetClothes(p.home.h!.s), false) };
+    return tasks;
+  },
+  /** in the evening light or the morning, a little water for what grows under the window */
+  sprinkle = (b: Being, p: Person) => {
+    const l = (panes.get(p.home.h!.s) ?? []).filter((o) => o.flowers && o.f);
+    return l.length ? comeTo(pick(l, r), p.home.h!.s, 'water', 7 + r() * 5, 'can', b) : null;
+  },
+  /** what is new on the board */
+  gossip: Errand = (b, p, from) => bring(b, p, from, reading(p.home)),
+  /** a hoop from a barrel, around the village as fast as it goes */
+  trundle: Errand = (b, p, from) => {
+    if (run.winter) return null;
+    const near = [...corners, ...doors.map((d): Spot => ({ x: d.x, z: d.z, node: d.node }))].filter((c) => {
+        const d = Math.hypot(c.x - from.x, c.z - from.z);
+        return d > 5 && d < 24 && joined(c, from);
+      }),
+      tasks: Task[] = [];
+    let at = from;
+    for (let i = 0; i < 3 && near.length; i++) {
+      const c = pick(near, r),
+        w = c !== at && route(at, c);
+      if (!w) continue;
+      tasks.push({ route: w, pace: 2, act: 'hoop', kit: 'stick', time: 0.1, look: p.self });
+      at = c;
+    }
+    const back = tasks.length ? route(at, p.home) : null;
+    return back ? [...tasks, { route: back, pace: 2, act: 'hoop', kit: 'stick', time: 0.3 }, inside(p.home)] : null;
   },
   chores: Errand = (b, p, from) => (p.child ? null : bring(b, p, from, housework(p.home, about))),
   /** one of them goes around with a light on a pole */
@@ -456,6 +598,11 @@ function next(b: Being): Task {
     if (t) return { ...t, look: p.self };
     delete p.drive;
   }
+  if (p.feast && !p.todo.length) {
+    const t = celebrate(p.feast, b);
+    if (t) return { ...t, look: t.look ?? p.self };
+    delete p.feast;
+  }
   if (p.team && !p.todo.length) {
     const t = plod(p.team, b);
     if (t) return { ...t, look: p.self };
@@ -483,7 +630,8 @@ function next(b: Being): Task {
   }
   // they may be out on the grass without being quite there yet, so where they stand is what counts
   const near = [[p.home.x, p.home.z], p.home.into ?? []].some(([x = 1e9, z = 1e9]) => Math.hypot(x - b.x, z - b.z) < 1),
-    at = near ? p.home : spot(b.x, b.z, 26);
+    // or inside somewhere else, where the only way out is the door
+    at = near ? p.home : (b.inside && doorAt(b)) || spot(b.x, b.z, 26);
   // most are in bed at night, but a few are out with a lantern
   const free = anywhere();
   if (run.rain && !brave(b, p)) {
@@ -517,36 +665,44 @@ function next(b: Being): Task {
     first =
       day && r() < 0.6 && called(at, p.home)
         ? worship
-        : day && !p.child && r() < 0.07
-          ? mourn
-          : market.until > run.time + 10 && !night() && r() < 0.45
-            ? fair
-            : evening() && st.lamps.length && lit < clock && !p.child && !p.works
-              ? kindle
-              : free && r() < (night() ? 0.7 : p.child ? 0.6 : evening() ? 0.65 : 0.42)
-                ? relax
-                : p.child && !night() && r() < 0.75
-                  ? r() < 0.35 && !evening()
-                    ? kite
-                    : play
-                  : day && p.land.length && wish < 0.6
-                    ? toil
-                    : p.works && wish < (day ? 0.62 : evening() && isPub(p.works.use) ? 0.6 : 0.15)
-                      ? tend
-                      : !p.child && r() < (day ? 0.12 : 0.6)
-                        ? call(true)
-                        : day && r() < 0.4
-                          ? call(false)
-                          : wish < 0.68
-                            ? visit
-                            : wish < 0.77
-                              ? fetch
-                              : wish < 0.92
-                                ? chores
-                                : stroll;
+        : market.until > run.time + 10 && !night() && r() < 0.45
+          ? fair
+          : day && !p.child && r() < 0.07
+            ? mourn
+            : news.until > run.time + 8 && !night() && r() < 0.22
+              ? gossip
+              : day && !p.child && r() < 0.09
+                ? launder
+                : evening() && st.lamps.length && lit < clock && !p.child && !p.works
+                  ? kindle
+                  : free && r() < (night() ? 0.7 : p.child ? 0.6 : evening() ? 0.65 : 0.42)
+                    ? relax
+                    : p.child && !night() && r() < 0.75
+                      ? r() < 0.35 && !evening()
+                        ? kite
+                        : r() < 0.3
+                          ? trundle
+                          : play
+                      : day && p.land.length && wish < 0.6
+                        ? toil
+                        : p.works && wish < (day ? 0.62 : evening() && isPub(p.works.use) ? 0.6 : 0.15)
+                          ? tend
+                          : !p.child && r() < (day ? 0.12 : 0.6)
+                            ? call(true)
+                            : day && r() < 0.4
+                              ? call(false)
+                              : wish < 0.68
+                                ? visit
+                                : wish < 0.77
+                                  ? fetch
+                                  : wish < 0.92
+                                    ? chores
+                                    : stroll;
+  const l = day && near && b.inside && !p.child && !run.winter && r() < 0.12 ? sprinkle(b, p) : null;
+  if (l) return l.task;
   for (const e of [
     first,
-    p.child && first === kite ? play : first,
+    p.child && (first === kite || first === trundle) ? play : first,
     r() < 0.25 ? chores : visit,
     visit,
     stroll,
@@ -669,17 +825,14 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
     }),
     ...barns,
   ]);
+  fields.clear();
+  for (const [h, l] of farms) fields.set(h.s, l.length);
   const now: Being[] = [];
   for (const home of doors) {
     const h = home.h!,
-      kind = plans.get(h.s)!.kind,
       land = farms.get(h) ?? [],
-      n =
-        plans.get(h.s)!.use === CHAPEL
-          ? 0
-          : kind === 'barn' || kind === 'shed'
-            ? Math.min(3, land.length)
-            : clamp(Math.round((h.n * (h.r ? 8 : h.w * h.d)) / 12), 1, 4 + plans.get(h.s)!.grade),
+      // the priest has a life of their own, see church.ts
+      n = plans.get(h.s)!.use === CHAPEL ? 0 : bedsIn(h),
       place = trades.find((t) => t.h === h) ?? null,
       // a large one has more hands than one
       staff = place ? 1 + place.hands.length : 0;
@@ -717,7 +870,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
       if (mine.horse) now.push(mine.horse.b);
       if (was && p) {
         Object.assign(p, mine);
-        if (was.look !== 'rider' && !p.idling) was.look = self;
+        if (was.look !== 'rider' && !p.idling && !p.feast) was.look = self;
         const stuck = [[was.x, was.z] as Pt, ...was.route.slice(0, 12)].some(
           ([x, z]) => wet(x, z) || housesBy(x, z).some((o) => !plans.get(o.s)?.pass && toWall(o, x, z) < -0.35),
         );
@@ -765,6 +918,11 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
       give(b, { inside: true, time: 0.5 + i * 4 + q() * 9 });
       now.push(b);
     }
+  }
+  families = new Map();
+  for (const b of now) {
+    const h = people.get(b.id)?.home.h!.s;
+    if (h !== undefined) families.set(h, [...(families.get(h) ?? []), b]);
   }
   const ids = new Set(now.map((b) => b.id));
   for (const id of people.keys()) if (!ids.has(id)) people.delete(id);
@@ -870,7 +1028,11 @@ let clock = 0,
   due = 0;
 /** Not sitting down or in the middle of something */
 const free = (b: Being) =>
-  !b.pose && b.act !== 'dance' && b.act !== 'roll' && (b.route.length > 0 || b.act === 'stand' || b.act === 'talk');
+  !people.get(b.id)?.feast &&
+  !b.pose &&
+  b.act !== 'dance' &&
+  b.act !== 'roll' &&
+  (b.route.length > 0 || b.act === 'stand' || b.act === 'talk');
 const speak = (b: Being, what: Say, time = 1.8) => void (b.say = { what, time });
 /** People who come across one another stop for a chat, and riders shout at whoever is in their way */
 export function meet(all: Being[], dt: number) {

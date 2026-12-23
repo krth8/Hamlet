@@ -1,6 +1,7 @@
 import { hash, pick, rng } from '../core/math';
 import type { Pt } from '../core/types';
 import { plans } from '../generators/build';
+import { panes } from '../generators/fittings';
 import { clear, doors, route, spot } from '../world/roads';
 import { run, touch } from '../state';
 import { being, out, type Being, type Task } from './being';
@@ -8,7 +9,7 @@ import { being, out, type Being, type Task } from './being';
 const r = Math.random,
   MOST = touch ? 8 : 16;
 /** Where each belongs, and whom it goes with */
-const kept = new Map<string, { home: Pt; owner?: Being }>();
+const kept = new Map<string, { home: Pt; into?: Pt; house: number; owner?: Being }>();
 
 const about = (b: Being, [x, z]: Pt, reach: number): Pt | null => {
   for (let i = 0; i < 6; i++) {
@@ -48,9 +49,39 @@ function heel(b: Being): Task {
   }
   return linger(b);
 }
+/** From the doorstep to the sill of a window, by way of the stairs, and back again after a while */
+function perch(b: Being): Task | null {
+  const { home, into, house } = kept.get(b.id)!,
+    free = (panes.get(house) ?? []).filter((p) => !p.flowers && p.h > 0.6);
+  if (b.look !== 'cat' || !into || !free.length || Math.hypot(b.x - home[0], b.z - home[1]) > 5) return null;
+  const p = pick(free, r),
+    a = Math.atan2(p.nx, p.nz) + (r() < 0.5 ? 1.2 : -1.2),
+    at: Pt = [p.x + p.nx * 0.13, p.z + p.nz * 0.13],
+    way = clear([b.x, b.z], home) ? [home] : route(spot(b.x, b.z), spot(...home));
+  if (!way) return null;
+  later.set(b.id, [
+    {
+      from: at,
+      pose: () => ({ x: at[0], y: p.y - p.h / 2 + 0.035, z: at[1], a }),
+      act: 'rest',
+      time: 30 + r() * 45,
+    },
+    { from: into, inside: true, time: 2 },
+    { route: [home], pace: 0.8, act: 'stand', time: 2 },
+  ]);
+  return { route: [...way, into], pace: 0.9, inside: true, time: 2 };
+}
+const later = new Map<string, Task[]>();
 /** Mostly asleep on the doorstep */
 function linger(b: Being): Task {
-  const { home } = kept.get(b.id)!;
+  const { home, into } = kept.get(b.id)!,
+    todo = later.get(b.id),
+    t = todo?.shift();
+  if (t) return t;
+  // the window is not there any more
+  if (b.pose) return { from: into ?? home, route: [home], time: 1 };
+  const up = r() < 0.3 && perch(b);
+  if (up) return up;
   if (r() < (run.light === 2 ? 0.1 : 0.4)) {
     const q = about(b, home, 2.6);
     if (q) return { route: [q], pace: 0.8, act: r() < 0.5 ? 'eat' : 'stand', time: 2 + r() * 4 };
@@ -85,7 +116,7 @@ export function pets(old: Map<string, Being>, folk: Being[]): Being[] {
       home: Pt = [d.x, d.z],
       family = folk.filter((b) => b.id.startsWith('p' + s + '_')),
       child = family.find((b) => b.size < 0.8);
-    kept.set(id, { home, owner: q() < 0.5 ? (child ?? family[0]) : family[0] });
+    kept.set(id, { home, into: d.into, house: s, owner: q() < 0.5 ? (child ?? family[0]) : family[0] });
     const was = old.get(id),
       [coat, belly] = pick(dog ? COATS : FURS, q) as [string, string];
     list.push(

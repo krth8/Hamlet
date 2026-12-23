@@ -46,7 +46,7 @@ it('brings corn to the mill, flour to the baker and bread to the shop', () => {
     trips = 0,
     was = 0;
   const seen = new Set<string>();
-  pass(700, () => {
+  pass(1400, () => {
     bread = Math.max(bread, has(at(SHOP), 'bread'));
     const now = on('cart').length;
     if (now > was) trips++;

@@ -16,8 +16,13 @@ import { forgetWork, keepWork, stepWork } from './work';
 import { forgetCarts, keepCarts, stepCarts } from './carts';
 import { forgetTeams, keepTeams, stepTeams } from './plough';
 import { pets } from './pets';
-import { forgetChurch, keepChurch, stepChurch } from './church';
+import { chapels, forgetChurch, keepChurch, stepChurch } from './church';
 import { forgetWash, keepWash, stepWash } from './washing';
+import { forgetSills, stepSills } from './sill';
+import { forgetWeddings, keepWeddings, stepWeddings } from './wedding';
+import { forgetSweep, keepSweep, stepSweep } from './sweep';
+import { keepStorks } from './storks';
+import { forgetPost, keepPost, stepPost } from './post';
 import { folk, greet, meet, mount } from './people';
 import { forgetHerds, herds as flocks, startle, stepHerds } from './herds';
 
@@ -52,6 +57,10 @@ export function settle() {
       ...pets(old, living),
       ...keepChurch(things, old),
       ...keepWash(),
+      ...keepWeddings(),
+      ...keepSweep(old),
+      ...keepStorks(old),
+      ...keepPost(things),
       ...flocks(herds, things, old, living),
       ...keepTeams(living),
       ...fowl(old),
@@ -76,6 +85,10 @@ export function forgetBeings() {
   forgetTeams();
   forgetChurch();
   forgetWash();
+  forgetSills();
+  forgetWeddings();
+  forgetSweep();
+  forgetPost();
 }
 export function stepLife(dt: number) {
   if ((wait -= dt) <= 0) settle();
@@ -89,7 +102,11 @@ export function stepLife(dt: number) {
   stepHerds(dt);
   stepTeams(beings, dt);
   stepChurch(beings, dt);
+  stepSills(dt);
   stepWash(beings, dt);
+  stepWeddings(beings, dt, chapels());
+  stepSweep(beings, dt);
+  stepPost(beings, dt);
   mount(beings);
   meet(beings, dt);
   wary(beings, dt);

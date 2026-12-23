@@ -1,7 +1,6 @@
 import { ARCHERY, CAMP, JETTY, MAYPOLE, PICNIC, PLAYGROUND, STAGE } from '../core/fun';
 import { EDGE } from '../core/grid';
-import { INN } from '../core/uses';
-import { plans } from '../generators/build';
+import { roomsIn } from './census';
 import { pick } from '../core/math';
 import { outside } from '../core/terrain';
 import type { Pt } from '../core/types';
@@ -61,6 +60,15 @@ export function origin(to: Spot): Spot | null {
   return null;
 }
 /** A party comes to a place. Those on the stage come first, and the audience after them. */
+const watch = (v: Venue, to: Spot) => ({
+  to,
+  tasks: [
+    { act: 'stand', time: 14 + r() * 8, face: [v.f.x, v.f.z] },
+    { act: 'wave', time: 2, face: [v.f.x, v.f.z] },
+    { act: 'stand', time: 14 + r() * 8, face: [v.f.x, v.f.z] },
+  ] as Task[],
+  keep() {},
+});
 function party(v: Venue): Being[] {
   const stage = v.k === STAGE,
     what = Math.floor(r() * CAST.length),
@@ -74,7 +82,8 @@ function party(v: Venue): Being[] {
     n = Math.min(MOST - here.length, stage ? 6 + Math.floor(r() * 3) : 1 + Math.ceil(r() * (PARTY[v.k]! - 1)));
   for (let i = 0; i < n; i++) {
     const cast = stage && i < 2,
-      child = !cast && (v.k === PLAYGROUND || (v.k !== ARCHERY && r() < 0.25)),
+      // children never travel alone
+      child = !cast && out.some((q) => q.size > 0.8) && (v.k === PLAYGROUND || (v.k !== ARCHERY && r() < 0.25)),
       look: Look = cast ? CAST[v.show!.what]![i as 0 | 1] : child ? pick(['child', 'tot'], r) : pick(ADULTS, r),
       id = 'v' + ++count,
       b = being({
@@ -88,7 +97,10 @@ function party(v: Venue): Being[] {
         tints: [cast && look === 'knight' ? KNIGHTS[i]! : pick(CLOTH, r), pick(HEADS, r), pick(SKIN, r)],
         next,
       }),
-      o = guests(v, b, child, cast ? (i as 0 | 1) : undefined),
+      o =
+        guests(v, b, child, cast ? (i as 0 | 1) : undefined) ??
+        // where all the seats are for children, whoever came with them stands and looks on
+        (v.k === PLAYGROUND && !i && first ? watch(v, first.way) : null),
       other: Spot | null = o && !way(from, o.to) && detours-- > 0 ? origin(o.to) : null;
     // some must come from another side
     if (other) {
@@ -128,8 +140,8 @@ function party(v: Venue): Being[] {
 /** The inns there are, and how many can sleep in each */
 const inns = () =>
   doors.flatMap((d) => {
-    const p = d.h && d.into && plans.get(d.h.s);
-    return p && p.use === INN ? [{ d, beds: Math.min(9, 2 + Math.round((p.w * p.d * p.n) / 9)) }] : [];
+    const beds = d.h && d.into ? roomsIn(d.h) : 0;
+    return beds ? [{ d, beds }] : [];
   });
 const stillOpen = (t: Trip) =>
   inns().some(

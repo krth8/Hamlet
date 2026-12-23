@@ -8,8 +8,8 @@ import { panes, type Pane } from '../generators/fittings';
 import { plans } from '../generators/build';
 import { shade } from '../world/nature';
 import { run, touch } from '../state';
-import { being, type Act, type Being } from './being';
-import { CLOTH, HEADS, SKIN } from './dress';
+import { being, type Being } from './being';
+import { comeTo, type Leaner } from './sill';
 
 /**
  * Lines of washing between the windows of neighbours. Someone leans out and pulls at the line, and the clothes go out
@@ -19,6 +19,8 @@ export interface Line {
   key: string;
   a: Pane;
   b: Pane;
+  /** the houses at both ends, by their seeds */
+  hs: [number, number];
   long: number;
   /** how far it has been pulled out, and how far it can be */
   out: number;
@@ -31,12 +33,6 @@ export interface Line {
   who: (Leaner | null)[];
   ropes: Being[];
   wash: Being[];
-}
-interface Leaner {
-  b: Being;
-  /** how far out of the window */
-  lean: number;
-  stay: number;
 }
 const MOST = touch ? 8 : 16,
   /** between one piece and the next, and from the wall to the nearest */
@@ -52,25 +48,26 @@ let lines: Line[] = [],
   clock = 0,
   count = 0;
 
+const up = (h: House) => (panes.get(h.s) ?? []).filter((p) => p.f);
 /** Pairs of windows that look at each other over a street, no more than one for each house */
-export function pairs(): { a: Pane; b: Pane; key: string }[] {
+export function pairs(): { a: Pane; b: Pane; hs: [number, number]; key: string }[] {
   const dwell = st.houses.filter((h) => {
       const p = plans.get(h.s);
-      return p && !h.r && ![BARN, CHAPEL, KEEP, MILL].includes(p.use) && p.kind !== 'barn' && panes.get(h.s)?.length;
+      return p && !h.r && ![BARN, CHAPEL, KEEP, MILL].includes(p.use) && p.kind !== 'barn' && up(h).length;
     }),
     found: { a: Pane; b: Pane; cost: number; hs: [House, House] }[] = [];
   dwell.forEach((h, i) => {
     for (const o of dwell.slice(i + 1)) {
       if (Math.hypot(h.x - o.x, h.z - o.z) > 13 || hash(Math.min(h.s, o.s), Math.max(h.s, o.s) % 997) > 0.8) continue;
       let best: (typeof found)[number] | null = null;
-      for (const a of panes.get(h.s)!)
-        for (const b of panes.get(o.s)!) {
+      for (const a of up(h))
+        for (const b of up(o)) {
           const [x, z] = [b.x - a.x, b.z - a.z],
             l = Math.hypot(x, z),
-            up = Math.abs(a.y - b.y);
-          if (l < 2.3 || l > 6.8 || up > 0.9) continue;
+            off = Math.abs(a.y - b.y);
+          if (l < 2.3 || l > 6.8 || off > 0.9) continue;
           const straight = Math.min(a.nx * x + a.nz * z, -b.nx * x - b.nz * z) / l,
-            cost = l + up * 2 + (1 - straight) * 6;
+            cost = l + off * 2 + (1 - straight) * 6;
           if (straight < 0.84 || (best && cost >= best.cost) || !free(a, b)) continue;
           best = { a, b, cost, hs: [h, o] };
         }
@@ -86,9 +83,10 @@ export function pairs(): { a: Pane; b: Pane; key: string }[] {
       return true;
     })
     .slice(0, MOST)
-    .map(({ a, b }) => ({
+    .map(({ a, b, hs }) => ({
       a,
       b,
+      hs: [hs[0].s, hs[1].s] as [number, number],
       key: [a, b].map((p) => [p.x, p.y, p.z].map((v) => v.toFixed(1)).join()).join(),
     }));
 }
@@ -129,11 +127,11 @@ const make = (look: Being['look'], s: number, tint: string, second = tint) => {
   b.time = Infinity;
   return b;
 };
-function hang(a: Pane, b: Pane, key: string): Line {
+function hang(a: Pane, b: Pane, hs: [number, number], key: string): Line {
   const s = Math.round(Math.abs(a.x * 31 + a.z * 77)),
     long = Math.hypot(b.x + b.nx * 0.2 - a.x - a.nx * 0.2, b.z + b.nz * 0.2 - a.z - a.nz * 0.2),
     o: Line = {
-      ...{ key, a, b, long, out: 0, way: 0, wait: 6 + r() * 25, who: [null, null], ropes: [], wash: [] },
+      ...{ key, a, b, hs, long, out: 0, way: 0, wait: 6 + r() * 25, who: [null, null], ropes: [], wash: [] },
       full: long - NEAR,
     };
   const [p, q] = [on(o, 0), on(o, long)],
@@ -163,33 +161,13 @@ function hang(a: Pane, b: Pane, key: string): Line {
   }
   return o;
 }
-/** Someone comes to the window */
-function lean(o: Line, k: 0 | 1): Leaner {
-  const p = k ? o.b : o.a,
-    s = Math.round(Math.abs(p.x * 53 + p.z * 19)),
-    b = make(hash(s, 3) < 0.7 ? 'dress' : 'cap', s, CLOTH[s % CLOTH.length]!),
-    l: Leaner = { b, lean: 0, stay: 3 };
-  b.tints = [CLOTH[s % CLOTH.length]!, HEADS[s % HEADS.length]!, SKIN[s % SKIN.length]!];
-  b.a = Math.atan2(p.nx, p.nz);
-  b.pose = () => {
-    // the feet stay on the floor inside
-    const e = l.lean * l.lean * (3 - 2 * l.lean),
-      far = -0.9 + e * 0.72;
-    return { x: p.x + p.nx * far, y: p.y - 0.6, z: p.z + p.nz * far, a: b.a, pitch: 0.12 + e * 0.36 };
-  };
-  Object.assign(b, { x: p.x + p.nx * 0.2, z: p.z + p.nz * 0.2, here: 1 });
-  o.who[k] = l;
-  fresh.push(b);
-  return l;
-}
-
 /** The village may have changed. Lines that can hang where they did stay as they are. */
 export function keepWash(): Being[] {
   const first = !lines.length;
-  lines = pairs().map(({ a, b, key }) => {
+  lines = pairs().map(({ a, b, hs, key }) => {
     const was = lines.find((o) => o.key === key);
     if (was) return was;
-    const o = hang(a, b, key);
+    const o = hang(a, b, hs, key);
     // when we come to a village some of it is out already
     if (first && run.light < 2 && !run.rain && hash(Math.round(a.x * 9), Math.round(a.z * 9)) < 0.6)
       Object.assign(o, { out: o.full, wait: 20 + r() * 80 });
@@ -197,10 +175,15 @@ export function keepWash(): Being[] {
   });
   return all();
 }
-const all = () => lines.flatMap((o) => [...o.ropes, ...o.wash, ...o.who.flatMap((w) => (w ? [w.b] : []))]);
+const all = () => lines.flatMap((o) => [...o.ropes, ...o.wash]);
 export function forgetWash() {
   lines = [];
   fresh = [];
+}
+/** Someone comes home with wet clothes */
+export function wetClothes(house: number) {
+  const o = lines.find((l) => l.hs.includes(house) && !l.out && !l.way);
+  if (o) o.wait = Math.min(o.wait, 4);
 }
 export const washing = (): readonly Line[] => lines;
 export function stepWash(beings: Being[], dt: number) {
@@ -214,7 +197,10 @@ export function stepWash(beings: Being[], dt: number) {
       else if (!bad) o.way = 1;
     }
     if (bad && o.way > 0) o.way = -1;
-    const her = o.way ? (o.who[0] ?? lean(o, 0)) : o.who[0];
+    o.who.forEach((w, k) => w?.gone && (o.who[k] = null));
+    // nobody at home: it has to wait until someone is
+    if (o.way && !o.who[0]) o.who[0] = comeTo(o.a, o.hs[0], 'haul', 3);
+    const her = o.who[0];
     if (o.way && her) {
       her.stay = 3 + r() * 5;
       if (her.lean > 0.95) {
@@ -224,30 +210,22 @@ export function stepWash(beings: Being[], dt: number) {
           o.out = Math.max(0, Math.min(o.full, o.out));
           o.way = 0;
           o.wait = o.out ? 70 + r() * 90 : 40 + r() * 80;
+          her.b.act = 'stand';
           // a word with the neighbour, now that they are at it
           if (!bad && r() < 0.45) {
-            her.stay = 12 + r() * 9;
-            (o.who[1] ?? lean(o, 1)).stay = her.stay - 1.5;
+            o.who[1] ??= comeTo(o.b, o.hs[1], 'stand', 3);
+            if (o.who[1]) o.who[1].stay = (her.stay = 12 + r() * 9) - 1.5;
           }
         }
       }
     }
+    const both = o.who.every((q) => q && q.lean > 0.8);
     o.who.forEach((w, k) => {
       if (!w) return;
-      const works = !k && !!o.way,
-        both = o.who.every((q) => q && q.lean > 0.8);
-      if (!works) w.stay -= dt;
-      w.lean = Math.max(0, Math.min(1, w.lean + (w.stay > 0 ? dt : -dt) * 1.4));
-      const act: Act = works ? 'haul' : both ? 'talk' : 'stand';
+      const act = !k && o.way ? 'haul' : both ? 'talk' : 'stand';
       if (w.b.act !== act) Object.assign(w.b, { act, settled: 0 });
       if (!w.b.say && w.lean > 0.9 && r() < dt * (both ? 0.35 : 0.1))
         w.b.say = { what: both ? (r() < 0.75 ? 'chat' : 'heart') : 'tune', time: 1.8 };
-      if (w.stay <= 0 && !w.lean) {
-        w.b.leaving = true;
-        // out of sight at once, being indoors
-        w.b.here = 0;
-        o.who[k] = null;
-      }
     });
     o.wash.forEach((b, i) => {
       const far = o.out - i * GAP;

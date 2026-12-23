@@ -1,5 +1,6 @@
 import { curve } from './core/curves';
 import { fires } from './core/fun';
+import { horn } from './life/post';
 import { toll } from './life/church';
 import { crash } from './life/work';
 import type { Pt } from './core/types';
@@ -76,6 +77,7 @@ export function listen(e: Ear, beings: Being[]) {
     /** the last tree that fell, and when */
     crash: { ...from(e, crash.x, crash.z, 34), at: crash.at },
     steel: at(busy('duel'), 20),
+    bill: at(busy('clatter'), 24),
     skates: at(
       beings.filter((b) => b.act === 'skate' && b.v > 1),
       16,
@@ -401,6 +403,7 @@ const next = {
   clap: 0,
   axe: 0,
   steel: 0,
+  bill: 0,
   cricket: 0,
   crack: 0,
   owl: 9,
@@ -415,7 +418,8 @@ const next = {
   oars: 0,
 };
 let fallen = -1,
-  tolled = 0;
+  tolled = 0,
+  blown = 0;
 /** Every frame */
 export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
   if (!ctx || ctx.state !== 'running') return;
@@ -461,6 +465,12 @@ export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
       ] as const)
         tone('sine', 395, 0.045 * h.crickets, pan, now + 0.05 + at, long * 1.6, 350);
     }
+  }
+  if (next.bill <= 0) {
+    next.bill = 0.4 + r() * 0.5;
+    const { loud, pan } = h.bill;
+    if (loud > 0.01)
+      for (let i = 0; i < 8; i++) click(900 + r() * 260, 9, 0.16 * loud, pan, now + 0.02 + i * 0.042, 0.02);
   }
   if (next.smith <= 0) {
     next.smith = 0.98;
@@ -549,6 +559,22 @@ export function stepSound(dt: number, ear: Ear, beings: () => Being[]) {
       BLOWS.water(h.oars.loud * 0.7, h.oars.pan, now + 0.01, 0.8);
       click(480, 6, 0.05 * h.oars.loud, h.oars.pan, now + 0.9, 0.06);
     }
+  }
+  if (horn.n !== blown) {
+    blown = horn.n;
+    const { loud, pan } = from(ear, horn.x, horn.z, 45);
+    if (loud > 0.01)
+      for (const [f, at, long] of [
+        [392, 0, 0.16],
+        [392, 0.2, 0.16],
+        [587, 0.4, 0.7],
+      ] as const)
+        for (const [k, much] of [
+          [1, 0.05],
+          [2, 0.02],
+          [3, 0.009],
+        ] as const)
+          tone('triangle', f * k, much * loud, pan, now + 0.02 + at, long);
   }
   if (toll.n !== tolled) {
     tolled = toll.n;
