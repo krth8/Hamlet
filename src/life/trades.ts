@@ -1,4 +1,4 @@
-import { crewOf, doorOf, from, isWork, slipAt } from '../core/fun';
+import { crewOf, doorsOf, from, gradeOf, isWork, slipAt } from '../core/fun';
 import { W, groundAt, samp } from '../core/grid';
 import { clamp, mix, pick } from '../core/math';
 import {
@@ -8,10 +8,12 @@ import {
   CARTWRIGHT,
   CHARCOAL,
   DOCTOR,
+  FURNACES,
   HARBOUR,
   HERBS,
   HOSPITAL,
   HUNTER,
+  KILNS,
   LIBRARY,
   LOOKOUT,
   MINE,
@@ -23,6 +25,7 @@ import {
   TRADES,
   WATERMILL,
   WINDMILL,
+  rowOf,
 } from '../core/trades';
 import type { Fun, Pt } from '../core/types';
 import { st } from '../core/village';
@@ -66,6 +69,8 @@ interface Job {
   who?: number[];
   /** in the dark and in the rain as well */
   always?: boolean;
+  /** only once the place has grown so many steps */
+  g?: number;
 }
 const act = (a: Act, at: Pt, face: Pt, time: number, kit?: Kit, more: Partial<Step> = {}): Step => ({
     act: a,
@@ -83,7 +88,19 @@ const act = (a: Act, at: Pt, face: Pt, time: number, kit?: Kit, more: Partial<St
     act('scoop', at, face, 1.8),
     { inside: true, time: inside, kit },
   ],
-  job = (steps: Step[], much = 1, who?: number[], always?: boolean): Job => ({ steps, much, who, always });
+  job = (steps: Step[], much = 1, who?: number[], always?: boolean): Job => ({ steps, much, who, always }),
+  /** the same further to the side, for when there is more there */
+  later = (g: number, jobs: Job[], off = 0): Job[] =>
+    jobs.map((j) => ({
+      ...j,
+      g,
+      steps: j.steps.map((s) => ({
+        ...s,
+        at: s.at && [s.at[0] + off, s.at[1]],
+        face: s.face && [s.face[0] + off, s.face[1]],
+        climb: s.climb && (s.climb.map(([u, y, v]) => [u + off, y, v]) as [P3, P3]),
+      })),
+    }));
 
 /** the way up to the lookout and to the top of the kiln */
 const RUNGS: [P3, P3] = [
@@ -96,6 +113,26 @@ const RUNGS: [P3, P3] = [
   ],
   back = ([a, b]: [P3, P3]): [P3, P3] => [b, a];
 
+/** What there is to do at one stack of charcoal, and at one furnace */
+const BURNING: Job[] = [
+    // up to the top with a pole, to let some air in. It has to be looked after at night too.
+    job(
+      [
+        { at: [1.25, 2.95], face: [0.5, 1], time: 0.3, kit: 'pole' },
+        { climb: KILN, face: [0, 0], time: 3.5, kit: 'pole' },
+        act('sweep', [0.5, 1.2], [0, 0], 8, 'pole', { high: 1.8 }),
+        { climb: back(KILN), face: [0, 0], time: 3.5, kit: 'pole' },
+      ],
+      1.5,
+      undefined,
+      true,
+    ),
+    job([act('work', [-0.9, 2.6], [0, 0], 9, 'hoe')], 1.5, undefined, true),
+  ],
+  SMELTING: Job[] = [
+    job([act('work', [0.3, 2.9], [-0.4, 2.3], 9, 'pole')], 2),
+    job([act('scoop', [-1.9, 2.6], [-1.2, 1.7], 5, 'shovel'), act('throw', [-0.9, 2.3], [-0.4, 0], 2.5, 'shovel')], 2),
+  ];
 const JOBS: Record<number, Job[]> = {
   [WINDMILL]: [
     job(bring('sack', [1.5, 2.65], [1.5, 1.9]), 3),
@@ -136,6 +173,14 @@ const JOBS: Record<number, Job[]> = {
     job([act('scrub', [0.4, 3.3], [0.4, 2.8], 10, 'brush')], 1.5),
     job([into(3), act('scoop', [-0.4, 2.7], [0.4, 2.8], 3, 'bucket'), { inside: true, time: 6, kit: 'bucket' }]),
     job([act('sweep', [-1, 2.9], [0.2, 2.6], 9, 'broom')]),
+    ...later(1, [
+      job(bring('sack', [-6.4, 3], [-7, 2.7]), 1.5),
+      job([act('scrub', [-6.5, 3.1], [-7, 2.7], 10, 'brush')], 1.5),
+      job([act('sweep', [-5, 3], [-4, 2.8], 9, 'broom')]),
+    ]),
+    ...later(2, [
+      job([act('scoop', [6.1, 2.7], [6.5, 1.8], 4, 'shovel'), act('throw', [6.6, 2.6], [6.5, 0.9], 3, 'shovel')], 2),
+    ]),
   ],
   [HERBS]: [
     job([act('weed', [0.8, 1.9], [2, 1.2], 11)], 1.5),
@@ -145,6 +190,14 @@ const JOBS: Record<number, Job[]> = {
     // round and round in the pot
     job([act('sweep', [-1.75, 2.6], [-2.3, 2.2], 13, 'stick')], 2),
     job([into(14)]),
+    ...later(1, [
+      job([act('weed', [4.9, 2.4], [5.9, 2.4], 11)], 1.5),
+      job([act('water', [4.9, -0.6], [5.9, -0.8], 7, 'can')], 1.5),
+    ]),
+    // honey is medicine too
+    ...later(2, [
+      job([act('work', [-5.35, 0.8], [-6.1, 0.8], 9), act('pick', [-5.35, -0.2], [-6.1, -0.2], 6, 'basket')], 2),
+    ]),
   ],
   [DOCTOR]: [
     job([into(20)], 2),
@@ -173,21 +226,10 @@ const JOBS: Record<number, Job[]> = {
     job([act('scoop', [-2.9, 3.3], [-3, 2], 8, 'shovel')]),
   ],
   [CHARCOAL]: [
-    // up to the top with a pole, to let some air in. It has to be looked after at night too.
-    job(
-      [
-        { at: [1.25, 2.95], face: [0.5, 1], time: 0.3, kit: 'pole' },
-        { climb: KILN, face: [0, 0], time: 3.5, kit: 'pole' },
-        act('sweep', [0.5, 1.2], [0, 0], 8, 'pole', { high: 1.8 }),
-        { climb: back(KILN), face: [0, 0], time: 3.5, kit: 'pole' },
-      ],
-      1.5,
-      undefined,
-      true,
-    ),
+    ...BURNING,
+    ...KILNS.slice(1).flatMap((u, i) => later(i + 1, BURNING, u)),
     job([act('scoop', [-2.7, 0.6], [-3.6, 0.6], 2), act('pick', [-2.2, 1.7], [0, 0], 3, 'timber')], 2),
     job([act('scoop', [2.5, 0.5], [3, 1], 6, 'shovel')], 1.5),
-    job([act('work', [-0.9, 2.6], [0, 0], 9, 'hoe')], 1.5, undefined, true),
     job([act('chop', [-2.7, 2.3], [-3.2, 2.6], 9, 'axe')], 1.5),
   ],
   [SMELTER]: [
@@ -197,12 +239,15 @@ const JOBS: Record<number, Job[]> = {
     job([act('craft', [-1.7, 2.3], [-2.8, 1.9], 11, 'hammer')], 2),
     job([act('scoop', [-2.4, 0.7], [-3, -0.4], 3, 'shovel'), act('throw', [-0.9, 2.3], [-0.4, 0], 2.5, 'shovel')], 2),
     job([into(8)]),
+    ...FURNACES.slice(1).flatMap((u, i) => later(i + 1, SMELTING, u)),
   ],
   [SCHOOL]: [
     job([into(26)], 3),
     job([act('talk', [-1.9, 3.7], [-1.2, 4.1], 14, 'stick')], 2),
     job([act('read', [0.9, 3.4], [1.4, 5], 10, 'book')]),
     job([act('sweep', [-0.8, 3.1], [0.6, 3.2], 7, 'broom')]),
+    ...later(1, [job([act('read', [-5.4, 2.4], [-4.4, 4], 12, 'book')])]),
+    ...later(2, [job([act('talk', [5.2, 2.5], [4, 3.4], 12, 'stick')])]),
   ],
   [LIBRARY]: [
     job([into(24)], 2),
@@ -218,6 +263,14 @@ const JOBS: Record<number, Job[]> = {
     job([act('stand', [-0.9, 4.2], [-0.9, 9], 22)], 2, [0, 3], true),
     job([act('stand', [0.9, 4.2], [0.9, 9], 22)], 2, [0, 3], true),
     job([act('scrub', [-1.5, 1.2], [-0.6, 1.1], 9, 'brush')], 1, [0, 3]),
+    ...later(1, [
+      job([act('duel', [-3.3, 1], [-3.3, 2.4], 12, 'sword')], 2, [0, 1]),
+      job([act('duel', [-3.3, 2.4], [-3.3, 1], 12, 'sword')], 2, [0, 1]),
+    ]),
+    ...later(2, [
+      job([act('duel', [3.4, 1], [3.4, 2.4], 12, 'sword')], 2, [2, 3]),
+      job([act('duel', [3.4, 2.4], [3.4, 1], 12, 'sword')], 2, [2, 3]),
+    ]),
   ],
   [LOOKOUT]: [
     job(
@@ -306,7 +359,9 @@ const COATS: Record<number, string> = {
 
 interface Hand {
   b: Being;
+  /** which of the crew, and which mill or house of them all when there are more side by side */
   n: number;
+  row: number;
   todo: Task[];
   at: Job | null;
   /** what is left of it */
@@ -329,13 +384,19 @@ const never = (): Task => ({ time: Infinity }),
   /** nobody has to be in bed there while it is dark */
   awake = (y: Yard, j: Job) => fair() || !!j.always || (y.f.k === LOOKOUT && run.light === 2);
 
-const place = (y: Yard, p: Pt): Pt => from(y.f, ...p),
+const place = (y: Yard, p: Pt, h?: Hand): Pt => from(y.f, p[0] + (h ? rowOf(y.f)[h.row]! : 0), p[1]),
+  /** the door that is theirs */
+  own = (y: Yard, h: Hand): Pt => {
+    const all = doorsOf(y.f);
+    return all[rowOf(y.f).length > 1 ? h.row : h.n % all.length]!;
+  },
+  whole = (k: number) => TRADES[k]!.crew ?? 1,
   walk = (a: Pt, b: Pt): Pt[] => way(spot(...a, 30), spot(...b, 30)) ?? [b],
   here = (h: Hand): Pt => [h.b.x, h.b.z],
   then = (fn: () => void): Task => ({ hold: () => (fn(), false) });
 const indoors = (y: Yard, h: Hand, time: number, kit?: Kit): Task => {
   const from = here(h),
-    door = doorOf(y.f),
+    door = own(y, h),
     { pose } = h.b;
   // from up on the deck of the mill they go in where they are, and come out at the door
   if (pose && pose(h.b, run.time).y > groundAt(...from) + 0.5) {
@@ -355,11 +416,11 @@ const indoors = (y: Yard, h: Hand, time: number, kit?: Kit): Task => {
 function doing(y: Yard, h: Hand, s: Step): Task {
   if (s.inside) return indoors(y, h, s.time, s.kit);
   const foot = groundAt(y.f.x, y.f.z),
-    face = s.face && place(y, s.face),
+    face = s.face && place(y, s.face, h),
     about = { act: s.act, time: s.time, kit: s.kit, face };
   if (s.climb) {
     const [a, b] = s.climb,
-      [p, q] = [place(y, [a[0], a[2]]), place(y, [b[0], b[2]])],
+      [p, q] = [place(y, [a[0], a[2]], h), place(y, [b[0], b[2]], h)],
       turn = Math.atan2(face![0] - p[0], face![1] - p[1]),
       pose: Pose = (o) => {
         const k = clamp(1 - o.time / s.time, 0, 1);
@@ -373,13 +434,16 @@ function doing(y: Yard, h: Hand, s: Step): Task {
     // the end of it is where they are from now on
     return { ...about, act: 'haul', from: q, pose };
   }
-  const p = place(y, s.at!);
+  const p = place(y, s.at!, h);
   if (s.high !== undefined)
     return { ...about, from: p, pose: (o) => ({ x: p[0], y: foot + s.high!, z: p[1], a: o.a }) };
   return { ...about, route: walk(here(h), p), pace: s.kit === 'barrow' ? 0.8 : 1.05 };
 }
 const free = (y: Yard, h: Hand, j: Job) =>
-  (!j.who || j.who.includes(h.n)) && awake(y, j) && !y.hands.some((o) => o !== h && o.at === j);
+  (!j.who || j.who.includes(h.n % whole(y.f.k!))) &&
+  (j.g ?? 0) <= gradeOf(y.f) &&
+  awake(y, j) &&
+  !y.hands.some((o) => o !== h && o.at === j && o.row === h.row);
 function next(y: Yard, h: Hand): Task {
   const t = h.todo.shift();
   if (t) return t;
@@ -416,7 +480,7 @@ const ready = (y: Yard, h: Hand) => (JOBS[y.f.k!] ?? []).some((j) => free(y, h, 
 function beyond(y: Yard, h: Hand): Task[] | null {
   if (y.f.k === HUNTER && h.n === 0) return hunt(y, h);
   if (y.f.k === DOCTOR || (y.f.k === HERBS && r() < 0.4)) return visit(y, h, y.f.k === DOCTOR ? 'bag' : 'basket');
-  if (y.f.k === BARRACKS && (h.n === 0 || h.n === 3) && r() < 0.6) return patrol(y, h);
+  if (y.f.k === BARRACKS && (h.n % 4 === 0 || h.n % 4 === 3) && r() < 0.6) return patrol(y, h);
   return null;
 }
 /** Out into the wood, a shot, and home with something for the pot */
@@ -453,7 +517,7 @@ function visit(y: Yard, h: Hand, kit: Kit): Task[] | null {
   return [
     { route: there, pace: 1.2, kit, time: 0.8 },
     { inside: true, time: 12 + r() * 10, kit },
-    { route: walk(end, doorOf(y.f)), pace: 1.1, kit, inside: true, time: 6 },
+    { route: walk(end, own(y, h)), pace: 1.1, kit, inside: true, time: 6 },
   ];
 }
 /** A round through the village, with a stop or two on the way */
@@ -478,8 +542,10 @@ function patrol(y: Yard, h: Hand): Task[] | null {
 export function callIn(place: number) {
   const y = yards.find((o) => o.f.s === place);
   if (!y) return;
-  const door = doorOf(y.f),
-    far = (h: Hand) => Math.hypot(h.b.x - door[0], h.b.z - door[1]),
+  const far = (h: Hand) => {
+      const door = own(y, h);
+      return Math.hypot(h.b.x - door[0], h.b.z - door[1]);
+    },
     // not those who are up on something, or away in the village
     list = y.hands.filter((h) => !h.b.pose && !h.b.leaving && far(h) < 12).sort((a, b) => far(a) - far(b));
   // somebody is there, or on the way in
@@ -513,7 +579,7 @@ function props(y: Yard) {
       const [x, z] = place(y, p);
       return thing('blaze', x, z, f.a, () => ({ x, y: foot + high, z }), '#fff', size);
     };
-  if (f.k === SMELTER) return [fire([-0.4, 0], 5.2, 0.85)];
+  if (f.k === SMELTER) return FURNACES.slice(0, 1 + gradeOf(f)).map((u) => fire([u - 0.4, 0], 5.2, 0.85));
   if (f.k === LOOKOUT) return [fire([2.9, 1.6], 1.95, 0.8)];
   if (f.k === HARBOUR) {
     const [x, z] = place(y, [-0.3, QUAY.berth + 0.15]),
@@ -556,10 +622,11 @@ function props(y: Yard) {
 function found(f: Fun, sig: string): Yard {
   const y: Yard = { f, sig, hands: [], props: [], done: 0.15 + (f.s % 5) * 0.1, off: -1 };
   y.props = props(y);
-  const dress = DRESS[f.k!] ?? ['cap'],
-    [x, z] = doorOf(f);
+  const dress = DRESS[f.k!] ?? ['cap'];
   for (let i = 0; i < crewOf(f); i++) {
-    const h = { n: i, todo: [], at: null, steps: [] } as unknown as Hand;
+    const h = { n: i, row: 0, todo: [], at: null, steps: [] } as unknown as Hand;
+    if (rowOf(f).length > 1) h.row = Math.floor(i / whole(f.k!));
+    const [x, z] = own(y, h);
     h.b = being({
       id: 'jt' + ++count,
       look: dress[i % dress.length]!,
@@ -620,6 +687,10 @@ export function forgetTrades() {
 }
 /** Where in the village somebody has to stand in all these jobs, for a test to see that it can be reached */
 export const stands = (f: Fun): Pt[] =>
-  (JOBS[f.k ?? 0] ?? []).flatMap((j) =>
-    j.steps.flatMap((s) => (s.at && s.high === undefined ? [from(f, ...s.at)] : [])),
+  rowOf(f).flatMap((u) =>
+    (JOBS[f.k ?? 0] ?? []).flatMap((j) =>
+      (j.g ?? 0) > gradeOf(f)
+        ? []
+        : j.steps.flatMap((s) => (s.at && s.high === undefined ? [from(f, s.at[0] + u, s.at[1])] : [])),
+    ),
   );

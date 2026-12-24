@@ -1,7 +1,7 @@
 import { H, W, samp } from './grid';
 import { clamp, mix, ss } from './math';
 import type { Act, Kit, Look } from '../life/being';
-import { BOATYARD, DAIS, HARBOUR, PAVILION, QUAY, TRADES, type Menu } from './trades';
+import { BOATYARD, DAIS, HARBOUR, PAVILION, QUAY, TRADES, expands, tradeOf, type Land, type Menu } from './trades';
 import type { Fun, House, Pt } from './types';
 import { st } from './village';
 
@@ -67,6 +67,9 @@ export type Doing =
   | 'soak'
   | 'bowl'
   | 'play'
+  // up a ladder and down again, on foot or on the seat of one's trousers
+  | 'slide'
+  | 'climb'
   // in through a door, or busy with `act` on the spot
   | 'call'
   | 'do';
@@ -76,6 +79,8 @@ export interface Place {
   at: Pt;
   by: Pt;
   face: Pt;
+  /** a corner on the way between the two */
+  via?: Pt;
   who?: 'child' | 'grown';
   act?: Act;
   kit?: Kit;
@@ -114,7 +119,7 @@ const HUTS: Record<number, Box> = {
 /** 0, 1 or 2: a small place where a few work, one that does well, and a great one */
 export const gradeOf = (f: Pick<Fun, 'g'>) => f.g ?? 0;
 export function hutOf(f: Fun): Box {
-  const trade = TRADES[f.k ?? 0];
+  const trade = tradeOf(f);
   if (trade) {
     const [u = 0, v = 0, r = 1] = trade.discs?.[0] ?? [];
     return trade.walls?.[0] ?? { u, v, w: r * 2, d: r * 2 };
@@ -125,7 +130,7 @@ export function hutOf(f: Fun): Box {
   return { u: h.u + (side * w * g) / 2, v: h.v - (d * g) / 2, w: h.w + w * g, d: h.d + d * g };
 }
 /** How many work there. At a fishery it depends on the boats as well. */
-export const crewOf = (f: Fun) => TRADES[f.k ?? 0]?.crew ?? (HUTS[f.k ?? 0] ? 2 + 2 * gradeOf(f) : 0);
+export const crewOf = (f: Fun) => tradeOf(f)?.crew ?? (HUTS[f.k ?? 0] ? 2 + 2 * gradeOf(f) : 0);
 export const /** where fish hangs to dry, and where what has been made is piled up */
   RACK = { u: -2, v: -1.7, long: 2 },
   PILES: Record<number, Pt[]> = {
@@ -174,13 +179,19 @@ export const pilesOf = (f: Fun) => [...PILES[f.k!]!, ...MORE[f.k!]!.slice(0, gra
 export const racksOf = (f: Fun) => Array.from({ length: 1 + gradeOf(f) }, (_, i) => RACK.u - i * 1.15);
 /** The face of a quarry reaches further into the hill */
 export const faceOf = (f: Fun) => ({ ...FACE, w: FACE.w + gradeOf(f) * 1.1, u: FACE.u - gradeOf(f) * 0.55 });
-/** How much more room they need, for those that grow */
-export const grows = (f: Pick<Fun, 'k'>) => !!WIDER[f.k ?? 0];
+export const grows = (f: Pick<Fun, 'k'>) => !isBuilt(f) || !!WIDER[f.k ?? 0] || expands(f.k ?? 0);
+/** How much more room the huts need */
 const WIDER: Record<number, [w: number, d: number]> = {
   [FISHERY]: [2.3, 0.6],
   [LOGGING]: [1.4, 1.5],
   [QUARRY]: [1.7, 0.7],
 };
+/** Benches far out around a maypole: the middle of each, and which way it stands */
+export const RESTS: [u: number, v: number, turn: number][] = [0.75, -0.75, 1.75, -1.75].map((a) => [
+  Math.sin(a) * 3.85,
+  Math.cos(a) * 3.85,
+  a,
+]);
 /** Swings: how high they hang, how long they are, and how far apart from the middle of the playground */
 export const SWINGS = { y: 1.92, rope: 1.42, at: [-1.95, -0.85] },
   /** the plank goes along v */
@@ -194,51 +205,165 @@ const around = (n: number, r: number, start = 0) =>
     const a = start + (i / n) * Math.PI * 2;
     return [Math.sin(a) * r, Math.cos(a) * r];
   });
+/** Tents around a fire, each looking at it: which way they are from it, and how far out they begin */
+export const tentsOf = (g: number): { a: number; out: number }[] =>
+  [[0], [0, -1.2, 1.2], [0, -1.05, 1.05, -2.1, 2.1]][g]!.map((e) => ({ a: Math.PI + e, out: [1.42, 2.5, 2.9][g]! }));
 /** The logs around a fire: where the middle of each is, and which way it lies */
-export const LOGS: [u: number, v: number, turn: number][] = [
-  [1.35, 0.1, Math.PI / 2],
-  [-1.35, 0.1, Math.PI / 2],
-  [0, 1.45, 0],
-];
+export const logsOf = (g: number): [u: number, v: number, turn: number][] =>
+  g
+    ? Array.from({ length: 4 + g }, (_, i) => {
+        const a = ((i + 0.5) / (4 + g)) * Math.PI * 2,
+          r = 1.28 + 0.24 * g;
+        return [Math.sin(a) * r, Math.cos(a) * r, a];
+      })
+    : [
+        [1.35, 0.1, Math.PI / 2],
+        [-1.35, 0.1, Math.PI / 2],
+        [0, 1.45, 0],
+      ];
+/** Swings hang in pairs. A place that has done well has two of them. */
+export const swingsOf = (g: number): Pt[] => [
+    ...SWINGS.at.map((u): Pt => [u, 0]),
+    ...(g > 1 ? [-0.55, 0.55].map((u): Pt => [3.95 + u, -2.4]) : []),
+  ],
+  /** where one climbs up to the slide, sits down and lands */
+  SLIDE = { foot: [-2.95, -3.3], top: [-2.3, -3.3], end: [0.05, -3.3], high: 1.25 } satisfies Record<
+    string,
+    Pt | number
+  >,
+  SANDBOX: Box = { u: 1.45, v: -3.3, w: 1.9, d: 1.8 },
+  /** a hut up in a tree, and the ladder to it */
+  TREEHOUSE = { u: -4.2, v: -2.7, high: 1.75, foot: [-4.2, -0.85] as Pt, top: [-4.2, -1.95] as Pt };
+/** Blankets on the grass, and a long table when there are many */
+export const blanketsOf = (g: number): Pt[] =>
+    g > 1
+      ? [
+          [-1.35, 0.95],
+          [1.35, 0.95],
+        ]
+      : g
+        ? [
+            [-1.3, 0],
+            [1.3, 0.1],
+          ]
+        : [[0, 0]],
+  TABLE: Box = { u: 0, v: -1.2, w: 3.4, d: 0.7 };
+/** The end of a jetty becomes a wide deck: half its width, and where it begins. With a hut and a tower to dive from. */
+export const HEADS = [JETTY_WIDE, 1.5, 2.5],
+  HEAD = 3,
+  CABIN: Box = { u: -1.75, v: 3.45, w: 0.95, d: 0.8 },
+  TOWER = { u: 1.8, v: 3.95, high: 1.15 };
+/** Targets side by side */
+export const buttsOf = (g: number): number[] => [BUTTS.u, [-1.7, 0, 1.7], [-3.4, -1.7, 0, 1.7, 3.4]][g]!;
+/** How far out the posts with pennants stand around a maypole */
+export const postsAt = (g: number) => 2.75 + 0.85 * g;
 /** Benches in front of the stage */
-export const BENCHES: Pt[] = [
-  [-0.95, 1.15],
-  [0.95, 1.15],
-  [-0.95, 2.05],
-  [0.95, 2.05],
+export const benchesOf = (g: number): Pt[] => [
+  ...[1.15, 2.05, 2.95, 3.85].slice(0, g ? 4 : 2).flatMap((v) => [-0.95, 0.95].map((u): Pt => [u, v])),
+  ...(g > 1 ? [1.6, 2.5, 3.4].flatMap((v) => [-2.85, 2.85].map((u): Pt => [u, v])) : []),
 ];
-const PLACES: Place[][] = [
-  LOGS.flatMap(([u, v, turn]) =>
-    [-0.32, 0.32].map((e): Place => {
-      const at: Pt = [u + Math.cos(turn) * e, v - Math.sin(turn) * e],
-        k = 1.62;
-      return { what: 'sit', at, by: [at[0] * k, at[1] * k + (turn ? 0 : 0.1)], face: [0, 0] };
-    }),
-  ),
-  [
-    ...SWINGS.at.map((u): Place => ({ what: 'swing', at: [u, 0], by: [u, 1.7], face: [u, 9], who: 'child' })),
+const doing = (act: Act, at: Pt, face: Pt, more: Partial<Place> = {}): Place => ({
+    what: 'do',
+    act,
+    at,
+    by: at,
+    face,
+    ...more,
+  }),
+  child = { who: 'child' as const };
+const PLACES: Record<number, (g: number) => Place[]> = {
+  [CAMP]: (g) => [
+    ...logsOf(g).flatMap(([u, v, turn]) =>
+      [-0.32, 0.32].map((e): Place => {
+        const at: Pt = [u + Math.cos(turn) * e, v - Math.sin(turn) * e],
+          k = g ? 1.33 : 1.62;
+        return { what: 'sit', at, by: [at[0] * k, at[1] * k + (g || turn ? 0 : 0.1)], face: [0, 0] };
+      }),
+    ),
+    // somebody stirs the pot, and some have gone to lie down
+    ...(g ? [doing('sweep', [0.62, -0.62], [0, 0], { who: 'grown', kit: 'stick', time: 14 })] : []),
+    ...tentsOf(g)
+      .slice(1)
+      .map(({ a, out }): Place => {
+        const to = (r: number): Pt => [Math.sin(a) * r, Math.cos(a) * r];
+        return { what: 'lounge', at: to(out + 0.75), by: to(out - 0.4), face: [0, 0] };
+      }),
+  ],
+  [PLAYGROUND]: (g) => [
+    ...SWINGS.at.map((u): Place => ({ what: 'swing', at: [u, 0], by: [u, 1.7], face: [u, 9], ...child })),
     ...[1, -1].map((e): Place => ({
       what: 'seesaw',
       at: [SEESAW.u, e * (SEESAW.half - 0.16)],
       by: [SEESAW.u, e * 1.95],
       face: [SEESAW.u, 0],
-      who: 'child',
+      ...child,
     })),
+    ...(g
+      ? [
+          ...[0, 1].map((): Place => ({ what: 'slide', at: SLIDE.foot, by: [-2.2, -2.3], face: SLIDE.top, ...child })),
+          ...(
+            [
+              [-0.45, 0.3],
+              [0.5, 0.35],
+              [0.05, -0.45],
+            ] as Pt[]
+          ).map(([u, v], i) =>
+            doing('weed', [SANDBOX.u + u, SANDBOX.v + v], [SANDBOX.u, SANDBOX.v], {
+              by: [SANDBOX.u + u, SANDBOX.v + 1.35],
+              time: 9 + i * 3,
+              ...child,
+            }),
+          ),
+        ]
+      : []),
+    ...swingsOf(g)
+      .slice(2)
+      .map(([u, v]): Place => ({ what: 'swing', at: [u, v], by: [u, v + 1.7], face: [u, 9], ...child })),
+    ...(g > 1
+      ? [-0.35, 0.35].map((e): Place => ({
+          what: 'climb',
+          act: 'wave',
+          at: [TREEHOUSE.top[0] + e, TREEHOUSE.top[1]],
+          by: TREEHOUSE.foot,
+          face: [TREEHOUSE.u + e * 4, 9],
+          high: TREEHOUSE.high,
+          ...child,
+        }))
+      : []),
   ],
-  [
-    [0.55, 0.42],
-    [-0.55, 0.42],
-    [0.55, -0.42],
-    [-0.55, -0.42],
-  ].map(([u, v]): Place => ({ what: 'lounge', at: [u!, v!], by: [u! * 2.3, v! * 2.2], face: [0, v! * -0.6] })),
-  [
-    ...[-0.22, 0.22].map((u): Place => ({
+  [PICNIC]: (g) => [
+    ...blanketsOf(g).flatMap(([x, z]) =>
+      [
+        [0.55, 0.42],
+        [-0.55, 0.42],
+        [0.55, -0.42],
+        [-0.55, -0.42],
+      ].map(([u, v]): Place => ({
+        what: 'lounge',
+        at: [x + u!, z + v!],
+        by: [x + u! * 2.3, z + v! * 2.2],
+        face: [x, z + v! * -0.6],
+      })),
+    ),
+    ...(g > 1
+      ? [-1, 1].flatMap((e) =>
+          [-1.2, -0.4, 0.4, 1.2].map((u): Place => ({
+            what: 'sit',
+            at: [u, TABLE.v + e * 0.6],
+            by: [u, TABLE.v + e * 1.05],
+            face: [u, TABLE.v],
+          })),
+        )
+      : []),
+  ],
+  [JETTY]: (g) => [
+    ...[-0.22, 0.22, ...(g ? [-0.95, 0.95] : [])].map((u): Place => ({
       what: 'dangle',
       at: [u, JETTY_LONG - 0.12],
       by: [0, JETTY_LONG - 0.9],
       face: [u, JETTY_LONG + 9],
     })),
-    ...[0, 1, 2].map((): Place => ({
+    ...[0, 1, 2, 3].slice(0, 3 + (g ? 1 : 0)).map((): Place => ({
       what: 'swim',
       at: [0, JETTY_LONG - 0.35],
       by: [0, JETTY_LONG - 1.2],
@@ -246,20 +371,87 @@ const PLACES: Place[][] = [
     })),
     ...[-1, 1].map((e): Place => ({
       what: 'angle',
-      at: [e * 0.24, 2.6 + e * 0.35],
-      by: [0, 2.6 + e * 0.35],
-      face: [e * 9, 3.2 + e * 0.35],
+      at: [e * 0.24, 2.35 + e * 0.35],
+      by: [0, 2.35 + e * 0.35],
+      face: [e * 9, 2.95 + e * 0.35],
     })),
+    // in the sun on the wide deck
+    ...(g
+      ? [-1, 1].map((e): Place => ({
+          what: 'lounge',
+          at: g > 1 ? [e < 0 ? -0.75 : 0.85, 3.45] : [e * 1.05, 3.45],
+          by: [0, 3.3],
+          face: [e * 0.8, 9],
+        }))
+      : []),
+    ...(g > 1
+      ? [
+          ...[0, 1].map((): Place => ({
+            what: 'swim',
+            at: [TOWER.u, TOWER.v + 0.25],
+            by: [0, TOWER.v],
+            via: [TOWER.u - 0.75, TOWER.v],
+            face: [TOWER.u, JETTY_LONG + 9],
+            high: TOWER.high,
+            who: 'grown',
+          })),
+          {
+            what: 'call',
+            at: [CABIN.u, CABIN.v + 0.1],
+            by: [0, CABIN.v + 0.65],
+            via: [CABIN.u, CABIN.v + 0.65],
+            face: [CABIN.u, CABIN.v - 9],
+            time: 9,
+          } as Place,
+        ]
+      : []),
   ],
-  BUTTS.u.map((u): Place => ({
-    what: 'shoot',
-    at: [u, -3.5],
-    by: [u, -4.1],
-    face: [u, BUTTS.far],
-    who: 'grown' as const,
-  })),
-  around(6, POLE.ring).map(([u, v]): Place => ({ what: 'dance', at: [u, v], by: [u * 1.25, v * 1.25], face: [0, 0] })),
-  [
+  [ARCHERY]: (g) => {
+    const all = buttsOf(g),
+      e = all[all.length - 1]! + 0.55;
+    return [
+      ...all.map((u): Place => ({
+        what: 'shoot',
+        at: [u, -3.5],
+        by: [u, -4.1],
+        face: [u, BUTTS.far],
+        who: 'grown',
+      })),
+      // and those who look on
+      ...(g
+        ? [-1, 1].map((q, i) => doing(i ? 'cheer' : 'talk', [q * (e - 0.6), -4.5], [q * 0.8, 0], { time: 9 }))
+        : []),
+    ];
+  },
+  [MAYPOLE]: (g) => [
+    ...around(6, POLE.ring).map(([u, v]): Place => ({
+      what: 'dance',
+      at: [u, v],
+      by: [u * 1.25, v * 1.25],
+      face: [0, 0],
+    })),
+    // a ring around the ring, and then those who play for them and those who rest
+    ...(g ? around(8, 2.75, 0.2) : []).map(([u, v]): Place => ({
+      what: 'dance',
+      at: [u, v],
+      by: [u * 1.15, v * 1.15],
+      face: [0, 0],
+    })),
+    ...(g > 1
+      ? [
+          ...[-0.35, 0.35].map((u, i) =>
+            doing('strum', [u, -3.75], [u, 0], { who: 'grown', time: 30, look: i ? 'archer' : 'bard' }),
+          ),
+          ...RESTS.flatMap(([u, v, turn]) =>
+            [-0.35, 0.35].map((e): Place => {
+              const at: Pt = [u + Math.cos(turn) * e, v - Math.sin(turn) * e];
+              return { what: 'sit', at, by: [at[0] * 0.87, at[1] * 0.87], face: [0, 0] };
+            }),
+          ),
+        ]
+      : []),
+  ],
+  [STAGE]: (g) => [
     ...[-0.75, 0.75].map((u): Place => ({
       what: 'perform',
       at: [u, DECK.v + 0.35],
@@ -267,7 +459,7 @@ const PLACES: Place[][] = [
       face: [u * 0.6, 9],
       who: 'grown',
     })),
-    ...BENCHES.flatMap(([u, v]) =>
+    ...benchesOf(g).flatMap(([u, v]) =>
       [-0.38, 0.38].map((e): Place => ({
         what: 'sit',
         at: [u + e, v],
@@ -276,7 +468,7 @@ const PLACES: Place[][] = [
       })),
     ),
   ],
-  [
+  [FISHERY]: () => [
     {
       what: 'angle',
       at: [0, PIER_LONG - 0.3],
@@ -284,45 +476,86 @@ const PLACES: Place[][] = [
       face: [0, PIER_LONG + 9],
     },
   ],
-  [],
-  [],
-];
+};
 /** The places people can take, in the land */
 export const placesIn = (f: Fun): Place[] =>
-  (TRADES[f.k ?? 0]?.places ?? PLACES[f.k ?? 0] ?? []).map((p) => ({
+  (tradeOf(f)?.places ?? PLACES[f.k ?? 0]?.(gradeOf(f)) ?? []).map((p) => ({
     ...p,
     at: from(f, ...p.at),
     by: from(f, ...p.by),
+    via: p.via && from(f, ...p.via),
     face: from(f, ...p.face),
   }));
 
-/** The land it takes: a circle, or a box and how far ahead the middle of it is */
-const SIZE: ([r: number] | [w: number, d: number, ahead: number])[] = [
-  [2.7],
-  [5.8, 3.4, 0],
-  [2.2, 1.8, 0],
-  [1.3, 1.2, 0],
-  [3.2, 8.4, 0],
-  [2.9],
-  [4.4, 5, 0],
-  [6.4, 3.4, -1.8],
-  [6.2, 5, 0],
-  [7.6, 6.2, 0],
+/** The land each takes, and what it takes when it has grown. The huts of core/fun grow by WIDER instead. */
+const SIZE: Land[][] = [
+  [[2.7], [4.2], [4.6]],
+  [
+    [5.8, 3.4, 0],
+    [6.2, 6.4, -1.5],
+    [10.8, 6.4, -1.5],
+  ],
+  [
+    [2.2, 1.8, 0],
+    [4.8, 2, 0.05],
+    [4.8, 4.4, -0.2],
+  ],
+  [
+    [1.3, 1.2, 0],
+    [1.3, 1.2, 0],
+    [1.3, 1.2, 0],
+  ],
+  [
+    [3.2, 8.4, 0],
+    [5, 9, -0.3],
+    [8.4, 9, -0.3],
+  ],
+  [[2.9], [3.75], [4.6]],
+  [
+    [4.4, 5, 0],
+    [4.8, 6.9, 0.95],
+    [8, 6.9, 0.95],
+  ],
+  [[6.4, 3.4, -1.8]],
+  [[6.2, 5, 0]],
+  [[7.6, 6.2, 0]],
 ];
+export function landOf(f: Pick<Fun, 'k' | 'g'>): Land {
+  const g = gradeOf(f),
+    trade = tradeOf(f);
+  if (trade) return trade.land;
+  const all = SIZE[f.k ?? 0]!,
+    land = all[g] ?? all[0]!,
+    [w, d] = WIDER[f.k ?? 0] ?? [0, 0];
+  return land.length === 1 ? land : [land[0] + w * g, land[1] + d * g, land[2]];
+}
 export function plot(f: Fun): Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'> {
-  const [a, b, v = 0] = TRADES[f.k ?? 0]?.land ?? SIZE[f.k ?? 0]!;
+  const [a, b, v = 0, u = 0] = landOf(f);
   if (b === undefined) return { x: f.x, z: f.z, a: f.a, w: 0, d: 0, r: a };
-  const [x, z] = from(f, 0, v),
-    [w, d] = WIDER[f.k ?? 0] ?? [0, 0],
-    g = gradeOf(f);
-  return { x, z, a: f.a, w: a! + w * g, d: b + d * g };
+  const [x, z] = from(f, u, v);
+  return { x, z, a: f.a, w: a, d: b };
 }
 /** A line around it, for showing which one is held */
 export function rim(f: Fun): Pt[] {
   const p = plot(f);
   if (p.r) return around(33, p.r).map(([u, v]) => from(f, u, v));
   const e = p.w / 2,
-    b = p.d - 0.1;
+    b = p.d - 0.1,
+    [, , ahead = 0, aside = 0] = landOf(f);
+  if (f.k === JETTY && gradeOf(f)) {
+    const wide = HEADS[gradeOf(f)]! + 0.2;
+    return [
+      [-e, -0.6],
+      [e, -0.6],
+      [e, HEAD - 0.2],
+      [wide, HEAD - 0.2],
+      [wide, JETTY_LONG + 0.3],
+      [-wide, JETTY_LONG + 0.3],
+      [-wide, HEAD - 0.2],
+      [-e, HEAD - 0.2],
+      [-e, -0.6],
+    ].map(([u, v]) => from(f, u!, v!));
+  }
   if (f.k === HARBOUR || f.k === BOATYARD) {
     const e = f.k === HARBOUR ? p.w / 2 : 1.4,
       back = TRADES[f.k]!.land[2]! - p.d / 2,
@@ -352,8 +585,7 @@ export function rim(f: Fun): Pt[] {
       [-e, 0.1],
       [-e, -b],
     ].map(([u, v]) => from(f, u!, v!));
-  const ahead = TRADES[f.k ?? 0]?.land[2] ?? 0,
-    long = (f.k ?? 0) === JETTY ? [-0.6, JETTY_LONG + 0.3] : [ahead - p.d / 2, ahead + p.d / 2],
+  const long = (f.k ?? 0) === JETTY ? [-0.6, JETTY_LONG + 0.3] : [ahead - p.d / 2, ahead + p.d / 2],
     w = p.w / 2;
   return [
     [-w, long[0]!],
@@ -361,7 +593,7 @@ export function rim(f: Fun): Pt[] {
     [w, long[1]!],
     [-w, long[1]!],
     [-w, long[0]!],
-  ].map(([u, v]) => from(f, u!, v!));
+  ].map(([u, v]) => from(f, u! + aside, v!));
 }
 
 const box = (u: number, v: number, w: number, d: number, soft = 0.35) =>
@@ -373,7 +605,7 @@ export function worn(k: number, u: number, v: number, g = 0): number {
     v /= 1 + g * 0.16;
   }
   const r = Math.hypot(u, v),
-    trade = TRADES[k];
+    trade = tradeOf({ k, g });
   if (trade)
     return (
       0.75 *
@@ -384,16 +616,49 @@ export function worn(k: number, u: number, v: number, g = 0): number {
         ),
       )
     );
-  if (k === CAMP) return Math.max(0.75 * (1 - ss(1, 2.1, r)), 0.7 * box(u, v + 2, 1.7, 1.7));
+  if (k === CAMP)
+    return Math.max(
+      0.75 * (1 - ss(1 + g * 0.35, 2.1 + g * 0.35, r)),
+      // turned so that each tent is behind the fire
+      ...tentsOf(g).map(({ a, out }) => {
+        const [c, s] = [Math.cos(a - Math.PI), Math.sin(a - Math.PI)];
+        return 0.7 * box(c * u - s * v, s * u + c * v + out + 0.58, 1.7, 1.7);
+      }),
+    );
   if (k === PLAYGROUND)
-    return 0.7 * Math.max(...SWINGS.at.map((at) => box(u - at, v, 0.5, 1.7)), box(u - SEESAW.u, v, 0.4, 3));
-  if (k === PICNIC) return 0.6 * box(u, v, 1.8, 1.4, 0.25);
+    return (
+      0.7 *
+      Math.max(
+        // no grass comes up through the sand
+        g ? 1.4 * box(u - SANDBOX.u, v - SANDBOX.v, SANDBOX.w, SANDBOX.d, 0.2) : 0,
+        ...swingsOf(g).map(([a, b]) => box(u - a, v - b, 0.5, 1.7)),
+        box(u - SEESAW.u, v, 0.4, 3),
+        g ? Math.max(box(u + 3, v + 3.3, 0.6, 0.6), box(u - SLIDE.end[0] - 0.1, v + 3.3, 0.6, 0.7)) : 0,
+        g > 1 ? 1 - ss(0.6, 1.5, Math.hypot(u - TREEHOUSE.u, v - TREEHOUSE.v)) : 0,
+      )
+    );
+  if (k === PICNIC)
+    return (
+      0.6 *
+      Math.max(
+        ...blanketsOf(g).map(([a, b]) => box(u - a, v - b, 1.8, 1.4, 0.25)),
+        g > 1 ? box(u - TABLE.u, v - TABLE.v, TABLE.w, 1.7) : 0,
+      )
+    );
   if (k === ARCHERY)
     return (
-      0.65 * Math.max(...BUTTS.u.map((at) => Math.max(box(u - at, v + 3.5, 0.5, 0.6), box(u - at, v - 3.6, 0.8, 0.6))))
+      0.65 *
+      Math.max(...buttsOf(g).map((at) => Math.max(box(u - at, v + 3.5, 0.5, 0.6), box(u - at, v - 3.6, 0.8, 0.6))))
     );
-  if (k === MAYPOLE) return 0.75 * (1 - ss(0.45, 0.9, Math.abs(r - POLE.ring + 0.25)));
-  if (k === STAGE) return Math.max(0.6 * box(u, v - DECK.v, DECK.w, DECK.d), 0.5 * box(u, v - 1.3, 3.4, 1.8));
+  if (k === MAYPOLE)
+    return (
+      0.75 * Math.max(...[POLE.ring, 2.75].slice(0, g ? 2 : 1).map((q) => 1 - ss(0.45, 0.9, Math.abs(r - q + 0.25))))
+    );
+  if (k === STAGE)
+    return Math.max(
+      0.6 * box(u, v - DECK.v, DECK.w, DECK.d),
+      0.5 * (g ? box(u, v - 2.3, g > 1 ? 7.2 : 3.4, 3.8) : box(u, v - 1.3, 3.4, 1.8)),
+    );
   if (k === FISHERY) return 0.55 * Math.max(box(u, v + 1.2, 1.7, 2.6), box(u + 0.4, v + 0.7, 5, 0.6));
   if (k === LOGGING) return 0.6 * Math.max(1 - ss(0.9, 2.4, Math.hypot(u - 0.4, v - 0.2)), box(u, v + 0.3, 3.6, 1));
   if (k === QUARRY) return 0.95 * box(u + 0.2, v + 0.1, 6, 4.4, 0.7);
@@ -484,7 +749,14 @@ export function floors(f: Fun): { x: number; z: number; y: number }[] {
     const y = planks(f);
     for (let u = -QUAY.half + 0.3; u <= QUAY.half - 0.2; u += 0.5)
       for (let v = 0.2; v <= QUAY.out - 0.3; v += 0.4) add(u, v, y);
-  } else if (ashore(f) && f.k !== BOATYARD) for (let v = 0.2; v <= longOf(f); v += 0.3) add(0, v, planks(f));
+  } else if (ashore(f) && f.k !== BOATYARD) {
+    const y = planks(f);
+    for (let v = 0.2; v <= longOf(f); v += 0.3) add(0, v, y);
+    const half = f.k === JETTY && gradeOf(f) ? HEADS[gradeOf(f)]! : 0;
+    for (let u = -half + 0.2; u <= half - 0.15; u += 0.4)
+      for (let v = HEAD + 0.25; v <= JETTY_LONG - 0.1; v += 0.4)
+        if (gradeOf(f) < 2 || Math.abs(u - CABIN.u) > 0.6 || v > CABIN.v + 0.5) add(u, v, y);
+  }
   if (f.k === PAVILION) {
     const y = samp(H, f.x, f.z);
     for (let u = -1.8; u <= 1.8; u += 0.45)
@@ -506,13 +778,15 @@ const wallsOf = (f: Fun): Pt[] => {
     [u + w / 2, v + e * (d - 0.15)],
   ]);
 };
-/** Right in front of the door of the hut there */
+/** Right in front of the door there */
 export const doorOf = (f: Fun): Pt => {
-  const door = TRADES[f.k ?? 0]?.door;
+  const door = tradeOf(f)?.door;
   if (door) return from(f, ...door);
   const h = hutOf(f);
   return from(f, h.u, h.v + h.d / 2 + 0.28);
 };
+/** and of all of them, when there are more */
+export const doorsOf = (f: Fun): Pt[] => tradeOf(f)?.doors?.map((d) => from(f, ...d)) ?? [doorOf(f)];
 const postsOf = (b: Box): Pt[] =>
   [-1, 1].flatMap((e) => [-1, 1].map((q): Pt => [b.u + (e * b.w) / 2, b.v + (q * b.d) / 2]));
 /** Points all along the sides of a box, close enough that nobody slips through */
@@ -525,7 +799,7 @@ const sidesOf = ({ u, v, w, d }: Box): Pt[] => {
 };
 /** Ground that is made level for it */
 export const flats = (f: Fun): Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'>[] => {
-  const trade = TRADES[f.k ?? 0];
+  const trade = tradeOf(f);
   if (!trade) return [];
   if (!trade.flat) return [plot(f)];
   return trade.flat.map(({ u, v, w, d }) => {
@@ -536,7 +810,8 @@ export const flats = (f: Fun): Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'>[] 
 /** What one cannot walk through */
 export function solids(f: Fun): Pt[] {
   const k = f.k ?? 0,
-    trade = TRADES[k],
+    g = gradeOf(f),
+    trade = tradeOf(f),
     l: Pt[] = trade
       ? [
           ...(trade.walls ?? []).flatMap(sidesOf),
@@ -546,32 +821,58 @@ export function solids(f: Fun): Pt[] {
           ...(trade.posts ?? []),
         ]
       : k === CAMP
-        ? [...around(8, 0.4), ...[-0.5, 0, 0.5].flatMap((u) => [-2.7, -2.3, -1.9, -1.5].map((v): Pt => [u, v]))]
+        ? [
+            ...around(8, 0.4),
+            ...tentsOf(g).flatMap(({ a, out }) =>
+              [-0.5, 0, 0.5].flatMap((u) =>
+                [1.28, 0.88, 0.48, 0.08].map((d): Pt => {
+                  const [c, s, v] = [Math.cos(a), Math.sin(a), out + d];
+                  return [c * u + s * v, c * v - s * u];
+                }),
+              ),
+            ),
+          ]
         : k === PLAYGROUND
-          ? [[-2.75, 0], [-0.05, 0], ...[-1, -0.5, 0, 0.5, 1].map((v): Pt => [SEESAW.u, v])]
-          : k === ARCHERY
-            ? BUTTS.u.flatMap((u) => [-0.3, 0, 0.3].map((e): Pt => [u + e, BUTTS.far]))
-            : k === MAYPOLE
-              ? [[0, 0]]
-              : k === STAGE
-                ? Array.from({ length: 13 }, (_, i): Pt => [(i / 6 - 1) * (DECK.w / 2), DECK.v - DECK.d / 2])
-                : k === FISHERY
-                  ? [
-                      ...wallsOf(f),
-                      ...racksOf(f).flatMap((u) => [-1, -0.5, 0, 0.5, 1].map((e): Pt => [u, RACK.v + e * 0.9])),
-                    ]
-                  : k === LOGGING
-                    ? [...wallsOf(f), ...(gradeOf(f) ? postsOf(sawmill(gradeOf(f))) : [])]
-                    : k === QUARRY
-                      ? [
-                          ...wallsOf(f),
-                          ...Array.from({ length: 16 }, (_, i): Pt => [
-                            faceOf(f).u + (i / 15 - 0.5) * faceOf(f).w,
-                            FACE.v,
-                          ]),
-                          [CRANE.u, CRANE.v],
-                        ]
-                      : [];
+          ? [
+              [-2.75, 0],
+              [-0.05, 0],
+              ...[-1, -0.5, 0, 0.5, 1].map((v): Pt => [SEESAW.u, v]),
+              ...(g ? [-2.3, -1.85, -1.4, -0.95, -0.5].map((u): Pt => [u, SLIDE.top[1]]) : []),
+              ...(g > 1
+                ? ([
+                    [2.6, -2.4],
+                    [5.3, -2.4],
+                    ...around(6, 0.35).map(([u, v]) => [TREEHOUSE.u + u, TREEHOUSE.v + v]),
+                  ] as Pt[])
+                : []),
+            ]
+          : k === PICNIC
+            ? g > 1
+              ? sidesOf(TABLE)
+              : []
+            : k === ARCHERY
+              ? buttsOf(g).flatMap((u) => [-0.3, 0, 0.3].map((e): Pt => [u + e, BUTTS.far]))
+              : k === MAYPOLE
+                ? [[0, 0]]
+                : k === STAGE
+                  ? Array.from({ length: 13 }, (_, i): Pt => [(i / 6 - 1) * (DECK.w / 2), DECK.v - DECK.d / 2])
+                  : k === FISHERY
+                    ? [
+                        ...wallsOf(f),
+                        ...racksOf(f).flatMap((u) => [-1, -0.5, 0, 0.5, 1].map((e): Pt => [u, RACK.v + e * 0.9])),
+                      ]
+                    : k === LOGGING
+                      ? [...wallsOf(f), ...(gradeOf(f) ? postsOf(sawmill(gradeOf(f))) : [])]
+                      : k === QUARRY
+                        ? [
+                            ...wallsOf(f),
+                            ...Array.from({ length: 16 }, (_, i): Pt => [
+                              faceOf(f).u + (i / 15 - 0.5) * faceOf(f).w,
+                              FACE.v,
+                            ]),
+                            [CRANE.u, CRANE.v],
+                          ]
+                        : [];
   return l.map(([u, v]) => from(f, u, v));
 }
 /** Where the fire is */

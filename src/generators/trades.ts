@@ -1,4 +1,4 @@
-import { from, planks, slipAt } from '../core/fun';
+import { from, planks, slipAt, gradeOf } from '../core/fun';
 import { N, W, flow, gx, samp } from '../core/grid';
 import type { Fun } from '../core/types';
 import {
@@ -19,10 +19,14 @@ import {
   QUAY,
   SCHOOL,
   SMELTER,
-  STALLS,
   STOREHOUSE,
   WATERMILL,
   WINDMILL,
+  FENCED,
+  FURNACES,
+  KILNS,
+  STOCKADE,
+  stallsOf,
 } from '../core/trades';
 import {
   DARK,
@@ -53,6 +57,8 @@ import {
   sails,
   walls,
   window,
+  apart,
+  nth,
 } from './craft';
 import { BURNS, EMBERS } from './parts';
 import { BLUE, CLAY, COPPER, CREAM, GOLD, GREEN, INK, LOGS, RED, SHINGLE, SLATE, TURF, type Draw } from './places';
@@ -112,7 +118,7 @@ export const TRADESMEN: Record<number, Draw> = {
       [0.95, 1.15],
       [0.08, 1.55],
     ] as const;
-    dome(0, 0, 5.3, line, ['#4f6f8a', '#5b7d99', '#466279']);
+    dome(0, 0, 5.3, line, [['#4f6f8a', '#5b7d99', '#466279'], CLAY, COPPER][nth]!);
     put('bud', 0, 6.95, 0, 0.3, 0.3, 0.3, GOLD);
     sails(0.55, 5.35, 1.95, 3.3, 0.28);
     door(0, 0, 1.98, 0.75, 1.4, BLUE);
@@ -166,7 +172,7 @@ export const TRADESMEN: Record<number, Draw> = {
       const z = (r() - 0.5) * 3.2;
       put('straw', (r() - 0.5) * 4, 5.85 - Math.abs(z) * 0.84, z, 0.34, 0.3, 0.34, TURF);
     }
-    door(0, 1.1, 1.2, 0.7, 1.25, RED);
+    door(0, 1.1, 1.2, 0.7, 1.25, [RED, BLUE, GOLD][nth]!);
     for (const x of [-1.1, 0, 1.1]) window(x, 3.65, 1.62, 0.3, 0.42);
     for (let i = 0; i < 4; i++) put('stone', 0, 0.12 + i * 0.24, 2.6 - i * 0.28, 1, 0.12, 0.34, PLANK);
     sack(1.9, 0, 2.3);
@@ -212,8 +218,9 @@ export const TRADESMEN: Record<number, Draw> = {
   },
 
   // two kilns with white cowls, and hops along their poles
-  [BREWERY]() {
-    const B = ['#b8704f', '#a9623f', '#c27c5a'],
+  [BREWERY](_, f) {
+    const g = gradeOf(f),
+      B = ['#b8704f', '#a9623f', '#c27c5a'],
       cap = [
         [1.4, 0],
         [0.35, 2.6],
@@ -223,7 +230,9 @@ export const TRADESMEN: Record<number, Draw> = {
     for (const [x, z] of [
       [1.6, 0.9],
       [2.2, -1.5],
-    ] as const) {
+      [6.5, 0.9],
+      [7.1, -1.5],
+    ].slice(0, g > 1 ? 4 : 2) as [number, number][]) {
       drum(x, z, 0, 2.5, 1.2, 1.15, B);
       dome(x, z, 2.5, cap, CLAY);
       put('cone', x, 5.75, z, 0.95, 1.5, 0.95, '#f3ead8', 0.12);
@@ -242,10 +251,26 @@ export const TRADESMEN: Record<number, Draw> = {
         put('leaf', 4.2 + (r() - 0.5) * 0.2, 0.3 + j * 0.37, z, 0.46, 0.44, 0.46, TURF, 0, r() * 6);
     }
     pole([4.2, 2.6, 2.7], [4.2, 2.6, -1.9], 0.04, ROPE);
+    if (g) {
+      // where it is tapped, with a jug over the door
+      const W = ['#a78560', '#b08f69', '#9a7955'];
+      walls(-5.7, -0.2, 3.2, 4.2, 0, 1.9, 'plank', W);
+      gable(-5.7, -0.2, 3.2, 4.2, 1.9, 1.6, SHINGLE, { along: 'z', wall: W });
+      door(-5.7, 0, 1.94, 1.1, 1.5, '#4f6b4a');
+      for (const e of [-1, 1]) window(-5.7 + e * 1.1, 1.2, 1.94, 0.4, 0.5);
+      for (const v of [-1.2, 0.6]) window(-7.34, 1.2, v, 0.5, 0.5, -HALF);
+      put('cyl', -5.7, 2.35, 2.05, 0.4, 0.5, 0.4, GOLD);
+      put('bud', -5.7, 2.64, 2.05, 0.46, 0.24, 0.46, CREAM);
+      put('box', -5.42, 2.38, 2.05, 0.2, 0.28, 0.08, GOLD);
+      barrel(-7, 0, 2.7, 1.3);
+      barrel(-7.1, 0, 2.15);
+    }
+    // more coal for more kilns
+    if (g > 1) heap(6.5, 2.35, 0.55, 0.35, 12, 0.26, ['#3a322c', '#4a4038']);
   },
 
   // only a roof with a clock, and colour under it
-  [MARKET]() {
+  [MARKET](_, f, foot) {
     put('box', 0, 0.03, 0, 7.8, 0.06, 4.4, STONES[0]!);
     for (let i = 0; i < 5; i++)
       for (const z of [-1.7, 1.7]) {
@@ -272,7 +297,7 @@ export const TRADESMEN: Record<number, Draw> = {
       ['#e6cc8a', '#d6a85a', '#c98a4a'],
       ['#8fa957', '#6f9440', '#d9d6a0'],
     ];
-    STALLS.forEach((x, k) => {
+    const stall = (x: number, k: number) => {
       const c = [RED, BLUE, GOLD, GREEN][k]!;
       put('box', x, 0.45, 2.8, 1.25, 0.1, 0.8, PLANK[0]!);
       for (const e of [-1, 1]) {
@@ -283,11 +308,36 @@ export const TRADESMEN: Record<number, Draw> = {
         put('box', x - 0.62 + (i + 0.5) * 0.21, 1.78, 2.8, 0.21, 0.05, 1.3, i % 2 ? CREAM : c, 0.32);
       for (let i = 0; i < 14; i++)
         put('bud', x + (r() - 0.5), 0.58, 2.8 + (r() - 0.5) * 0.55, 0.19, 0.19, 0.19, wares[k]!);
+    };
+    stallsOf(gradeOf(f)).forEach(({ x, out, a }, i) => {
+      // they are all drawn as if they stood at the front
+      const far = out - 2.8;
+      apart(f, foot, Math.sin(a) * far, Math.cos(a) * far, a, () => stall(x, (i + (i >> 2)) % 4));
     });
+    if (gradeOf(f) > 1)
+      // paved all around, with pennants from the hall out to poles at the corners
+      for (const e of [-1, 1])
+        for (const q of [-1, 1]) {
+          const [x, z] = [e * 6.6, q * 3.6];
+          put('box', e * 5.3, 0.02, q * 1.2, 3, 0.05, 2.4, STONES[0]!);
+          pole([x, 0, z], [x, 3, z], 0.12, WOOD);
+          put('bud', x, 3.1, z, 0.22, 0.22, 0.22, GOLD);
+          const n = 9;
+          for (let i = 0; i < n; i++) {
+            const at = (t: number): [number, number, number] => [
+              x + (e * 3.9 - x) * t,
+              2.95 + 0.1 * t - 1.4 * t * (1 - t),
+              z + (q * 1.9 - z) * t,
+            ];
+            pole(at(i / n), at((i + 1) / n), 0.03, ROPE);
+            const [a, b, c] = at((i + 0.5) / n);
+            put('cone', a, b - 0.12, c, 0.2, 0.24, 0.03, [RED, GOLD, BLUE, GREEN][i % 4]!, Math.PI, e * q * 0.55);
+          }
+        }
   },
 
   // a round hut under a crooked green hat
-  [HERBS]() {
+  [HERBS](_, f) {
     const moss = ['#6d7f45', '#7c8d4e', '#5f713c'],
       line = [
         [2.35, 0],
@@ -314,6 +364,38 @@ export const TRADESMEN: Record<number, Draw> = {
     bed(2, 2.7, 1.7, 1, ['#f3d58a', '#f5efe4']);
     bed(0.1, 2.9, 1.5, 0.9, ['#e8a9b6', '#e08f78']);
     bed(3.8, 1.9, 1, 2.4, ['#8fb0d6', '#f5efe4']);
+    if (gradeOf(f)) {
+      // a whole garden of them, with a scarecrow
+      bed(5.95, 2.4, 1.4, 2.6, ['#e08f78', '#f3d58a']);
+      bed(5.95, -0.9, 1.4, 2.8, ['#b9a4d6', '#f5efe4']);
+      bed(3.3, -1.4, 1.5, 2.2, ['#8fb0d6', '#e8a9b6']);
+      pole([4.4, 0, -2.6], [4.4, 1.7, -2.6], 0.09, WOOD);
+      pole([3.85, 1.25, -2.6], [4.95, 1.25, -2.6], 0.08, WOOD);
+      put('cone', 4.4, 0.95, -2.6, 0.75, 0.9, 0.5, '#9a7ba8');
+      put('bud', 4.4, 1.6, -2.6, 0.34, 0.36, 0.34, '#e6cc8a');
+      put('cone', 4.4, 1.92, -2.6, 0.6, 0.36, 0.6, '#d6b45a');
+    }
+    if (gradeOf(f) > 1) {
+      // hives of straw on a bench under a small roof of their own
+      for (const v of [-1.2, 0.8]) put('stone', -6.1, 0.2, v, 0.5, 0.4, 0.14, DARK);
+      put('stone', -6.1, 0.42, 0.3, 0.7, 0.08, 3.6, PLANK[1]!);
+      for (let i = 0; i < 4; i++) {
+        const v = -1.05 + i * 0.9;
+        for (const [y, w] of [
+          [0.55, 0.56],
+          [0.7, 0.58],
+          [0.85, 0.5],
+          [0.99, 0.36],
+        ] as const)
+          put('cyl', -6.1, y, v, w, 0.17, w, ['#dcbd74', '#cfae64', '#e6cc8a']);
+        put('bud', -6.1, 1.1, v, 0.24, 0.16, 0.24, '#cfae64');
+        put('box', -5.82, 0.55, v, 0.04, 0.09, 0.14, INK);
+      }
+      for (const v of [-1.7, 2.3]) pole([-6.4, 0, v], [-6.4, 1.75, v], 0.1, WOOD);
+      put('stone', -6.2, 1.72, 0.3, 1.1, 0.07, 4.4, SHINGLE, 0, 0, 0.3);
+      bed(-6.1, -2.4, 1.3, 1, ['#b9a4d6', '#f3d58a']);
+      bed(-6.1, 3.1, 1.3, 1, ['#e8a9b6', '#f5efe4']);
+    }
     // something green in a pot
     put('cyl', -2.3, 0.35, 2.2, 0.85, 0.5, 0.85, INK);
     put('cyl', -2.3, 0.61, 2.2, 0.68, 0.05, 0.68, '#8fbf6a');
@@ -424,7 +506,7 @@ export const TRADESMEN: Record<number, Draw> = {
   },
 
   // a black dome that smokes among stacks of wood
-  [CHARCOAL]() {
+  [CHARCOAL](_, f) {
     const line = [
       [2.2, 0],
       [2.05, 0.6],
@@ -432,10 +514,12 @@ export const TRADESMEN: Record<number, Draw> = {
       [0.9, 1.75],
       [0.25, 1.95],
     ] as const;
-    dome(0, 0, 0, line, ['#4a413a', '#3d3630', '#574c43'], { wide: 0.45, thick: 0.14 });
-    put('cyl', 0, 2, 0, 0.5, 0.2, 0.5, '#e8954a');
-    ring(9, 2.16, (x, z) => put('glass', x, 0.25, z, 0.16, 0.13, 0.16, 0, 0, 0, 0, EMBERS));
-    ladder([1.2, 0, 2.7], [0.35, 2, 0.9], 0.44, WOOD);
+    for (const u of KILNS.slice(0, 1 + gradeOf(f))) {
+      dome(u, 0, 0, line, ['#4a413a', '#3d3630', '#574c43'], { wide: 0.45, thick: 0.14 });
+      put('cyl', u, 2, 0, 0.5, 0.2, 0.5, '#e8954a');
+      ring(9, 2.16, (x, z) => put('glass', u + x, 0.25, z, 0.16, 0.13, 0.16, 0, 0, 0, 0, EMBERS));
+      ladder([u + 1.2, 0, 2.7], [u + 0.35, 2, 0.9], 0.44, WOOD);
+    }
     for (let k = 0; k < 4; k++)
       for (let i = 0; i < 9 - k; i++) {
         const [y, z] = [0.17 + k * 0.29, -1.4 + i * 0.34 + k * 0.17];
@@ -448,27 +532,29 @@ export const TRADESMEN: Record<number, Draw> = {
   },
 
   // a tapering stack that glows
-  [SMELTER]() {
-    const X = -0.4;
-    drum(X, 0, 0, 4.8, 1.75, 0.95, SOOT, '#3b3430');
-    drum(X, 0, 4.8, 0.5, 1.15, 1.15, SOOT, '#3b3430');
-    put('glass', X, 5.3, 0, 1.3, 0.08, 1.3, 0, 0, 0, 0, EMBERS);
-    put('box', X, 0.7, 1.6, 1.1, 1.3, 0.36, '#231c18');
-    put('glass', X, 0.55, 1.79, 0.75, 0.8, 0.06, 0, 0, 0, 0, EMBERS);
-    put('block', X, 1.45, 1.75, 1.5, 0.3, 0.4, SOOT[1]!);
-    // iron runs out, and cools on the way
-    for (let i = 0; i < 6; i++)
-      put(
-        'box',
-        X,
-        0.06,
-        2 + i * 0.36,
-        0.26,
-        0.08,
-        0.36,
-        ['#ffb04a', '#f99a3c', '#ee8234', '#d2682f', '#a8553a', '#7d5a50'][i]!,
-      );
-    for (const y of [2, 3.4]) put('cyl', X, y, 0, 3.72 - y * 0.333, 0.12, 3.72 - y * 0.333, '#4a4643');
+  [SMELTER](_, f) {
+    for (const u of FURNACES.slice(0, 1 + gradeOf(f))) {
+      const X = u - 0.4;
+      drum(X, 0, 0, 4.8, 1.75, 0.95, SOOT, '#3b3430');
+      drum(X, 0, 4.8, 0.5, 1.15, 1.15, SOOT, '#3b3430');
+      put('glass', X, 5.3, 0, 1.3, 0.08, 1.3, 0, 0, 0, 0, EMBERS);
+      put('box', X, 0.7, 1.6, 1.1, 1.3, 0.36, '#231c18');
+      put('glass', X, 0.55, 1.79, 0.75, 0.8, 0.06, 0, 0, 0, 0, EMBERS);
+      put('block', X, 1.45, 1.75, 1.5, 0.3, 0.4, SOOT[1]!);
+      // iron runs out, and cools on the way
+      for (let i = 0; i < 6; i++)
+        put(
+          'box',
+          X,
+          0.06,
+          2 + i * 0.36,
+          0.26,
+          0.08,
+          0.36,
+          ['#ffb04a', '#f99a3c', '#ee8234', '#d2682f', '#a8553a', '#7d5a50'][i]!,
+        );
+      for (const y of [2, 3.4]) put('cyl', X, y, 0, 3.72 - y * 0.333, 0.12, 3.72 - y * 0.333, '#4a4643');
+    }
     // the bellows under a roof, and a room behind them
     for (const x of [1.6, 4.2]) pole([x, 0, 1.3], [x, 2, 1.3], 0.16, DARK);
     walls(2.9, -0.8, 2.6, 1.2, 0, 2, 'plank', PLANK);
@@ -483,8 +569,9 @@ export const TRADESMEN: Record<number, Draw> = {
   },
 
   // red and white with a bell, and chalk outside
-  [SCHOOL]() {
-    const W = '#f4ecdb',
+  [SCHOOL](_, f) {
+    const g = gradeOf(f),
+      W = '#f4ecdb',
       R = ['#b5503f', '#a94838', '#c05c49'];
     walls(0, 0, 5.4, 3.2, 0.25, 2.2, 'plank', R);
     put('box', 0, 0.14, 0, 5.6, 0.28, 3.4, STONES[1]!);
@@ -504,11 +591,24 @@ export const TRADESMEN: Record<number, Draw> = {
       [0.06, 1.2],
     ] as const;
     dome(0, 1.9, 4.8, line, SLATE, { wide: 0.24 });
+    // a room more on each side, lower than the first and with a door of its own
+    for (const e of [-1, 1].slice(0, g)) {
+      const x = e * 4.45;
+      walls(x, 0, 3.2, 2.9, 0.25, 1.77, 'plank', R);
+      put('box', x, 0.13, 0, 3.3, 0.26, 3, STONES[1]!);
+      gable(x, 0, 3.2, 2.9, 2.02, 1.35, SLATE, { along: 'z', wall: R, wood: W });
+      for (const z of [-1.45, 1.45]) put('stone', x + e * 1.6, 1.15, z, 0.18, 1.8, 0.18, W);
+      door(x, 0.2, 1.49, 0.7, 1.35, e < 0 ? '#6f9440' : GOLD, 0, W);
+      put('stone', x, 0.1, 1.75, 0.9, 0.18, 0.45, STONES[2]!);
+      for (const q of [-1, 1]) window(x + q * 1.05, 1.35, 1.49, 0.5, 0.85, 0, W);
+      for (const z of [-0.65, 0.65]) window(x + e * 1.64, 1.35, z, 0.5, 0.85, e * HALF, W);
+      window(x, 2.6, 1.5, 0.4, 0.4, 0, W);
+    }
     for (const e of [-1, 1])
       fence(
         [
-          [e * 4, 1],
-          [e * 4, 4.6],
+          [e * FENCED(g, e), 1],
+          [e * FENCED(g, e), 4.6],
           [e * 0.8, 4.6],
         ],
         W,
@@ -562,7 +662,8 @@ export const TRADESMEN: Record<number, Draw> = {
   },
 
   // long and low with shields, and a yard to train in
-  [BARRACKS]() {
+  [BARRACKS](_, f) {
+    const g = gradeOf(f);
     walls(0, -1.6, 7, 2.6, 0, 1.7, 'log', ['#6f5038', '#644732', '#7b5a40']);
     gable(0, -1.6, 7, 2.6, 1.7, 1.5, ['#8c4a3a', '#7d4032', '#9a5644'], { wall: LOGS });
     door(0, 0, -0.2, 0.9, 1.3, INK);
@@ -574,7 +675,17 @@ export const TRADESMEN: Record<number, Draw> = {
       put('cone', x, 1.12, z, 0.28, 0.3, 0.28, c);
     };
     for (let x = -4.4; x <= 4.4; x += 0.3) if (Math.abs(x) > 0.9) stake(x, 3.8);
-    for (let z = 0.6; z < 3.7; z += 0.3) for (const e of [-1, 1]) stake(e * 4.4, z);
+    for (let z = 0.6; z < 3.7; z += 0.3) for (const e of [-1, 1].slice(g)) stake(e * STOCKADE, z);
+    // where more of them sleep there is a house instead of the stakes
+    for (const e of [-1, 1].slice(0, g)) {
+      const x = e * 5.75;
+      walls(x, 1.1, 2.6, 5.2, 0, 1.7, 'log', ['#6f5038', '#644732', '#7b5a40']);
+      gable(x, 1.1, 2.6, 5.2, 1.7, 1.4, ['#8c4a3a', '#7d4032', '#9a5644'], { along: 'z', wall: LOGS });
+      door(x - e * 1.36, 0, 1.1, 0.85, 1.3, INK, -e * HALF);
+      for (const z of [-0.7, 2.9]) window(x - e * 1.36, 1.05, z, 0.42, 0.45, -e * HALF);
+      shield(x, 1.75, 3.86, e < 0 ? GOLD : RED);
+      chimney(x + e * 0.5, -0.6, 1.8, 3.9);
+    }
     // people of straw, and a rack of spears
     for (const x of [-2.4, 2.5]) {
       pole([x, 0, 2], [x, 1.5, 2], 0.12, WOOD);

@@ -1,5 +1,5 @@
 import type { Matrix4 } from 'three/webgpu';
-import { from } from '../core/fun';
+import { FISHERY, LOGGING, QUARRY, from, gradeOf, hutOf } from '../core/fun';
 import { H, samp } from '../core/grid';
 import { rng } from '../core/math';
 import {
@@ -10,16 +10,19 @@ import {
   CARTWRIGHT,
   CHARCOAL,
   DOCTOR,
+  FURNACES,
   HARBOUR,
   HERBS,
   HOSPITAL,
   HUNTER,
+  KILNS,
   LIBRARY,
   SCHOOL,
   SMELTER,
   STOREHOUSE,
   WATERMILL,
   WINDMILL,
+  rowOf,
 } from '../core/trades';
 import type { Fun, House, Pt } from '../core/types';
 import {
@@ -66,6 +69,7 @@ import {
   desk,
   fillWall,
   fire,
+  fishy,
   hearth,
   lamp,
   net,
@@ -81,6 +85,7 @@ import {
   type Piece,
   type R,
 } from './inside';
+import { highOf } from './work';
 import { P, RX, RY, RZ, T, any, mul, now, spot } from './kit';
 import { EMBERS, setBorn } from './parts';
 import type { Side } from './plan';
@@ -139,8 +144,11 @@ export interface Room {
   /** how far out all is its own, where rooms meet */
   claim?: number;
   floors: Floor[];
+  /** only once the place has grown so many steps */
+  g?: number;
 }
 
+const HALF = Math.PI / 2;
 const ROOMS: Record<number, Room[]> = {
   // sacks below, stones in the middle, and all that turns under the cap
   [WINDMILL]: [
@@ -305,12 +313,45 @@ const ROOMS: Record<number, Room[]> = {
         { y: 2.2, loft: true, wall: [sacks, sacks, chest] },
       ],
     },
+    // where it is tapped into barrels, and drunk to see whether it is any good
+    {
+      g: 1,
+      at: [-5.7, -0.2],
+      w: 3.2,
+      d: 4.2,
+      eaves: 1.9,
+      rise: 1.6,
+      ridge: 1,
+      floors: [
+        {
+          y: 0,
+          high: 1.85,
+          paved: true,
+          wall: [barrels, barrels, larder, barrels],
+          make({ c, half }) {
+            counter(
+              mul(c, T(-half * 0.35, 0, 0.8)),
+              1.1,
+              (t) => {
+                for (const x of [-0.35, -0.12, 0.2]) mug(t, x, 0, x * 0.3);
+                candle(t, 0.42, 0, 0);
+              },
+              'work',
+            );
+            seat(c, half * 0.55, 0.3, half * 0.5, -1.5, 'scrub', false, { ...crew, kit: 'brush' });
+          },
+        },
+      ],
+    },
     ...(
       [
         [1.6, 0.9],
         [2.2, -1.5],
+        [6.5, 0.9],
+        [7.1, -1.5],
       ] as const
-    ).map((at): Room => ({
+    ).map((at, i): Room => ({
+      g: i > 1 ? 2 : 0,
       at: [...at],
       r: 1.18,
       eaves: 2.5,
@@ -464,8 +505,9 @@ const ROOMS: Record<number, Room[]> = {
   ],
   // wood stacked around a chimney of embers, and the hut of those who watch it
   [CHARCOAL]: [
-    {
-      at: [0, 0],
+    ...KILNS.map((u, g): Room => ({
+      g,
+      at: [u, 0],
       r: 2.15,
       eaves: 9,
       rise: 0,
@@ -498,7 +540,7 @@ const ROOMS: Record<number, Room[]> = {
           },
         },
       ],
-    },
+    })),
     {
       at: [3.6, -2.4],
       w: 1.95,
@@ -521,8 +563,9 @@ const ROOMS: Record<number, Room[]> = {
   ],
   // layers of ore and coal, hotter the further down they come
   [SMELTER]: [
-    {
-      at: [-0.4, 0],
+    ...FURNACES.map((u, g): Room => ({
+      g,
+      at: [u - 0.4, 0],
       r: 1.75,
       eaves: 9,
       rise: 0,
@@ -554,7 +597,7 @@ const ROOMS: Record<number, Room[]> = {
           },
         },
       ],
-    },
+    })),
     {
       at: [2.9, -0.8],
       w: 2.6,
@@ -596,6 +639,30 @@ const ROOMS: Record<number, Room[]> = {
         },
       ],
     },
+    // the little ones on one side, and those who draw and sing on the other
+    ...[-4.45, 4.45].map((u, i): Room => ({
+      g: i + 1,
+      at: [u, 0],
+      w: 3.2,
+      d: 2.9,
+      base: 0.27,
+      eaves: 1.75,
+      rise: 1.35,
+      ridge: 1,
+      floors: [
+        {
+          y: 0,
+          high: 1.7,
+          wall: i ? [desk, books, chest] : [slate, chest, books],
+          make({ c, half, back, r }) {
+            if (i) globe(mul(c, T(half - 0.35, 0, back + 1.1)));
+            const n = Math.max(2, Math.floor((half * 2 - 0.2) / 1.05));
+            for (let k = 0; k < n; k++)
+              pupil(mul(c, T(((k + 0.5) / n - 0.5) * (half * 2 - 0.3), 0, back + 1.65)), k + i, r);
+          },
+        },
+      ],
+    })),
   ],
   // books all the way round, two floors of them, and the stars above
   [LIBRARY]: [
@@ -676,6 +743,27 @@ const ROOMS: Record<number, Room[]> = {
         },
       ],
     },
+    // more beds along both sides of the yard
+    ...[-5.75, 5.75].map((u, i): Room => ({
+      g: i + 1,
+      at: [u, 1.1],
+      w: 2.6,
+      d: 5.2,
+      eaves: 1.7,
+      rise: 1.4,
+      ridge: 1,
+      floors: [
+        {
+          y: 0,
+          high: 1.75,
+          wall: i ? [bunk, arms, bunk, chest] : [bunk, chest, bunk, arms],
+          make({ c, half }) {
+            table(mul(c, T(-half * 0.3, 0, 0.72)), 0.9, (t) => mug(t, 0.2, 0, 0.05));
+            seat(c, half * 0.6, 0.7, half * 0.6, 3, 'scrub', false, { ...crew, kit: 'brush' });
+          },
+        },
+      ],
+    })),
   ],
   [HARBOUR]: [
     {
@@ -799,20 +887,107 @@ const ROOMS: Record<number, Room[]> = {
   ],
 };
 
+/** The three huts of core/fun: a bed and what they work with, and with each step more beds, a fire and a loft */
+const HUTS: Record<number, (g: number) => Floor> = {
+  [FISHERY]: (g) => ({
+    y: 0,
+    wall: [bunk, net, ...(g > 1 ? [hearth] : []), barrels, sacks],
+    make({ c, half }) {
+      counter(
+        mul(c, T(g ? -half * 0.35 : 0, 0, 0.62)),
+        0.95,
+        (t) => {
+          for (const x of [-0.3, -0.05, 0.2]) {
+            P(t, 'bud', x, 0.04, 0, 0.3, 0.07, 0.12, '#8fb3c6', 0, 0.9);
+            P(t, 'cone', x - 0.13, 0.04, 0.1, 0.12, 0.1, 0.05, '#7f9fb5', HALF, 0.9);
+          }
+        },
+        'craft',
+      );
+      for (let i = 0; i < 3 + g; i++) fishy(c, -half * 0.6 + i * 0.26, 1.2, 0.05);
+      // a net to be mended
+      if (g) {
+        for (let i = 0; i < 5; i++) P(c, 'box', half * 0.55 + (i - 2) * 0.16, 0.03, 0.55, 0.02, 0.02, 0.8, '#6d7f6b');
+        for (let i = 0; i < 5; i++) P(c, 'box', half * 0.55, 0.03, 0.55 + (i - 2) * 0.16, 0.8, 0.02, 0.02, '#6d7f6b');
+        stool(c, half * 0.55, 0, 0.25);
+        seat(c, half * 0.55, 0.25, half * 0.55, 2, 'sit', false, crew);
+      }
+    },
+  }),
+  [LOGGING]: (g) => ({
+    y: 0,
+    wall: [bunk, ...(g ? [hearth] : []), tools, planks],
+    make({ c, half, r }) {
+      const g0 = mul(c, T(-half * 0.45, 0, 0.55));
+      // a block with an axe in it, and one for whoever sits by it
+      P(g0, 'trunk', 0, 0.17, 0, 0.4, 0.34, 0.4, '#8b6b52');
+      P(g0, 'cyl', 0, 0.35, 0, 0.36, 0.02, 0.36, '#dcb984');
+      P(g0, 'trunk', 0.12, 0.52, 0, 0.05, 0.5, 0.05, WOOD, 0, 0, -0.6);
+      P(g0, 'stone', -0.02, 0.4, 0, 0.2, 0.13, 0.05, '#8f979c', 0, 0, -0.6);
+      seat(g0, 0.55, 0, 0, 0, 'craft', false, crew);
+      const m = mul(c, T(half * 0.55, 0, 0.6));
+      stool(m, 0, 0, 0);
+      seat(m, 0, 0, 0, 2, 'sit', false, crew);
+      if (g > 1) table(mul(c, T(half * 0.1, 0, 0.75)), 0.8, (t) => mug(t, 0.1, 0, 0), null);
+      if (g) rug(mul(c, T(half * 0.45, 0, 0.35)), any(['#7a5a42', '#8d6446'], r));
+    },
+  }),
+  [QUARRY]: (g) => ({
+    y: 0,
+    wall: g ? [bunk, tools, ...(g > 1 ? [hearth] : []), chest] : [bench(crew, 0.6), tools, chest],
+    make({ c, half, r }) {
+      // a figure that is slowly coming out of the stone
+      const m = mul(c, T(-half * 0.4, 0, 0.4));
+      P(m, 'block', 0, 0.16, 0, 0.5, 0.32, 0.46, '#8a6a4c');
+      P(m, 'block', 0, 0.5, 0, 0.36, 0.4, 0.32, '#d6ccb6', 0, 0.2);
+      P(m, 'bud', 0, 0.82, 0, 0.24, 0.32, 0.22, '#e3dac6');
+      for (let i = 0; i < 7; i++)
+        P(m, 'block', (r() - 0.5) * 0.9, 0.04, (r() - 0.5) * 0.7, 0.1, 0.07, 0.1, '#cfc4ad', 0, r() * 6);
+      seat(m, 0.55, 0.05, 0, 0, 'craft', false, { ...crew, kit: 'hammer' });
+      if (g) {
+        stool(c, half * 0.6, 0, 0.55);
+        seat(c, half * 0.6, 0.55, 0, 2, 'sit', false, crew);
+      }
+    },
+  }),
+};
+function hutRoom(f: Fun): Room {
+  const { u, v, w, d } = hutOf(f),
+    g = gradeOf(f),
+    foot = samp(H, f.x, f.z),
+    high = highOf(f),
+    // it stands on posts where the ground falls away
+    top = Math.max(
+      ...[-1, 1].flatMap((e) => [-1, 1].map((q) => samp(H, ...from(f, u + (e * w) / 2, v + (q * d) / 2)))),
+    );
+  return {
+    ...{ at: [u, v], w, d, base: top + 0.12 - foot, eaves: high, rise: d * 0.42, pad: 0.55 },
+    floors: [
+      { ...HUTS[f.k!]!(g), high: high + 0.1 },
+      ...(g > 1 ? [{ y: high, loft: true, wall: [bed, chest, sacks] }] : []),
+    ],
+  };
+}
+
 export interface Chamber {
   room: Room;
   /** its middle, floor, turn and size, like those of a house */
   h: House;
 }
-export const hasRooms = (f: Pick<Fun, 'k'>) => !!ROOMS[f.k ?? 0];
-/** The rooms of a place, where it stands */
-export const roomsOf = (f: Fun): Chamber[] =>
-  (ROOMS[f.k ?? 0] ?? []).map((room, i) => {
-    const [x, z] = from(f, ...room.at),
-      y = samp(H, ...from(f, ...(room.on ?? [0, 0]))) + (room.base ?? 0),
-      { r, w = r! * 2, d = r! * 2 } = room;
-    return { room, h: { x, z, y, a: f.a, w, d, r, n: room.floors.length, s: f.s * 7 + i, c: 0 } };
-  });
+export const hasRooms = (f: Pick<Fun, 'k'>) => !!ROOMS[f.k ?? 0] || !!HUTS[f.k ?? 0];
+/** The rooms of a place as large as it is, where it stands */
+export const roomsOf = (f: Fun): Chamber[] => {
+  const g = gradeOf(f),
+    all = HUTS[f.k ?? 0] ? [hutRoom(f)] : (ROOMS[f.k ?? 0] ?? []).filter((o) => (o.g ?? 0) <= g);
+  return rowOf(f)
+    .flatMap((off) => (off ? all.map((o): Room => ({ ...o, at: [o.at[0] + off, o.at[1]] })) : all))
+    .map((room, i) => {
+      const [x, z] = from(f, ...room.at),
+        y = samp(H, ...from(f, ...(room.on ?? [0, 0]))) + (room.base ?? 0),
+        { r, w = r! * 2, d = r! * 2 } = room;
+      return { room, h: { x, z, y, a: f.a, w, d, r, n: room.floors.length, s: f.s * 7 + i, c: 0 } };
+    });
+};
 /** How the walls around them are cut */
 export const shellsOf = (f: Fun): Shell[] =>
   roomsOf(f).map(({ room, h }) => ({

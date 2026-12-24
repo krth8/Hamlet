@@ -25,7 +25,7 @@ import { st } from './village';
 import type { Fun, House, Pt, Stroke, Yard } from './types';
 import { bones, stretches } from './walls';
 import { flats, from, plot, worn } from './fun';
-import { TRADES } from './trades';
+import { TRADES, tradeOf } from './trades';
 import { dug, edge, outline, within } from './yards';
 
 const D = new Float32Array(N * N),
@@ -535,8 +535,9 @@ function wear(f: Fun) {
 const PLAY = 5.6,
   /** how far from its middle a place shapes the land */
   farOf = (f: Fun) => {
-    if (!TRADES[f.k ?? 0]) return PLAY;
     const p = plot(f);
+    if (!TRADES[f.k ?? 0])
+      return Math.max(PLAY, f.g ? Math.hypot(p.x - f.x, p.z - f.z) + (p.r || Math.hypot(p.w, p.d) / 2) : 0);
     return Math.hypot(p.x - f.x, p.z - f.z) + (p.r || Math.hypot(p.w, p.d) / 2) + EVEN;
   },
   /** and how far beside level ground it goes over into the land around */
@@ -547,7 +548,7 @@ function level(f: Fun) {
   if (!all.length) return;
   const far = farOf(f),
     [i0, j0, i1, j1] = [f.x - far, f.z - far, f.x + far, f.z + far].map((v) => Math.round(gx(v))),
-    { walls = [], discs = [] } = TRADES[f.k!]!,
+    { walls = [], discs = [] } = tradeOf(f)!,
     under = [
       ...walls.map(({ u, v, w, d }) => ({ at: from(f, u, v), w, d, r: undefined })),
       ...discs.map(([u, v, r]) => ({ at: from(f, u, v), w: 0, d: 0, r })),

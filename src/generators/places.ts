@@ -1,4 +1,17 @@
-import { BALLOON, BATH, CAROUSEL, DAIS, FOUNTAIN, HEDGE, HEDGES, MAZE, PAVILION, SKITTLES } from '../core/trades';
+import { gradeOf } from '../core/fun';
+import {
+  BASIN,
+  BALLOON,
+  BATH,
+  CAROUSEL,
+  DAIS,
+  FOUNTAIN,
+  HEDGE,
+  HEDGES,
+  MAZE,
+  PAVILION,
+  SKITTLES,
+} from '../core/trades';
 import type { Fun } from '../core/types';
 import {
   DARK,
@@ -12,6 +25,7 @@ import {
   drum,
   flag,
   gable,
+  nth,
   pole,
   put,
   r,
@@ -56,69 +70,125 @@ function bench(x: number, z: number, a: number, long = 1.2) {
 }
 
 export const PLACES: Record<number, Draw> = {
-  [CAROUSEL]() {
-    put('cyl', 0, 0.12, 0, 5.5, 0.16, 5.5, RED);
-    put('cyl', 0, 0.17, 0, 5.2, 0.26, 5.2, PLANK[0]!);
+  [CAROUSEL](_, f) {
+    const g = gradeOf(f),
+      R = 2.75 + g,
+      // the larger ones are higher too
+      up = g * 0.25,
+      top = 2.85 + up;
+    put('cyl', 0, 0.12, 0, R * 2, 0.16, R * 2, RED);
+    put('cyl', 0, 0.17, 0, R * 2 - 0.3, 0.26, R * 2 - 0.3, PLANK[0]!);
     // a pillar of painted panels and small mirrors
-    put('cyl', 0, 1.6, 0, 1.1, 2.8, 1.1, CREAM);
+    put('cyl', 0, 1.6 + up / 2, 0, 1.1, 2.8 + up, 1.1, CREAM);
     ring(8, 0.55, (x, z, a, i) => {
-      put('box', x, 1.6, z, 0.3, 2.5, 0.06, i % 2 ? GOLD : BLUE, 0, a);
+      put('box', x, 1.6 + up / 2, z, 0.3, 2.5 + up, 0.06, i % 2 ? GOLD : BLUE, 0, a);
       put('glass', x * 1.06, 1.75, z * 1.06, 0.18, 0.6, 0.05, 0, 0, a);
     });
-    const line = [
-      [2.85, 0],
-      [0.3, 1.7],
-    ] as const;
+    const line = g
+      ? ([
+          [R + 0.1, 0],
+          [R * 0.55, 0.85 + up],
+          [0.3, 1.7 + up * 2.4],
+        ] as const)
+      : ([
+          [2.85, 0],
+          [0.3, 1.7],
+        ] as const);
     dome(
       0,
       0,
-      2.9,
+      top + 0.05,
       line,
       [
         ['#c4685a', '#b85c4e'],
         ['#f1e5ca', '#f6ecd6'],
       ],
-      { strips: 16, wide: 0.36 },
+      { strips: 16 + 4 * g, wide: 0.36 },
     );
-    put('cyl', 0, 2.88, 0, 5.75, 0.12, 5.75, GOLD);
-    ring(24, 2.82, (x, z, a, i) => {
-      put('cone', x, 2.66, z, 0.7, 0.42, 0.06, i % 2 ? GOLD : BLUE, Math.PI, -a);
-      if (i % 2) put('glass', x * 1.02, 2.9, z * 1.02, 0.09, 0.09, 0.09, 0);
+    put('cyl', 0, top + 0.03, 0, R * 2 + 0.25, 0.12, R * 2 + 0.25, GOLD);
+    ring(24 + 8 * g, R + 0.07, (x, z, a, i) => {
+      put('cone', x, top - 0.19, z, 0.7, 0.42, 0.06, i % 2 ? GOLD : BLUE, Math.PI, -a);
+      if (i % 2) put('glass', x * 1.02, top + 0.05, z * 1.02, 0.09, 0.09, 0.09, 0);
     });
-    put('bud', 0, 4.75, 0, 0.4, 0.4, 0.4, GOLD);
-    flag(0, 4.8, 0, BLUE, 1);
+    // posts between the rings of horses hold the roof of a wide one
+    for (let k = 0; k < g; k++)
+      ring(6 + 2 * k, 2.45 + k, (x, z) => {
+        put('cyl', x, (top + 0.3) / 2, z, 0.1, top - 0.3, 0.1, GOLD);
+        put('bud', x, 1.9, z, 0.17, 0.24, 0.17, RED);
+      });
+    const tip = top + 0.05 + line[line.length - 1]![1];
+    put('bud', 0, tip + 0.15, 0, 0.4, 0.4, 0.4, GOLD);
+    flag(0, tip + 0.2, 0, BLUE, 1);
   },
 
-  [FOUNTAIN]() {
-    const S = ['#d9ceb4', '#cfc3a6', '#e3d9c1'];
-    put('cyl', 0, 0.03, 0, 7, 0.08, 7, '#b9ab92');
-    for (let R = 1; R < 5; R++) {
-      const q = 1.6 + R * 0.38;
+  [FOUNTAIN](_, f) {
+    const S = ['#d9ceb4', '#cfc3a6', '#e3d9c1'],
+      g = gradeOf(f),
+      B = BASIN.r(g),
+      out = BASIN.bench(g);
+    put('cyl', 0, 0.03, 0, out * 2 + 0.8, 0.08, out * 2 + 0.8, '#b9ab92');
+    for (let R = 1; R < 5 + g; R++) {
+      const q = B - 0.15 + R * 0.38;
       ring(Math.round(q * 13), q, (x, z, a) => put('block', x, 0.06, z, 0.44, 0.1, 0.34, STONES, 0, a));
     }
-    drum(0, 0, 0, 0.6, 1.7, 1.75, S);
-    put('cyl', 0, 0.56, 0, 3.3, 0.12, 3.3, POOL);
-    put('cyl', 0, 0.9, 0, 0.5, 1.4, 0.5, S[0]!);
-    put('cone', 0, 1.55, 0, 2, 0.55, 2, S[0]!, Math.PI);
-    put('cyl', 0, 1.84, 0, 2.05, 0.12, 2.05, S[2]!);
-    put('cyl', 0, 1.9, 0, 1.85, 0.05, 1.85, POOL);
-    put('cyl', 0, 2.2, 0, 0.3, 0.8, 0.3, S[0]!);
-    put('cone', 0, 2.6, 0, 1, 0.35, 1, S[0]!, Math.PI);
-    put('cyl', 0, 2.79, 0, 0.92, 0.05, 0.92, POOL);
+    drum(0, 0, 0, 0.6, B - 0.05, B, S);
+    put('cyl', 0, 0.56, 0, B * 2 - 0.2, 0.12, B * 2 - 0.2, POOL);
+    // one bowl over the other, and the largest has three
+    const up = g * 0.55;
+    if (g) {
+      put('cyl', 0, 0.75, 0, 0.9, 0.9, 0.9, S[1]!);
+      put('cone', 0, 1.3, 0, 2.2 + g * 0.7, 0.6, 2.2 + g * 0.7, S[1]!, Math.PI);
+      put('cyl', 0, 1.6, 0, 2.25 + g * 0.7, 0.12, 2.25 + g * 0.7, S[2]!);
+      put('cyl', 0, 1.65, 0, 2.05 + g * 0.7, 0.05, 2.05 + g * 0.7, POOL);
+    }
+    put('cyl', 0, 0.9 + up, 0, 0.5, 1.4 + (g ? 0.4 : 0), 0.5, S[0]!);
+    put('cone', 0, 1.55 + up, 0, 2, 0.55, 2, S[0]!, Math.PI);
+    put('cyl', 0, 1.84 + up, 0, 2.05, 0.12, 2.05, S[2]!);
+    put('cyl', 0, 1.9 + up, 0, 1.85, 0.05, 1.85, POOL);
+    put('cyl', 0, 2.2 + up, 0, 0.3, 0.8, 0.3, S[0]!);
+    put('cone', 0, 2.6 + up, 0, 1, 0.35, 1, S[0]!, Math.PI);
+    put('cyl', 0, 2.79 + up, 0, 0.92, 0.05, 0.92, POOL);
     // a goose on top, and water that falls
     const G = '#b98a3f';
-    put('bud', 0, 3.1, 0, 0.32, 0.4, 0.55, G);
-    pole([0, 3.2, 0.15], [0, 3.7, 0.25], 0.12, G);
-    put('bud', 0, 3.75, 0.32, 0.17, 0.17, 0.28, G);
+    const goose = (x: number, y: number, z: number, k: number) => {
+      put('bud', x, y, z, 0.32 * k, 0.4 * k, 0.55 * k, G);
+      pole([x, y + 0.1 * k, z + 0.15 * k], [x, y + 0.6 * k, z + 0.25 * k], 0.12 * k, G);
+      put('bud', x, y + 0.65 * k, z + 0.32 * k, 0.17 * k, 0.17 * k, 0.28 * k, G);
+    };
+    goose(0, 3.1 + up, 0, 1);
     ring(16, 1, (x, z) => {
       for (const [R, y, q] of [
         [1.05, 1.75, 0.3],
         [1.15, 1.35, 0.4],
         [1.22, 0.9, 0.5],
       ] as const)
-        put('bud', x * R, y, z * R, 0.09, q, 0.09, '#cfe8ea');
+        if (!g || y > 1.3) put('bud', x * R, y + up, z * R, 0.09, q, 0.09, '#cfe8ea');
     });
-    ring(4, 3.1, (x, z, a) => bench(x, z, a), 0.8);
+    if (g)
+      ring(20 + 4 * g, 1.2 + g * 0.35, (x, z) => {
+        for (const [R, y] of [
+          [1.02, 1.4],
+          [1.07, 1.05],
+          [1.1, 0.75],
+        ] as const)
+          put('bud', x * R, y, z * R, 0.09, 0.38, 0.09, '#cfe8ea');
+      });
+    // goslings around the edge, and trees in tubs between the benches
+    if (g > 1) {
+      ring(4, B - 0.05, (x, z) => goose(x, 0.78, z, 0.6), 0.6);
+      ring(
+        4,
+        out + 0.05,
+        (x, z) => {
+          put('cyl', x, 0.25, z, 0.55, 0.45, 0.55, '#b0705a');
+          put('trunk', x, 0.7, z, 0.09, 0.6, 0.09, WOOD);
+          put('leaf', x, 1.2, z, 0.75, 0.75, 0.75, '#6f9440');
+        },
+        0.8 + HALF / 4,
+      );
+    }
+    // where life/leisure has people sit down
+    ring(4 + 2 * g, out, (x, z, a) => bench(x, z, a), 0.8);
   },
 
   [PAVILION]() {
@@ -180,7 +250,7 @@ export const PLACES: Record<number, Draw> = {
     for (const e of [-1, 1]) put('trunk', e * 1.05, 0.22, 0, 0.24, 9, 0.24, WOOD, HALF);
     // a roof over the pins, open towards those who play
     for (const x of [-1.5, 1.5]) for (const z of [-4.6, -2.6]) pole([x, 0, z], [x, 2.4, z], 0.17, DARK);
-    gable(0, -3.6, 3.2, 2.2, 2.4, 0.9, ['#6f8f5a', '#62824f', '#7d9d66'], { along: 'z' });
+    gable(0, -3.6, 3.2, 2.2, 2.4, 0.9, [['#6f8f5a', '#62824f', '#7d9d66'], CLAY, SLATE][nth]!, { along: 'z' });
     put('box', 0, 0.9, -4.7, 3, 1.5, 0.12, '#a8855d');
     for (let i = 0; i < 12; i++)
       put(

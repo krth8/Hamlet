@@ -1,6 +1,7 @@
-import type { Rand } from '../core/types';
+import { from } from '../core/fun';
+import type { Fun, Rand } from '../core/types';
 import { rng } from '../core/math';
-import { put as lay, type PartName } from './parts';
+import { frame, put as lay, type PartName } from './parts';
 import { STONE } from './style';
 
 /**
@@ -19,7 +20,10 @@ export type Wall = 'stone' | 'plank' | 'log' | 'plaster' | 'timber';
 /** Random numbers of the building in progress, and how much of it is seen: 0 is all, and 1 and 2 are from afar */
 export let r: Rand = rng(1);
 let far = 0;
-export function craft(seed: number, lod: number) {
+/** Which one of several side by side is being built */
+export let nth = 0;
+export function craft(seed: number, lod: number, which = 0) {
+  nth = which;
   r = rng(seed * 13 + 7);
   far = lod;
 }
@@ -41,6 +45,13 @@ export const put = (
   rz = 0,
   shade = 1,
 ) => lay(n, x, y, z, a, b, c, typeof color === 'number' ? color : pick(color), 0, rx, ry, rz, shade);
+/** Something drawn in a frame of its own, moved and turned within the place, which stands so high */
+export function apart(f: Fun, foot: number, u: number, v: number, turn: number, fn: () => void) {
+  const [x, z] = from(f, u, v);
+  frame(x, foot, z, f.a + turn);
+  fn();
+  frame(f.x, foot, f.z, f.a);
+}
 /** So many of something, evenly around a middle */
 export function ring(n: number, R: number, fn: (x: number, z: number, a: number, i: number) => void, start = 0) {
   for (let i = 0; i < n; i++) {

@@ -1,4 +1,4 @@
-import { doorOf } from '../core/fun';
+import { doorsOf } from '../core/fun';
 import { outside } from '../core/terrain';
 import { rng } from '../core/math';
 import { INN, KEEP, PUB } from '../core/uses';
@@ -9,6 +9,7 @@ import { section } from '../generators/section';
 import { run } from '../state';
 import { callHome } from './people';
 import { callIn } from './trades';
+import { lookIn } from './work';
 import { being, give, live, type Being, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
 
@@ -24,7 +25,7 @@ const beast = (b: Being) => b.look === 'sheep';
 /** A place nobody has, on the same floor for those who are there already */
 function vacant(b: Being, floor?: number) {
   const taken = new Set(place.values()),
-    who = b.id.startsWith('injt') ? 'crew' : 'guest',
+    who = /^inj/.test(b.id) ? 'crew' : 'guest',
     free = seats.filter(
       (s) =>
         !taken.has(s) &&
@@ -83,8 +84,9 @@ export function stepIndoors(all: Being[], dt: number) {
     place.clear();
   }
   // in a place of work they are behind the door, and in a house wherever they came in
-  const door = f && doorOf(f),
-    within = (b: Being) => (door ? Math.hypot(b.x - door[0], b.z - door[1]) < 1.2 : outside(h!, b.x, b.z) < 0.1),
+  const doors = f && doorsOf(f),
+    within = (b: Being) =>
+      doors ? doors.some((d) => Math.hypot(b.x - d[0], b.z - d[1]) < 1.2) : outside(h!, b.x, b.z) < 0.1,
     here = all.filter((b) => b.inside && !b.route.length && within(b)),
     ids = new Set(here.map((b) => 'in' + b.id));
   for (const b of indoors) if (b.id.startsWith('inp') && !ids.has(b.id)) b.leaving = true;
@@ -107,7 +109,10 @@ export function stepIndoors(all: Being[], dt: number) {
   if (!here.length && (due -= dt) <= 0) {
     due = 1;
     if (h) callHome(h.s);
-    else callIn(s);
+    else {
+      callIn(s);
+      lookIn(s);
+    }
   }
   let count = indoors.filter((b) => !b.leaving && !beast(b)).length;
   for (let i = 0; i < 6 && count < want; i++) {

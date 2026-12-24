@@ -237,9 +237,9 @@ export const ui: Feedback = {
       openHouse(null);
       openPlace(f, ct.yaw);
       if (opened()) {
-        const { w, d, r = 0 } = plot(f);
-        ct.x = f.x;
-        ct.z = f.z;
+        const { x, z, w, d, r = 0 } = plot(f);
+        ct.x = x;
+        ct.z = z;
         ct.d = Math.min(ct.d, 15 + Math.max(w, d, r * 2));
         ct.pit = Math.min(ct.pit, 0.55);
         lim();

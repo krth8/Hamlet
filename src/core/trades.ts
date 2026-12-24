@@ -36,18 +36,21 @@ export const CAROUSEL = 10,
 
 /** The builder that makes it: for fun, for making things, for the good of all, or to keep watch */
 export type Menu = 'fun' | 'work' | 'town' | 'watch';
+/** A circle, or a box, how far ahead the middle of it is and how far to the side */
+export type Land = [r: number] | [w: number, d: number, ahead: number, side?: number];
 /** Middle and radius */
 type Disc = readonly [u: number, v: number, r: number];
 export interface Trade {
   menu: Menu;
-  /** a circle, or a box and how far ahead the middle of it is */
-  land: [r: number] | [w: number, d: number, ahead: number];
+  land: Land;
   /** what cannot be walked through */
   walls?: Box[];
   discs?: Disc[];
   posts?: Pt[];
   /** right in front of the door */
   door?: Pt;
+  /** all of them, when there are more. Those who work there share them out among themselves. */
+  doors?: Pt[];
   /** ground that is levelled, when that is not all of it */
   flat?: Box[];
   /** where feet have worn the grass away */
@@ -125,8 +128,24 @@ export const mazeWay: Pt[] = (() => {
   return way;
 })();
 
-/** Horses, how far out they go around, and the floor under them */
-export const HORSES = { n: 8, r: 1.95, y: 1.05 },
+/** Horses in rings, each around the one before, and the floor under them */
+export const PONIES = [
+    { n: 8, r: 1.95 },
+    { n: 13, r: 2.95 },
+    { n: 19, r: 3.95 },
+  ],
+  SADDLE = 1.05,
+  /** the same for all the horses of a carousel, one after the other */
+  poniesOf = (g: number) =>
+    PONIES.slice(0, 1 + g).flatMap(({ n, r }, k) =>
+      Array.from({ length: n }, (_, i) => ({ r, a: 0.2 + k * 0.13 + (i / n) * Math.PI * 2 })),
+    ),
+  /** the stalls of a market: at the front, at the back, and at both ends. How far out, and where along that side. */
+  stallsOf = (g: number): { x: number; out: number; a: number }[] => [
+    ...STALLS.map((x) => ({ x, out: 2.8, a: 0 })),
+    ...(g > 0 ? STALLS.map((x) => ({ x, out: 2.8, a: Math.PI })) : []),
+    ...(g > 1 ? [1, -1].flatMap((e) => [-0.9, 0.9].map((x) => ({ x, out: 5.3, a: (e * Math.PI) / 2 }))) : []),
+  ],
   /** where the pins of the skittles stand, and where they are bowled from */
   PINS = Array.from({ length: 9 }, (_, i): Pt => {
     const [a, b] = [i % 3, Math.floor(i / 3)];
@@ -137,8 +156,83 @@ export const HORSES = { n: 8, r: 1.95, y: 1.05 },
   DAIS = 0.67,
   PERCH = 5.5,
   STALLS = [-2.55, -0.85, 0.85, 2.55],
+  /** a fountain: how wide its water is, and how far out the benches stand */
+  BASIN = { r: (g: number) => 1.75 + 0.5 * g, bench: (g: number) => 3.1 + 0.65 * g },
+  /** the walls of the yard of a barracks, but where a building stands in their place */
+  STOCKADE = 4.4,
+  /** how far out the fence of a school goes on each side */
+  FENCED = (g: number, side: number) => (g > (side < 0 ? 0 : 1) ? 6.6 : 4),
+  /** more stacks of charcoal, and more furnaces, to the sides of the first */
+  KILNS = [0, 8.3, -7.6],
+  FURNACES = [0, -6.2, 7.2],
   /** the quay: half its length and how far out it goes, and how far out the ship lies */
   QUAY = { half: 4.4, out: 2.7, berth: 3.95 };
+
+/** Turned around the middle */
+const spin = (a: number, [u, v]: Pt): Pt => {
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    return [c * u + s * v, c * v - s * u];
+  },
+  riders = (g: number): Place[] => {
+    const rim = 3.12 + g;
+    return [
+      ...poniesOf(g).map(({ r, a }): Place => {
+        const [u, v] = [Math.sin(a), Math.cos(a)];
+        return { what: 'ride', at: [u * r, v * r], by: [u * rim, v * rim], face: [0, 0] };
+      }),
+      ...ring(3 + 2 * g, 3.3 + g, 0.55).map((p, i) => busy(i % 3 ? 'cheer' : 'wave', p, [0, 0], { time: 9 })),
+    ];
+  },
+  bathers = (g: number): Place[] => {
+    const out = BASIN.bench(g);
+    return [
+      ...ring(4 + 2 * g, out, 0.8).flatMap(([u, v]) =>
+        [-0.28, 0.28].map((e): Place => {
+          const [c, s] = [v / out, u / out],
+            at: Pt = [u + c * e, v - s * e];
+          return { what: 'sit', at, by: [at[0] * (1 - 0.5 / out), at[1] * (1 - 0.5 / out)], face: [0, 0] };
+        }),
+      ),
+      ...ring(4 + 2 * g, BASIN.r(g) + 0.37, 0.1).map((p, i) =>
+        busy(i % 2 ? 'cheer' : 'scoop', p, [0, 0], { time: 6, who: i % 2 ? 'child' : undefined }),
+      ),
+    ];
+  },
+  /** along the fence of a school, and along the stakes around the yard of a barracks with what stands in it */
+  fenceOf = (g: number): Pt[] =>
+    [-1, 1].flatMap((e) => {
+      const out = FENCED(g, e),
+        n = Math.round((out - 1) / 0.6);
+      return [
+        ...[1, 1.6, 2.2, 2.8, 3.4, 4, 4.6].map((v): Pt => [e * out, v]),
+        ...Array.from({ length: n }, (_, i): Pt => [e * (1 + i * 0.6), 4.6]),
+      ];
+    }),
+  yardOf = (g: number): Pt[] => [
+    ...Array.from({ length: 30 }, (_, i): Pt => [-STOCKADE + i * 0.303, 3.8]).filter(([u]) => Math.abs(u) > 0.9),
+    ...[-1, 1]
+      .filter((e) => g <= (e < 0 ? 0 : 1))
+      .flatMap((e) => [0.6, 1.2, 1.8, 2.4, 3, 3.6].map((v): Pt => [e * STOCKADE, v])),
+    [-2.4, 2],
+    [2.5, 2],
+    [-0.5, 1.1],
+    [0.5, 1.1],
+    [0, 1.1],
+  ],
+  traders = (g: number): Place[] => {
+    const all = stallsOf(g).map(
+      ({ x, out, a }) =>
+        (u: number, v: number) =>
+          spin(a, [x + u, out + v]),
+    );
+    return [
+      ...all.map((p): Place => busy('talk', p(0, -0.65), p(0, 2.2), { who: 'grown', time: 24, by: p(0, -1.9) })),
+      ...all.flatMap((p) => [
+        busy('pick', p(-0.28, 0.85), p(0, -0.4), { time: 7 }),
+        busy('talk', p(0.3, 0.95), p(0, -0.6), { time: 9 }),
+      ]),
+    ];
+  };
 
 export const TRADES: Record<number, Trade> = {
   [CAROUSEL]: {
@@ -149,15 +243,7 @@ export const TRADES: Record<number, Trade> = {
     tall: [5, 1.6],
     lure: [1.3, 1.5, 0],
     young: 2.5,
-    places: [
-      ...ring(HORSES.n, HORSES.r, 0.2).map(([u, v]): Place => ({
-        what: 'ride',
-        at: [u, v],
-        by: [u * 1.6, v * 1.6],
-        face: [0, 0],
-      })),
-      ...ring(3, 3.3, 0.55).map((p, i) => busy(i ? 'cheer' : 'wave', p, [0, 0], { time: 9 })),
-    ],
+    places: riders(0),
   },
   [FOUNTAIN]: {
     menu: 'fun',
@@ -166,22 +252,7 @@ export const TRADES: Record<number, Trade> = {
     bare: [[0, 0, 3.7]],
     tall: [3.7, 0.9],
     lure: [1.1, 1.1, 0.2],
-    places: [
-      ...ring(4, 3.1, 0.8).flatMap(([u, v]) =>
-        [-0.28, 0.28].map((e): Place => {
-          const [c, s] = [v / 3.1, u / 3.1];
-          return {
-            what: 'sit',
-            at: [u + c * e, v - s * e],
-            by: [(u + c * e) * 0.84, (v - s * e) * 0.84],
-            face: [0, 0],
-          };
-        }),
-      ),
-      ...ring(4, 2.12, 0.1).map((p, i) =>
-        busy(i % 2 ? 'cheer' : 'scoop', p, [0, 0], { time: 6, who: i % 2 ? 'child' : undefined }),
-      ),
-    ],
+    places: bathers(0),
   },
   [PAVILION]: {
     menu: 'fun',
@@ -394,13 +465,7 @@ export const TRADES: Record<number, Trade> = {
     bare: [box(0, 1.2, 8, 7)],
     tall: [6.8, 1.6],
     lure: [2.2, 0.8, 0],
-    places: [
-      ...STALLS.map((u): Place => busy('talk', [u, 2.15], [u, 5], { who: 'grown', time: 24, by: [u, 0.9] })),
-      ...STALLS.flatMap((u) => [
-        busy('pick', [u - 0.28, 3.65], [u, 2.4], { time: 7 }),
-        busy('talk', [u + 0.3, 3.75], [u, 2.2], { time: 9 }),
-      ]),
-    ],
+    places: traders(0),
   },
   [HERBS]: {
     menu: 'town',
@@ -500,12 +565,7 @@ export const TRADES: Record<number, Trade> = {
     menu: 'town',
     land: [8.6, 7.4, 1.2],
     walls: [box(0, 0, 5.6, 3.4), box(0, 1.9, 1.4, 1)],
-    posts: [
-      [-2.9, 3.3],
-      [-2.3, 3.3],
-      ...[1, 1.6, 2.2, 2.8, 3.4, 4, 4.6].flatMap((v) => [-4, 4].map((u): Pt => [u, v])),
-      ...[-3.4, -2.8, -2.2, -1.6, -1, 1, 1.6, 2.2, 2.8, 3.4].map((u): Pt => [u, 4.6]),
-    ],
+    posts: [[-2.9, 3.3], [-2.3, 3.3], ...fenceOf(0)],
     door: [0, 2.75],
     bare: [box(0, 3.5, 2, 2.4), box(2.4, 3.2, 1, 2.2)],
     crew: 1,
@@ -542,15 +602,7 @@ export const TRADES: Record<number, Trade> = {
     menu: 'watch',
     land: [9.2, 7.2, 0.5],
     walls: [box(0, -1.6, 7.1, 2.7)],
-    posts: [
-      ...Array.from({ length: 30 }, (_, i): Pt => [-4.4 + i * 0.303, 3.8]).filter(([u]) => Math.abs(u) > 0.9),
-      ...[0.6, 1.2, 1.8, 2.4, 3, 3.6].flatMap((v) => [-4.4, 4.4].map((u): Pt => [u, v])),
-      [-2.4, 2],
-      [2.5, 2],
-      [-0.5, 1.1],
-      [0.5, 1.1],
-      [0, 1.1],
-    ],
+    posts: [...yardOf(0)],
     door: [0, 0.2],
     bare: [box(0, 2.1, 8, 3)],
     crew: 4,
@@ -617,3 +669,140 @@ export const TRADES: Record<number, Trade> = {
     tall: [4, 1.7, -1, -0.8],
   },
 };
+
+/** Those of which there are simply more, side by side, and how far it is from one to the next */
+const ROWS: Record<number, number> = { [SKITTLES]: 4.9, [BALLOON]: 8.4, [WINDMILL]: 7.4, [STOREHOUSE]: 5.7 };
+/** How far to the side each of them stands. Only one, for all others. */
+export const rowOf = ({ k = 0, g = 0 }: { k?: number; g?: number }) =>
+  ROWS[k] ? [0, ROWS[k]!, -ROWS[k]!].slice(0, 1 + g) : [0];
+
+/** What else changes with each step */
+const GROWN: Record<number, (g: number, t: Trade) => Partial<Trade>> = {
+  [CAROUSEL]: (g) => ({
+    land: [3.2 + g],
+    discs: [[0, 0, 2.7 + g]],
+    bare: [[0, 0, 3.4 + g]],
+    tall: [5 + g * 0.7, 1.6 + g],
+    places: riders(g),
+  }),
+  [FOUNTAIN]: (g) => ({
+    land: [3.6 + g * 0.65],
+    discs: [[0, 0, BASIN.r(g)]],
+    bare: [[0, 0, 3.7 + g * 0.65]],
+    tall: [3.7 + g * 0.6, 0.9],
+    places: bathers(g),
+  }),
+  [MARKET]: (g, t) => ({
+    land: [g > 1 ? 14.4 : 8.4, 10, 0],
+    posts: [
+      ...t.posts!.slice(0, 10),
+      ...stallsOf(g).flatMap(({ x, out, a }) => [-0.5, 0, 0.5].map((e) => spin(a, [x + e, out]))),
+    ],
+    bare: [box(0, 0, g > 1 ? 13.6 : 8, 9)],
+    places: traders(g),
+  }),
+  [BREWERY]: (g, t) => ({
+    land: g > 1 ? [16.4, 7.4, 0.2, 0.7] : [12.2, 7.4, 0.2, -1.4],
+    walls: [...t.walls!, box(-5.7, -0.2, 3.3, 4.3)],
+    discs: [
+      ...t.discs!,
+      ...(g > 1
+        ? ([
+            [6.5, 0.9, 1.25],
+            [7.1, -1.5, 1.25],
+          ] as Disc[])
+        : []),
+    ],
+    posts: [...t.posts!, [-7, 2.7]],
+    doors: [t.door!, [-5.7, 2.4]],
+    bare: [...t.bare, box(-5.7, 2.6, 2.8, 1), ...(g > 1 ? [box(6.4, 2.6, 2.6, 0.9)] : [])],
+    crew: 3 + g,
+    smoke: [
+      ...t.smoke!,
+      ...(g > 1
+        ? ([
+            [6.5, 6.3, 0.9],
+            [7.1, 6.3, -1.5],
+          ] as [number, number, number][])
+        : []),
+    ],
+  }),
+  [HERBS]: (g, t) => ({
+    land: g > 1 ? [14.2, 7.4, 0.3, 0.1] : [11.7, 7.4, 0.3, 1.35],
+    posts: [...t.posts!, ...(g > 1 ? [-1.2, -0.2, 0.8, 1.8].map((v): Pt => [-6.1, v]) : [])],
+    bare: [...t.bare, box(4.9, 1.2, 0.6, 5), ...(g > 1 ? [box(-5.2, 0.3, 0.7, 4)] : [])],
+    crew: 1 + g,
+  }),
+  [CHARCOAL]: (g, t) => ({
+    land: g > 1 ? [21.6, 7.6, -0.1, 0.35] : [16.2, 7.6, -0.1, 3.1],
+    discs: KILNS.slice(0, 1 + g).map((u): Disc => [u, 0, 2.25]),
+    bare: [...t.bare, ...KILNS.slice(1, 1 + g).map((u): Disc => [u, 0, 3])],
+    crew: 2 + g,
+    smoke: KILNS.slice(0, 1 + g).map((u) => [u, 1.9, 0]),
+  }),
+  [SMELTER]: (g, t) => ({
+    land: g > 1 ? [18.2, 6.8, 0.6, 0.2] : [13.6, 6.8, 0.6, -2.1],
+    discs: [...t.discs!, ...FURNACES.slice(1, 1 + g).map((u): Disc => [u - 0.4, 0, 1.85])],
+    bare: [...t.bare, ...FURNACES.slice(1, 1 + g).map((u) => box(u - 0.4, 2.2, 3.4, 2.6))],
+    crew: 3 + g,
+    smoke: FURNACES.slice(0, 1 + g).map((u) => [u - 0.4, 5.7, 0]),
+  }),
+  [SCHOOL]: (g, t) => {
+    const wings = [-1, 1].slice(0, g).map((e) => e * 4.45),
+      doors = wings.map((u): Pt => [u, 2]);
+    return {
+      land: g > 1 ? [14, 7.4, 1.2] : [11.3, 7.4, 1.2, -1.35],
+      walls: [...t.walls!, ...wings.map((u) => box(u, 0, 3.3, 3))],
+      posts: [[-2.9, 3.3], [-2.3, 3.3], ...fenceOf(g)],
+      doors: [t.door!, ...doors],
+      bare: [...t.bare, ...doors.map(([u]) => box(u, 2.2, 1.4, 1.2))],
+      crew: 1 + g,
+      places: [...t.places!, ...doors.flatMap((d) => calls(d, 4, 38, 'child'))],
+    };
+  },
+  [BARRACKS]: (g, t) => {
+    const wings = [-1, 1].slice(0, g);
+    return {
+      land: g > 1 ? [14.8, 7.2, 0.5] : [12, 7.2, 0.5, -1.4],
+      walls: [...t.walls!, ...wings.map((e) => box(e * 5.75, 1.1, 2.7, 5.4))],
+      posts: yardOf(g),
+      doors: [t.door!, ...wings.map((e): Pt => [e * 4.05, 1.1])],
+      crew: 4 + 2 * g,
+    };
+  },
+};
+/** Side by side: everything there is again, so much further to the side */
+function inRow(k: number, g: number): Partial<Trade> {
+  const t = TRADES[k]!,
+    off = rowOf({ k, g }),
+    step = ROWS[k]!,
+    [a, b = a * 2, ahead = 0] = t.land,
+    pts = (l?: Pt[]) => l && off.flatMap((o) => l.map(([u, v]): Pt => [u + o, v])),
+    boxes = (l?: Box[]) => l && off.flatMap((o) => l.map((q) => ({ ...q, u: q.u + o })));
+  return {
+    land: [(t.land.length === 1 ? a * 2 : a) + step * g, b, ahead, g === 1 ? step / 2 : 0],
+    walls: boxes(t.walls),
+    discs: off.flatMap((o) => (t.discs ?? []).map(([u, v, r]): Disc => [u + o, v, r])),
+    posts: pts(t.posts),
+    doors: t.door && pts([t.door]),
+    bare: off.flatMap((o) => t.bare.map((q) => ('w' in q ? { ...q, u: q.u + o } : ([q[0] + o, q[1], q[2]] as Disc)))),
+    crew: t.crew && t.crew * (1 + g),
+    places:
+      t.places &&
+      off.flatMap((o) => {
+        const to = ([u, v]: Pt): Pt => [u + o, v];
+        return t.places!.map((p) => ({ ...p, at: to(p.at), by: to(p.by), face: to(p.face) }));
+      }),
+    smoke: t.smoke && off.flatMap((o) => t.smoke!.map(([u, y, v]): [number, number, number] => [u + o, y, v])),
+  };
+}
+const known = new Map<number, Trade>();
+/** All there is to know of a place as large as it has become */
+export function tradeOf({ k = 0, g = 0 }: { k?: number; g?: number }): Trade | undefined {
+  const t = TRADES[k];
+  if (!t || !g || !expands(k)) return t;
+  const id = k * 3 + g;
+  if (!known.has(id)) known.set(id, { ...t, ...(ROWS[k] ? inRow(k, g) : GROWN[k]!(g, t)) });
+  return known.get(id);
+}
+export const expands = (k: number) => !!ROWS[k] || !!GROWN[k];

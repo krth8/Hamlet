@@ -229,11 +229,11 @@ export function buildParts() {
   for (const f of st.fun) {
     const open = section.f === f && hasRooms(f),
       lod = () => (open ? 0 : (lods.get(f.s) ?? 0)),
-      where = [f.x, f.z, f.a, f.k, groundUnder(f)].join(),
+      where = [f.x, f.z, f.a, f.k, f.g, groundUnder(f)].join(),
       make = () => fun(f, lod());
     step(
       'u' + f.s,
-      [where, f.g, f.born, open && section.sides].join(),
+      [where, f.born, open && section.sides].join(),
       open ? () => carveRooms(shellsOf(f), make) : make,
       () => (TRADES[f.k ?? 0] ? lod() : ''),
     );

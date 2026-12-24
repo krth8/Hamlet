@@ -21,6 +21,7 @@ import {
   MENU,
   bound,
   gradeOf,
+  landOf,
   grows,
   isBuilt,
   longOf,
@@ -367,7 +368,7 @@ export function fitAt(f: Fun, x: number, z: number, a = f.a): Need | null {
   if (st.houses.some((h) => outside(h, x, z) < (isBuilt(f) && !trade ? 2.4 : 0.6))) return 'room';
   if (isBuilt(f) && st.fun.some((o) => o.s !== f.s && covers(o, x, z))) return 'room';
   if ((f.k === LOGGING || trade?.needs === 'trees') && !wooded(x, z)) return 'trees';
-  if (trade && trade.needs !== 'cliff') {
+  if (trade ? trade.needs !== 'cliff' : f.g && !isBuilt(f)) {
     const need = fitGround({ ...f, x, z, a });
     if (need) return need;
   }
@@ -401,6 +402,16 @@ function fitGround(f: Fun): Need | null {
     }
   return Math.max(...h) - Math.min(...h) > 3.2 ? 'level' : null;
 }
+/** Is there room for it to grow so large? What is by the water or at a cliff always has it. */
+function fitGrown(f: Fun, g: number): Need | null {
+  const huts = isBuilt(f) && !TRADES[f.k ?? 0];
+  return g <= gradeOf(f) || ashore(f) || huts ? null : fitGround({ ...f, g });
+}
+/** How far to the side the edge of it is */
+const edgeOf = (f: Fun) => {
+  const [w, d, , side = 0] = landOf(f);
+  return d === undefined ? w : w / 2 + side;
+};
 const FOOT: Pt[] = [
   [0, 0],
   ...Array.from({ length: 12 }, (_, i): Pt => [Math.sin(i * 2.4) * (1 + i / 5), Math.cos(i * 2.4) * (1 + i / 5)]),
@@ -428,8 +439,9 @@ export const covers = (f: Fun, x: number, z: number) => (ashore(f) ? within(rim(
 /** How far out the handle for turning is */
 const HANDLE = [3.2, 2.6, 1.6, 0, 2.2, 3.4, 3.2, 0, 3.1, 3.7];
 const reachOf = (f: Fun) => {
-  const land = TRADES[f.k ?? 0]?.land;
-  if (land) return land[1] === undefined ? land[0] + 0.5 : land[1] / 2 + land[2]! + 0.5;
+  const land = landOf(f);
+  if (TRADES[f.k ?? 0] || (f.g && !isBuilt(f)))
+    return land[1] === undefined ? land[0] + 0.5 : land[1] / 2 + land[2]! + 0.5;
   return (HANDLE[f.k ?? 0] ?? 3) + gradeOf(f) * 0.7;
 };
 /** The same place as another kind, which begins on land or at the water */
@@ -489,13 +501,17 @@ const leisure = (f: Fun): Thing => ({
           {
             kind: 'side' as const,
             out: [Math.cos(f.a), -Math.sin(f.a)] as Pt,
-            at: () => on(...from(f, plot(f).w / 2 + 0.6, ashore(f) ? -1.6 : 0)),
+            at: () => on(...from(f, edgeOf(f) + 0.6, ashore(f) ? -1.6 : 0)),
             pull() {
               const g = gradeOf(f),
                 [c, s] = [Math.cos(f.a), -Math.sin(f.a)];
               return (dx: number, dz: number) => {
                 const now = clamp(Math.round(g + (dx * c + dz * s) / 1.1), 0, 2);
-                if (now === gradeOf(f)) return;
+                if (now === gradeOf(f)) return lay();
+                // seen as it would be, and what it lacks there
+                const need = fitGrown(f, now);
+                if (need) return haunt({ ...f, g: now }, need, settleAt);
+                lay();
                 if (now) f.g = now;
                 else delete f.g;
               };

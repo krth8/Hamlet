@@ -24,6 +24,7 @@ import { pick } from '../core/math';
 import { BOATYARD, HARBOUR } from '../core/trades';
 import type { Fun, Rand } from '../core/types';
 import { BURNS, put } from './parts';
+import { section } from './section';
 import { STONE } from './style';
 
 /** The places people work at, see life/work: a fishery, a logging camp and a quarry */
@@ -47,6 +48,8 @@ interface Look {
   high: number;
   /** open to the front, only a roof on posts */
   open?: boolean;
+  /** no roof at all, for one to look past it into the hut */
+  bare?: boolean;
   /** a stove inside, and room under the roof */
   grade?: number;
 }
@@ -79,7 +82,7 @@ function hut({ u, v, w, d }: Box, r: Rand, up: Up, o: Look) {
   };
   const [bl, fl, br, fr] = corners as [number, number][];
   if (o.open)
-    for (const e of [-1, 1]) {
+    for (const e of o.bare ? [] : [-1, 1]) {
       put('stone', u, top - 0.06, v + (e * d) / 2, w + 0.2, 0.13, 0.13, DARK, 0.2);
       put('stone', u + (e * w) / 2, top - 0.06, v, 0.13, 0.13, d + 0.2, DARK, 0.2);
     }
@@ -114,7 +117,7 @@ function hut({ u, v, w, d }: Box, r: Rand, up: Up, o: Look) {
     lean = Math.atan2(rise, d / 2),
     rows = Math.max(4, Math.round(reach / 0.27)),
     slope = reach / Math.cos(lean);
-  for (const e of [-1, 1])
+  for (const e of o.bare ? [] : [-1, 1])
     for (let i = 0; i < rows; i++) {
       const n = Math.round((w + 0.5) / 0.38),
         t = (i + 0.5) / rows;
@@ -145,7 +148,7 @@ function hut({ u, v, w, d }: Box, r: Rand, up: Up, o: Look) {
     for (const e of [-1, 1])
       put('stone', u + w * 0.12 + e * 0.22, h + 0.54, z - 0.05, 0.58, 0.07, 1, pick(o.roof, r), 0.55, 0, 0, -e * 0.62);
   }
-  put('trunk', u, top + rise + 0.09, v, 0.13, w + 0.56, 0.13, DARK, 0.45, 0, 0, HALF);
+  if (!o.bare) put('trunk', u, top + rise + 0.09, v, 0.13, w + 0.56, 0.13, DARK, 0.45, 0, 0, HALF);
   for (const e of o.open ? [] : [-1, 1])
     for (let i = 0; i < 4; i++) {
       const t = (i + 0.5) / 4;
@@ -159,6 +162,16 @@ function barrel(x: number, y: number, z: number, c = '#a57c50') {
   for (const h of [0.08, 0.35]) put('cyl', x, y + h, z, 0.36, 0.045, 0.36, '#5d5550', 0.37);
 }
 
+/** How high the walls of the huts are */
+const HIGH: Record<number, [least: number, more: number]> = {
+  [FISHERY]: [1.35, 0.12],
+  [LOGGING]: [1.3, 0.15],
+  [QUARRY]: [1.2, 0.12],
+};
+export const highOf = (f: Fun) => {
+  const [low, more] = HIGH[f.k!]!;
+  return low + gradeOf(f) * more;
+};
 export const WORK: Record<number, (f: Fun, r: Rand, up: Up, pole: Pole) => void> = {
   [FISHERY](f, r, up, pole) {
     const deck = planks(f) - samp(H, f.x, f.z),
@@ -168,7 +181,7 @@ export const WORK: Record<number, (f: Fun, r: Rand, up: Up, pole: Pole) => void>
       walls: ['#7ea3ad', '#89adb5', '#7497a3'],
       roof: ['#a8674f', '#b57358', '#9c5d49'],
       door: '#e4d6b4',
-      high: 1.35 + gradeOf(f) * 0.12,
+      high: highOf(f),
     });
     // the pier, with a rail of rope only where no boat lies
     for (let v = -0.55, k = 0; v < PIER_LONG; v += 0.235, k++)
@@ -240,7 +253,7 @@ export const WORK: Record<number, (f: Fun, r: Rand, up: Up, pole: Pole) => void>
     barrel(0.72, up(0.72, -2.85), -2.85);
     barrel(1.05, up(1.05, -3.2), -3.2, '#b58a5a');
     // an anchor by the door
-    const [a, b] = [3.05, -0.75],
+    const [a, b] = [3.05, -0.2],
       low = up(a, b);
     pole([a, low, b], [a - 0.05, low + 0.8, b - 0.16], 0.07, '#59626a', 0.4);
     put('stone', a - 0.045, low + 0.68, b - 0.14, 0.42, 0.06, 0.06, DARK, 0.42);
@@ -255,7 +268,7 @@ export const WORK: Record<number, (f: Fun, r: Rand, up: Up, pole: Pole) => void>
       walls: ['#a57b52', '#96704b', '#b0875c'],
       roof: ['#7f8f58', '#8a9a60', '#748450'],
       door: '#6f4f38',
-      high: 1.3 + grade * 0.15,
+      high: highOf(f),
     });
     // where the trunks are sawn
     for (const { u, v } of grade > 1 ? [BUCK, BUCK2] : [BUCK]) {
@@ -283,6 +296,7 @@ export const WORK: Record<number, (f: Fun, r: Rand, up: Up, pole: Pole) => void>
         door: DARK,
         high: 1.95,
         open: true,
+        bare: section.f?.s === f.s,
       });
       const x = mill.u + mill.w / 2 - 0.32,
         z = mill.v + mill.d / 2 - 0.75;
@@ -362,7 +376,7 @@ export const WORK: Record<number, (f: Fun, r: Rand, up: Up, pole: Pole) => void>
       walls: ['#a88a68', '#9c7e5d', '#b39572'],
       roof: ['#8b8f93', '#9a9c9c', '#7f858a'],
       door: '#6f4f38',
-      high: 1.2 + gradeOf(f) * 0.12,
+      high: highOf(f),
     });
     // the face: courses of rock, each set back over the one below, and cut away in the middle
     const { u, v, w } = faceOf(f);

@@ -374,6 +374,21 @@ const at = (s: Site, h: Hand | Pt, u: number, v: number, face: Pt, t: Task): Tas
   face: yard(s, ...face),
   ...t,
 });
+/** Somebody looks in, and the hut is empty: whoever is closest comes to see what it is */
+export function lookIn(place: number) {
+  const s = sites.find((o) => o.f.s === place);
+  if (!s) return;
+  const door = doorOf(s.f),
+    far = (h: Hand) => Math.hypot(h.b.x - door[0], h.b.z - door[1]);
+  if (s.hands.some((h) => h.b.inside && far(h) < 12)) return;
+  // not those in a boat, or with a hand on the crane
+  const h = s.hands
+    .filter((o) => !o.b.pose && !o.b.leaving && !o.boat?.aboard.has(o) && s.crane.hand !== o && far(o) < 12)
+    .sort((a, b) => far(a) - far(b))[0];
+  if (!h) return;
+  h.todo = [];
+  give(h.b, { ...indoors(s, h, 25), pace: 1.5 });
+}
 function next(s: Site, h: Hand): Task {
   const t = h.todo.shift();
   if (t) return t;

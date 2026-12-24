@@ -54,10 +54,10 @@ is slow (`adapt` in `src/main.ts`), three levels of detail (`src/lod.ts`).
 `src/life/trades.ts` what their people do, `src/generators/rooms.ts` what is inside). The builders are homes and shops, work, for everyone, castle and watch,
 farms, leisure.
 
-- [ ] The places for leisure grow in steps: playground first (slide, sandbox, tree house),
-      then camp, picnic, archery, jetty, maypole, stage
+- [ ] Growth in steps for those that have none yet: pavilion, maze, bath, watermill, hunter, doctor, hospital, mine,
+      library, lookout, harbour, boatyard, cartwright (`expands` in `src/core/trades.ts` tells who grows)
+- [ ] Growing costs money or goods, once there are any
 - [ ] Goods between the new places: corn to the mills, ore and charcoal to the smelter, iron to the smithy, medicine
-- [ ] An inside in the huts of the fishery, the loggers and the quarry too
 - [ ] A ship that sails in and out of the harbour, and is the one from the boatyard
 - [ ] Shop, weaver and potter with a look of their own
 - [ ] Measure a full village with all of them on the tablet

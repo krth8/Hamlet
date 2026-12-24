@@ -1,4 +1,4 @@
-import { ashore, from } from '../core/fun';
+import { ashore, from, isBuilt, landOf } from '../core/fun';
 import { TRADES } from '../core/trades';
 import { outside } from '../core/terrain';
 import type { Fun, Pt } from '../core/types';
@@ -26,14 +26,15 @@ let yards: Yard[] = [];
 /** The village has changed */
 export function forgetAbout() {
   yards = st.fun.flatMap((f) => {
-    const land = TRADES[f.k ?? 0]?.land;
-    if (!land) return [];
-    const [w, d, ahead] = land.length === 1 ? [land[0] * 2, land[0] * 2, 0] : land,
+    // on the grass one goes straight there, but for where there is much to go around
+    if (!TRADES[f.k ?? 0] && (!f.g || isBuilt(f) || ashore(f))) return [];
+    const land = landOf(f),
+      [w, d, ahead, side = 0] = land.length === 1 ? [land[0] * 2, land[0] * 2, 0] : land,
       front = ashore(f) ? 2.9 : ahead + d / 2 + RIM,
       back = ahead - d / 2 - RIM;
     const n = Math.ceil((w + RIM * 2) / CELL),
       m = Math.ceil((front - back) / CELL);
-    return [{ f, u: -w / 2 - RIM, v: back, n, m, open: new Uint8Array(n * m) }];
+    return [{ f, u: side - w / 2 - RIM, v: back, n, m, open: new Uint8Array(n * m) }];
   });
 }
 const place = (y: Yard, i: number): Pt =>
@@ -61,7 +62,7 @@ function cell(y: Yard, [x, z]: Pt) {
     }
   return best;
 }
-const yardOf = (p: Pt) => yards.find((y) => Math.hypot(y.f.x - p[0], y.f.z - p[1]) < 12 && cell(y, p) >= 0);
+const yardOf = (p: Pt) => yards.find((y) => Math.hypot(y.f.x - p[0], y.f.z - p[1]) < 16 && cell(y, p) >= 0);
 /** From one cell to all others: the one before each on the shortest way there */
 function flood(y: Yard, start: number) {
   const before = new Int32Array(y.n * y.m).fill(-2),

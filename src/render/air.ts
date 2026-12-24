@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { H, samp } from '../core/grid';
 import { clamp, hash } from '../core/math';
 import { fire, fires, from } from '../core/fun';
-import { FOUNTAIN, TRADES } from '../core/trades';
+import { FOUNTAIN, tradeOf } from '../core/trades';
 import { falls } from '../core/terrain';
 import { plans } from '../generators/build';
 import { body, world } from '../generators/plan';
@@ -307,7 +307,7 @@ export function air() {
     n++;
   }
   for (const f of st.fun)
-    for (const [u, y, v] of TRADES[f.k ?? 0]?.smoke ?? []) {
+    for (const [u, y, v] of tradeOf(f)?.smoke ?? []) {
       if (n >= 60) break;
       const [x, z] = from(f, u, v),
         foot = samp(H, f.x, f.z);
