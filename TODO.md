@@ -13,6 +13,9 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 - [x] Measure the painted ground on the tablet, cool, portrait 715×1050 at 0.7: both near 60, but the GPU lag fell from
   about 45 ms to about 25. `probe-paint` = `0` in localStorage turns it off in dev.
 - [ ] Measure it warm, over 15 minutes, in the installed web app.
+- [x] Shadows cover what the camera sees, out to 60 m + 3 × its distance (at most 420), and fade at the edge of the map.
+  The map is 4096 on computers and 3072 on touch screens. Before, a square around the middle of the view, so what lay
+  further off had none, and shadows came and went as it moved. Measure on the tablet how often it is drawn anew.
 - [ ] Glow is 9 passes that each cost about the same whatever their size: fewer levels.
 - [ ] The same measurement in the screensaver.
 - [ ] Lighter post effects on touch screens: occlusion, depth of field and glow together cost about 9 frames a second.

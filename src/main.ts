@@ -133,7 +133,7 @@ export function step(now: number) {
   chartSnow(cs.x, cs.z);
   fallout(cs.x, cs.z, cs.d);
   lightLamps(dt);
-  shade(cs.x, cs.z, cs.d);
+  shade(cs.d);
   detailWoods();
   detailRocks();
   detailGround();

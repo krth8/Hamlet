@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { clock, dayMode } from '../clock';
 import { calm, run, touch } from '../state';
-import { type Bit, Fn, shared, texture, vec2 } from './tsl';
+import { type Bit, Fn, min, mix, shared, ss, texture, vec2 } from './tsl';
 const LAMP = new T.Color('#ffc35c').multiplyScalar(1.7);
 export const glassMat = new T.MeshBasicNodeMaterial(),
   /** colour of window panes: dark by day, lit at night */
@@ -31,7 +31,9 @@ scene.fog = fog;
 export const sun = new T.DirectionalLight(0xffffff, 3);
 const hemi = new T.HemisphereLight(0xffffff, 0x6d7a4a, 1.4);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+/** The shadows reach as far as the camera sees, so the map is larger than it would be around one spot */
+const MAP = touch ? 3072 : 4096;
+sun.shadow.mapSize.set(MAP, MAP);
 sun.shadow.bias = -0.0009;
 sun.shadow.autoUpdate = false;
 // the player's layer, and that of what only casts shadows
@@ -42,7 +44,11 @@ export const redrawShadows = () => void (sun.shadow.needsUpdate = true);
 (sun.shadow as Bit).filterNode = Fn(({ depthTexture, shadowCoord }: Bit) => {
   const at = (x: number, y: number) =>
     texture(depthTexture, shadowCoord.xy.add(vec2(x, y).div(sun.shadow.mapSize.x))).compare(shadowCoord.z);
-  return at(-0.7, -0.3).add(at(0.3, -0.7)).add(at(0.7, 0.3)).add(at(-0.3, 0.7)).mul(0.25);
+  const lit = at(-0.7, -0.3).add(at(0.3, -0.7)).add(at(0.7, 0.3)).add(at(-0.3, 0.7)).mul(0.25),
+    xy = shadowCoord.xy,
+    // they fade out at the edge of the map rather than stop
+    edge = min(min(xy.x, xy.y), min(xy.x.oneMinus(), xy.y.oneMinus()));
+  return mix(1, lit, ss(0, 0.04, edge));
 });
 scene.add(hemi, sun, sun.target);
 const blank = new T.DataTexture(new Uint8Array(4), 1, 1);
@@ -163,27 +169,88 @@ const DAYLIGHT: [hour: number, light: Hour][] = [
   [22.5, DARKEST],
   [24, { ...DARKEST, sun: [0.42, 0.78, -0.5] }],
 ];
-const reach = { x: NaN, z: NaN, size: 0 };
-/** Keep the shadows where the camera looks, over a wider area the further out it is. */
-export function shade(x: number, z: number, dist: number) {
-  const size = [30, 45, 70, 110, 170].find((s) => s >= dist * 0.65) ?? 170,
-    grid = size / 6;
-  x = Math.round(x / grid) * grid;
-  z = Math.round(z / grid) * grid;
-  if (x === reach.x && z === reach.z && size === reach.size) return;
-  Object.assign(reach, { x, z, size });
+/** The ground the camera sees, at two heights, as far as shadows are worth drawing */
+const seen = Array.from({ length: 10 }, () => new T.Vector3()),
+  ray = new T.Vector3(),
+  turn = new T.Matrix4(),
+  side = new T.Vector3(),
+  rise = new T.Vector3(),
+  toSun = new T.Vector3(),
+  box = { cx: NaN, cy: NaN, hw: 0, hh: 0, sun: new T.Vector3(), ready: false },
+  CORNERS = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+    [0, 1],
+  ] as const;
+/**
+ * Keep the shadows over what the camera sees, out to a reach that grows with its distance. Near the camera that is
+ * about as sharp as before, and nothing in view has its shadow cut off where the map ends.
+ */
+export function shade(dist: number) {
+  cam.updateMatrixWorld();
+  const eye = cam.position,
+    far = Math.min(60 + dist * 3, 420);
+  CORNERS.forEach(([u, v], i) => {
+    ray.set(u, v, 0.5).unproject(cam).sub(eye).normalize();
+    const flat = Math.hypot(ray.x, ray.z) || 1;
+    // where it meets the ground, or as far as it goes if that is beyond the reach, or it never does
+    let t = ray.y < -0.01 ? -eye.y / ray.y : Infinity;
+    t = Math.min(t, far / flat);
+    seen[i]!.copy(eye).addScaledVector(ray, t).setY(0);
+    seen[i + 5]!.copy(seen[i]!).setY(40);
+  });
+  box.ready = true;
   aimSun();
-  run.shadow = Math.max(run.shadow, 0.1);
 }
 function aimSun() {
-  const { x, z, size } = reach,
-    away = size * 1.8 + 60;
-  if (!size) return;
-  sun.target.position.set(x, 0, z);
-  sun.position.copy(U.sun.value).multiplyScalar(away).add(sun.target.position);
-  Object.assign(sun.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 1, far: away * 2 });
+  if (!box.ready) return;
+  toSun.copy(U.sun.value).normalize();
+  turn.lookAt(toSun, ray.set(0, 0, 0), side.set(0, 1, 0));
+  side.setFromMatrixColumn(turn, 0);
+  rise.setFromMatrixColumn(turn, 1);
+  let x0 = Infinity,
+    x1 = -Infinity,
+    y0 = Infinity,
+    y1 = -Infinity;
+  for (const p of seen) {
+    const x = p.dot(side),
+      y = p.dot(rise);
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  }
+  // sizes in steps, kept while they still fit, and the middle moved by whole pixels of the map, so that the shadows
+  // neither creep nor are drawn anew for every small turn
+  // with room for the edge, where they fade out
+  const size = (span: number, had: number) => {
+      const want = span * 0.54 + 3;
+      return want <= had && want > had * 0.7 ? had : Math.max(25, Math.ceil(want / 8) * 8);
+    },
+    hw = size(x1 - x0, box.hw),
+    hh = size(y1 - y0, box.hh),
+    snap = (v: number, h: number) => {
+      const px = (2 * h) / MAP,
+        step = px * Math.max(1, Math.round(4 / px));
+      return Math.round(v / step) * step;
+    },
+    cx = snap((x0 + x1) / 2, hw),
+    cy = snap((y0 + y1) / 2, hh);
+  if (cx === box.cx && cy === box.cy && hw === box.hw && hh === box.hh && toSun.equals(box.sun)) return;
+  Object.assign(box, { cx, cy, hw, hh });
+  box.sun.copy(toSun);
+  // the middle of the map, where its ray from the sun meets the ground
+  const up = Math.max(0.05, toSun.y),
+    t = -(side.y * cx + rise.y * cy) / up,
+    away = Math.max(hw, hh) * 1.8 + 60;
+  sun.target.position.copy(side).multiplyScalar(cx).addScaledVector(rise, cy).addScaledVector(toSun, t);
+  sun.position.copy(toSun).multiplyScalar(away).add(sun.target.position);
+  Object.assign(sun.shadow.camera, { left: -hw, right: hw, top: hh, bottom: -hh, near: 1, far: away * 2 });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.normalBias = 0.003 * size;
+  sun.shadow.normalBias = (6 * Math.max(hw, hh)) / MAP;
+  run.shadow = Math.max(run.shadow, 0.1);
 }
 /** The haze backs away as the camera zooms out, so the village stays clear from far above. */
 export function haze(dist: number) {
