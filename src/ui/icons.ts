@@ -2,6 +2,7 @@ import type { SculptMode } from '../core/sculpt';
 import type { Group, ToolName } from '../input/tools';
 import type { Need } from '../input/wraith';
 import { PICTURES as P } from './pictures';
+import { PLACES as Q } from './places';
 
 /** Everything in the interface is a small painted drawing on a 32-unit square, with ink lines like the game itself. */
 const RED = '#b5432f',
@@ -37,7 +38,9 @@ export const TOOLS: Record<ToolName, Item> = {
   house: ['House', P.timbered],
   tower: ['Castle', P.castle],
   farm: ['Farm', P.picket],
-  work: ['Work', P.logging],
+  work: ['Work', Q.windmill],
+  town: ['For everyone', Q.market],
+  watch: ['Watch', Q.lookout],
   tree: ['Trees', P.mixed],
   fun: ['Leisure', P.tent],
   lamp: ['Lantern', P.lantern],
@@ -53,8 +56,10 @@ export const FAMILIES: Record<Group, Item> = {
   land: ['Land', P.hills],
   roads: ['Roads', P.gravel],
   houses: ['Houses', P.timbered],
-  castle: ['Castle', P.castle],
-  farm: ['Farms and work', P.field],
+  work: ['Work', Q.windmill],
+  town: ['For everyone', Q.market],
+  castle: ['Castle and watch', P.castle],
+  farm: ['Farms', P.field],
   fun: ['Leisure', P.tent],
   erase: TOOLS.erase,
 };
@@ -154,13 +159,35 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
     ['Bushes', P.bushes],
     ['Forest', P.forest],
   ],
-  // in the order of core/fun, after the places for leisure
+  // in the order of MENU in core/fun, as the next three
   work: [
     ['Fishery', P.fishery],
     ['Logging camp', P.logging],
     ['Quarry', P.quarry],
+    ['Windmill', Q.windmill],
+    ['Watermill', Q.watermill],
+    ['Storehouse', Q.storehouse],
+    ["Hunter's lodge", Q.hunter],
+    ['Brewery', Q.brewery],
+    ['Mine', Q.mine],
+    ['Charcoal kiln', Q.charcoal],
+    ['Smelter', Q.smelter],
+    ['Boatyard', Q.boatyard],
+    ['Cartwright', Q.cartwright],
   ],
-  // in the order of core/fun
+  town: [
+    ['Market', Q.market],
+    ['Herb garden', Q.herbs],
+    ['Doctor', Q.doctor],
+    ['Hospital', Q.hospital],
+    ['School', Q.school],
+    ['Library', Q.library],
+    ['Harbour', Q.harbour],
+  ],
+  watch: [
+    ['Barracks', Q.barracks],
+    ['Lookout', Q.lookout],
+  ],
   fun: [
     ['Campsite', P.campsite],
     ['Playground', P.playground],
@@ -169,6 +196,13 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
     ['Archery', P.archery],
     ['Maypole', P.maypole],
     ['Stage', P.stage],
+    ['Carousel', Q.carousel],
+    ['Fountain', Q.fountain],
+    ['Music pavilion', Q.pavilion],
+    ['Skittles', Q.skittles],
+    ['Balloon', Q.balloon],
+    ['Maze', Q.maze],
+    ['Bathhouse', Q.bath],
   ],
   lamp: [
     ['Lantern', P.lantern],
@@ -180,6 +214,7 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
 export const NEEDS: Record<Need | 'no', Item> = {
   water: ['Needs deep water', P.shore],
   lake: ['Needs the shore of a large water', P.shore],
+  brook: ['Needs running water beside it', Q.brook],
   cliff: ['Needs a steep hillside', P.cliff],
   trees: ['Needs a wood', P.pines],
   land: ['Needs dry land', P.meadow],

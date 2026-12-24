@@ -22,8 +22,12 @@ import {
 import { H, samp } from '../core/grid';
 import { pick, rng } from '../core/math';
 import type { Fun, Rand } from '../core/types';
-import { frame, put, setBorn } from './parts';
+import { TRADES } from '../core/trades';
+import { craft } from './craft';
+import { frame, put, setBorn, setLeast } from './parts';
+import { PLACES } from './places';
 import { STONE } from './style';
+import { TRADESMEN } from './trades';
 import { WORK, tide } from './work';
 
 const WOOD = '#8a6a4c',
@@ -441,18 +445,26 @@ const BUILD: Record<number, Build> = {
     }
   },
 };
-export function fun(f: Fun) {
+/** `lod` is 0 close by and 2 far away. Only what is drawn by hand knows of it. */
+export function fun(f: Fun, lod = 0) {
   const y = samp(H, f.x, f.z);
   setBorn(f.born);
   frame(f.x, y, f.z, f.a);
   const up = (u: number, v: number) => samp(H, ...from(f, u, v)) - y;
-  if (WORK[f.k ?? 0]) WORK[f.k!]!(f, rng(f.s), up, pole);
-  else BUILD[f.k ?? 0]!(f, rng(f.s), up);
+  const by = PLACES[f.k ?? 0] ?? TRADESMEN[f.k ?? 0];
+  if (by) {
+    craft(f.s, lod);
+    setLeast(lod * 0.16);
+    by(up, f, y);
+    setLeast(0);
+  } else if (WORK[f.k ?? 0]) WORK[f.k!]!(f, rng(f.s), up, pole);
+  else BUILD[f.k ?? 0]?.(f, rng(f.s), up);
 }
 /** Changes when the ground it stands on does */
 export function groundUnder(f: Fun) {
   let h = 7 + tide(f);
-  for (let u = -3; u <= 3; u += 1.5)
-    for (let v = -4.5; v <= 4.5; v += 1.5) h = (Math.imul(h, 31) + Math.round(samp(H, ...from(f, u, v)) * 50)) | 0;
+  const [a, b] = TRADES[f.k ?? 0] ? [6, 6] : [3, 4.5];
+  for (let u = -a; u <= a; u += 1.5)
+    for (let v = -b; v <= b; v += 1.5) h = (Math.imul(h, 31) + Math.round(samp(H, ...from(f, u, v)) * 50)) | 0;
   return h;
 }

@@ -1,5 +1,6 @@
 import { curve } from './curves';
-import { ARCHERY, FISHERY, JETTY, QUARRY, from, isWork, plot } from './fun';
+import { ARCHERY, QUARRY, ashore, from, isWork, plot } from './fun';
+import { SKITTLES, TRADES, WATERMILL } from './trades';
 import { H, W, samp } from './grid';
 import { outside } from './terrain';
 import type { Fun, House, Lamp, Pt } from './types';
@@ -105,12 +106,19 @@ function downhill(x: number, z: number): number | null {
 }
 /** Which way a place of leisure or work looks at a point, if there is anything there to look at */
 export function facing(f: Pick<Fun, 'k'>, x: number, z: number, look: number): number | null {
-  const own = f.k === JETTY || f.k === FISHERY ? seaward(x, z) : f.k === QUARRY ? downhill(x, z) : null;
+  const out = ashore(f) || f.k === WATERMILL ? seaward(x, z) : null,
+    own =
+      f.k === QUARRY || TRADES[f.k ?? 0]?.needs === 'cliff'
+        ? downhill(x, z)
+        : // a mill has its wheel to the side
+          out !== null && f.k === WATERMILL
+          ? out - QUARTER
+          : out;
   if (own !== null) return own;
   const to = wayBy(x, z, 9)?.a ?? houseBy(x, z, 9)?.a ?? null;
   if (to === null) return null;
-  // nobody shoots across a path
-  return f.k === ARCHERY ? to + (Math.cos(to + QUARTER - look) > 0 ? QUARTER : -QUARTER) : to;
+  // nobody shoots or bowls across a path
+  return f.k === ARCHERY || f.k === SKITTLES ? to + (Math.cos(to + QUARTER - look) > 0 ? QUARTER : -QUARTER) : to;
 }
 
 /** The place, not the house, that a lamp stands at */

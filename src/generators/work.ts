@@ -21,6 +21,7 @@ import {
 } from '../core/fun';
 import { H, W, samp } from '../core/grid';
 import { pick } from '../core/math';
+import { BOATYARD, HARBOUR } from '../core/trades';
 import type { Fun, Rand } from '../core/types';
 import { BURNS, put } from './parts';
 import { STONE } from './style';
@@ -463,4 +464,5 @@ export const WORK: Record<number, (f: Fun, r: Rand, up: Up, pole: Pole) => void>
   },
 };
 /** Changes with the water that the pier stands in */
-export const tide = (f: Fun) => (f.k === FISHERY ? Math.round(samp(W, ...from(f, 0, 3)) * 50) : 0);
+export const tide = (f: Fun) =>
+  f.k === FISHERY || f.k === HARBOUR || f.k === BOATYARD ? Math.round(samp(W, ...from(f, 0, 3)) * 50) : 0;

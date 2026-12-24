@@ -1,0 +1,609 @@
+import { crewOf, doorOf, from, isWork, slipAt } from '../core/fun';
+import { W, groundAt, samp } from '../core/grid';
+import { clamp, mix, pick } from '../core/math';
+import {
+  BARRACKS,
+  BOATYARD,
+  BREWERY,
+  CARTWRIGHT,
+  CHARCOAL,
+  DOCTOR,
+  HARBOUR,
+  HERBS,
+  HOSPITAL,
+  HUNTER,
+  LIBRARY,
+  LOOKOUT,
+  MINE,
+  PERCH,
+  QUAY,
+  SCHOOL,
+  SMELTER,
+  STOREHOUSE,
+  TRADES,
+  WATERMILL,
+  WINDMILL,
+} from '../core/trades';
+import type { Fun, Pt } from '../core/types';
+import { st } from '../core/village';
+import { groundUnder } from '../generators/fun';
+import { run } from '../state';
+import { doors, housesBy, spot, wet } from '../world/roads';
+import { outside } from '../core/terrain';
+import { being, give, type Act, type Being, type Kit, type Look, type Pose, type Task } from './being';
+import { CLOTH, HEADS, SKIN } from './dress';
+import { way } from './visitors';
+import { around } from './work';
+
+/**
+ * Those who live and work in the places of core/trades. What they do is a table: a job is some steps, one after the
+ * other, and nobody begins on one that somebody else is at. Only what goes beyond the yard is written out by hand.
+ */
+const r = Math.random;
+type P3 = [u: number, y: number, v: number];
+interface Step {
+  /** where to stand, and what to turn to */
+  at?: Pt;
+  face?: Pt;
+  act?: Act;
+  time: number;
+  /** in the hand, on the way there too */
+  kit?: Kit;
+  /** so high above the ground of the place, without walking there */
+  high?: number;
+  /** up or down a ladder */
+  climb?: [P3, P3];
+  /** out of sight behind the door */
+  inside?: boolean;
+  /** something is made, see `made` */
+  made?: boolean;
+}
+interface Job {
+  steps: Step[];
+  /** how often, next to the others */
+  much?: number;
+  /** only for these, by their number in the crew */
+  who?: number[];
+  /** in the dark and in the rain as well */
+  always?: boolean;
+}
+const act = (a: Act, at: Pt, face: Pt, time: number, kit?: Kit, more: Partial<Step> = {}): Step => ({
+    act: a,
+    at,
+    face,
+    time,
+    kit,
+    ...more,
+  }),
+  into = (time: number): Step => ({ inside: true, time }),
+  /** out of the door with something, and put it down there */
+  bring = (kit: Kit, at: Pt, face: Pt, inside = 5): Step[] => [into(inside), act('pick', at, face, 1.6, kit)],
+  /** and the other way */
+  fetch = (kit: Kit, at: Pt, face: Pt, inside = 6): Step[] => [
+    act('scoop', at, face, 1.8),
+    { inside: true, time: inside, kit },
+  ],
+  job = (steps: Step[], much = 1, who?: number[], always?: boolean): Job => ({ steps, much, who, always });
+
+/** the way up to the lookout and to the top of the kiln */
+const RUNGS: [P3, P3] = [
+    [0.2, 0, 2.45],
+    [0.2, PERCH, 1.45],
+  ],
+  KILN: [P3, P3] = [
+    [1.25, 0, 2.85],
+    [0.5, 1.8, 1.2],
+  ],
+  back = ([a, b]: [P3, P3]): [P3, P3] => [b, a];
+
+const JOBS: Record<number, Job[]> = {
+  [WINDMILL]: [
+    job(bring('sack', [1.5, 2.65], [1.5, 1.9]), 3),
+    job(fetch('sack', [1.9, 2.4], [1.6, 1.9]), 2),
+    job([act('sweep', [-0.9, 2.9], [0.4, 2.7], 9, 'broom')]),
+    // out on the deck, to look at the wind and turn the sails into it
+    job([
+      into(4),
+      act('haul', [1.1, 1.8], [0, 1.4], 8, undefined, { high: 2.02 }),
+      act('wave', [-0.9, 1.95], [-3, 8], 6, undefined, { high: 2.02 }),
+      into(4),
+    ]),
+  ],
+  [WATERMILL]: [
+    job(bring('sack', [-2.9, 2.75], [-3.1, 2]), 3),
+    job(fetch('sack', [-3.4, 2.75], [-3.3, 2]), 2),
+    job([act('craft', [0.6, 2.75], [0.6, 2.05], 12, 'hammer')], 2),
+    job([act('sweep', [-1.2, 2.7], [0, 2.4], 9, 'broom')]),
+    job([act('rest', [1.6, 2.6], [3.2, 1.4], 9)]),
+  ],
+  [STOREHOUSE]: [
+    job(fetch('sack', [2.3, 2.6], [2.1, 2], 7), 3),
+    job(bring('sack', [1.6, 2.7], [1.9, 2.3], 7), 2),
+    job(bring('basket', [-1.6, 2.7], [-2, 2.1], 6), 2),
+    job([act('read', [0.95, 3.4], [2.3, 2.3], 12, 'book')]),
+    job([act('sweep', [-0.6, 3.5], [0.6, 3.3], 9, 'broom')]),
+  ],
+  [HUNTER]: [
+    job([act('scrub', [2.7, 1.2], [3.1, 1.2], 12, 'brush')], 1.5),
+    job([act('scrub', [3.05, -0.55], [3.5, -0.6], 12, 'brush')], 1.5),
+    job([act('chop', [-1.6, 3.1], [-1.4, 3.6], 9, 'axe')]),
+    job([into(9)]),
+  ],
+  [BREWERY]: [
+    job(bring('sack', [-3, 3.05], [-3, 2.6]), 1.5),
+    job([act('pick', [3.7, 1.5], [4.2, 1.5], 10, 'basket'), { inside: true, time: 8, kit: 'basket' }], 2),
+    job([act('pick', [3.7, -0.7], [4.2, -0.7], 10, 'basket'), { inside: true, time: 8, kit: 'basket' }], 2),
+    job([act('scrub', [0.4, 3.3], [0.4, 2.8], 10, 'brush')], 1.5),
+    job([into(3), act('scoop', [-0.4, 2.7], [0.4, 2.8], 3, 'bucket'), { inside: true, time: 6, kit: 'bucket' }]),
+    job([act('sweep', [-1, 2.9], [0.2, 2.6], 9, 'broom')]),
+  ],
+  [HERBS]: [
+    job([act('weed', [0.8, 1.9], [2, 1.2], 11)], 1.5),
+    job([act('water', [1.6, 1.9], [2.2, 2.8], 7, 'can')], 1.5),
+    job([act('pick', [3, 1.95], [3.8, 1.9], 9, 'basket'), act('pick', [-3.3, 0.6], [-3.9, 0.6], 7, 'flowers')], 2),
+    job([act('pick', [-3.3, -0.2], [-3.9, -0.2], 6), into(12)]),
+    // round and round in the pot
+    job([act('sweep', [-1.75, 2.6], [-2.3, 2.2], 13, 'stick')], 2),
+    job([into(14)]),
+  ],
+  [DOCTOR]: [
+    job([into(20)], 2),
+    job([act('read', [1.2, 2.9], [0.4, 4.4], 14, 'book')]),
+    job([act('sweep', [-0.9, 2.8], [0.2, 2.9], 7, 'broom')]),
+  ],
+  [HOSPITAL]: [
+    job([act('water', [-0.35, 1.7], [-1.1, 1.2], 7, 'can'), act('water', [0.35, 1.2], [1.1, 1.2], 6, 'can')], 1.5),
+    job([into(14)], 2),
+    // a word with those who sit in the sun
+    job([act('talk', [-1.3, 2.6], [-1.9, 2.2], 9)]),
+    job([act('talk', [1.3, 2.6], [1.9, 2.2], 9)]),
+    job([act('sweep', [-1.3, -0.1], [0, 0], 8, 'broom')]),
+    job([act('scoop', [0, 2.2], [0, 3], 2.5, 'bucket'), { inside: true, time: 9, kit: 'bucket' }]),
+  ],
+  [MINE]: [
+    // a load of ore comes out of the dark, and is tipped on the heap
+    job(
+      [into(9), { at: [-1.7, 2.4], face: [-3, 2], time: 0.6, kit: 'barrow' }, act('pick', [-1.7, 2.4], [-3, 2], 2)],
+      3,
+    ),
+    job([into(9), { at: [-2.1, 3], face: [-3, 2], time: 0.6, kit: 'barrow' }, act('pick', [-2.1, 3], [-3, 2], 2)], 3),
+    job([act('haul', [3.45, 1.5], [2.9, 1], 13)], 2.5),
+    job([act('chop', [-1.5, 0.75], [-1.7, -1], 12, 'pick')], 1.5),
+    job([act('chop', [1.7, 0.75], [1.9, -1], 12, 'pick')], 1.5),
+    job([act('scoop', [-2.9, 3.3], [-3, 2], 8, 'shovel')]),
+  ],
+  [CHARCOAL]: [
+    // up to the top with a pole, to let some air in. It has to be looked after at night too.
+    job(
+      [
+        { at: [1.25, 2.95], face: [0.5, 1], time: 0.3, kit: 'pole' },
+        { climb: KILN, face: [0, 0], time: 3.5, kit: 'pole' },
+        act('sweep', [0.5, 1.2], [0, 0], 8, 'pole', { high: 1.8 }),
+        { climb: back(KILN), face: [0, 0], time: 3.5, kit: 'pole' },
+      ],
+      1.5,
+      undefined,
+      true,
+    ),
+    job([act('scoop', [-2.7, 0.6], [-3.6, 0.6], 2), act('pick', [-2.2, 1.7], [0, 0], 3, 'timber')], 2),
+    job([act('scoop', [2.5, 0.5], [3, 1], 6, 'shovel')], 1.5),
+    job([act('work', [-0.9, 2.6], [0, 0], 9, 'hoe')], 1.5, undefined, true),
+    job([act('chop', [-2.7, 2.3], [-3.2, 2.6], 9, 'axe')], 1.5),
+  ],
+  [SMELTER]: [
+    // the bellows
+    job([act('haul', [2.3, 0.8], [1.6, 0.4], 14)], 3),
+    job([act('work', [0.3, 2.9], [-0.4, 2.3], 9, 'pole')], 2),
+    job([act('craft', [-1.7, 2.3], [-2.8, 1.9], 11, 'hammer')], 2),
+    job([act('scoop', [-2.4, 0.7], [-3, -0.4], 3, 'shovel'), act('throw', [-0.9, 2.3], [-0.4, 0], 2.5, 'shovel')], 2),
+    job([into(8)]),
+  ],
+  [SCHOOL]: [
+    job([into(26)], 3),
+    job([act('talk', [-1.9, 3.7], [-1.2, 4.1], 14, 'stick')], 2),
+    job([act('read', [0.9, 3.4], [1.4, 5], 10, 'book')]),
+    job([act('sweep', [-0.8, 3.1], [0.6, 3.2], 7, 'broom')]),
+  ],
+  [LIBRARY]: [
+    job([into(24)], 2),
+    job([act('sweep', [-0.8, 3.75], [0.6, 3.7], 9, 'broom')]),
+    job([act('read', [0.9, 3.7], [0.2, 6], 16, 'book')], 1.5),
+  ],
+  [BARRACKS]: [
+    job([act('duel', [-2.4, 2.75], [-2.4, 2], 11, 'sword')], 2, [1, 2]),
+    job([act('duel', [2.5, 2.75], [2.5, 2], 11, 'sword')], 2, [1, 2]),
+    // two who train together
+    job([act('duel', [-0.6, 2.6], [0.6, 2.6], 13, 'sword')], 2, [1]),
+    job([act('duel', [0.6, 2.6], [-0.6, 2.6], 13, 'sword')], 2, [2]),
+    job([act('stand', [-0.9, 4.2], [-0.9, 9], 22)], 2, [0, 3], true),
+    job([act('stand', [0.9, 4.2], [0.9, 9], 22)], 2, [0, 3], true),
+    job([act('scrub', [-1.5, 1.2], [-0.6, 1.1], 9, 'brush')], 1, [0, 3]),
+  ],
+  [LOOKOUT]: [
+    job(
+      [
+        { at: [0.2, 2.7], face: [0.2, 0], time: 0.3 },
+        { climb: RUNGS, face: [0.2, 0], time: 7 },
+        act('stand', [0.6, 0.6], [6, 9], 16, undefined, { high: PERCH }),
+        act('stand', [-0.6, 0.6], [-9, 5], 14, undefined, { high: PERCH }),
+        act('wave', [-0.6, 0.7], [-2, 9], 4, undefined, { high: PERCH }),
+        act('stand', [-0.5, -0.6], [-5, -9], 14, undefined, { high: PERCH }),
+        act('stand', [0.6, -0.5], [9, -5], 16, undefined, { high: PERCH }),
+        { climb: back(RUNGS), face: [0.2, 0], time: 7 },
+      ],
+      6,
+      undefined,
+      true,
+    ),
+    job([act('light', [2.4, 2], [2.9, 1.6], 6)], 1, undefined, true),
+    job([act('rest', [1.9, 2.5], [2.9, 1.6], 14)], 2, undefined, true),
+    job([act('stand', [-1.8, 2.2], [-4, 8], 14)], 1.5, undefined, true),
+  ],
+  [HARBOUR]: [
+    // from the ship into the shed, and the other way
+    job(fetch('sack', [2.5, 2.1], [2.5, 4], 4), 3),
+    job([into(5), act('pick', [0.3, 2.1], [0.3, 4], 2, 'sack')], 3),
+    job([act('haul', [2.75, -1.1], [1.4, -1.9], 14)], 2),
+    job([act('sweep', [-1.7, 1.5], [-0.4, 1.4], 8, 'broom')]),
+    job([act('fish', [-2.4, 2.1], [-2.4, 6], 18)], 1.2),
+    job([act('read', [2.4, 0.9], [3.2, 0.7], 9, 'book')]),
+  ],
+  [BOATYARD]: [
+    job([act('craft', [-0.6, -3.2], [0.9, -3.2], 11, 'hammer', { made: true })], 3),
+    job([act('craft', [-0.6, -1.7], [0.9, -1.7], 11, 'hammer', { made: true })], 3),
+    job([act('craft', [2.35, -2.6], [0.9, -2.6], 11, 'hammer', { made: true })], 3),
+    job(
+      [act('scoop', [2.6, -4.1], [3.6, -4], 2), act('pick', [2.35, -4.1], [0.9, -4], 3, 'timber', { made: true })],
+      2,
+    ),
+    job([act('saw', [4.3, -1.7], [3.6, -2.2], 10, 'saw')], 1.5),
+    job(
+      [act('scoop', [-1.1, -0.85], [-1.1, -1.4], 3, 'brush'), act('scrub', [-0.6, -2.4], [0.9, -2.4], 8, 'brush')],
+      2,
+    ),
+  ],
+  [CARTWRIGHT]: [
+    job([act('craft', [1.65, 2.4], [2.4, 2.3], 11, 'hammer')], 3),
+    job([act('craft', [-2.1, 3.25], [-2.1, 2.6], 11, 'hammer')], 3),
+    job([act('scrub', [3.2, 2.2], [2.4, 2.2], 8, 'brush')]),
+    job(bring('timber', [1.6, 1.4], [2.4, 1.8]), 1.5),
+    job([act('saw', [3.1, -0.8], [2.8, -1.4], 9, 'saw')]),
+    job([act('sweep', [-0.8, 1.7], [0.4, 1.6], 8, 'broom')]),
+  ],
+};
+/** What they look like, the first of them first */
+const DRESS: Record<number, Look[]> = {
+  [WINDMILL]: ['cap', 'dress'],
+  [WATERMILL]: ['hat', 'cap'],
+  [STOREHOUSE]: ['cap', 'hat'],
+  [HUNTER]: ['archer', 'dress'],
+  [BREWERY]: ['smith', 'dress', 'cap'],
+  [HERBS]: ['dress'],
+  [DOCTOR]: ['merchant'],
+  [HOSPITAL]: ['dress', 'merchant', 'dress'],
+  [MINE]: ['cap', 'smith', 'cap'],
+  [CHARCOAL]: ['smith', 'cap'],
+  [SMELTER]: ['smith', 'smith', 'cap'],
+  [SCHOOL]: ['merchant'],
+  [LIBRARY]: ['dress'],
+  [BARRACKS]: ['guard', 'knight', 'knight', 'guard'],
+  [LOOKOUT]: ['guard', 'guard'],
+  [HARBOUR]: ['cap', 'smith', 'hat'],
+  [BOATYARD]: ['smith', 'cap', 'hat'],
+  [CARTWRIGHT]: ['smith', 'cap'],
+};
+/** Clothes that say what they are, where any colour would not do */
+const COATS: Record<number, string> = {
+  [HOSPITAL]: '#efe6d3',
+  [DOCTOR]: '#4f7a78',
+  [CHARCOAL]: '#57504a',
+  [MINE]: '#7d6a58',
+  [HUNTER]: '#5f7048',
+  [HERBS]: '#7a5a8a',
+  [WINDMILL]: '#e6dcc6',
+  [WATERMILL]: '#d8c9a8',
+};
+
+interface Hand {
+  b: Being;
+  n: number;
+  todo: Task[];
+  at: Job | null;
+  /** what is left of it */
+  steps: Step[];
+}
+interface Yard {
+  f: Fun;
+  sig: string;
+  hands: Hand[];
+  props: Being[];
+  /** the hull on the slip: how far it has come, and when it went into the water */
+  done: number;
+  off: number;
+}
+let yards: Yard[] = [],
+  count = 0,
+  clock = 0;
+const never = (): Task => ({ time: Infinity }),
+  fair = () => !run.rain && run.light !== 2,
+  /** nobody has to be in bed there while it is dark */
+  awake = (y: Yard, j: Job) => fair() || !!j.always || (y.f.k === LOOKOUT && run.light === 2);
+
+const place = (y: Yard, p: Pt): Pt => from(y.f, ...p),
+  walk = (a: Pt, b: Pt): Pt[] => way(spot(...a, 30), spot(...b, 30)) ?? [b],
+  here = (h: Hand): Pt => [h.b.x, h.b.z],
+  then = (fn: () => void): Task => ({ hold: () => (fn(), false) });
+const indoors = (y: Yard, h: Hand, time: number, kit?: Kit): Task => {
+  const from = here(h),
+    door = doorOf(y.f),
+    { pose } = h.b;
+  // from up on the deck of the mill they go in where they are, and come out at the door
+  if (pose && pose(h.b, run.time).y > groundAt(...from) + 0.5) {
+    h.todo.unshift({ from: door, inside: true, time });
+    return { pose, inside: true, time: 0.6 };
+  }
+  return {
+    // whoever is in there already stays, and does not go out to come in
+    route: h.b.inside && Math.hypot(from[0] - door[0], from[1] - door[1]) < 1.5 ? [] : walk(from, door),
+    pace: fair() ? 1.1 : 1.6,
+    inside: true,
+    time,
+    kit,
+  };
+};
+/** One step of a job, from wherever they are when it begins */
+function doing(y: Yard, h: Hand, s: Step): Task {
+  if (s.inside) return indoors(y, h, s.time, s.kit);
+  const foot = groundAt(y.f.x, y.f.z),
+    face = s.face && place(y, s.face),
+    about = { act: s.act, time: s.time, kit: s.kit, face };
+  if (s.climb) {
+    const [a, b] = s.climb,
+      [p, q] = [place(y, [a[0], a[2]]), place(y, [b[0], b[2]])],
+      turn = Math.atan2(face![0] - p[0], face![1] - p[1]),
+      pose: Pose = (o) => {
+        const k = clamp(1 - o.time / s.time, 0, 1);
+        return {
+          x: mix(p[0], q[0], k),
+          y: foot + mix(a[1], b[1], k) + Math.abs(Math.sin(k * 16)) * 0.05,
+          z: mix(p[1], q[1], k),
+          a: turn,
+        };
+      };
+    // the end of it is where they are from now on
+    return { ...about, act: 'haul', from: q, pose };
+  }
+  const p = place(y, s.at!);
+  if (s.high !== undefined)
+    return { ...about, from: p, pose: (o) => ({ x: p[0], y: foot + s.high!, z: p[1], a: o.a }) };
+  return { ...about, route: walk(here(h), p), pace: s.kit === 'barrow' ? 0.8 : 1.05 };
+}
+const free = (y: Yard, h: Hand, j: Job) =>
+  (!j.who || j.who.includes(h.n)) && awake(y, j) && !y.hands.some((o) => o !== h && o.at === j);
+function next(y: Yard, h: Hand): Task {
+  const t = h.todo.shift();
+  if (t) return t;
+  if (h.at) {
+    // steps are worked out one at a time, since each begins where the last one ended
+    const s = h.steps.shift();
+    if (s) {
+      if (s.made) h.todo.push(then(() => void made(y)));
+      return doing(y, h, s);
+    }
+    h.at = null;
+  }
+  if (fair() && r() < 0.45) {
+    const far = beyond(y, h);
+    if (far) {
+      h.todo = far;
+      return h.todo.shift()!;
+    }
+  }
+  const list = (JOBS[y.f.k!] ?? []).filter((j) => free(y, h, j));
+  let k = r() * list.reduce((n, j) => n + (j.much ?? 1), 0);
+  const j = list.find((o) => (k -= o.much ?? 1) < 0);
+  if (!j) return { ...indoors(y, h, 3 + r() * 5), hold: () => !ready(y, h) };
+  h.at = j;
+  h.steps = j.steps.slice(1);
+  const first = j.steps[0]!;
+  if (first.made) h.todo.push(then(() => void made(y)));
+  // nobody takes quite as long as anybody else
+  return doing(y, h, { ...first, time: first.climb ? first.time : first.time * (0.8 + r() * 0.5) });
+}
+const ready = (y: Yard, h: Hand) => (JOBS[y.f.k!] ?? []).some((j) => free(y, h, j));
+
+/* ---- away from the yard ---- */
+function beyond(y: Yard, h: Hand): Task[] | null {
+  if (y.f.k === HUNTER && h.n === 0) return hunt(y, h);
+  if (y.f.k === DOCTOR || (y.f.k === HERBS && r() < 0.4)) return visit(y, h, y.f.k === DOCTOR ? 'bag' : 'basket');
+  if (y.f.k === BARRACKS && (h.n === 0 || h.n === 3) && r() < 0.6) return patrol(y, h);
+  return null;
+}
+/** Out into the wood, a shot, and home with something for the pot */
+function hunt(y: Yard, h: Hand): Task[] | null {
+  const trees = around(y.f);
+  for (let i = 0; trees.length && i < 8; i++) {
+    const t = pick(trees, r),
+      a = r() * 6.283,
+      by: Pt = [t.x + Math.sin(a) * 1.2, t.z + Math.cos(a) * 1.2],
+      aim: Pt = [t.x + Math.sin(a) * 9, t.z + Math.cos(a) * 9];
+    if (wet(...by) || housesBy(...by).some((o) => outside(o, ...by) < 1)) continue;
+    const there = way(spot(...here(h), 30), spot(...by, 30));
+    if (!there) continue;
+    const catchAt: Pt = [by[0] + Math.sin(a) * 1.6, by[1] + Math.cos(a) * 1.6],
+      goes = !wet(...catchAt) && !housesBy(...catchAt).some((o) => outside(o, ...catchAt) < 0.5),
+      rail = place(y, [-2.6, 2.95]);
+    return [
+      { route: there, pace: 0.95, time: 3 + r() * 3, face: aim },
+      { act: 'shoot', time: 7 + r() * 5, face: aim },
+      { route: goes ? [catchAt] : [], pace: 1.3, act: 'scoop', time: 1.8 },
+      { route: [by, ...walk(by, rail)], pace: 0.95, kit: 'game', act: 'pick', time: 3, face: place(y, [-2.8, 2.4]) },
+    ];
+  }
+  return null;
+}
+/** To somebody's door, in for a while, and home again */
+function visit(y: Yard, h: Hand, kit: Kit): Task[] | null {
+  const near = doors.filter((d) => Math.hypot(d.x - y.f.x, d.z - y.f.z) < 45);
+  if (!near.length) return null;
+  const to = pick(near, r),
+    there = way(spot(...here(h), 30), to);
+  if (!there) return null;
+  const end = there[there.length - 1] ?? here(h);
+  return [
+    { route: there, pace: 1.2, kit, time: 0.8 },
+    { inside: true, time: 12 + r() * 10, kit },
+    { route: walk(end, doorOf(y.f)), pace: 1.1, kit, inside: true, time: 6 },
+  ];
+}
+/** A round through the village, with a stop or two on the way */
+function patrol(y: Yard, h: Hand): Task[] | null {
+  const near = doors.filter((d) => Math.hypot(d.x - y.f.x, d.z - y.f.z) < 40);
+  let at = here(h);
+  const out: Task[] = [];
+  for (let i = 0; i < 2 && near.length; i++) {
+    const to = pick(near, r),
+      there = way(spot(...at, 30), to);
+    if (!there?.length) continue;
+    // not all the way up to the door
+    const route = there.length > 2 ? there.slice(0, -1) : there;
+    at = route[route.length - 1]!;
+    out.push({ route, pace: 0.95, act: 'stand', time: 5 + r() * 5 });
+  }
+  if (!out.length) return null;
+  return [...out, { route: walk(at, place(y, [0, 4.4])), pace: 0.95, time: 2 }];
+}
+
+/* ---- what stands there and moves ---- */
+function thing(look: Look, x: number, z: number, a: number, pose: Pose, tint = '#fff', size = 1): Being {
+  const b = being({ id: 'jt' + ++count, look, s: count, x, z, a, size, tints: [tint, tint, tint], next: never });
+  return Object.assign(b, { pose, time: Infinity });
+}
+/** seconds a hull takes to glide down into the water and out of sight */
+const LAUNCH = 11,
+  HULLS = ['#c98a4a', '#b5653f', '#7d9fb5', '#8fa957'];
+/** Another plank is in place. With the last of them it is a ship. */
+function made(y: Yard) {
+  if (y.f.k !== BOATYARD || y.off >= 0) return;
+  y.done = Math.min(1, y.done + 0.06);
+  if (y.done < 1) return;
+  y.off = clock;
+  for (const h of y.hands) if (!h.b.route.length && r() < 0.7) h.b.say = { what: 'heart', time: 3 };
+}
+function props(y: Yard) {
+  const { f } = y,
+    foot = groundAt(f.x, f.z),
+    fire = (p: Pt, high: number, size: number) => {
+      const [x, z] = place(y, p);
+      return thing('blaze', x, z, f.a, () => ({ x, y: foot + high, z }), '#fff', size);
+    };
+  if (f.k === SMELTER) return [fire([-0.4, 0], 5.2, 0.85)];
+  if (f.k === LOOKOUT) return [fire([2.9, 1.6], 1.95, 0.8)];
+  if (f.k === HARBOUR) {
+    const [x, z] = place(y, [-0.3, QUAY.berth + 0.15]),
+      sea = Math.max(0, samp(W, x, z)),
+      ship = thing(
+        'ship',
+        x,
+        z,
+        f.a + Math.PI / 2,
+        () => ({
+          x,
+          y: sea - 0.28 + Math.sin(run.time * 0.9) * 0.035,
+          z,
+          pitch: Math.sin(run.time * 0.7 + 1) * 0.014,
+          a: f.a + Math.PI / 2 + Math.sin(run.time * 0.4) * 0.012,
+        }),
+        '#a5653f',
+      );
+    return [ship];
+  }
+  if (f.k === BOATYARD) {
+    const hull = thing(
+      'hull',
+      ...place(y, [0.9, -2.6]),
+      f.a,
+      () => {
+        const t = y.off < 0 ? 0 : clamp((clock - y.off - 2) / (LAUNCH - 2), 0, 1),
+          v = -2.6 + t * t * 9,
+          [x, z] = place(y, [0.9, v]),
+          sea = Math.max(0, samp(W, x, z)) - 0.3 + Math.sin(run.time * 0.9) * 0.03,
+          on = (q: number) => Math.max(slipAt(f, q) + 0.08, sea);
+        return { x, y: on(v), z, a: f.a, pitch: Math.atan2(on(v - 1.6) - on(v + 1.6), 3.2) };
+      },
+      HULLS[f.s % HULLS.length],
+    );
+    return [hull];
+  }
+  return [];
+}
+function found(f: Fun, sig: string): Yard {
+  const y: Yard = { f, sig, hands: [], props: [], done: 0.15 + (f.s % 5) * 0.1, off: -1 };
+  y.props = props(y);
+  const dress = DRESS[f.k!] ?? ['cap'],
+    [x, z] = doorOf(f);
+  for (let i = 0; i < crewOf(f); i++) {
+    const h = { n: i, todo: [], at: null, steps: [] } as unknown as Hand;
+    h.b = being({
+      id: 'jt' + ++count,
+      look: dress[i % dress.length]!,
+      s: Math.floor(r() * 9999),
+      x,
+      z,
+      a: f.a,
+      size: 0.94 + r() * 0.14,
+      tints: [COATS[f.k!] ?? pick(CLOTH, r), pick(HEADS, r), pick(SKIN, r)],
+      next: () => next(y, h),
+    });
+    // out through the door, one after the other
+    give(h.b, { inside: true, time: 0.5 + i * 1.6 + r() });
+    h.b.inside = true;
+    y.hands.push(h);
+  }
+  return y;
+}
+/** Those at work now. A place that was moved or changed begins anew. */
+export function keepTrades(): Being[] {
+  const old = new Map(yards.map((y) => [y.f.s, y]));
+  yards = st.fun
+    .filter((f) => isWork(f) && TRADES[f.k ?? 0])
+    .map((f) => {
+      const sig = [f.x, f.z, f.a, f.k, f.g, groundUnder(f)].join(),
+        was = old.get(f.s);
+      if (was?.sig !== sig) return found(f, sig);
+      was.f = f;
+      return was;
+    });
+  return yards.flatMap((y) => [...y.props, ...y.hands.map((h) => h.b)]);
+}
+export function stepTrades(dt: number) {
+  clock += dt;
+  for (const y of yards) {
+    const b = y.props[0];
+    if (!b) continue;
+    // a beacon is lit when it is dark
+    if (y.f.k === LOOKOUT) b.inside = run.light !== 2;
+    // the sail is let out to dry now and then
+    if (y.f.k === HARBOUR)
+      b.step = mix(b.step, Math.sin(run.time * 0.045 + y.f.s) > 0 && !run.rain ? 1 : 0.1, dt * 0.35);
+    if (y.f.k === BOATYARD) {
+      b.step = y.done;
+      b.inside = y.off >= 0 && clock - y.off > LAUNCH;
+      if (y.off >= 0 && clock - y.off > LAUNCH + 3) {
+        // and then a new keel is laid
+        y.off = -1;
+        y.done = 0.05;
+        const c = HULLS[count++ % HULLS.length]!;
+        b.tints = [c, c, c];
+      }
+    }
+  }
+}
+export function forgetTrades() {
+  yards = [];
+}
+/** Where in the village somebody has to stand in all these jobs, for a test to see that it can be reached */
+export const stands = (f: Fun): Pt[] =>
+  (JOBS[f.k ?? 0] ?? []).flatMap((j) =>
+    j.steps.flatMap((s) => (s.at && s.high === undefined ? [from(f, ...s.at)] : [])),
+  );

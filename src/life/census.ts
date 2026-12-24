@@ -48,7 +48,11 @@ export function census(all: readonly Being[]): Census {
     if (b.leaving) continue;
     if (b.id[0] === 'p' || b.look === 'priest') n[b.size < 0.8 ? 'children' : 'adults']++;
     else if (b.id[0] === 'v') n.travellers++;
-    else if (b.id[0] === 'j' && b.size > 0.9 && ['cap', 'hat', 'dress', 'merchant', 'smith'].includes(b.look))
+    else if (
+      b.id[0] === 'j' &&
+      b.size > 0.9 &&
+      ['cap', 'hat', 'dress', 'merchant', 'smith', 'archer', 'guard', 'knight'].includes(b.look)
+    )
       n.crews++;
   }
   return n;

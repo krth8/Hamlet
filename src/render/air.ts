@@ -1,7 +1,8 @@
 import * as T from 'three/webgpu';
 import { H, samp } from '../core/grid';
 import { clamp, hash } from '../core/math';
-import { fire, fires } from '../core/fun';
+import { fire, fires, from } from '../core/fun';
+import { FOUNTAIN, TRADES } from '../core/trades';
 import { falls } from '../core/terrain';
 import { plans } from '../generators/build';
 import { body, world } from '../generators/plan';
@@ -305,12 +306,26 @@ export function air() {
     for (let i = 0; i < PUFF; i++) a.setXYZ(n * PUFF + i, x, y + 0.55, z);
     n++;
   }
+  for (const f of st.fun)
+    for (const [u, y, v] of TRADES[f.k ?? 0]?.smoke ?? []) {
+      if (n >= 60) break;
+      const [x, z] = from(f, u, v),
+        foot = samp(H, f.x, f.z);
+      for (let i = 0; i < PUFF; i++) a.setXYZ(n * PUFF + i, x, foot + y, z);
+      n++;
+    }
   smoke.geometry.instanceCount = n * PUFF;
   smoke.mesh.visible = n > 0;
   a.needsUpdate = true;
-  const most = Math.min(24, falls.length);
+  const all = [
+    ...st.fun
+      .filter((f) => f.k === FOUNTAIN)
+      .map((f) => ({ x: f.x, y: samp(H, f.x, f.z) + 0.55, z: f.z, drop: 0.2, wide: 0.5, a: 0 })),
+    ...falls,
+  ];
+  const most = Math.min(24, all.length);
   for (let k = 0; k < most * DROPS; k++) {
-    const w = falls[Math.floor(k / DROPS)]!;
+    const w = all[Math.floor(k / DROPS)]!;
     spray.at.setXYZ(k, w.x, w.y + 0.1, w.z);
     spray.rest.aF!.setXYZW(k, w.wide, Math.min(1.8, 0.55 + w.drop * 0.25), Math.sin(w.a), Math.cos(w.a));
   }

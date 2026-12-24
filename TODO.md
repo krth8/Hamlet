@@ -48,6 +48,19 @@ open `http://localhost:5200/`. That address has its own localStorage, so put a c
 Already in place: about 60 frames a second, or 72 where the screen does 144 (`src/core/pace.ts`), half rate when idle, lower resolution when it
 is slow (`adapt` in `src/main.ts`), three levels of detail (`src/lod.ts`).
 
+## Now: more to build
+
+26 new places are in (`src/core/trades.ts` is the table, `src/generators/places.ts` and `trades.ts` what they look like,
+`src/life/trades.ts` what their people do). The builders are homes and shops, work, for everyone, castle and watch,
+farms, leisure.
+
+- [ ] The places for leisure grow in steps: playground first (slide, sandbox, tree house),
+  then camp, picnic, archery, jetty, maypole, stage
+- [ ] Goods between the new places: corn to the mills, ore and charcoal to the smelter, iron to the smithy, medicine
+- [ ] A ship that sails in and out of the harbour, and is the one from the boatyard
+- [ ] Shop, weaver and potter with a look of their own
+- [ ] Measure a full village with all of them on the tablet
+
 ## Next
 
 - [ ] Loading screen: a picture of the scene the player builds for it (`src/cover.webp`)
@@ -59,6 +72,8 @@ is slow (`adapt` in `src/main.ts`), three levels of detail (`src/lod.ts`).
 
 - [ ] Needs and happiness that can be turned on: hunger, boredom, reasons to build different things
 - [ ] Years that pass: buildings are renewed, later cars and trains
-- [ ] Hot air balloon as a rare guest, a mail coach that stops at the inn, a railway station in a later era
+- [ ] A mail coach that stops at the inn, a railway station in a later era
+- [ ] Modes chosen with a new map: cosy, needs, a timeline through the eras, multiplayer where the server holds the truth;
+  friendly or not
 - [ ] Other themes, such as Middle Eastern and science fiction
 - [ ] License texts for three.js and the fonts inside the app

@@ -3,7 +3,8 @@ import { groundAt, tilesNear } from '../core/grid';
 import { mix } from '../core/math';
 import { outside } from '../core/terrain';
 import type { Fun, House } from '../core/types';
-import { DECK, STAGE, from, hutOf, isWork } from '../core/fun';
+import { DECK, STAGE, from, hutOf, isBuilt } from '../core/fun';
+import { TRADES } from '../core/trades';
 import { st } from '../core/village';
 import { plans, world } from '../generators/build';
 import { stands } from '../generators/trees';
@@ -61,9 +62,9 @@ function backOf(f: Fun): Scene['walls'] {
     const [[ax, az], [bx, bz]] = [from(f, u - half, v), from(f, u + half, v)];
     return [{ ax, az, bx, bz, r, top: groundAt(f.x, f.z) + high }];
   };
-  if (isWork(f)) {
+  if (isBuilt(f)) {
     const { u, v, w, d } = hutOf(f);
-    return wall(u, v, Math.max(0, (w - d) / 2), d / 2, 2.6);
+    return wall(u, v, Math.max(0, (w - d) / 2), Math.min(w, d) / 2, TRADES[f.k!]?.tall[0] ?? 2.6);
   }
   return f.k === STAGE ? wall(0, DECK.v - DECK.d / 2, DECK.w / 2, 0.15, 3) : [];
 }

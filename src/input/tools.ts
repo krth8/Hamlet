@@ -8,7 +8,7 @@ import { hauntHouse, hauntLamp, hauntLine, lay, release, sigh, wraith, type Need
 import { clamp, noise } from '../core/math';
 import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
-import { FISHERY, JETTY } from '../core/fun';
+import { JETTY, MENU } from '../core/fun';
 import type { Fun, House, Lamp, Pt, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
 import { suit } from '../world/suit';
@@ -36,6 +36,8 @@ export type ToolName =
   | 'tower'
   | 'farm'
   | 'work'
+  | 'town'
+  | 'watch'
   | 'fun'
   | 'tree'
   | 'lamp'
@@ -46,8 +48,10 @@ export const GROUPS = {
   land: ['land', 'stream', 'tree'],
   roads: ['path', 'bridge', 'lamp'],
   houses: ['house'],
-  castle: ['tower'],
-  farm: ['farm', 'work'],
+  work: ['work'],
+  town: ['town'],
+  castle: ['tower', 'watch'],
+  farm: ['farm'],
   fun: ['fun'],
   erase: ['erase'],
 } satisfies Record<string, ToolName[]>;
@@ -74,7 +78,8 @@ const ROUND = 1,
 const kind = () => kinds[tool.name] ?? 0;
 /** Left out when it is the ordinary one, to keep saves small */
 const chosen = () => {
-  const k = tool.name === 'tower' ? +castle.wood : kind();
+  const t = tool.name,
+    k = t === 'tower' ? +castle.wood : t in MENU ? MENU[t as keyof typeof MENU][kind()]! : kind();
   return k ? { k } : {};
 };
 
@@ -426,13 +431,13 @@ function hang(q0: Hit, ui: Feedback): Action | null {
 
 function pitch(q0: Hit, ui: Feedback): Action {
   const old = thingAt(q0);
-  if (old?.tool === 'fun' || old?.tool === 'work') return { end: () => (ui.choose(old), false) };
+  if (old && old.tool in MENU) return { end: () => (ui.choose(old), false) };
   const f: Fun = {
       x: 0,
       z: 0,
       a: 0,
       s: seed(),
-      ...(tool.name === 'work' ? { k: FISHERY + kind() } : chosen()),
+      ...chosen(),
       born: now(),
     },
     turn = looking();
@@ -444,13 +449,14 @@ function pitch(q0: Hit, ui: Feedback): Action {
 /** Only spoken, for the sign shows it */
 const LACKS: Record<Need, string> = {
   water: 'That needs deep water close by.',
-  lake: 'A fishery needs the shore of a large water.',
-  cliff: 'A quarry needs a steep hillside.',
-  trees: 'A logging camp needs a wood close by.',
+  lake: 'That needs the shore of a large water.',
+  cliff: 'That needs a steep hillside.',
+  trees: 'That needs a wood close by.',
+  brook: 'A mill like that needs a brook.',
   land: 'That needs dry land.',
   room: 'There is no room for that here.',
   shore: 'A house over water has to be near the shore.',
-  level: 'That is too steep for a house.',
+  level: 'That is too steep to build on.',
   banks: 'A bridge goes from one bank to the other.',
 };
 
@@ -625,6 +631,8 @@ export function begin(q: Hit, ui: Feedback): Action | null {
       return hang(q, ui);
     case 'fun':
     case 'work':
+    case 'town':
+    case 'watch':
       return pitch(q, ui);
     case 'erase':
       return erase(q);

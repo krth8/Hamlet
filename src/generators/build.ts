@@ -1,4 +1,5 @@
 import { plot } from '../core/fun';
+import { TRADES } from '../core/trades';
 import { felled, keyOf } from '../world/felled';
 import { fun, groundUnder } from './fun';
 import { curve } from '../core/curves';
@@ -224,7 +225,13 @@ export function buildParts() {
     );
   for (const l of st.lamps)
     step('l' + l.s, [l.x, l.z, l.k, lampTurn(l), l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
-  for (const f of st.fun) step('u' + f.s, [f.x, f.z, f.a, f.k, f.g, f.born, groundUnder(f)].join(), () => fun(f));
+  for (const f of st.fun)
+    step(
+      'u' + f.s,
+      [f.x, f.z, f.a, f.k, f.g, f.born, groundUnder(f)].join(),
+      () => fun(f, lods.get(f.s) ?? 0),
+      () => (TRADES[f.k ?? 0] ? (lods.get(f.s) ?? 0) : ''),
+    );
   plans.clear();
   const crossings = meetings();
   // houses from before, or put there by a scene

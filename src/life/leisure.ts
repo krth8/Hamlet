@@ -15,8 +15,9 @@ import {
   type Doing,
   type Place,
 } from '../core/fun';
+import { BALLOON, CAROUSEL, HORSES, PAVILION, PINS, SKITTLES, TRADES, BATH, mazeWay } from '../core/trades';
 import { H, W, samp } from '../core/grid';
-import { mix } from '../core/math';
+import { mix, ss } from '../core/math';
 import type { Fun, Pt } from '../core/types';
 import { st } from '../core/village';
 import { groundUnder } from '../generators/fun';
@@ -44,7 +45,7 @@ export interface Venue {
   seats: Seat[];
   /** water to swim in */
   pool: Pt[];
-  /** how far the swings go, and how the seesaw lies */
+  /** how far the swings go, how a carousel has turned and how fast, or how high a balloon is and for how long */
   go: number[];
   tilt: number;
   /** what is on, on a stage */
@@ -100,6 +101,18 @@ function leap(a: Pt, ya: number, b: Pt, yb: number, long: number): Pose {
     };
   };
 }
+
+/** Where a horse on the carousel is, and the way it looks */
+function gallop(v: Venue, i: number) {
+  const a = 0.2 + (i / HORSES.n) * 6.283 + v.go[0]!,
+    [x, z] = from(v.f, Math.sin(a) * HORSES.r, Math.cos(a) * HORSES.r);
+  return { x, y: under(v.f) + HORSES.y + Math.sin(i * 2.4 + v.go[0]! * 5) * 0.2, z, a: v.f.a + a + Math.PI / 2 };
+}
+/** How a trip with the balloon goes: seconds of waiting, of rising, up there and down again, and how high */
+const TRIP = { wait: 4, rise: 9, stay: 16, high: 8 },
+  /** how long a ball rolls, and when the pins are put up again */
+  ROLL = 2.1,
+  SET = 5.2;
 
 export const onIce: Pose = (b) => ({ x: b.x, y: Math.max(samp(H, b.x, b.z), samp(W, b.x, b.z), 0) + 0.02, z: b.z });
 /** Around and around, in and out a little, and now and then a turn on the spot */
@@ -219,8 +232,79 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
         { route: [s.at], pace: 0.9 },
         { from: s.at, act: 'sit', time: 16 + r() * 16, face: s.face, pose: onSeesaw(v, i === 2 ? 1 : -1) },
       ];
+    case 'ride':
+      return [
+        { route: [s.at], pace: 0.9 },
+        {
+          act: 'sit',
+          time: 20 + r() * 20,
+          pose: (b) => {
+            const at = gallop(v, i);
+            return { ...at, y: at.y + 0.3 - 0.27 * b.size };
+          },
+        },
+      ];
+    case 'float':
+      return [
+        { route: [s.at], pace: 0.8 },
+        {
+          act: 'wave',
+          time: TRIP.wait + 2,
+          face: s.face,
+          pose: (b) => ({ x: s.at[0], y: under(f) + 0.62 + v.go[0]!, z: s.at[1], a: b.a }),
+          hold: () => v.go[1]! > 0,
+        },
+      ];
+    case 'wander': {
+      const in_ = mazeWay.map(([u, w]) => from(f, u, w)),
+        out_ = [...in_].reverse();
+      return [
+        { route: in_, pace: child ? 1.3 : 0.9, act: 'cheer', time: 2 + r() * 2 },
+        { route: out_, pace: child ? 1.3 : 0.9 },
+      ];
+    }
+    case 'soak':
+      return [
+        {
+          from: s.at,
+          act: 'sit',
+          time: rest * 1.2,
+          face: s.face,
+          pose: (b, t) => ({ x: s.at[0], y: under(f) - 0.42 * b.size + Math.sin(t * 1.3 + b.s) * 0.012, z: s.at[1] }),
+        },
+      ];
+    case 'bowl': {
+      const tasks: Task[] = [{ route: [s.at], pace: 0.9 }];
+      for (let k = 0, n = 3 + Math.floor(r() * 3); k < n; k++)
+        tasks.push(
+          { act: 'scoop', time: 1.4, face: s.face },
+          { act: 'throw', time: 0.9, face: s.face },
+          { hold: () => ((v.go[0] = time), false) },
+          { act: 'stand', time: ROLL, face: s.face },
+          { act: r() < 0.6 ? 'cheer' : 'stand', time: SET - ROLL, face: s.face },
+        );
+      return tasks;
+    }
+    case 'play': {
+      const step = from(f, 0, 2.2);
+      return [
+        { route: [step, s.at], pace: 0.8 },
+        { look: s.look, act: s.act, time: 40 + r() * 40, face: s.face },
+        { route: [step], pace: 0.8 },
+      ];
+    }
+    case 'call':
+      return [
+        { route: [s.at], pace: 0.8, inside: true, time: s.time! * (0.7 + r() * 0.7) },
+        { from: s.at, route: [s.by], pace: 0.8 },
+      ];
+    case 'do': {
+      const again = (): Task => ({ act: s.act, kit: s.kit, time: s.time! * (0.6 + r() * 0.8), face: s.face });
+      return [{ route: [s.at], pace: 0.8 }, again(), { act: 'stand', time: 1 + r() * 2, face: s.face }, again()];
+    }
     case 'dance': {
-      const a = Math.atan2(s.at[0] - f.x, s.at[1] - f.z),
+      const wide = v.k === PAVILION ? 3.75 : POLE.ring,
+        a = Math.atan2(s.at[0] - f.x, s.at[1] - f.z),
         laps = 3 + Math.floor(r() * 3),
         step = 0.32,
         n = Math.round((laps * 6.283) / step);
@@ -232,7 +316,7 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
           time: 0.4,
           route: Array.from({ length: n }, (_, k): Pt => {
             const t = a + (k + 1) * step;
-            return [f.x + Math.sin(t) * POLE.ring, f.z + Math.cos(t) * POLE.ring];
+            return [f.x + Math.sin(t) * wide, f.z + Math.cos(t) * wide];
           }),
         },
       ];
@@ -253,23 +337,28 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
 
 /** How much people care for each kind of place by day, in the evening and at night, in the order of core/fun */
 const LURE = [
-  [0.5, 3, 1.5],
-  [1.4, 0.8, 0],
-  [1.2, 0.6, 0],
-  [1.3, 0.6, 0],
-  [1, 0.4, 0],
-  [1, 1.6, 0],
-  [0.8, 2.2, 0.5],
-  // from the end of the pier, and the other places of work
-  [0.8, 0.6, 0],
-  [0, 0, 0],
-  [0, 0, 0],
-  // skating
-  [5, 4, 0.8],
-];
+    [0.5, 3, 1.5],
+    [1.4, 0.8, 0],
+    [1.2, 0.6, 0],
+    [1.3, 0.6, 0],
+    [1, 0.4, 0],
+    [1, 1.6, 0],
+    [0.8, 2.2, 0.5],
+    // from the end of the pier, and the other places of work
+    [0.8, 0.6, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ],
+  SKATING = [5, 4, 0.8],
+  lureOf = (k: number, light: number) =>
+    k === RINK
+      ? SKATING[light]!
+      : ((TRADES[k] ? TRADES[k]!.lure : LURE[k])?.[light] ?? 0) *
+        // warm water is best when it is cold around it
+        (k === BATH && run.winter ? 1.8 : 1);
 /** Is there anything to go to? A stage is only worth the while when something is on. */
 const open = (v: Venue) => !run.rain && (!isStage(v.f) || lasts(v.show));
-export const anywhere = () => venues.some((v) => open(v) && LURE[v.k]![run.light]! > 0);
+export const anywhere = () => venues.some((v) => open(v) && lureOf(v.k, run.light) > 0);
 /** Which seats someone could take. The stage itself is for the troupe. */
 const vacant = (v: Venue, child: boolean, cast = false) =>
   v.seats.flatMap((s, k) =>
@@ -314,7 +403,8 @@ export function outing(b: Being, child: boolean, home: Spot): Outing | null {
     const free = vacant(o, child);
     if (!free.length) continue;
     const taken = o.seats.length - free.length,
-      liked = LURE[o.k]![run.light]! * (child && o.k === PLAYGROUND ? 3 : isStage(o.f) ? 2.5 : 1),
+      young = o.k === PLAYGROUND ? 3 : (TRADES[o.k]?.young ?? 1),
+      liked = lureOf(o.k, run.light) * (child ? young : 1) * (isStage(o.f) ? 2.5 : 1),
       score = ((liked * (1 + taken * 0.25)) / (8 + d)) * r();
     if (score > best) [best, v, i] = [score, o, free[Math.floor(r() * free.length)]!];
   }
@@ -326,11 +416,12 @@ export const leave = (b: Being) => {
     for (const s of v.seats) if (s.whose === b.id) Object.assign(s, { whose: '', until: 0, on: null, used: 0 });
 };
 
+const PONIES = ['#f4ecdb', '#8a5f42', '#c9b08a', '#5e4e44'];
 const RIBBONS = ['#c4685a', '#6f94ad', '#d9a94f', '#f1e5ca', '#7f9a68', '#9a7ba8'];
 /** Things that move because of those who use them */
 function props(old: Map<string, Being>): Being[] {
   const list: Being[] = [];
-  const add = (v: Venue, name: string, look: Look, at: Pt, a: number, pose: Pose, tint = '#fff') => {
+  const add = (v: Venue, name: string, look: Look, at: Pt, a: number, pose: Pose, tint = '#fff', size = 1) => {
     const id = 'x' + v.f.s + name,
       b =
         old.get(id) ??
@@ -341,7 +432,7 @@ function props(old: Map<string, Being>): Being[] {
           x: at[0],
           z: at[1],
           a,
-          size: 1,
+          size,
           tints: [tint, tint, tint],
           next: () => ({ time: Infinity }),
         });
@@ -372,6 +463,49 @@ function props(old: Map<string, Being>): Being[] {
         z: at[1],
         pitch: -Math.atan((v.tilt * LIFT) / (SEESAW.half - 0.16)),
       }));
+    }
+    if (v.k === CAROUSEL)
+      for (let i = 0; i < HORSES.n; i++)
+        add(v, 'pony' + i, 'pony', [f.x, f.z], f.a, () => gallop(v, i), PONIES[i % PONIES.length]);
+    if (v.k === BALLOON) {
+      const b = () => ({ x: f.x, y: under(f) + v.go[0]!, z: f.z, a: f.a + Math.sin(time * 0.13) * 0.04 * v.go[0]! });
+      add(v, 'balloon', 'balloon', [f.x, f.z], f.a, (o) => ((o.step = v.go[0]!), b()));
+    }
+    if (v.k === SKITTLES) {
+      const y = under(f) + 0.17,
+        since = () => time - v.go[0]!;
+      add(
+        v,
+        'bowl',
+        'ball',
+        [f.x, f.z],
+        f.a,
+        () => {
+          const k = since() / ROLL,
+            [x, z] = from(f, 0.06, k > 1 ? 1.4 : mix(4.4, -3.4, k));
+          return { x, y: y + 0.2, z };
+        },
+        '#5e4534',
+        3.6,
+      );
+      PINS.forEach(([p, q], i) => {
+        const [x, z] = from(f, p, q),
+          // each game leaves other ones standing
+          luck = () => ((Math.sin((v.go[0]! + i * 7.7) * 91.7) + 1) * 0.5 < 0.72 ? 1 : 0);
+        add(
+          v,
+          'pin' + i,
+          'pin',
+          [x, z],
+          f.a,
+          () => {
+            const t = since() - ROLL * 0.86 - Math.max(0, -q - 2) * 0.35,
+              down = t < 0 || t > SET - ROLL ? 0 : Math.min(1, t * 3.2) ** 2 * luck();
+            return { x, y: y + 0.05 * down, z, a: f.a + Math.PI + p * 1.6, pitch: down * 1.45 };
+          },
+          i === 4 ? '#d9a94f' : '#c4685a',
+        );
+      });
     }
     if (v.k === MAYPOLE)
       v.seats.forEach((s, i) => {
@@ -484,7 +618,7 @@ export function chartFun(old: Map<string, Being>): Being[] {
       show: same ? was!.show : undefined,
       // right away when it has just been made, and else some time soon
       due: same ? was!.due : run.time - (f.born ?? -99) < 8 ? 0.8 : 3 + r() * 25,
-      lure: (light) => LURE[k]![light]!,
+      lure: (light) => lureOf(k, light),
     };
   });
   return props(old);
@@ -507,12 +641,17 @@ const BUSY: Partial<Record<Doing, Act>> = {
   shoot: 'shoot',
   swim: 'swim',
   skate: 'skate',
+  ride: 'sit',
+  float: 'wave',
+  soak: 'sit',
 };
 /** Doing what one came for. At a show that is more than one thing. */
 const atIt = (v: Venue, s: Seat, b: Being) =>
   v.show && isStage(v.f)
     ? !b.route.length && Math.hypot(b.x - s.at[0], b.z - s.at[1]) < 1.2
-    : !b.halt && b.act === BUSY[s.what] && (s.what !== 'seesaw' || !!b.pose);
+    : s.what === 'bowl' || s.what === 'wander'
+      ? s.what === 'wander' || (!b.route.length && Math.hypot(b.x - s.at[0], b.z - s.at[1]) < 1.2)
+      : !b.halt && b.act === (s.act ?? BUSY[s.what]) && (s.what !== 'seesaw' || !!b.pose);
 export function stepFun(all: Being[], dt: number, now: number) {
   clock += dt;
   time = now;
@@ -533,6 +672,20 @@ export function stepFun(all: Being[], dt: number, now: number) {
     if (v.show && v.show.phase !== 'over') {
       const on = v.seats.filter((s) => s.on);
       stepShow(v.show, dt, on.filter((s) => s.what === 'perform').length, on.filter((s) => s.what === 'sit').length);
+    }
+    if (v.k === CAROUSEL) {
+      // it takes a while to get going, and to stop again
+      v.go[1] = mix(v.go[1]!, v.seats.some((s) => s.what === 'ride' && s.on) ? 0.62 : 0, Math.min(1, dt * 0.45));
+      v.go[0] = v.go[0]! + v.go[1]! * dt;
+    }
+    if (v.k === BALLOON) {
+      const all = TRIP.wait + TRIP.rise * 2 + TRIP.stay;
+      let t = v.go[1]!;
+      // it waits for those who are on their way into the basket, and a while before the next ones
+      if (t > 0 || t < -dt || v.seats.some((s) => s.what === 'float' && s.on)) t += dt;
+      if (t > all) t = -6;
+      v.go[1] = t;
+      v.go[0] = TRIP.high * ss(TRIP.wait, TRIP.wait + TRIP.rise, t) * ss(all, all - TRIP.rise, t);
     }
     if (v.k !== PLAYGROUND) continue;
     SWINGS.at.forEach((_, i) => (v.go[i] = mix(v.go[i]!, v.seats[i]!.on ? 0.62 : 0.05, Math.min(1, dt * 0.5))));

@@ -24,7 +24,8 @@ import { curve } from './curves';
 import { st } from './village';
 import type { Fun, House, Pt, Stroke, Yard } from './types';
 import { bones, stretches } from './walls';
-import { worn } from './fun';
+import { flats, from, plot, worn } from './fun';
+import { TRADES } from './trades';
 import { dug, edge, outline, within } from './yards';
 
 const D = new Float32Array(N * N),
@@ -522,7 +523,8 @@ function till(y: Yard) {
 /** People wear down the grass where they sit and play */
 function wear(f: Fun) {
   const p = { x: f.x, z: f.z, a: f.a, w: 0, d: 0 },
-    [i0, j0, i1, j1] = [f.x - PLAY, f.z - PLAY, f.x + PLAY, f.z + PLAY].map((v) => Math.round(gx(v)));
+    far = farOf(f),
+    [i0, j0, i1, j1] = [f.x - far, f.z - far, f.x + far, f.z + far].map((v) => Math.round(gx(v)));
   for (let j = Math.max(0, j0!); j <= Math.min(N - 1, j1!); j++)
     for (let i = Math.max(0, i0!); i <= Math.min(N - 1, i1!); i++) {
       const c = j * N + i;
@@ -530,7 +532,47 @@ function wear(f: Fun) {
       mask[c * 4] = Math.max(mask[c * 4]!, 200 * worn(f.k ?? 0, ...local(p, at(i), at(j)), f.g));
     }
 }
-const PLAY = 5.6;
+const PLAY = 5.6,
+  /** how far from its middle a place shapes the land */
+  farOf = (f: Fun) => {
+    if (!TRADES[f.k ?? 0]) return PLAY;
+    const p = plot(f);
+    return Math.hypot(p.x - f.x, p.z - f.z) + (p.r || Math.hypot(p.w, p.d) / 2) + EVEN;
+  },
+  /** and how far beside level ground it goes over into the land around */
+  EVEN = 1.9;
+/** Level the ground a place stands on, but not what is under water. Grass stays away from under its walls. */
+function level(f: Fun) {
+  const all = flats(f);
+  if (!all.length) return;
+  const far = farOf(f),
+    [i0, j0, i1, j1] = [f.x - far, f.z - far, f.x + far, f.z + far].map((v) => Math.round(gx(v))),
+    { walls = [], discs = [] } = TRADES[f.k!]!,
+    under = [
+      ...walls.map(({ u, v, w, d }) => ({ at: from(f, u, v), w, d, r: undefined })),
+      ...discs.map(([u, v, r]) => ({ at: from(f, u, v), w: 0, d: 0, r })),
+    ].map(({ at: [x, z], ...o }) => ({ x, z, a: f.a, ...o })),
+    cells: [number, number, number, number][] = [];
+  let [sum, n] = [0, 0];
+  for (let j = Math.max(0, j0!); j <= Math.min(N - 1, j1!); j++)
+    for (let i = Math.max(0, i0!); i <= Math.min(N - 1, i1!); i++) {
+      const [x, z, c] = [at(i), at(j), j * N + i],
+        d = Math.min(...all.map((p) => outside(p, x, z)));
+      if (d >= EVEN) continue;
+      cells.push([c, d, x, z]);
+      if (d < 0 && B[c]! > 0) {
+        sum += B[c]!;
+        n++;
+      }
+    }
+  const y = Math.max(0.5, n ? sum / n : samp(B, f.x, f.z));
+  for (const [c, d, x, z] of cells) {
+    if (!redo[tileOf(c)] || (W[c]! > 0 && W[c]! > H[c]!) || B[c]! < 0) continue;
+    H[c] = mix(y, H[c]!, ss(0.1, EVEN, d));
+    const by = Math.min(1, ...under.map((p) => outside(p, x, z)));
+    mask[c * 4 + 1] = Math.max(mask[c * 4 + 1]!, 255 * (1 - ss(0, 0.6, by)));
+  }
+}
 
 /** Nothing grows where a wall stands */
 function clearFor(w: Stroke) {
@@ -604,9 +646,9 @@ export function rebuildGround(): number[] {
     ),
     plays = list(
       st.fun,
-      (f, add) => tilesNear(f.x, f.z, PLAY + C, add),
-      (f) => 'u' + [f.x, f.z, f.a, f.k],
-      false,
+      (f, add) => tilesNear(f.x, f.z, farOf(f) + C, add),
+      (f) => 'u' + [f.x, f.z, f.a, f.k, f.g],
+      true,
     ),
     walls = list(
       st.walls,
@@ -654,7 +696,11 @@ export function rebuildGround(): number[] {
   falls = [...rivers.values()].flatMap((r) => r.falls);
   for (const h of houses) if (affected(h)) pad(h.item);
   for (const f of fields) if (affected(f)) till(f.item);
-  for (const f of plays) if (affected(f)) wear(f.item);
+  for (const f of plays)
+    if (affected(f)) {
+      level(f.item);
+      wear(f.item);
+    }
   for (const w of walls) if (affected(w)) clearFor(w.item);
   for (const p of paths) if (affected(p)) tread(p.item);
   return changed;

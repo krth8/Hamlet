@@ -126,10 +126,12 @@ function thing(look: Look, x: number, z: number, a: number, pose: Pose, tint = '
   const b = being({ id: 'j' + ++count, look, s: count, x, z, a, size, tints: [tint, tint, tint], next: never });
   return Object.assign(b, { pose, time: Infinity });
 }
+/** Only the first three: the places of core/trades are in life/trades */
+const ours = (f: Fun) => isWork(f) && USES[f.k!] !== undefined;
 const storeOf = (f: Fun): Store | undefined => stores.find((s) => s.h.s === f.s && s.use === USES[f.k!]);
 /** What is brought in there, for the carts to take elsewhere */
 export const workStores = (): Store[] =>
-  st.fun.filter(isWork).map((f) => ({ h: f, use: USES[f.k!]!, way: spot(...doorOf(f), 30) }));
+  st.fun.filter(ours).map((f) => ({ h: f, use: USES[f.k!]!, way: spot(...doorOf(f), 30) }));
 function deliver(s: Site, n = 1) {
   const o = storeOf(s.f);
   if (o) add(o, makes(o)!, n);
@@ -179,9 +181,8 @@ interface Tall {
   own?: Growth;
 }
 /** The trees that could be felled from there: those of the player, wild ones and its own */
-function around(s: Site): Tall[] {
-  const { f } = s,
-    near = (x: number, z: number) => {
+export function around(f: Pick<Fun, 'x' | 'z'>): Tall[] {
+  const near = (x: number, z: number) => {
       const d = Math.hypot(x - f.x, z - f.z);
       return d < REACH && d > 3.5;
     },
@@ -216,7 +217,7 @@ const free = (x: number, z: number, room: number) =>
 function woodsman(s: Site, h: Hand): Task[] | null {
   const here: Pt = [h.b.x, h.b.z],
     down = growing.filter((g) => Math.hypot(g.x - s.f.x, g.z - s.f.z) < REACH && g.key !== null).length,
-    wild = around(s),
+    wild = around(s.f),
     // a wood stays a wood: never more than a part of it is gone at once
     list: Tall[] =
       down < Math.max(2, (wild.length + down) * 0.35)
@@ -244,7 +245,7 @@ function woodsman(s: Site, h: Hand): Task[] | null {
       { route: there, pace: 1.15, kit: 'axe', act: 'fell', face: [t.x, t.z], time: 8 + t.size * 4 },
       then(() => {
         // somebody else was here first, or it is not there any more
-        if (g ? !alive() : felled.has(t.key!) || !around(s).some((o) => o.key === t.key)) return void (h.todo = []);
+        if (g ? !alive() : felled.has(t.key!) || !around(s.f).some((o) => o.key === t.key)) return void (h.todo = []);
         g = fell(s, t, fall.a);
       }),
       { act: 'stand', kit: 'axe', time: 2.6, face: [t.x, t.z] },
@@ -814,7 +815,7 @@ const sign = (f: Fun) => {
 export function keepWork(): Being[] {
   fresh = [];
   const old = new Map(sites.map((s) => [s.f.s, s]));
-  sites = st.fun.filter(isWork).map((f) => {
+  sites = st.fun.filter(ours).map((f) => {
     const sig = sign(f),
       was = old.get(f.s);
     if (was?.sig !== sig) return found(f, sig);
@@ -846,7 +847,7 @@ export function keepWork(): Being[] {
 /** Where there is no wood to speak of, they have planted one themselves */
 function plantGrove(s: Site) {
   s.grove = s.grove.filter((g) => !wet(g.x, g.z) && free(g.x, g.z, 0.5));
-  if (s.grove.length || around(s).length + growing.length > 5) return;
+  if (s.grove.length || around(s.f).length + growing.length > 5) return;
   for (let k = 0; k < 14 && s.grove.length < 7; k++) {
     const a = k * 2.4 + s.f.s,
       d = 5.2 + (k % 4) * 1.3,

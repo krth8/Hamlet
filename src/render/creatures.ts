@@ -138,9 +138,14 @@ const THINGS = new Set<Shape>([
     'nest',
     'sheet',
     'hoop',
+    'pony',
+    'pin',
+    'balloon',
+    'ship',
+    'hull',
   ]),
   /** the only things with a shadow */
-  SHADED = new Set<Look>(['snowman', 'cart', 'plough', 'fir', 'oak']),
+  SHADED = new Set<Look>(['snowman', 'cart', 'plough', 'fir', 'oak', 'balloon', 'hull']),
   /** too small or too far up to be seen from as far as a swing or a fire */
   LITTLE = new Set<Look>([
     'arrow',
@@ -225,6 +230,23 @@ function still(look: Shape) {
       ),
     );
     If(own.z.greaterThan(2.5).and(far.greaterThan(9.99)), () => p.assign(vec3(0, own.x, 0)));
+  }
+  if (look === 'balloon') {
+    // the rope reaches all the way down to where it is tied
+    const own = attribute('aLimb', 'vec4').z,
+      high = attribute('iM', 'vec4').x;
+    p.y.assign(select(own.greaterThan(0.5), p.y.mul(high.add(0.3)), p.y));
+  }
+  if (look === 'hull') {
+    // the keel first, then ribs, and planks from the bottom up
+    p.assign(select(attribute('aLimb', 'vec4').z.greaterThan(attribute('iM', 'vec4').x), vec3(0), p));
+  }
+  if (look === 'ship') {
+    // the sail comes down from the yard as far as it is let out
+    const own = attribute('aLimb', 'vec4'),
+      set = attribute('iM', 'vec4').x;
+    p.z.assign(select(own.z.greaterThan(0.5), p.z.sub(own.y).mul(set).add(own.y), p.z));
+    p.y.assign(select(own.z.greaterThan(0.5), p.y.sub(own.x).mul(set).add(own.x), p.y));
   }
   if (look === 'snowman') {
     // the balls come one after the other, each from its foot up
@@ -1024,6 +1046,8 @@ const SMALL = new Set<Look>([
     rider: [0.8, 1.6],
     horse: [0.7, 1.5],
     cart: [1.1, 1.7],
+    balloon: [4.4, 4.4],
+    hull: [1.5, 4.2],
     fir: [2, 2],
     oak: [2, 2],
     hen: [0.34, 0.42],
@@ -1074,6 +1098,7 @@ export function drawCreatures() {
     // they may be up on a roof or in a window
     const pose = b.pose?.(b, U.t.value);
     ball.center.set(b.x, (pose?.y ?? groundAt(b.x, b.z)) + 0.8 + (b.up ?? 0), b.z);
+    ball.radius = b.look === 'balloon' ? 9 : b.look === 'ship' ? 6 : b.look === 'hull' ? 3.2 : 2.2;
     if (!view.intersectsSphere(ball)) continue;
     const swims = b.look === 'duck',
       y = pose

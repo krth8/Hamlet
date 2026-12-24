@@ -2303,6 +2303,249 @@ function hoist() {
   f.add(box(0, y - 0.4, b, 0.52, 0.36, 0.07), '#b89f6c', j, 0);
   return f;
 }
+/** A wooden horse in the middle of a leap, on the pole that carries it around. Its middle is at 0. */
+function pony() {
+  const f = new Figure(0.004),
+    gold = '#dcae55';
+  f.add(rod([0, -0.95, 0], [0, 1.95, 0], 0.035, 0.035, 6), gold);
+  f.add(
+    lie([
+      [-0.44, 0.09, 0.1, 0.02],
+      [-0.3, 0.18, 0.2],
+      [0.05, 0.165, 0.18, -0.01],
+      [0.32, 0.17, 0.2, 0.02],
+      [0.44, 0.08, 0.1, 0.06],
+    ]),
+    1,
+  );
+  f.add(rod([0, 0.08, 0.34], [0, 0.5, 0.58], 0.13, 0.085, 6), 1);
+  f.add(
+    lie([
+      [0.48, 0.07, 0.08, 0.56],
+      [0.62, 0.085, 0.1, 0.55],
+      [0.86, 0.055, 0.06, 0.47],
+    ]),
+    1,
+  );
+  for (const e of [-1, 1]) {
+    f.add(rod([e * 0.05, 0.62, 0.54], [e * 0.06, 0.74, 0.52], 0.028, 0.004), 1);
+    // the front legs are drawn up, and the hind ones stretched out behind
+    f.add(rod([e * 0.1, -0.08, 0.3], [e * 0.11, -0.22, 0.56], 0.06, 0.045, 5), 1);
+    f.add(rod([e * 0.11, -0.22, 0.56], [e * 0.11, -0.44, 0.44], 0.045, 0.03, 5), 1);
+    f.add(rod([e * 0.1, -0.08, -0.32], [e * 0.11, -0.34, -0.42], 0.075, 0.045, 5), 1);
+    f.add(rod([e * 0.11, -0.34, -0.42], [e * 0.11, -0.52, -0.7], 0.045, 0.03, 5), 1);
+    f.add(rod([e * 0.19, 0.08, 0.02], [e * 0.2, -0.24, 0.05], 0.012), '#5d4330');
+    f.add(rod([e * 0.09, 0.4, 0.56], [e * 0.1, 0.24, 0.1], 0.01), '#5d4330');
+  }
+  // mane, tail, saddle and what it wears on its chest
+  for (let i = 0; i < 5; i++)
+    f.add(rod([0, 0.2 + i * 0.09, 0.3 + i * 0.05], [0, 0.22 + i * 0.1, 0.18 + i * 0.05], 0.05, 0.02), gold);
+  f.add(rod([0, 0.08, -0.42], [0, -0.2, -0.68], 0.05, 0.075, 5), gold);
+  f.add(box(0, 0.19, 0, 0.36, 0.05, 0.42), '#a5503f');
+  f.add(box(0, 0.24, -0.17, 0.26, 0.1, 0.06), '#a5503f');
+  f.add(box(0, 0.05, 0, 0.375, 0.24, 0.14), '#6f94ad');
+  return f;
+}
+/**
+ * A ship as long as a house: the keel, ribs and planks, each with how far the work has to be for it to be there. `sails`
+ * makes it ready for the sea.
+ */
+function vessel(sails: boolean) {
+  const f = new Figure(sails ? 0.003 : 0.006),
+    /** along it: half the width, the bottom and the rim */
+    ribs = [
+      [-2.1, 0.5, 0.42, 1.32],
+      [-1.55, 0.72, 0.16, 1.16],
+      [-0.8, 0.84, 0.04, 1.04],
+      [0, 0.88, 0, 1],
+      [0.8, 0.8, 0.04, 1.06],
+      [1.5, 0.52, 0.2, 1.24],
+      [2.1, 0.06, 0.5, 1.5],
+    ] as const,
+    curve = [
+      [0.06, 0],
+      [0.5, 0.16],
+      [0.84, 0.46],
+      [0.98, 0.76],
+      [1, 1],
+    ] as const,
+    at = (i: number, k: number, e: number, wide = 1) => {
+      const [z, w, low, high] = ribs[i]!,
+        [q, y] = curve[k]!;
+      return v3(e * w * q * wide, low + (high - low) * y, z);
+    },
+    when = (n: number): Joint => [sails ? 0 : n, 0, 0],
+    wood = '#8a5f3e';
+  for (let i = 0; i + 1 < ribs.length; i++) {
+    const [a, b] = [ribs[i]!, ribs[i + 1]!];
+    f.add(rod([0, a[2] - 0.05, a[0]], [0, b[2] - 0.05, b[0]], 0.07, 0.07, 5), wood, when(0), 0);
+    if (i)
+      for (const e of [-1, 1])
+        for (let k = 0; k + 1 < curve.length; k++) {
+          const [p, q] = [at(i, k, e, 0.95), at(i, k + 1, e, 0.95)];
+          f.add(rod([p.x, p.y, p.z], [q.x, q.y, q.z], 0.045, 0.045, 5), '#b98d5e', when(0.1 + i * 0.045), 0);
+        }
+    for (const e of [-1, 1])
+      for (let k = 0; k + 1 < curve.length; k++) {
+        const [p, q, s, t] = [at(i, k, e), at(i + 1, k, e), at(i + 1, k + 1, e), at(i, k + 1, e)],
+          paint = k === 3 ? '#efe0bd' : k === 1 && sails ? wood : 1;
+        // both sides of it are seen as long as there is no deck
+        f.add([p, q, s, p, s, t], paint, when(0.4 + k * 0.12 + i * 0.015), 0);
+        f.add([p, s, q, p, t, s], '#a57c50', when(0.4 + k * 0.12 + i * 0.015), 0);
+      }
+    for (const e of [-1, 1]) {
+      const [p, q] = [at(i, 4, e), at(i + 1, 4, e)];
+      f.add(rod([p.x, p.y, p.z], [q.x, q.y, q.z], 0.05, 0.05, 5), wood, when(0.92), 0);
+    }
+  }
+  // the stern
+  for (let k = 0; k + 1 < curve.length; k++) {
+    const [a, b, c, d] = [at(0, k, -1), at(0, k, 1), at(0, k + 1, 1), at(0, k + 1, -1)];
+    f.add([a, c, b, a, d, c, a, b, c, a, c, d], k > 2 ? '#efe0bd' : 1, when(0.42 + k * 0.12), 0);
+  }
+  if (!sails) return f;
+  f.add(box(0, 0.82, 0.1, 1.42, 0.05, 2.6), '#c9a673');
+  f.add(box(0, 1.06, -1.6, 1.16, 0.06, 0.95), '#c9a673');
+  f.add(rod([0, 0.3, 0.25], [0, 5, 0.25], 0.085, 0.05, 7), wood);
+  f.add(rod([-1.35, 4.2, 0.36], [1.35, 4.2, 0.36], 0.05, 0.05, 6), wood);
+  f.add(rod([0, 1.4, 2], [0, 1.95, 2.95], 0.055, 0.03, 5), wood);
+  // rolled up along the yard, and what is let out of it
+  f.add(rod([-1.25, 4.1, 0.42], [1.25, 4.1, 0.42], 0.1, 0.1, 6), '#f1e5ca');
+  const sail: Joint = [1, 4.12, 0.4],
+    n = 7,
+    cloth = (a: number, b: number) => {
+      const x = (a / n - 0.5) * 2.4 * (1 + b * 0.06),
+        belly = Math.sin(Math.min(1, b * 1.05) * 2.7) * 0.42 * (1 - (a / n - 0.5) ** 2 * 2.2);
+      return v3(x, 4.12 - b * 2.3, 0.4 + belly);
+    };
+  for (let a = 0; a < n; a++)
+    for (let b = 0; b < 5; b++) {
+      const [p, q, s, t] = [cloth(a, b / 5), cloth(a + 1, b / 5), cloth(a + 1, (b + 1) / 5), cloth(a, (b + 1) / 5)];
+      f.add([p, s, q, p, t, s, p, q, s, p, s, t], a % 2 ? '#c4685a' : '#f1e5ca', sail, 0);
+    }
+  for (const e of [-1, 1]) {
+    f.add(rod([e * 0.78, 1, -0.5], [0, 4.7, 0.22], 0.014), '#8a7550');
+    f.add(rod([e * 0.78, 1, 0.1], [0, 4.7, 0.22], 0.014), '#8a7550');
+  }
+  f.add(rod([0, 1.95, 2.95], [0, 4.85, 0.25], 0.014), '#8a7550');
+  f.add(rod([0, 1.35, -2.05], [0, 4.85, 0.25], 0.014), '#8a7550');
+  f.add(
+    [v3(0, 5.02, 0.2), v3(0, 5.3, 0.2), v3(0, 5.14, -0.55), v3(0, 5.02, 0.2), v3(0, 5.14, -0.55), v3(0, 5.3, 0.2)],
+    '#6f94ad',
+  );
+  f.add(rod([0, 4.9, 0.25], [0, 5.32, 0.25], 0.03), wood);
+  // what it carries
+  f.add(box(-0.3, 1, -0.55, 0.42, 0.36, 0.42), '#b08a58');
+  f.add(box(0.28, 0.98, -0.5, 0.36, 0.3, 0.36), '#a07a4c');
+  f.add(rod([0.25, 0.85, 1.05], [0.25, 1.24, 1.05], 0.17, 0.17, 8), '#9b7148');
+  return f;
+}
+/** What is bowled at, standing on its foot */
+function pin() {
+  const f = new Figure(0);
+  f.add(
+    up([
+      [0, 0.055],
+      [0.16, 0.085],
+      [0.34, 0.06],
+      [0.42, 0.035],
+    ]),
+    '#f1e5ca',
+  );
+  f.add(
+    up([
+      [0.41, 0.04],
+      [0.49, 0.07],
+      [0.57, 0.035],
+    ]),
+    1,
+  );
+  return f;
+}
+/** Striped, with a basket under it that people stand in. The floor of the basket is a little over the ground. */
+function balloon() {
+  const f = new Figure(0),
+    n = 16,
+    line: [r: number, y: number][] = [
+      [0.55, 3.4],
+      [0.95, 3.85],
+      [1.5, 4.5],
+      [2.05, 5.4],
+      [2.42, 6.35],
+      [2.5, 7.1],
+      [2.3, 7.95],
+      [1.8, 8.65],
+      [1.05, 9.1],
+      [0.05, 9.28],
+    ],
+    paints = ['#c4685a', '#f1e5ca', '#d9a94f', '#f1e5ca'];
+  for (let k = 0; k < n; k++) {
+    const at = (a: number, [r, y]: [number, number]) => {
+        const t = (a / n) * Math.PI * 2;
+        return v3(Math.sin(t) * r, y, Math.cos(t) * r);
+      },
+      skin: Mesh = [];
+    for (let i = 0; i + 1 < line.length; i++) {
+      // each strip bulges a little
+      const wide = (q: [number, number]): [number, number] => [q[0] * 1.03, q[1]],
+        [a, m, b] = [at(k, line[i]!), at(k + 0.5, wide(line[i]!)), at(k + 1, line[i]!)],
+        [c, o, d] = [at(k, line[i + 1]!), at(k + 0.5, wide(line[i + 1]!)), at(k + 1, line[i + 1]!)];
+      skin.push(a, m, o, a, o, c, m, b, d, m, d, o);
+    }
+    f.add(skin, paints[k % 4]!);
+  }
+  f.add(
+    up(
+      [
+        [3.3, 0.5],
+        [3.45, 0.62],
+      ],
+      n,
+    ),
+    '#a5503f',
+  );
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) {
+      f.add(rod([x * 0.5, 1.25, z * 0.5], [x * 0.42, 3.4, z * 0.42], 0.018), '#d2bd8c');
+      f.add(rod([x * 0.56, 0.36, z * 0.56], [x * 0.56, 1.28, z * 0.56], 0.045), '#8f6a42');
+    }
+  const weave = ['#b98d56', '#a87d49', '#c99c64'];
+  for (let i = 0; i < 6; i++)
+    for (const e of [-1, 1]) {
+      const y = 0.43 + i * 0.15;
+      f.add(box(0, y, e * 0.56, 1.14, 0.14, 0.05), weave[i % 3]!);
+      f.add(box(e * 0.56, y, 0, 0.05, 0.14, 1.14), weave[(i + 1) % 3]!);
+    }
+  f.add(box(0, 0.38, 0, 1.14, 0.06, 1.14), '#8f6a42');
+  for (const e of [-1, 1]) {
+    f.add(box(0, 1.3, e * 0.57, 1.24, 0.09, 0.1), '#8f6a42');
+    f.add(box(e * 0.57, 1.3, 0, 0.1, 0.09, 1.24), '#8f6a42');
+    f.add(
+      up(
+        [
+          [0.72, 0.03],
+          [0.76, 0.12],
+          [0.95, 0.12],
+          [1.05, 0.03],
+        ].map(([y, w]): Ring => [y!, w!, w!, e * 0.68, 0.3]),
+      ),
+      '#d8c39a',
+    );
+  }
+  f.add(
+    up([
+      [2.35, 0.09],
+      [2.5, 0.15],
+      [2.85, 0.07],
+      [3.05, 0.005],
+    ]),
+    '#f6a83a',
+  );
+  f.add(box(0, 2.3, 0, 0.3, 0.08, 0.3), IRON);
+  // from the basket to the ground
+  f.add(rod([0, -1, 0], [0, 0, 0], 0.02), '#d2bd8c', [1, 0, 0], 0);
+  return f;
+}
 function ladder() {
   const f = new Figure(0);
   for (const x of [-0.15, 0.15]) f.add(rod([x, 0, 0.16], [x, 1.12, 0.1], 0.022), '#9a7347');
@@ -2376,6 +2619,11 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   string: () => string().done(),
   scaffold: () => scaffold().done(),
   ladder: () => ladder().done(),
+  pony: () => pony().done(),
+  pin: () => pin().done(),
+  balloon: () => balloon().done(),
+  ship: () => vessel(true).done(),
+  hull: () => vessel(false).done(),
   cart: () => cart().done(),
   sacks: () => sacks().done(),
   crates: () => crates().done(),
@@ -2760,6 +3008,32 @@ const KIT: Record<Kit, (add: Add) => void> = {
     add(rod(out(0, -0.765), out(0, -0.75), 0.082, 0.082, 7), '#ecd0a0');
     add(rod(out(0, 0.95), out(0, 0.965), 0.06, 0.06, 7), '#ecd0a0');
   },
+  sack(add) {
+    // across the shoulder, tied at one end
+    add(rod(out(0, 0.02), out(0, 0.2), 0.07, 0.15, 7), '#d8c39a');
+    add(rod(out(0, 0.2), out(0, 0.52), 0.15, 0.145, 7), '#d8c39a');
+    add(rod(out(0, 0.52), out(0, 0.64), 0.145, 0.07, 7), '#cdb488');
+    add(rod(out(0, -0.06), out(0, 0.03), 0.075, 0.04, 6), '#b89f6c');
+  },
+  game(add) {
+    // a hare and a bird, tied together by the feet
+    for (const [x, c, d] of [
+      [-0.05, '#9a7a56', '#e6d9bc'],
+      [0.06, '#4f6f5a', '#b8573f'],
+    ] as const) {
+      add(rod([HX, HY, AHEAD], [HX + x, HY - 0.12, AHEAD], 0.012), '#d2bd8c');
+      add(rod([HX + x, HY - 0.1, AHEAD], [HX + x, HY - 0.22, AHEAD], 0.03, 0.06, 6), c);
+      add(rod([HX + x, HY - 0.22, AHEAD], [HX + x, HY - 0.34, AHEAD], 0.06, 0.03, 6), c);
+      add(rod([HX + x, HY - 0.33, AHEAD], [HX + x, HY - 0.41, AHEAD + 0.03], 0.035, 0.012, 5), d);
+    }
+  },
+  bag(add) {
+    add(box(HX, HY - 0.2, AHEAD, 0.1, 0.17, 0.27), '#6b4334');
+    add(box(HX, HY - 0.1, AHEAD, 0.075, 0.05, 0.22), '#7d5240');
+    add(rod([HX, HY - 0.09, AHEAD - 0.07], [HX, HY + 0.01, AHEAD], 0.012), IRON);
+    add(rod([HX, HY - 0.09, AHEAD + 0.07], [HX, HY + 0.01, AHEAD], 0.012), IRON);
+    add(box(HX, HY - 0.15, AHEAD, 0.11, 0.05, 0.05), '#e8b550');
+  },
   barrow(add) {
     const wood = '#a87e52';
     for (const e of [-1, 1]) {
@@ -2906,7 +3180,7 @@ const KIT: Record<Kit, (add: Add) => void> = {
     for (let i = 0; i < 4; i++) add(rod(bow[i]!, bow[i + 1]!, 0.017, 0.016), '#b58a5e');
   },
 };
-const HANGING = new Set<Kit>(['bucket', 'can', 'basket', 'fish', 'crook', 'flowers']);
+const HANGING = new Set<Kit>(['bucket', 'can', 'basket', 'fish', 'crook', 'flowers', 'game', 'bag']);
 /** Everything that can be held, in one shape. Which of them it is comes last in `aLimb`, and all others are hidden. */
 export function kits() {
   const f = new Figure(0),

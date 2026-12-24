@@ -13,6 +13,7 @@ import { arrive, forgetVisitors, visitors } from './visitors';
 import { forgetPassers, keepPassers, stepPassers } from './passers';
 import { forgetToys, keepToys, stepToys } from './toys';
 import { forgetSites, keepSites, stepSites } from './sites';
+import { forgetTrades, keepTrades, stepTrades } from './trades';
 import { forgetWork, keepWork, stepWork } from './work';
 import { forgetCarts, keepCarts, stepCarts } from './carts';
 import { forgetTeams, keepTeams, stepTeams } from './plough';
@@ -58,6 +59,7 @@ export function settle() {
       ...keepSites(),
       ...keepCarts(),
       ...keepWork(),
+      ...keepTrades(),
       ...pets(old, living),
       ...keepChurch(things, old),
       ...keepWash(),
@@ -86,6 +88,7 @@ export function forgetBeings() {
   forgetSites();
   forgetCarts();
   forgetWork();
+  forgetTrades();
   forgetHerds();
   forgetTeams();
   forgetChurch();
@@ -107,6 +110,7 @@ export function stepLife(dt: number) {
   stepSites(beings, dt);
   stepCarts(beings, dt);
   stepWork(beings, dt);
+  stepTrades(dt);
   stepHerds(dt);
   stepTeams(beings, dt);
   stepChurch(beings, dt);

@@ -1,5 +1,7 @@
 import { H, W, samp } from './grid';
-import { clamp, ss } from './math';
+import { clamp, mix, ss } from './math';
+import type { Act, Kit, Look } from '../life/being';
+import { BOATYARD, DAIS, HARBOUR, PAVILION, QUAY, TRADES, type Menu } from './trades';
 import type { Fun, House, Pt } from './types';
 import { st } from './village';
 
@@ -15,10 +17,29 @@ export const CAMP = 0,
   FISHERY = 7,
   LOGGING = 8,
   QUARRY = 9;
-/** Those that people work at are made with a tool of their own */
-export const isWork = (f: Fun) => (f.k ?? 0) >= FISHERY;
+/** Which builder makes each, in the order in which they are chosen. The rest of them are in core/trades. */
+export const MENU = ((): Record<Menu, number[]> => {
+  const of = (menu: Menu) =>
+    Object.keys(TRADES)
+      .map(Number)
+      .filter((k) => TRADES[k]!.menu === menu);
+  return {
+    fun: [CAMP, PLAYGROUND, PICNIC, JETTY, ARCHERY, MAYPOLE, STAGE, ...of('fun')],
+    work: [FISHERY, LOGGING, QUARRY, ...of('work')],
+    town: of('town'),
+    watch: of('watch'),
+  };
+})();
+export const menuOf = (f: Pick<Fun, 'k'>) =>
+  (Object.keys(MENU) as Menu[]).find((m) => MENU[m].includes(f.k ?? 0)) ?? 'fun';
+/** Those that somebody lives and works at */
+export const isWork = (f: Fun) => crewOf(f) > 0;
+/** More than a few things on the grass: they want room around them, and nobody builds into them */
+export const isBuilt = (f: Pick<Fun, 'k'>) => (f.k ?? 0) >= FISHERY;
 /** They begin at the shore, and go out over the water */
-export const ashore = (f: Pick<Fun, 'k'>) => f.k === JETTY || f.k === FISHERY;
+export const ashore = (f: Pick<Fun, 'k'>) => f.k === JETTY || f.k === FISHERY || f.k === HARBOUR || f.k === BOATYARD;
+/** They lie the way the water or the hill does, and are not turned by hand */
+export const bound = (f: Pick<Fun, 'k'>) => ashore(f) || TRADES[f.k ?? 0]?.needs === 'brook';
 
 /** From its own frame, where v is forward, to the land */
 export const from = (f: Pick<Fun, 'x' | 'z' | 'a'>, u: number, v: number): Pt => {
@@ -28,7 +49,27 @@ export const from = (f: Pick<Fun, 'x' | 'z' | 'a'>, u: number, v: number): Pt =>
 };
 /** What people come to do in a place */
 export type Doing =
-  'sit' | 'swing' | 'seesaw' | 'dance' | 'perform' | 'shoot' | 'swim' | 'skate' | 'lounge' | 'dangle' | 'angle';
+  | 'sit'
+  | 'swing'
+  | 'seesaw'
+  | 'dance'
+  | 'perform'
+  | 'shoot'
+  | 'swim'
+  | 'skate'
+  | 'lounge'
+  | 'dangle'
+  | 'angle'
+  // round on a horse, up in a balloon, into a maze and into warm water
+  | 'ride'
+  | 'float'
+  | 'wander'
+  | 'soak'
+  | 'bowl'
+  | 'play'
+  // in through a door, or busy with `act` on the spot
+  | 'call'
+  | 'do';
 export interface Place {
   what: Doing;
   /** where they are, where they come from, and what they look at */
@@ -36,6 +77,12 @@ export interface Place {
   by: Pt;
   face: Pt;
   who?: 'child' | 'grown';
+  act?: Act;
+  kit?: Kit;
+  look?: Look;
+  /** about how many seconds, and how high over the ground */
+  time?: number;
+  high?: number;
 }
 
 /** How far out from land a jetty goes, half its width and how high it lies over the water */
@@ -44,7 +91,8 @@ export const JETTY_LONG = 4.4,
   JETTY_HIGH = 0.34,
   PIER_LONG = 6.2,
   PIER_WIDE = 0.72;
-export const longOf = (f: Pick<Fun, 'k'>) => (f.k === FISHERY ? PIER_LONG : JETTY_LONG);
+export const longOf = (f: Pick<Fun, 'k'>) =>
+  f.k === FISHERY ? PIER_LONG : f.k === HARBOUR ? QUAY.out : f.k === BOATYARD ? 2 : JETTY_LONG;
 /** Buildings and what stands around them where people work: middle, width and depth, in their own frame */
 export interface Box {
   u: number;
@@ -66,13 +114,18 @@ const HUTS: Record<number, Box> = {
 /** 0, 1 or 2: a small place where a few work, one that does well, and a great one */
 export const gradeOf = (f: Pick<Fun, 'g'>) => f.g ?? 0;
 export function hutOf(f: Fun): Box {
+  const trade = TRADES[f.k ?? 0];
+  if (trade) {
+    const [u = 0, v = 0, r = 1] = trade.discs?.[0] ?? [];
+    return trade.walls?.[0] ?? { u, v, w: r * 2, d: r * 2 };
+  }
   const h = HUTS[f.k!]!,
     g = gradeOf(f),
     [side, w, d] = GROWS[f.k!]!;
   return { u: h.u + (side * w * g) / 2, v: h.v - (d * g) / 2, w: h.w + w * g, d: h.d + d * g };
 }
 /** How many work there. At a fishery it depends on the boats as well. */
-export const crewOf = (f: Fun) => 2 + 2 * gradeOf(f);
+export const crewOf = (f: Fun) => TRADES[f.k ?? 0]?.crew ?? (HUTS[f.k ?? 0] ? 2 + 2 * gradeOf(f) : 0);
 export const /** where fish hangs to dry, and where what has been made is piled up */
   RACK = { u: -2, v: -1.7, long: 2 },
   PILES: Record<number, Pt[]> = {
@@ -121,7 +174,8 @@ export const pilesOf = (f: Fun) => [...PILES[f.k!]!, ...MORE[f.k!]!.slice(0, gra
 export const racksOf = (f: Fun) => Array.from({ length: 1 + gradeOf(f) }, (_, i) => RACK.u - i * 1.15);
 /** The face of a quarry reaches further into the hill */
 export const faceOf = (f: Fun) => ({ ...FACE, w: FACE.w + gradeOf(f) * 1.1, u: FACE.u - gradeOf(f) * 0.55 });
-/** How much more room they need */
+/** How much more room they need, for those that grow */
+export const grows = (f: Pick<Fun, 'k'>) => !!WIDER[f.k ?? 0];
 const WIDER: Record<number, [w: number, d: number]> = {
   [FISHERY]: [2.3, 0.6],
   [LOGGING]: [1.4, 1.5],
@@ -235,7 +289,7 @@ const PLACES: Place[][] = [
 ];
 /** The places people can take, in the land */
 export const placesIn = (f: Fun): Place[] =>
-  PLACES[f.k ?? 0]!.map((p) => ({
+  (TRADES[f.k ?? 0]?.places ?? PLACES[f.k ?? 0] ?? []).map((p) => ({
     ...p,
     at: from(f, ...p.at),
     by: from(f, ...p.by),
@@ -256,7 +310,7 @@ const SIZE: ([r: number] | [w: number, d: number, ahead: number])[] = [
   [7.6, 6.2, 0],
 ];
 export function plot(f: Fun): Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'> {
-  const [a, b, v = 0] = SIZE[f.k ?? 0]!;
+  const [a, b, v = 0] = TRADES[f.k ?? 0]?.land ?? SIZE[f.k ?? 0]!;
   if (b === undefined) return { x: f.x, z: f.z, a: f.a, w: 0, d: 0, r: a };
   const [x, z] = from(f, 0, v),
     [w, d] = WIDER[f.k ?? 0] ?? [0, 0],
@@ -269,6 +323,23 @@ export function rim(f: Fun): Pt[] {
   if (p.r) return around(33, p.r).map(([u, v]) => from(f, u, v));
   const e = p.w / 2,
     b = p.d - 0.1;
+  if (f.k === HARBOUR || f.k === BOATYARD) {
+    const e = f.k === HARBOUR ? p.w / 2 : 1.4,
+      back = TRADES[f.k]!.land[2]! - p.d / 2,
+      out = longOf(f) + (f.k === HARBOUR ? 2.4 : 0.8),
+      w = p.w / 2;
+    return [
+      [-w, back],
+      [w, back],
+      [w, 0.1],
+      [e, 0.1],
+      [e, out],
+      [-e, out],
+      [-e, 0.1],
+      [-w, 0.1],
+      [-w, back],
+    ].map(([u, v]) => from(f, u!, v!));
+  }
   if (f.k === FISHERY)
     return [
       [-e, -b],
@@ -281,7 +352,8 @@ export function rim(f: Fun): Pt[] {
       [-e, 0.1],
       [-e, -b],
     ].map(([u, v]) => from(f, u!, v!));
-  const long = (f.k ?? 0) === JETTY ? [-0.6, JETTY_LONG + 0.3] : [-p.d / 2, p.d / 2],
+  const ahead = TRADES[f.k ?? 0]?.land[2] ?? 0,
+    long = (f.k ?? 0) === JETTY ? [-0.6, JETTY_LONG + 0.3] : [ahead - p.d / 2, ahead + p.d / 2],
     w = p.w / 2;
   return [
     [-w, long[0]!],
@@ -300,7 +372,18 @@ export function worn(k: number, u: number, v: number, g = 0): number {
     u /= 1 + g * 0.16;
     v /= 1 + g * 0.16;
   }
-  const r = Math.hypot(u, v);
+  const r = Math.hypot(u, v),
+    trade = TRADES[k];
+  if (trade)
+    return (
+      0.75 *
+      Math.max(
+        0,
+        ...trade.bare.map((b) =>
+          'w' in b ? box(u - b.u, v - b.v, b.w, b.d) : 1 - ss(-0.35, 0.35, Math.hypot(u - b[0], v - b[1]) - b[2]),
+        ),
+      )
+    );
   if (k === CAMP) return Math.max(0.75 * (1 - ss(1, 2.1, r)), 0.7 * box(u, v + 2, 1.7, 1.7));
   if (k === PLAYGROUND)
     return 0.7 * Math.max(...SWINGS.at.map((at) => box(u - at, v, 0.5, 1.7)), box(u - SEESAW.u, v, 0.4, 3));
@@ -318,12 +401,10 @@ export function worn(k: number, u: number, v: number, g = 0): number {
 }
 
 const depth = (x: number, z: number) => Math.max(0, samp(W, x, z)) - samp(H, x, z);
-/** Where a jetty goes from land nearest to a point, or null when there is no water worth the while */
-export function moor(x: number, z: number, long = JETTY_LONG): Pick<Fun, 'x' | 'z' | 'a'> | null {
-  const steps = [1, 1.8, 2.6, 3.4, 4.2, 5, 5.8, 6.6].filter((d) => d < long + 0.7);
+/** The nearest place where land and water meet, and straight out from there */
+export function shoreBy(x: number, z: number): { at: Pt; out: number } | null {
   let best = 6,
     shore: Pt | null = null;
-  // the nearest place where land and water meet
   for (let k = 0; k < 32; k++) {
     const a = (k / 32) * Math.PI * 2,
       s = Math.sin(a),
@@ -337,7 +418,6 @@ export function moor(x: number, z: number, long = JETTY_LONG): Pick<Fun, 'x' | '
       }
   }
   if (!shore) return null;
-  // straight out from the shore
   let [u, v] = [0, 0];
   for (let k = 0; k < 48; k++)
     for (const d of [0.8, 1.6, 2.4]) {
@@ -345,7 +425,14 @@ export function moor(x: number, z: number, long = JETTY_LONG): Pick<Fun, 'x' | '
         e = depth(shore[0] + s * d, shore[1] + c * d) > 0 ? 1 : -1;
       [u, v] = [u + e * s, v + e * c];
     }
-  const out = Math.atan2(u, v);
+  return { at: shore, out: Math.atan2(u, v) };
+}
+/** Where a jetty goes from land nearest to a point, or null when there is no water worth the while */
+export function moor(x: number, z: number, long = JETTY_LONG): Pick<Fun, 'x' | 'z' | 'a'> | null {
+  const steps = [1, 1.8, 2.6, 3.4, 4.2, 5, 5.8, 6.6].filter((d) => d < long + 0.7),
+    by = shoreBy(x, z);
+  if (!by) return null;
+  const { at: shore, out } = by;
   let deep = 0,
     most = -Infinity,
     a = 0;
@@ -369,6 +456,16 @@ export const planks = (f: Fun) =>
     // the land matters only to one that is drawn where it cannot be
     ...[1.5, 3, longOf(f)].map((v) => Math.max(0, samp(W, ...from(f, 0, v)), samp(H, ...from(f, 0, v)))),
   ) + JETTY_HIGH;
+/** Height of the slip in a yard for boats: from the land and down into the water */
+export const slipAt = (f: Fun, v: number) =>
+  Math.max(
+    samp(H, ...from(f, 0.9, v)) + 0.14,
+    mix(
+      samp(H, ...from(f, 0, -3.6)) + 0.18,
+      Math.max(0, samp(W, ...from(f, 0.9, 3))) - 0.3,
+      clamp((v + 5) / 6.8, 0, 1.4),
+    ),
+  );
 /** Height of the floor of a stage: level, and over the ground everywhere */
 export const boards = (f: Fun) =>
   Math.max(
@@ -383,7 +480,17 @@ export function floors(f: Fun): { x: number; z: number; y: number }[] {
       const [x, z] = from(f, u, v);
       out.push({ x, z, y });
     };
-  if (ashore(f)) for (let v = 0.2; v <= longOf(f); v += 0.3) add(0, v, planks(f));
+  if (f.k === HARBOUR) {
+    const y = planks(f);
+    for (let u = -QUAY.half + 0.3; u <= QUAY.half - 0.2; u += 0.5)
+      for (let v = 0.2; v <= QUAY.out - 0.3; v += 0.4) add(u, v, y);
+  } else if (ashore(f) && f.k !== BOATYARD) for (let v = 0.2; v <= longOf(f); v += 0.3) add(0, v, planks(f));
+  if (f.k === PAVILION) {
+    const y = samp(H, f.x, f.z);
+    for (let u = -1.8; u <= 1.8; u += 0.45)
+      for (let v = -1.8; v <= 2.1; v += 0.45) if (Math.hypot(u, v) < 2.15) add(u, v, y + DAIS);
+    for (const e of [-0.35, 0.35]) for (const [i, v] of [3, 2.72, 2.44].entries()) add(e, v, y + 0.2 + i * 0.17);
+  }
   if (f.k === STAGE)
     for (let u = -DECK.w / 2 + 0.7; u <= DECK.w / 2 - 0.6; u += 0.6)
       for (let v = -DECK.d / 2 + 0.7; v <= DECK.d / 2 - 0.6; v += 0.4) add(u, DECK.v + v, boards(f));
@@ -401,16 +508,44 @@ const wallsOf = (f: Fun): Pt[] => {
 };
 /** Right in front of the door of the hut there */
 export const doorOf = (f: Fun): Pt => {
+  const door = TRADES[f.k ?? 0]?.door;
+  if (door) return from(f, ...door);
   const h = hutOf(f);
   return from(f, h.u, h.v + h.d / 2 + 0.28);
 };
 const postsOf = (b: Box): Pt[] =>
   [-1, 1].flatMap((e) => [-1, 1].map((q): Pt => [b.u + (e * b.w) / 2, b.v + (q * b.d) / 2]));
+/** Points all along the sides of a box, close enough that nobody slips through */
+const sidesOf = ({ u, v, w, d }: Box): Pt[] => {
+  const [n, m] = [Math.ceil(w / 0.45), Math.ceil(d / 0.45)];
+  return [
+    ...Array.from({ length: n + 1 }, (_, i) => [-d / 2, d / 2].map((e): Pt => [u + (i / n - 0.5) * w, v + e])).flat(),
+    ...Array.from({ length: m + 1 }, (_, i) => [-w / 2, w / 2].map((e): Pt => [u + e, v + (i / m - 0.5) * d])).flat(),
+  ];
+};
+/** Ground that is made level for it */
+export const flats = (f: Fun): Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'>[] => {
+  const trade = TRADES[f.k ?? 0];
+  if (!trade) return [];
+  if (!trade.flat) return [plot(f)];
+  return trade.flat.map(({ u, v, w, d }) => {
+    const [x, z] = from(f, u, v);
+    return { x, z, a: f.a, w, d };
+  });
+};
 /** What one cannot walk through */
 export function solids(f: Fun): Pt[] {
   const k = f.k ?? 0,
-    l: Pt[] =
-      k === CAMP
+    trade = TRADES[k],
+    l: Pt[] = trade
+      ? [
+          ...(trade.walls ?? []).flatMap(sidesOf),
+          ...(trade.discs ?? []).flatMap(([u, v, r]) =>
+            around(Math.ceil((r * 6.283) / 0.45), r).map(([a, b]): Pt => [u + a, v + b]),
+          ),
+          ...(trade.posts ?? []),
+        ]
+      : k === CAMP
         ? [...around(8, 0.4), ...[-0.5, 0, 0.5].flatMap((u) => [-2.7, -2.3, -1.9, -1.5].map((v): Pt => [u, v]))]
         : k === PLAYGROUND
           ? [[-2.75, 0], [-0.05, 0], ...[-1, -0.5, 0, 0.5, 1].map((v): Pt => [SEESAW.u, v])]

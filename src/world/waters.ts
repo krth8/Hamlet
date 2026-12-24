@@ -1,4 +1,5 @@
-import { FISHERY, PIER_LONG, ashore, from, longOf, moor } from '../core/fun';
+import { FISHERY, PIER_LONG, ashore, from, longOf, moor, shoreBy } from '../core/fun';
+import { BOATYARD, HARBOUR, QUAY } from '../core/trades';
 import { EDGE, H, W, samp } from '../core/grid';
 import type { Fun, Pt } from '../core/types';
 import { st } from '../core/village';
@@ -104,13 +105,44 @@ export function rowTo(l: Lake, i: number): Pt[] {
   }
   return way;
 }
-/** Where a fishery goes: at the shore of water that is large enough, with dry land for the hut behind it */
-export function harbour(x: number, z: number): Pick<Fun, 'x' | 'z' | 'a'> | null {
+type Spot = Pick<Fun, 'x' | 'z' | 'a'>;
+/** Is there water deep enough for a ship here? */
+const deep = (f: Spot, u: number, v: number, least = 0.25) => {
+  const p = from(f, u, v);
+  return level(...p) - samp(H, ...p) >= least;
+};
+/** Where a mill goes with its wheel in a brook: how far the middle of the house is from the bank */
+const BANK = 2.55;
+export function brookBy(x: number, z: number): Spot | null {
+  const by = shoreBy(x, z);
+  if (!by) return null;
+  const [s, c] = [Math.sin(by.out), Math.cos(by.out)],
+    wet = (u: number, v: number) =>
+      level(by.at[0] + s * u + c * v, by.at[1] + c * u - s * v) -
+        samp(H, by.at[0] + s * u + c * v, by.at[1] + c * u - s * v) >
+      0.08;
+  // water that runs along the wall, and dry ground under the house
+  if (![-0.6, 0, 0.6].every((v) => wet(0.55, v))) return null;
+  const f = { x: by.at[0] - s * BANK, z: by.at[1] - c * BANK, a: by.out - Math.PI / 2 };
+  let [low, high] = [Infinity, -Infinity];
+  for (const u of [-3, -1, 1])
+    for (const v of [-1.8, 0, 1.8, 2.8]) {
+      const p = from(f, u, v),
+        h = samp(H, ...p);
+      if (h < level(...p) + 0.05 || st.houses.some((o) => outside(o, ...p) < 0.4)) return null;
+      [low, high] = [Math.min(low, h), Math.max(high, h)];
+    }
+  return high - low > 2.2 ? null : f;
+}
+/** Where a fishery, a harbour or a yard for boats goes: at the shore of large water, with dry land behind it */
+export function harbour(x: number, z: number, k = FISHERY): Spot | null {
   const m = moor(x, z, PIER_LONG);
   if (!m) return null;
+  if (k === HARBOUR && ![-3, -1, 1, 3].every((u) => deep(m, u, QUAY.berth + 0.6))) return null;
+  if (k === BOATYARD && ![1.5, 3, 5].every((v) => deep(m, 0.9, v, 0.12))) return null;
   let [low, high] = [Infinity, -Infinity];
-  for (const u of [-2.6, 0, 1, 3])
-    for (const v of [-3, -1.2]) {
+  for (const u of k === FISHERY ? [-2.6, 0, 1, 3] : [-4, -2, 0, 2, 4])
+    for (const v of k === BOATYARD ? [-5.4, -3.4, -1.4] : [-3, -1.2]) {
       const p = from(m, u, v),
         h = samp(H, ...p);
       if (h < level(...p) + 0.08 || st.houses.some((o) => outside(o, ...p) < 0.4)) return null;

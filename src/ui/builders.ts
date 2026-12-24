@@ -77,6 +77,10 @@ const use = (t: ToolName) => void (tool.name = t),
 /** The fence that was made last, to come back to after a field */
 let fence = 0;
 
+/** Kinds of a tool that shares its builder with others: choosing one is to choose the tool as well */
+const own = (t: ToolName): Choice[] =>
+  kindsOf(t).map((c) => ({ ...c, on: c.on && tool.name === t, pick: () => (use(t), c.pick()) }));
+
 export function shelf(g: Group): Shelf {
   const t = tool.name;
   switch (g) {
@@ -119,16 +123,22 @@ export function shelf(g: Group): Shelf {
     }
     case 'castle':
       return {
-        things: CASTLE.map(([name, ...by], k) => ({
-          item: [name, by[+castle.wood]!],
-          on: (kinds.tower ?? 0) === k,
-          pick: () => void (kinds.tower = k),
-        })),
-        made: [MADE[1]!, MADE[2]!].map((item, k) => ({
-          item,
-          on: +castle.wood === k,
-          pick: () => void (castle.wood = !!k),
-        })),
+        things: [
+          ...CASTLE.map(([name, ...by], k): Choice => ({
+            item: [name, by[+castle.wood]!],
+            on: t === 'tower' && (kinds.tower ?? 0) === k,
+            pick: () => (use('tower'), void (kinds.tower = k)),
+          })),
+          ...own('watch'),
+        ],
+        made:
+          t !== 'tower'
+            ? []
+            : [MADE[1]!, MADE[2]!].map((item, k) => ({
+                item,
+                on: +castle.wood === k,
+                pick: () => void (castle.wood = !!k),
+              })),
       };
     case 'farm': {
       const now = kinds.farm ?? 0,
@@ -136,17 +146,16 @@ export function shelf(g: Group): Shelf {
       if (now < FIELD) fence = now;
       return {
         things: [
-          ...[
-            { item: ['Fence', list[fence]![1]] as Item, on: now < FIELD, pick: () => void (kinds.farm = fence) },
-            ...kindsOf('farm').filter((_, k) => k === FIELD || k === ORCHARD || k === GARDEN),
-          ].map((c) => ({ ...c, on: c.on && t === 'farm', pick: () => (use('farm'), c.pick()) })),
-          ...kindsOf('work').map((c) => ({ ...c, on: c.on && t === 'work', pick: () => (use('work'), c.pick()) })),
+          { item: ['Fence', list[fence]![1]] as Item, on: now < FIELD, pick: () => void (kinds.farm = fence) },
+          ...kindsOf('farm').filter((_, k) => k === FIELD || k === ORCHARD || k === GARDEN),
         ],
-        made: t === 'farm' && now < FIELD ? kindsOf('farm').slice(FENCE, FIELD) : [],
+        made: now < FIELD ? kindsOf('farm').slice(FENCE, FIELD) : [],
       };
     }
+    case 'work':
+    case 'town':
     case 'fun':
-      return { things: kindsOf('fun'), made: [] };
+      return { things: own(g), made: [] };
     default:
       return { things: [], made: [] };
   }

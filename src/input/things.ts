@@ -5,12 +5,12 @@ import { curve } from '../core/curves';
 import { facing, lampTurn } from '../core/facing';
 import { outside } from '../core/terrain';
 import { clamp } from '../core/math';
-import { EDGE, samp, H, W, tilesNear } from '../core/grid';
+import { B, EDGE, samp, H, W, tilesNear } from '../core/grid';
 import type { Fun, Pt, Stroke, Tree, Yard } from '../core/types';
 import { st } from '../core/village';
+import { TRADES, WATERMILL } from '../core/trades';
 import {
   CAMP,
-  FISHERY,
   JETTY,
   LOGGING,
   MAYPOLE,
@@ -18,16 +18,20 @@ import {
   STAGE,
   ashore,
   from,
+  MENU,
+  bound,
   gradeOf,
-  isWork,
+  grows,
+  isBuilt,
   longOf,
+  menuOf,
   moor,
   plot,
   rim,
 } from '../core/fun';
 import { world } from '../generators/build';
 import { herdIn } from '../world/rules';
-import { harbour } from '../world/waters';
+import { brookBy, harbour } from '../world/waters';
 import { fitLine } from './fits';
 import { haunt, hauntLine, lay, type Need } from './wraith';
 import { STONES, grown, outline, within } from '../core/yards';
@@ -347,15 +351,25 @@ const WOOD = 5,
  */
 export function fitAt(f: Fun, x: number, z: number, a = f.a): Need | null {
   if (ashore(f)) {
-    const m = f.k === JETTY ? moor(x, z) : harbour(x, z);
+    const m = f.k === JETTY ? moor(x, z) : harbour(x, z, f.k);
     if (m) Object.assign(f, m);
     return m ? null : f.k === JETTY ? 'water' : 'lake';
   }
   if (Math.abs(x) > EDGE || Math.abs(z) > EDGE || samp(H, x, z) <= Math.max(0.1, samp(W, x, z))) return 'land';
-  if (st.houses.some((h) => outside(h, x, z) < (isWork(f) ? 2.4 : 0.6))) return 'room';
-  if (isWork(f) && st.fun.some((o) => o.s !== f.s && covers(o, x, z))) return 'room';
-  if (f.k === LOGGING && !wooded(x, z)) return 'trees';
-  if (f.k === QUARRY) {
+  const trade = TRADES[f.k ?? 0];
+  if (f.k === WATERMILL) {
+    const m = brookBy(x, z);
+    if (!m) return 'brook';
+    [x, z, a] = [m.x, m.z, m.a];
+  }
+  if (st.houses.some((h) => outside(h, x, z) < (isBuilt(f) && !trade ? 2.4 : 0.6))) return 'room';
+  if (isBuilt(f) && st.fun.some((o) => o.s !== f.s && covers(o, x, z))) return 'room';
+  if ((f.k === LOGGING || trade?.needs === 'trees') && !wooded(x, z)) return 'trees';
+  if (trade && trade.needs !== 'cliff') {
+    const need = fitGround({ ...f, x, z, a });
+    if (need) return need;
+  }
+  if (f.k === QUARRY || trade?.needs === 'cliff') {
     // the foot of the hill may be a few steps away
     for (const [u, v] of FOOT) {
       const to = uphill(x + u, z + v);
@@ -366,6 +380,24 @@ export function fitAt(f: Fun, x: number, z: number, a = f.a): Need | null {
   }
   Object.assign(f, { x, z, a });
   return null;
+}
+/** Large ones need land that can be levelled, without anything else on it */
+function fitGround(f: Fun): Need | null {
+  const p = plot(f),
+    others = st.fun.filter((o) => o.s !== f.s && isBuilt(o)),
+    h: number[] = [];
+  for (const i of [-1, -0.5, 0, 0.5, 1])
+    for (const j of [-1, -0.5, 0, 0.5, 1]) {
+      if (p.r && Math.hypot(i, j) > 1.05) continue;
+      const [u, v] = p.r ? [i * p.r, j * p.r] : [(i * p.w) / 2, (j * p.d) / 2],
+        [x, z] = from(p, u, v),
+        y = samp(H, x, z);
+      // the wheel of a mill hangs over the water
+      if (f.k !== WATERMILL && y <= Math.max(0.05, samp(W, x, z))) return 'land';
+      if (st.houses.some((o) => outside(o, x, z) < 0.2) || others.some((o) => covers(o, x, z))) return 'room';
+      h.push(samp(B, x, z));
+    }
+  return Math.max(...h) - Math.min(...h) > 3.2 ? 'level' : null;
 }
 const FOOT: Pt[] = [
   [0, 0],
@@ -383,7 +415,7 @@ export function tryAt(f: Fun, x: number, z: number, a = f.a): boolean {
     const at = (ashore(f) && moor(x, z, longOf(f))) || {
       x,
       z,
-      a: isWork(f) || ashore(f) ? (facing(f, x, z, a) ?? a) : a,
+      a: isBuilt(f) || ashore(f) ? (facing(f, x, z, a) ?? a) : a,
     };
     haunt({ ...f, ...at }, need, settleAt);
   } else lay();
@@ -393,24 +425,31 @@ export function tryAt(f: Fun, x: number, z: number, a = f.a): boolean {
 export const covers = (f: Fun, x: number, z: number) => (ashore(f) ? within(rim(f), x, z) : outside(plot(f), x, z) < 0);
 /** How far out the handle for turning is */
 const HANDLE = [3.2, 2.6, 1.6, 0, 2.2, 3.4, 3.2, 0, 3.1, 3.7];
-const reachOf = (f: Fun) => HANDLE[f.k ?? 0]! + (isWork(f) ? gradeOf(f) * 0.7 : 0);
+const reachOf = (f: Fun) => {
+  const land = TRADES[f.k ?? 0]?.land;
+  if (land) return land[1] === undefined ? land[0] + 0.5 : land[1] / 2 + land[2]! + 0.5;
+  return (HANDLE[f.k ?? 0] ?? 3) + gradeOf(f) * 0.7;
+};
+/** The same place as another kind, which begins on land or at the water */
+const stepTo = (f: Fun, k: number): Pt => (ashore(f) && !(ashore({ k }) && ashore(f)) ? from(f, 0, -3.4) : [f.x, f.z]);
 const leisure = (f: Fun): Thing => ({
-  tool: isWork(f) ? 'work' : 'fun',
-  kinds: isWork(f)
-    ? upTo(3).filter(
-        (k) =>
-          f.k === k + FISHERY ||
-          settleAt({ ...f, k: k + FISHERY }, ...(ashore(f) && k ? from(f, 0, -3.4) : ([f.x, f.z] as Pt))),
-      )
-    : upTo(7).filter((k) => f.k === JETTY || k !== JETTY || !!moor(f.x, f.z)),
-  now: () => (f.k ?? 0) - (isWork(f) ? FISHERY : 0),
+  tool: menuOf(f),
+  kinds: upTo(MENU[menuOf(f)].length).filter((i) => {
+    const k = MENU[menuOf(f)][i]!;
+    if (k === (f.k ?? 0)) return true;
+    if (k === JETTY) return !!moor(f.x, f.z);
+    return (!isBuilt({ k }) && !isBuilt(f)) || settleAt({ ...f, k }, ...stepTo(f, k));
+  }),
+  now: () => MENU[menuOf(f)].indexOf(f.k ?? 0),
   set(kind, born) {
-    const k = kind + (isWork(f) ? FISHERY : 0);
+    const k = MENU[menuOf(f)][kind]!;
     const was = { ...f };
     if (k) f.k = k;
     else delete f.k;
     // out of the water with it, unless it is a jetty
-    if (!settleAt(f, ...(ashore(was) && !ashore({ k }) ? from(f, 0, -3.4) : ([f.x, f.z] as Pt)))) Object.assign(f, was);
+    if (!settleAt(f, ...stepTo(was, k))) Object.assign(f, { k: undefined }, was);
+    // only some of them come in more than one size
+    if (!grows(f)) delete f.g;
     f.born = born;
   },
   remove: () => void (st.fun = st.fun.filter((o) => o !== f)),
@@ -429,7 +468,7 @@ const leisure = (f: Fun): Thing => ({
         return (dx, dz) => void tryAt(f, x + dx, z + dz, (free ? facing(f, x + dx, z + dz, a) : null) ?? a);
       },
     },
-    ...(ashore(f)
+    ...(bound(f)
       ? []
       : [
           {
@@ -442,7 +481,7 @@ const leisure = (f: Fun): Thing => ({
           },
         ]),
     // a small place becomes a great one, where more people work
-    ...(isWork(f)
+    ...(grows(f)
       ? [
           {
             kind: 'side' as const,
@@ -542,6 +581,11 @@ export function thingAt(q: Hit): Thing | null {
   for (const f of st.fun) {
     const k = f.k ?? 0,
       tall = k === MAYPOLE ? 4.4 : k === STAGE ? 2.4 : k === CAMP ? 1.2 : k === QUARRY ? 1.6 : 0;
+    const high = TRADES[k]?.tall;
+    if (high) {
+      const [y, r, u = 0, v = 0] = high;
+      add(meets(sight, ...from(f, u, v), samp(H, f.x, f.z), y, r, 0.6), 0, () => leisure(f));
+    }
     if (tall)
       add(meets(sight, ...(k === STAGE ? from(f, 0, -1.4) : ([f.x, f.z] as Pt)), samp(H, f.x, f.z), tall, 0.5), 0, () =>
         leisure(f),

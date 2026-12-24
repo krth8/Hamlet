@@ -81,10 +81,22 @@ export const KITS = [
   'flowers',
   'brush',
   'stick',
+  'sack',
+  'game',
+  'bag',
 ] as const;
 export type Kit = (typeof KITS)[number];
 /** Long ones are carried over the shoulder, and the others hang from the hand */
-export const SHOULDERED: ReadonlySet<Kit> = new Set<Kit>(['hoe', 'rod', 'axe', 'pole', 'shovel', 'pick', 'timber']);
+export const SHOULDERED: ReadonlySet<Kit> = new Set<Kit>([
+  'hoe',
+  'rod',
+  'axe',
+  'pole',
+  'shovel',
+  'pick',
+  'timber',
+  'sack',
+]);
 /** Work that says by itself what it is done with */
 const NEEDS: Partial<Record<Act, Kit>> = { craft: 'hammer', fish: 'rod' };
 export const kitOf = (b: Being): Kit | undefined =>
@@ -163,7 +175,13 @@ export type Look =
   | 'oak'
   | 'stump'
   | 'trunk'
-  | 'hoist';
+  | 'hoist'
+  // in the places of core/trades
+  | 'pony'
+  | 'pin'
+  | 'balloon'
+  | 'ship'
+  | 'hull';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
 export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
 export type Say = (typeof SAYS)[number];

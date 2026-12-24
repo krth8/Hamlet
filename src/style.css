@@ -872,6 +872,14 @@ input::-moz-range-thumb {
 [data-of='farm'] {
   --own: #c98f2b;
 }
+[data-g='work'],
+[data-of='work'] {
+  --own: #8a5a38;
+}
+[data-g='town'],
+[data-of='town'] {
+  --own: #8c5a86;
+}
 [data-g='fun'],
 [data-of='fun'] {
   --own: #4f8296;

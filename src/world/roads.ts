@@ -1,4 +1,5 @@
 import { floors, solids } from '../core/fun';
+import { about, forgetAbout, gates } from './about';
 import { TOWER, beside, type Fort } from './fort';
 import { curve } from '../core/curves';
 import { H, W, groundAt, samp, trodden } from '../core/grid';
@@ -194,6 +195,7 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
           }
   }
 
+  forgetAbout();
   const link = (a: number, b: number, planks = false) => {
     const m = nodes[a]!,
       n = nodes[b]!,
@@ -401,6 +403,32 @@ const GRASS = 1.6,
  * On horseback stairs, steep slopes and planks are out of the question; on foot they are only a little longer.
  */
 export function route(from: Spot, to: Spot, ride = false): Pt[] | null {
+  const [a, b]: [Pt, Pt] = [
+      [from.x, from.z],
+      [to.x, to.z],
+    ],
+    // within a yard one goes around what stands there, not out to the road and back
+    near = !ride && Math.hypot(a[0] - b[0], a[1] - b[1]) < 14 && !clear(a, b) && about(a, b),
+    way = near || along(from, to, ride);
+  if (way || ride) return way;
+  // behind a corner in a yard: in from its edge, or out to it, or both
+  for (const g of gates(b, a)) {
+    const there = along(from, spot(...g.at), false);
+    if (there) return [...there, ...g.way];
+  }
+  for (const g of gates(a, b)) {
+    // the same way, the other way around
+    const out = [...g.way.slice(0, -1).reverse(), g.at],
+      on = along(spot(...g.at), to, false);
+    if (on) return [...out, ...on];
+    for (const h of gates(b, g.at)) {
+      const across = along(spot(...g.at), spot(...h.at), false);
+      if (across) return [...out, ...across, ...h.way];
+    }
+  }
+  return null;
+}
+function along(from: Spot, to: Spot, ride: boolean): Pt[] | null {
   const a: Pt = [from.x, from.z],
     b: Pt = [to.x, to.z],
     direct = Math.hypot(a[0] - b[0], a[1] - b[1]),

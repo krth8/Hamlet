@@ -139,7 +139,7 @@ function* all(st: Village, k: Known): Generator<[string, Seen]> {
         sig: [r(f.x), r(f.z), r(f.a * 4), f.k, f.g].join(),
         born: f.born ?? -99,
         at: [f.x, f.z],
-        of: () => FUN[f.k ?? 0]!,
+        of: () => FUN[f.k ?? 0] ?? ['stone', 'wood', 'clay'],
       },
     ];
 }

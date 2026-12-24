@@ -1,3 +1,4 @@
+import { TRADES } from './core/trades';
 import { groundAt } from './core/grid';
 import { st } from './core/village';
 import { lods } from './generators/build';
@@ -29,11 +30,14 @@ export function pickDetail(most = 3) {
       return { s: f.s, d, born: f.born, most: 1 };
     }),
     houses = st.houses.map((h) => ({ s: h.s, d: Math.hypot(h.x - cx, h.y - cy, h.z - cz), born: h.born, most: 2 }));
+  const places = st.fun
+    .filter((f) => TRADES[f.k ?? 0])
+    .map((f) => ({ s: f.s, d: away(f.x, f.z), born: f.born, most: 2 }));
   const walls = st.walls.map((w) => {
     const [x, z] = w.p[w.p.length >> 1]!;
     return { s: w.s, d: away(x, z), born: w.born, most: 2 };
   });
-  for (const h of [...houses, ...walls, ...lines]) {
+  for (const h of [...houses, ...walls, ...places, ...lines]) {
     const old = lods.get(h.s) ?? 0;
     let lod = 0;
     // fresh buildings keep every stone while they pop up

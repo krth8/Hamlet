@@ -39,7 +39,7 @@ const RED = '#c4604a',
   FIRE = '#e8954a';
 
 type Wall = (u: number, v: number) => At;
-const rect = (s: Wall, u0: number, v0: number, u1: number, v1: number, c: string, ink = S) =>
+export const rect = (s: Wall, u0: number, v0: number, u1: number, v1: number, c: string, ink = S) =>
     poly([s(u0, v0), s(u1, v0), s(u1, v1), s(u0, v1)], c, ink),
   front =
     (z: number): Wall =>
@@ -175,7 +175,16 @@ const cottage = (k: Style) => () => {
     }
 };
 /** A long house with its gable to us */
-function gabled(x: number, x1: number, z0: number, z1: number, h: number, top: number, wall: string, roof: string) {
+export function gabled(
+  x: number,
+  x1: number,
+  z0: number,
+  z1: number,
+  h: number,
+  top: number,
+  wall: string,
+  roof: string,
+) {
   const w = (x1 - x) / 2,
     m = x + w,
     e = 0.28;
@@ -587,7 +596,7 @@ function castle() {
 }
 
 const STEM = '#7a4f33';
-function fir(x: number, z: number, k = 1, c = PINE) {
+export function fir(x: number, z: number, k = 1, c = PINE) {
   turned(
     x,
     z,
@@ -619,7 +628,7 @@ function leafy(x: number, z: number, c: string, k = 1) {
   ball([x - 0.6 * k, 1.8 * k, z], 0.85 * k, c);
   ball([x + 0.05 * k, 2.5 * k, z], 1 * k, light(c, 0.14));
 }
-const bush = (x: number, z: number, k = 1, c = LEAF) => {
+export const bush = (x: number, z: number, k = 1, c = LEAF) => {
   ball([x + 0.65 * k, 0.5 * k, z], 0.62 * k, dark(c, 0.08));
   ball([x - 0.65 * k, 0.5 * k, z], 0.62 * k, c);
   ball([x, 0.75 * k, z + 0.1], 0.82 * k, light(c, 0.12));
@@ -637,7 +646,7 @@ function orchard() {
 }
 
 /** A square of ground */
-function ground(c = GRASS, side = SOIL, R = 1.8) {
+export function ground(c = GRASS, side = SOIL, R = 1.8) {
   box(-R, R, -0.5, 0, -R, R, side);
   poly(
     [
@@ -1363,7 +1372,7 @@ function garden() {
   }
 }
 
-const flame = (x: number, y: number, z: number, k: number) => {
+export const flame = (x: number, y: number, z: number, k: number) => {
   const at = (c: string, q: number, ink: number) =>
     poly(
       [
@@ -1664,7 +1673,7 @@ function stage() {
   awning(-X - 0.15, X + 0.15, 3.3, -Z, 2.6, Z + 0.35);
 }
 /** A striped cloth roof that slopes towards us */
-function awning(x0: number, x1: number, y0: number, z0: number, y1: number, z1: number) {
+export function awning(x0: number, x1: number, y0: number, z0: number, y1: number, z1: number) {
   const n = 5,
     w = (x1 - x0) / n;
   poly(

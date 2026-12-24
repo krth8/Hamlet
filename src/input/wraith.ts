@@ -18,7 +18,7 @@ import { setKnife, type PartName } from '../generators/parts';
 import { run } from '../state';
 
 /** What a place lacks for something to be built there */
-export type Need = 'water' | 'lake' | 'cliff' | 'trees' | 'land' | 'room' | 'shore' | 'level' | 'banks';
+export type Need = 'water' | 'lake' | 'cliff' | 'trees' | 'land' | 'room' | 'shore' | 'level' | 'banks' | 'brook';
 /**
  * What cannot stand where the finger is: it is seen there in red, with a sign of what it needs, and the nearest place
  * where that is found is marked. None of it is in the village.

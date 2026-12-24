@@ -7,7 +7,7 @@ import { st } from '../core/village';
 import { net, spot } from '../world/roads';
 
 /** After the kinds in core/fun: these come by themselves, where still water freezes close to people */
-export const RINK = 10;
+export const RINK = 1000;
 export interface Rink {
   x: number;
   z: number;
