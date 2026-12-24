@@ -10,7 +10,9 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 - [x] Lower resolution floor on touch screens, 0.85 to 0.7 (`adapt` in `src/main.ts`).
 - [x] The ground near the camera painted into pictures that wrap, a strip at a time (`src/render/ground.ts`,
   `src/core/strips.ts`). With an empty scene the ground was 5 of 24 ms a frame on the tablet.
-- [ ] Measure the painted ground on the tablet: `probe-paint` = `0` in localStorage turns it off in dev.
+- [x] Measure the painted ground on the tablet, cool, portrait 715×1050 at 0.7: both near 60, but the GPU lag fell from
+  about 45 ms to about 25. `probe-paint` = `0` in localStorage turns it off in dev.
+- [ ] Measure it warm, over 15 minutes, in the installed web app.
 - [ ] Glow is 9 passes that each cost about the same whatever their size: fewer levels.
 - [ ] The same measurement in the screensaver.
 - [ ] Lighter post effects on touch screens: occlusion, depth of field and glow together cost about 9 frames a second.
