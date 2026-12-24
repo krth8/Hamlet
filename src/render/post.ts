@@ -172,6 +172,8 @@ export const SHAFT = {
   decay: shared(0.96),
   /** how much less they show over what is lit itself */
   shade: shared(0.7),
+  /** how much further away than a point what is lit may be and still give shafts over it */
+  behind: shared(1.2),
   /** how much the lit ground gives shafts, against what stands on it */
   ground: shared(1),
   /** in metres: what is nearer has less air in front of it to light */
@@ -179,7 +181,7 @@ export const SHAFT = {
   /** how bright, against the light itself, a point must be to count as lit when the shafts are laid over it */
   bright: shared(0.35),
   /** how much brighter the moon's shafts are than its light would give */
-  moon: shared(3),
+  moon: shared(2),
   /** how much more they are seen right against the light: higher is only then */
   forward: shared(3),
 };
@@ -192,6 +194,7 @@ export const shaftKnobs = knobs(SHAFT, [
   ['bright', 0, 2, 0.01],
   ['near', 1, 200, 1],
   ['ground', 0, 1, 0.01],
+  ['behind', 1, 4, 0.01],
   ['moon', 0, 12, 0.1],
   ['forward', 0, 16, 0.25],
 ] as const);
@@ -217,6 +220,7 @@ const pShaft = pass(rH, (u) => {
       .div(n)
       .toVar(),
     q = u.add(by.mul(ign(screenCoordinate.xy))).toVar(),
+    here = lin(u).toVar(),
     w = float(1).toVar(),
     s = float(0).toVar(),
     all = float(0).toVar();
@@ -231,7 +235,14 @@ const pShaft = pass(rH, (u) => {
     map ??= texture(none, clamp(mq, 0, 1));
     // the ground itself counts only as much as `ground`, so the shafts come from what stands on it
     const land = ss(0.25, 0.6, p.y.sub(landAt(p.xz))).oneMinus(),
-      lit = max(select(out, float(0), map.compare(m.z.add(bias))).mul(mix(1, SHAFT.ground, land)), sky),
+      // what lies far behind this point lights air that this point hides: so a hill does not lay shafts over the valley
+      before = ss(here.mul(SHAFT.behind), here.mul(SHAFT.behind).add(here.mul(0.3)).add(2), lin(at)).oneMinus(),
+      lit = max(
+        select(out, float(0), map.compare(m.z.add(bias)))
+          .mul(mix(1, SHAFT.ground, land))
+          .mul(before),
+        sky,
+      ),
       inside = step(0, q.x).mul(step(q.x, 1)).mul(step(0, q.y)).mul(step(q.y, 1));
     s.addAssign(lit.mul(inside).mul(w));
     all.addAssign(w);
