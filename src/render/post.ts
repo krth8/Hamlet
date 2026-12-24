@@ -1,8 +1,8 @@
 import * as T from 'three/webgpu';
 import { TILE } from '../core/grid';
 import { touch } from '../state';
-import { askew, fb, grassC, landAt, vn } from './glsl';
-import { R3, U, balance, cam, redrawShadows, scene, sun } from './stage';
+import { askew, fb, grassC, vn } from './glsl';
+import { R3, U, balance, cam, redrawShadows, scene } from './stage';
 import {
   type Bit,
   Fn,
@@ -157,105 +157,64 @@ export const aoKnobs = [
 ];
 
 /**
- * Shafts of light against the sun or moon. Where the light falls in the picture, found through the shadow map, and the
- * sky are drawn out in streaks towards where the light is, even when that is outside the picture, so what stands in the
- * light cuts dark ones between them. Lamps and windows give none. Worked out at a quarter of the size, and the steps are
+ * Shafts of light against the sun or moon. Only the sun or moon itself and the sky close around it give them, drawn out
+ * in streaks away from it, and all that stands in front cuts dark ones between them. Nothing the light falls on gives
+ * any, so they are only there while the light is in the picture. Worked out at a quarter of the size, and the steps are
  * jittered so they blur into one.
  */
 export const SHAFT = {
   /** how bright the shafts are */
-  amount: shared(0.5),
-  taps: shared(touch ? 16 : 32),
-  /** how far towards the light each point looks, as a share of the picture */
-  span: shared(0.5),
-  /** how much each step further on counts less */
-  decay: shared(0.96),
+  amount: shared(2),
+  taps: shared(touch ? 24 : 48),
+  /** how far from the light they reach, in heights of the picture */
+  span: shared(1),
+  /** how close around the sun or moon the sky gives shafts: higher is closer, and 1500 is about the sun or moon itself */
+  halo: shared(400),
   /** how much less they show over what is lit itself */
   shade: shared(0.7),
-  /** how close around the sun or moon the sky gives shafts: higher is closer, and 1500 is about the sun or moon itself */
-  halo: shared(1500),
-  /** how much further away than a point what is lit may be and still give shafts over it */
-  behind: shared(1.2),
-  /** how much the lit ground gives shafts, against what stands on it */
-  ground: shared(1),
-  /** in metres: what is nearer has less air in front of it to light */
-  near: shared(25),
   /** how bright, against the light itself, a point must be to count as lit when the shafts are laid over it */
   bright: shared(0.35),
+  /** in metres: what is nearer has less air in front of it to light */
+  near: shared(25),
   /** how much brighter the moon's shafts are than its light would give */
   moon: shared(2),
   /** how much more they are seen right against the light: higher is only then */
   forward: shared(3),
 };
 export const shaftKnobs = knobs(SHAFT, [
-  ['amount', 0, 4, 0.01],
-  ['taps', 2, 64, 1],
-  ['span', 0.05, 1.5, 0.01],
-  ['decay', 0.8, 1, 0.002],
+  ['amount', 0, 12, 0.05],
+  ['taps', 2, 96, 1],
+  ['span', 0.05, 2, 0.01],
+  ['halo', 10, 3000, 10],
   ['shade', 0, 1, 0.01],
   ['bright', 0, 2, 0.01],
   ['near', 1, 200, 1],
-  ['ground', 0, 1, 0.01],
-  ['behind', 1, 4, 0.01],
-  ['halo', 0, 5000, 10],
   ['moon', 0, 12, 0.1],
   ['forward', 0, 16, 0.25],
 ] as const);
-/** how strong they are now, where the light is in the picture, and from the world to the shadow map */
+/** how strong they are now, and where the light is in the picture */
 const shaftK = shared(0),
-  sunAt = shared(new T.Vector2()),
-  toMap = shared(new T.Matrix4()),
-  bias = shared(0),
-  none = new T.DepthTexture(1, 1);
-none.compareFunction = T.LessEqualCompare;
-/** the node that reads the shadow map, once it has been made, so it can be given the map that is drawn */
-let map: Bit | null = null;
+  sunAt = shared(new T.Vector2());
 const pShaft = pass(rH, (u) => {
-  // made anew each time the shader is
-  map = null;
-  const wide = vec2(vw.x.div(vw.y), 1),
-    to = sunAt.sub(u).toVar(),
-    long = length(to.mul(wide)).toVar(),
+  const to = sunAt.sub(u).toVar(),
+    long = length(to.mul(vec2(vw.x.div(vw.y), 1))),
     n = SHAFT.taps.max(1).toVar(),
-    // never further than `span` of the picture, so a light far outside it still gives shafts that are nearly straight
-    by = to
-      .mul(min(long, SHAFT.span).div(long.max(1e-4)))
-      .div(n)
-      .toVar(),
+    by = to.div(n).toVar(),
     q = u.add(by.mul(ign(screenCoordinate.xy))).toVar(),
-    here = lin(u).toVar(),
     eye = cm.element(3).xyz.toVar(),
     toward = normalize(U.sun).toVar(),
-    w = float(1).toVar(),
-    s = float(0).toVar(),
-    all = float(0).toVar();
+    s = float(0).toVar();
   Loop({ start: int(0), end: int(n), type: 'int', condition: '<' }, () => {
     const at = clamp(q, 0, 1).toVar(),
-      d = depthAt(at).toVar(),
-      p = cm.mul(vec4(vp(at), 1)).xyz.toVar(),
-      // the sky gives light only close around the sun or moon, not over every hill against it
-      sky = ss(0.99995, 0.99999, d).mul(pow(max(dot(normalize(p.sub(eye)), toward), 0), SHAFT.halo)),
-      m = toMap.mul(vec4(p, 1)).toVar(),
-      mq = vec2(m.x, m.y.oneMinus()).toVar(),
-      out = max(max(mq.x.sub(1), mq.x.negate()), max(mq.y.sub(1), mq.y.negate())).greaterThan(0);
-    map ??= texture(none, clamp(mq, 0, 1));
-    // the ground itself counts only as much as `ground`, so the shafts come from what stands on it
-    const land = ss(0.25, 0.6, p.y.sub(landAt(p.xz))).oneMinus(),
-      // what lies far behind this point lights air that this point hides: so a hill does not lay shafts over the valley
-      before = ss(here.mul(SHAFT.behind), here.mul(SHAFT.behind).add(here.mul(0.3)).add(2), lin(at)).oneMinus(),
-      lit = max(
-        select(out, float(0), map.compare(m.z.add(bias)))
-          .mul(mix(1, SHAFT.ground, land))
-          .mul(before),
-        sky,
-      ),
+      ray = normalize(cm.mul(vec4(vp(at), 1)).xyz.sub(eye)),
+      sky = ss(0.99995, 0.99999, depthAt(at)).mul(pow(max(dot(ray, toward), 0), SHAFT.halo)),
       inside = step(0, q.x).mul(step(q.x, 1)).mul(step(0, q.y)).mul(step(q.y, 1));
-    s.addAssign(lit.mul(inside).mul(w));
-    all.addAssign(w);
-    w.mulAssign(SHAFT.decay);
+    s.addAssign(sky.mul(inside));
     q.addAssign(by);
   });
-  return vec4(s.div(all), 0, 0, 1);
+  // weaker further from the light
+  const fall = max(long.div(SHAFT.span).oneMinus(), 0);
+  return vec4(s.div(n).mul(fall), 0, 0, 1);
 });
 
 /** The place at the middle of the nearest point. Depth is only known there, and this is worked out at half the size. */
@@ -632,12 +591,8 @@ export function draw(dt: number) {
     T.MathUtils.smoothstep(sn.y, -0.02, 0.08) *
     (1 + ((SHAFT.moon.value as number) - 1) * ng) *
     (1 - 0.5 * k);
-  const map0 = sun.shadow.map?.depthTexture;
-  if (map0) {
-    if (map) map.value = map0;
-    toMap.value.copy(sun.shadow.matrix);
-    bias.value = sun.shadow.bias;
-  } else shaftK.value = 0;
+  // and only while it is in the picture, or just outside
+  if (Math.max(Math.abs(ahead.x), Math.abs(ahead.y)) > 1.5) shaftK.value = 0;
   if (shaftK.value > 0.002) pShaft();
   else shaftK.value = 0;
   pAir();

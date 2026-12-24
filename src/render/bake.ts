@@ -74,6 +74,8 @@ export const bakeKnobs = (
   set(v: number) {
     BAKE[name].value = v;
     if (name === 'reach') aoChanged();
+    // the painted ground has it in its colours
+    else baked++;
   },
 }));
 
@@ -275,7 +277,8 @@ export function bakeAO(x: number, z: number) {
   if (turn < 0) {
     const far = Math.max(Math.abs(x - done.x - A / 2), Math.abs(z - done.y - A / 2)) > A / 4;
     if ((!dirty || performance.now() < due) && !far) return;
-    dirty = false;
+    // moving about while something still pops up is no reason to forget it
+    if (performance.now() >= due) dirty = false;
     turn = 0;
     next.set(Math.round((x - A / 2) / 4) * 4, Math.round((z - A / 2) / 4) * 4);
     corner.value.copy(next);

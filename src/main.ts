@@ -227,7 +227,7 @@ async function start() {
   const tune = () => {
     if (tuned || !/dev/.test(location.hash)) return;
     tuned = true;
-    devPanel({ AO: aoKnobs, Baked: bakeKnobs, Shafts: shaftKnobs });
+    devPanel({ AO: aoKnobs, Baked: bakeKnobs, 'Light shafts': shaftKnobs });
   };
   tune();
   addEventListener('hashchange', tune);

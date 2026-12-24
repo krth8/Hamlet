@@ -11,7 +11,8 @@ export interface Knob {
   set(v: number): void;
 }
 const KEY = 'lysningen-dev';
-const kept = (): Record<string, Record<string, number>> => {
+/** What was set by hand, each with the default it was set against. Older ones are the number alone. */
+const kept = (): Record<string, Record<string, number | [number, number]>> => {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? '{}');
   } catch {
@@ -27,7 +28,9 @@ export function devPanel(groups: Record<string, Knob[]>) {
     for (const k of knobs) {
       first[g]![k.name] = k.get();
       const v = saved[g]?.[k.name];
-      if (v !== undefined) k.set(v);
+      // a number set against an older default is dropped, so a new default is seen
+      if (typeof v === 'number') k.set(v);
+      else if (v && v[1] === k.get()) k.set(v[0]);
     }
   }
   const box = document.createElement('div');
@@ -53,7 +56,10 @@ export function devPanel(groups: Record<string, Knob[]>) {
   document.body.append(box);
   const store = () => {
     const all = kept();
-    for (const [g, knobs] of Object.entries(groups)) all[g] = Object.fromEntries(knobs.map((k) => [k.name, k.get()]));
+    for (const [g, knobs] of Object.entries(groups))
+      all[g] = Object.fromEntries(
+        knobs.filter((k) => k.get() !== first[g]![k.name]).map((k) => [k.name, [k.get(), first[g]![k.name]!]]),
+      );
     try {
       localStorage.setItem(KEY, JSON.stringify(all));
     } catch {

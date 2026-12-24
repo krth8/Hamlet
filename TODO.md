@@ -17,11 +17,10 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
   The map is 4096 on computers and 3072 on touch screens. Before, a square around the middle of the view, so what lay
   further off had none, and shadows came and went as it moved. Measure on the tablet how often it is drawn anew.
 - [ ] Glow is 9 passes that each cost about the same whatever their size: fewer levels.
-- [ ] Light in the air through the shadow map (`SHAFT` in `render/post.ts`, knobs at `#dev`): measure it on the tablet,
-  and settle how strong it is by default.
+- [ ] Shafts from the sun and moon (`SHAFT` in `render/post.ts`, knobs at `#dev`): measure them on the tablet (24 steps
+  at a quarter of the size), and settle how strong they are by default.
 - [ ] Baked AO (`render/bake.ts`, knobs at `#dev`) is in, on top of SSAO. Measure what a bake and the look-ups cost on
   the tablet, then decide whether SSAO goes on touch, and how strong each is by default.
-- [ ] Shafts lie in low air that is thick at evening: measure them on the tablet (12 steps at a quarter of the size).
 - [ ] The same measurement in the screensaver.
 - [ ] Lighter post effects on touch screens: occlusion, depth of field and glow together cost about 9 frames a second.
 - [ ] Measure again in landscape: the second run was in portrait, so the two are not quite alike.
