@@ -1,5 +1,5 @@
 import { rebuildGround } from './core/terrain';
-import { buildParts, plans, wooden } from './generators/build';
+import { buildParts, detailParts, plans, wooden } from './generators/build';
 import { st } from './core/village';
 import { unsettle } from './life/life';
 import { air } from './render/air';
@@ -47,4 +47,10 @@ export function rebuild() {
   run.shadow = Math.max(run.shadow, 0.1);
   aoChanged();
   run.cost = performance.now() - t0;
+}
+/** Only the detail of some buildings changed. Nobody and nothing else has to know. */
+export function redetail() {
+  detailParts();
+  uploadParts();
+  run.shadow = Math.max(run.shadow, 0.1);
 }

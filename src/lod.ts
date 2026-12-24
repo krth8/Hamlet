@@ -43,7 +43,7 @@ export function pickDetail(most = 3) {
     lod = Math.min(lod, h.most);
     if (lod === old) continue;
     lods.set(h.s, lod);
-    run.dirty = true;
+    run.detail = true;
     if (--most <= 0) return;
   }
 }

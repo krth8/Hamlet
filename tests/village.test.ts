@@ -11,7 +11,7 @@ import { wild } from '../src/core/wild';
 import type { House, Pt } from '../src/core/types';
 import { plan, onSide, offSide } from '../src/generators/plan';
 import { STYLES } from '../src/generators/style';
-import { buildParts, forgetChunks, lods } from '../src/generators/build';
+import { buildParts, detailParts, forgetChunks, lods } from '../src/generators/build';
 import { batches, partNames } from '../src/generators/parts';
 
 const build = () => {
@@ -396,6 +396,23 @@ describe('houses and what is around them', () => {
       }
     });
     lods.clear();
+  });
+  it('makes the same parts when only the detail changes', () => {
+    clearVillage();
+    demo();
+    build();
+    const near = snapshot();
+    const all = [...st.houses, ...st.walls, ...st.paths, ...st.yards, ...st.bridges];
+    all.forEach((f, i) => lods.set(f.s, i % 3 ? 1 : 0));
+    detailParts();
+    const far = snapshot();
+    expect(far).not.toEqual(near);
+    forgetChunks();
+    build();
+    expect(snapshot()).toEqual(far);
+    lods.clear();
+    detailParts();
+    expect(snapshot()).toEqual(near);
   });
   it('keeps the choices of a house while it is stretched', () => {
     const h = { ...cottage(X, Z), w: 6, d: 4, n: 2, k: 0 },

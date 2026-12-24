@@ -42,7 +42,7 @@ import { pickDetail } from './lod';
 import { keep } from './offline';
 import { farCrowns, swing } from './render/parts';
 import { explore } from './explore';
-import { rebuild } from './rebuild';
+import { rebuild, redetail } from './rebuild';
 import { readSave } from './save';
 import { pacer } from './core/pace';
 import { run, touch } from './state';
@@ -108,8 +108,11 @@ export function step(now: number) {
   frame++;
   tick(dt);
   if (run.dirty && (run.cost < 7 || frame % 2)) {
-    run.dirty = false;
+    run.dirty = run.detail = false;
     rebuild();
+  } else if (run.detail && !run.dirty) {
+    run.detail = false;
+    redetail();
   }
   lens.close += (closeUp() - lens.close) * Math.min(1, dt * 1.5);
   camera(dt, stepFilm(dt, busy() ? 0 : (performance.now() - touched) / 1000));

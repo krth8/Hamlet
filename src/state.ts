@@ -2,6 +2,8 @@
 export const run = {
   /** something changed and the village must be rebuilt this frame */
   dirty: true,
+  /** some buildings came nearer or went further away, and their parts must be made in another detail */
+  detail: false,
   /** seconds left of shadow-map refreshes */
   shadow: 9,
   /** 0: day, 1: evening, 2: night. Set in clock.ts. */

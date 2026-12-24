@@ -16,6 +16,8 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 - [x] Shadows cover what the camera sees, out to 60 m + 3 × its distance (at most 420), and fade at the edge of the map.
   The map is 4096 on computers and 3072 on touch screens. Before, a square around the middle of the view, so what lay
   further off had none, and shadows came and went as it moved. Measure on the tablet how often it is drawn anew.
+- [x] Buildings that only change their detail no longer build the whole village again (`detailParts`). With the camera
+  moving on a computer, the slowest 5 % of frames went from 38 ms of JavaScript to about 5. Measure on the tablet.
 - [ ] Glow is 9 passes that each cost about the same whatever their size: fewer levels.
 - [ ] Shafts from the sun and moon (`SHAFT` in `render/post.ts`, knobs at `#dev`): measure them on the tablet (24 steps
   at a quarter of the size), and settle how strong they are by default.

@@ -82,15 +82,22 @@ const along = (p: Pt[], step: number) => {
     h = (Math.imul(h, 31) + Math.round(samp(H, ...q) * 50) * 7 + Math.round(samp(W, ...q) * 50)) | 0;
   return h;
 };
+const ends = (l: number[]) => [Math.min(...l), Math.max(...l)] as const;
 /** All that a yard looks at: the ground, the paths and the houses along it, and all over it when it is grown on */
 function under(y: Yard) {
   let h = 7;
+  // only the houses that can be near it are asked, since there are many places to look at
+  const line = curve(y.p, 0.3),
+    p = grown(y) && outline(y),
+    all = p ? [...line, ...p] : line,
+    [x0, x1] = ends(all.map((q) => q[0])),
+    [z0, z1] = ends(all.map((q) => q[1])),
+    near = st.houses.filter((o) => {
+      const far = (o.r ?? Math.hypot(o.w, o.d) / 2) + 1;
+      return o.x > x0 - far && o.x < x1 + far && o.z > z0 - far && o.z < z1 + far;
+    });
   const look = (x: number, z: number) => {
-    const by = st.houses.some((o) => outside(o, x, z) < 0.12)
-      ? 1
-      : st.houses.some((o) => outside(o, x, z) < 0.5)
-        ? 2
-        : 3;
+    const by = near.some((o) => outside(o, x, z) < 0.12) ? 1 : near.some((o) => outside(o, x, z) < 0.5) ? 2 : 3;
     h =
       (Math.imul(h, 31) +
         Math.round(samp(H, x, z) * 50) * 7 +
@@ -99,8 +106,7 @@ function under(y: Yard) {
         by) |
       0;
   };
-  for (const q of curve(y.p, 0.3)) look(...q);
-  const p = grown(y) && outline(y);
+  for (const q of line) look(...q);
   if (!p) return h;
   const xs = p.map((q) => q[0]),
     zs = p.map((q) => q[1]);
@@ -137,13 +143,29 @@ export function wooden(s: Stroke, k = s.k) {
   }
   return style === 2;
 }
-/** Village data in, building parts out. */
-export function buildParts() {
+/** All chunks of the last build in their order. `lod` is asked anew when only the detail changed, and `sig` is the rest. */
+let steps: { key: string; lod: () => unknown; sig: string; fn: () => void }[] = [];
+function step(key: string, sig: string, fn: () => void, lod: () => unknown = () => '') {
+  steps.push({ key, lod, sig, fn });
+  chunk(key, lod() + ',' + sig, fn);
+}
+function begin() {
   next = new Map();
   for (const k of partNames) {
     batches[k].count = 0;
     changedFrom[k] = Infinity;
   }
+}
+/** Some came nearer or went further away, and nothing else has changed: the same parts again, in the detail they need */
+export function detailParts() {
+  begin();
+  for (const { key, lod, sig, fn } of steps) chunk(key, lod() + ',' + sig, fn);
+  cache = next;
+}
+/** Village data in, building parts out. */
+export function buildParts() {
+  steps = [];
+  begin();
   const clump = new Map<string, Tree[]>();
   for (const t of st.trees) {
     const k = 't' + Math.floor(t[0] / 6) + '_' + Math.floor(t[1] / 6);
@@ -166,13 +188,13 @@ export function buildParts() {
         (st.fun.some((f) => outside(plot(f), x, z) < -0.2) ? 'f' : '') +
         (pathAt(x, z) > 90 ? 'p;' : ';');
     }
-    chunk(k, g, () => trees(l));
+    step(k, g, () => trees(l));
   }
   {
     let g = '';
     for (const [x, z] of banks)
       g += x.toFixed(2) + Math.round(samp(H, x, z) * 50) + (st.houses.some((h) => outside(h, x, z) < 0.1) ? 'h' : ',');
-    chunk('banks', g, () => {
+    step('banks', g, () => {
       F.identity();
       setBorn();
       for (const [x, z, s, a] of banks) {
@@ -184,49 +206,59 @@ export function buildParts() {
   }
   const away = (s: number) => (lods.get(s) ?? 0) > 0;
   for (const b of st.bridges)
-    chunk('b' + b.s, [away(b.s), b.p, b.born, wooden(b), b.w, b.h].join() + '|' + along(b.p, 0.34), () =>
-      bridge(b.p, b.s, b.born, wooden(b), b.w, b.h, away(b.s)),
+    step(
+      'b' + b.s,
+      [b.p, b.born, wooden(b), b.w, b.h].join() + '|' + along(b.p, 0.34),
+      () => bridge(b.p, b.s, b.born, wooden(b), b.w, b.h, away(b.s)),
+      () => away(b.s),
     );
   for (const p of st.paths)
-    chunk(
+    step(
       'p' + p.s,
-      [away(p.s), p.p, p.born, p.k, wooden(p, p.b ?? 0), p.w, p.h, p.wide].join() + '|' + along(p.p, 0.3),
+      [p.p, p.born, p.k, wooden(p, p.b ?? 0), p.w, p.h, p.wide].join() + '|' + along(p.p, 0.3),
       () => {
         if (p.k !== 3) autoBridges(p, wooden(p, p.b ?? 0), away(p.s));
         path(p, away(p.s));
       },
+      () => away(p.s),
     );
   for (const l of st.lamps)
-    chunk('l' + l.s, [l.x, l.z, l.k, lampTurn(l), l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
-  for (const f of st.fun) chunk('u' + f.s, [f.x, f.z, f.a, f.k, f.g, f.born, groundUnder(f)].join(), () => fun(f));
+    step('l' + l.s, [l.x, l.z, l.k, lampTurn(l), l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
+  for (const f of st.fun) step('u' + f.s, [f.x, f.z, f.a, f.k, f.g, f.born, groundUnder(f)].join(), () => fun(f));
   plans.clear();
   const crossings = meetings();
   // houses from before, or put there by a scene
   for (const h of st.houses) h.t ??= suit(h);
   for (const h of st.houses) {
     const open = section.h === h,
-      lod = open ? 0 : (lods.get(h.s) ?? 0);
+      lod = () => (open ? 0 : (lods.get(h.s) ?? 0));
     const p = plan(h);
     plans.set(h.s, p);
-    const sig = [lod, h.x, h.z, h.a, h.born, h.y.toFixed(3), JSON.stringify(p), open && section.sides].join(),
+    const sig = [h.x, h.z, h.a, h.born, h.y.toFixed(3), JSON.stringify(p), open && section.sides].join(),
       room = [h.x, h.z, h.a, h.y.toFixed(3), JSON.stringify(p), section.front, section.since].join(),
-      make = () => (h.r ? tower(h, p, lod) : p.use === KEEP ? keep(h, p, lod) : house(h, p, lod));
-    chunk('h' + h.s, sig, open ? () => carve(h, p, make) : make);
-    if (open) chunk('inside', room, () => interior(h, p));
+      make = () => (h.r ? tower(h, p, lod()) : p.use === KEEP ? keep(h, p, lod()) : house(h, p, lod()));
+    step('h' + h.s, sig, open ? () => carve(h, p, make) : make, lod);
+    if (open) step('inside', room, () => interior(h, p));
   }
   for (const y of st.yards) {
     const style = y.k ? 0 : styleBy(y, 14);
-    chunk('y' + y.s, [away(y.s), y.p, y.k, y.born, style, under(y), gateOf(y)].join(), () => yard(y, style, away(y.s)));
+    step(
+      'y' + y.s,
+      [y.p, y.k, y.born, style, under(y), gateOf(y)].join(),
+      () => yard(y, style, away(y.s)),
+      () => away(y.s),
+    );
   }
   const forts = st.walls.filter((w) => w.p.length > 1).map(fort);
   for (const f of forts) {
-    const lod = lods.get(f.wall.s) ?? 0,
+    const lod = () => lods.get(f.wall.s) ?? 0,
       // log houses have no stone to lend
       style = f.wood ? 2 : styleBy(f.wall, 10) === 0 ? 0 : 1;
-    chunk(
+    step(
       'w' + f.wall.s,
-      [lod, style, f.wall.born, JSON.stringify([f.corners, f.sides])].join() + '|' + along(f.p, 0.8),
-      () => fortify(f, style, lod),
+      [style, f.wall.born, JSON.stringify([f.corners, f.sides])].join() + '|' + along(f.p, 0.8),
+      () => fortify(f, style, lod()),
+      lod,
     );
   }
   const place = survey(
@@ -247,7 +279,7 @@ export function buildParts() {
     else cells.set(k, [t]);
   }
   for (const [k, l] of cells)
-    chunk(k, l.map((t) => [...Object.values(t), Math.round(samp(H, t.x, t.z) * 50)].join()).join(';'), () =>
+    step(k, l.map((t) => [...Object.values(t), Math.round(samp(H, t.x, t.z) * 50)].join()).join(';'), () =>
       l.forEach(thing),
     );
   cache = next;
