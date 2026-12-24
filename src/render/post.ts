@@ -172,6 +172,8 @@ export const SHAFT = {
   decay: shared(0.96),
   /** how much less they show over what is lit itself */
   shade: shared(0.7),
+  /** how close around the sun or moon the sky gives shafts: higher is closer */
+  halo: shared(12),
   /** how much further away than a point what is lit may be and still give shafts over it */
   behind: shared(1.2),
   /** how much the lit ground gives shafts, against what stands on it */
@@ -195,6 +197,7 @@ export const shaftKnobs = knobs(SHAFT, [
   ['near', 1, 200, 1],
   ['ground', 0, 1, 0.01],
   ['behind', 1, 4, 0.01],
+  ['halo', 0, 64, 0.5],
   ['moon', 0, 12, 0.1],
   ['forward', 0, 16, 0.25],
 ] as const);
@@ -221,14 +224,17 @@ const pShaft = pass(rH, (u) => {
       .toVar(),
     q = u.add(by.mul(ign(screenCoordinate.xy))).toVar(),
     here = lin(u).toVar(),
+    eye = cm.element(3).xyz.toVar(),
+    toward = normalize(U.sun).toVar(),
     w = float(1).toVar(),
     s = float(0).toVar(),
     all = float(0).toVar();
   Loop({ start: int(0), end: int(n), type: 'int', condition: '<' }, () => {
     const at = clamp(q, 0, 1).toVar(),
       d = depthAt(at).toVar(),
-      sky = ss(0.99995, 0.99999, d),
       p = cm.mul(vec4(vp(at), 1)).xyz.toVar(),
+      // the sky gives light only close around the sun or moon, not over every hill against it
+      sky = ss(0.99995, 0.99999, d).mul(pow(max(dot(normalize(p.sub(eye)), toward), 0), SHAFT.halo)),
       m = toMap.mul(vec4(p, 1)).toVar(),
       mq = vec2(m.x, m.y.oneMinus()).toVar(),
       out = max(max(mq.x.sub(1), mq.x.negate()), max(mq.y.sub(1), mq.y.negate())).greaterThan(0);
