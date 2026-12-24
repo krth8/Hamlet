@@ -19,6 +19,8 @@ import { stepSection } from './render/section';
 import { detailGround, keepGround } from './render/ground';
 import { closeUp, filmNow, filming, startFilm, stepFilm } from './film/film';
 import { FX, PH, PW, aoKnobs, draw, opening as lens, paintGrass, shaftKnobs } from './render/post';
+// one file is all there is when built, so this cannot be loaded later
+import { devPanel } from './ui/dev';
 import { fallout } from './render/air';
 import { chartSnow } from './render/snow';
 import {
@@ -222,7 +224,7 @@ async function start() {
   const tune = () => {
     if (tuned || !/dev/.test(location.hash)) return;
     tuned = true;
-    void import('./ui/dev').then(({ devPanel }) => devPanel({ AO: aoKnobs, Shafts: shaftKnobs }));
+    devPanel({ AO: aoKnobs, Shafts: shaftKnobs });
   };
   tune();
   addEventListener('hashchange', tune);
