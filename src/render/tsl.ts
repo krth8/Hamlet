@@ -32,6 +32,7 @@ export const {
   floor,
   fract,
   fwidth,
+  mrt,
   instanceIndex,
   int,
   ivec2,

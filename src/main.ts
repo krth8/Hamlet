@@ -16,7 +16,7 @@ import { drawCreatures } from './render/creatures';
 import { beings, stepLife } from './life/life';
 import { stepSound } from './sound';
 import { stepSection } from './render/section';
-import { detailGround } from './render/ground';
+import { detailGround, keepGround } from './render/ground';
 import { closeUp, filmNow, filming, startFilm, stepFilm } from './film/film';
 import { FX, PH, PW, draw, opening as lens, paintGrass } from './render/post';
 import { fallout } from './render/air';
@@ -116,6 +116,7 @@ export function step(now: number) {
     growGrass();
     growFlora();
   }
+  keepGround();
   thin(cs.d);
   showFlora(cs.d);
   haze(cs.d);

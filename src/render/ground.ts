@@ -1,15 +1,17 @@
 import * as T from 'three/webgpu';
-import { C, CELLS, H, N, S, SIDE, TILE, TILES, mask, middle, opened } from '../core/grid';
+import { C, CELLS, H, N, S, SIDE, TILE, TILES, mask, middle, opened, version } from '../core/grid';
+import { strips, wrap } from '../core/strips';
 import { touch } from '../state';
 import { sendTile } from './fields';
-import { askew, cob, drop, drops, fb, grassC, h21, mAt, node, painted, run, vn } from './glsl';
+import { askew, cob, drop, drops, fb, grassC, h21, hAt, mAt, node, painted, run, vn } from './glsl';
 import { grain } from './grain';
 import { wither } from './fall';
 import { gloss, own, patch, shine, tilt } from './patch';
-import { SNOW, bare } from './snow';
-import { U, cam, scene } from './stage';
+import { SNOW, bare, charted } from './snow';
+import { R3, U, cam, scene } from './stage';
 import {
   type Bit,
+  Fn,
   If,
   abs,
   cameraViewMatrix,
@@ -18,9 +20,11 @@ import {
   float,
   floor,
   fract,
+  fwidth,
   length,
   max,
   mix,
+  mrt,
   normalGeometry,
   normalLocal,
   normalViewGeometry,
@@ -29,11 +33,14 @@ import {
   positionGeometry,
   positionWorld,
   property,
+  screenUV,
   select,
+  shared,
   sin,
   sqrt,
   ss,
   step,
+  texture,
   uniform,
   varying,
   vec2,
@@ -58,6 +65,39 @@ function raised() {
 const many = (x: Bit, k: number): Bit => fract(x.mul(k));
 
 /**
+ * The land around the camera is painted into four pictures that wrap around, so that each frame only looks it up. As
+ * the camera goes only the strips that come into view are painted, a share each frame, and what is not painted yet, or
+ * has just been changed, works itself out as before. On a tablet that took a fifth of the time of a frame.
+ */
+const PAINT = !(import.meta.env.DEV && localStorage.getItem('probe-paint') === '0'),
+  PR = touch ? 1536 : 2048,
+  TX = TILE / PR,
+  sheet = new T.RenderTarget(PR, PR, { depthBuffer: false, count: 4 }),
+  /** The corner of the land in the pictures, counted in their pixels */
+  corner = shared(new T.Vector2(1e6, 1e6)),
+  /** Where they may be looked up, and four places where they are not right */
+  inside = shared(new T.Vector4(1e9, 1e9, -1e9, -1e9)),
+  wrong = [0, 1, 2, 3].map(() => shared(new T.Vector4(1e9, 1e9, 1e9, 1e9))),
+  plan = strips(PR, Math.round((PR * PR) / 10)),
+  bodies: { body: (at: Bit, n: Bit, smooth?: boolean) => Body; dome: Bit }[] = [];
+sheet.textures.forEach((t, i) => {
+  t.name = ['output', 'look', 'glint', 'wet'][i]!;
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+});
+interface Body {
+  col: Bit;
+  /** How each paving stone lies, and the grass is combed */
+  lie: Bit;
+  bald: Bit;
+  stone: Bit;
+  /** The colour as if there were no puddles, which have rain falling in them and the sky in them */
+  dry: Bit;
+  puddle: Bit;
+  /** How much darker it is at the end, by wear and under water */
+  dark: Bit;
+}
+
+/**
  * One painted ground for all land. `start` reads paths and wear from the village, `wild` works out its colours per pixel
  * and `far` per corner, which is enough at a distance.
  */
@@ -65,10 +105,10 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
   const dome: Bit = property('vec3', 'dome'),
     start = kind === 'start';
   const plain = (p: Bit) => vec4(sqrt(grassC(p)), fb(p.mul(1.3)));
-  const color = () => {
-    const at = positionWorld,
-      p = at.xz.toVar(),
-      n = normalize(start ? normalWorldGeometry : varying(normalGeometry)).toVar(),
+  /** Everything about the ground at a place: its colour, and how it glints and how far that is tilted */
+  const body = (at: Bit, n0: Bit, smooth = false): Body => {
+    const p = at.xz.toVar(),
+      n = normalize(n0).toVar(),
       m = (start ? mAt(p) : vec4(0)).toVar(),
       bk = vec4(0).toVar();
     if (start) {
@@ -84,7 +124,7 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
       up = at.y,
       // twice, turned and at sizes that do not fit together, so that it never seems to repeat
       close =
-        kind === 'far'
+        kind === 'far' || smooth
           ? vec4(0)
           : grain(p.mul(0.41))
               .add(grain(vec2(p.x.mul(0.6).sub(p.y.mul(0.8)), p.x.mul(0.8).add(p.y.mul(0.6))).mul(0.173)).mul(0.75))
@@ -245,10 +285,12 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
     });
     // rain: everything is darker, bare earth most of all, and puddles stand where it is level
     const damp = float(0).toVar(),
-      puddle = float(0).toVar();
+      puddle = float(0).toVar(),
+      dry = col.toVar();
     If(U.wet.greaterThan(0), () => {
       damp.assign(U.wet.mul(bare(at)));
       col.mulAssign(mix(1, mix(0.8, 0.62, bald), damp));
+      dry.assign(col);
       if (start)
         If(max(pa, mud).greaterThan(0.1), () => {
           puddle.assign(
@@ -274,8 +316,12 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
           dome.mulAssign(puddle.oneMinus());
         });
     });
-    col.mulAssign(m.g.mul(-0.45).add(1));
-    col.mulAssign(mix(1, 0.45, ss(0, -1.6, up)));
+    const dark = m.g
+      .mul(-0.45)
+      .add(1)
+      .mul(mix(1, 0.45, ss(0, -1.6, up)))
+      .toVar();
+    col.mulAssign(dark);
     // grass has a faint sheen. Wet sand, banks and rock glisten, each paving stone lies at its own angle, and snow glitters.
     const wet = max(ss(0.42, 0.12, up.add(wob.mul(0.3))), ss(0.6, 0.95, m.b).mul(0.8))
         .mul(step(-0.05, up))
@@ -324,9 +370,66 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
         .mul(mix(0.22, 0.1, wet))
         .add(vec2(many(cb.y, 37), many(cb.y, 61)).sub(0.5).mul(stone).mul(0.3))
         .toVar();
+    return { col, lie, bald, stone, dry: dry.mul(dark), puddle, dark };
+  };
+  const live = () => {
+    const { col, lie } = body(positionWorld, start ? normalWorldGeometry : varying(normalGeometry));
     tilt.assign(cameraViewMatrix.mul(vec4(lie.x, 0, lie.y, 0)).xyz);
     return col;
   };
+  if (start) bodies.push({ body, dome });
+  const color = !(start && PAINT)
+    ? live
+    : () => {
+        const w = positionWorld.xz.toVar(),
+          foot = max(fwidth(w.x), fwidth(w.y)).toVar(),
+          out = vec3(0).toVar(),
+          within = (r: Bit) =>
+            w.x.greaterThan(r.x).and(w.y.greaterThan(r.y)).and(w.x.lessThan(r.z)).and(w.y.lessThan(r.w)),
+          ok = within(inside).toVar();
+        for (const r of wrong) ok.assign(ok.and(within(r).not()));
+        // up close the joints between paving stones are finer than the painting
+        If(foot.lessThan(TX * 1.2), () => ok.assign(ok.and(mAt(w).r.lessThan(0.1))));
+        If(ok, () => {
+          const u = w.div(TILE),
+            [a, b, c, d] = sheet.textures.map((t) => texture(t, u).level(0).toVar()) as [Bit, Bit, Bit, Bit];
+          // the strokes of the grain are finer than the painting, so they are laid on here
+          const close = grain(w.mul(0.41))
+              .add(grain(vec2(w.x.mul(0.6).sub(w.y.mul(0.8)), w.x.mul(0.8).add(w.y.mul(0.6))).mul(0.173)).mul(0.75))
+              .toVar(),
+            bald = c.b,
+            grassy = bald.oneMinus(),
+            rough = close.xy.mul(mix(0.85, 0.45, bald)).mul(c.a.mul(-0.6).add(1));
+          out.assign(
+            a.rgb
+              .mul(a.rgb)
+              .mul(1.6)
+              .mul(mix(1, close.z.mul(0.72).add(close.w.mul(0.1)).add(1.04).max(0.35).div(1.04), grassy))
+              .mul(mix(1, close.z.mul(-0.6).add(close.w.mul(0.3)).add(1), bald)),
+          );
+          // puddles have the sky in them as it is now, and rings where the rain falls
+          If(d.r.greaterThan(0.004), () => {
+            const above = mix(U.hor, U.top, 0.45);
+            out.assign(
+              mix(
+                out,
+                out.mul(0.24).add(above.mul(d.g).mul(drops(w.mul(3.4)).mul(U.rain).mul(0.45).add(0.48))),
+                d.r.mul(0.9),
+              ),
+            );
+          });
+          gloss.assign(a.a.mul(2).mul(mix(1, close.z.mul(U.night.mul(-1.2).add(1.6)).add(1).max(0.2), grassy)));
+          dome.assign(
+            vec3(b.r.sub(0.5).mul(4), 0, b.g.sub(0.5).mul(4)).add(
+              vec3(rough.x, 0, rough.y).mul(U.night.mul(-0.6).add(1)),
+            ),
+          );
+          tilt.assign(cameraViewMatrix.mul(vec4(b.b.sub(0.5), 0, b.a.sub(0.5), 0)).xyz);
+          shine.assign(c.r.mul(100));
+          own.assign(c.g);
+        }).Else(() => out.assign(live()));
+        return out;
+      };
   return patch({
     snow: false,
     gloss: [0.05, 10],
@@ -338,7 +441,90 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
 }
 const L = CELLS + 1,
   material = groundMaterial('start'),
-  SKIRT = 1.5;
+  /** Paints all four pictures at once, each pixel with the place it has nearest the camera */
+  paint = (() => {
+    const m = new T.NodeMaterial(),
+      look = property('vec4', 'sheetLook'),
+      glint = property('vec4', 'sheetGlint'),
+      wet = property('vec4', 'sheetWet');
+    Object.assign(m, { depthTest: false, depthWrite: false, fog: false, lights: false });
+    const first = Fn(() => {
+      const c = floor(screenUV.mul(PR)),
+        p = corner
+          .add(floor(fract(c.sub(corner).add(0.5).div(PR)).mul(PR)))
+          .add(0.5)
+          .mul(TX)
+          .toVar(),
+        h = (x: number, z: number) => hAt(p.add(vec2(x, z))),
+        n = vec3(h(-C, 0).sub(h(C, 0)), 2 * C, h(0, -C).sub(h(0, C))),
+        { body, dome } = bodies[0]!,
+        o = body(vec3(p.x, hAt(p), p.y), n, true);
+      look.assign(vec4(dome.x.div(4).add(0.5), dome.z.div(4).add(0.5), o.lie.add(0.5)));
+      glint.assign(vec4(shine.div(100), own, o.bald, o.stone));
+      wet.assign(vec4(o.puddle, o.dark, 0, 1));
+      return vec4(sqrt(clamp(o.dry.div(1.6), 0, 1)), clamp(gloss.div(2), 0, 1));
+    })();
+    m.fragmentNode = mrt({ output: first, look, glint, wet });
+    return new T.QuadMesh(m);
+  })();
+const seen = new Uint32Array(TILES);
+let frame = 0,
+  weather = '',
+  ready = false;
+/** Paint what came into view, what was changed a while ago, or all of it slowly when the season or weather has moved on */
+export function keepGround() {
+  if (!PAINT) return;
+  const g = U.gc.value;
+  if (g.x > 1e5) return;
+  frame++;
+  plan.move(Math.round((g.x - TILE / 2) / TX), Math.round((g.y - TILE / 2) / TX));
+  const win = plan.window!;
+  corner.value.set(win[0], win[1]);
+  inside.value.set((win[0] + 1) * TX, (win[1] + 1) * TX, (win[2] - 1) * TX, (win[3] - 1) * TX);
+  for (let t = 0; t < TILES; t++) {
+    if (version[t] === seen[t]) continue;
+    seen[t] = version[t]!;
+    if (!ready) continue;
+    // a path drawn is still being drawn, so it waits until it stays as it is
+    const [x, z] = middle(t),
+      e = TILE / 2 + 1;
+    plan.changed(
+      [Math.floor((x - e) / TX), Math.floor((z - e) / TX), Math.ceil((x + e) / TX), Math.ceil((z + e) / TX)],
+      frame,
+      12,
+      t,
+    );
+  }
+  ready = true;
+  const r = (x: number) => Math.round(x * 50),
+    now = [r(U.fall.value), r(U.snow.value), r(U.wet.value), U.wet.value ? r(U.night.value) : 0, charted].join();
+  if (now !== weather) {
+    if (weather) plan.refresh();
+    weather = now;
+  }
+  const work = plan.take(frame);
+  if (work.length) {
+    const was = R3.getRenderTarget(),
+      clear = R3.autoClear;
+    R3.autoClear = false;
+    sheet.scissorTest = true;
+    R3.setRenderTarget(sheet);
+    for (const w of work)
+      for (const [x, y, wide, high] of wrap(w, PR)) {
+        sheet.scissor.set(x, y, wide, high);
+        paint.render(R3);
+      }
+    R3.autoClear = clear;
+    R3.setRenderTarget(was);
+  }
+  const bad = plan.stale(wrong.length);
+  wrong.forEach((u, i) => {
+    const b = bad[i];
+    if (b) u.value.set((b[0] - 1) * TX, (b[1] - 1) * TX, (b[2] + 1) * TX, (b[3] + 1) * TX);
+    else u.value.set(1e9, 1e9, 1e9, 1e9);
+  });
+}
+const SKIRT = 1.5;
 /** Triangles of a tile using every `step`-th corner. Skirts at the edges hide gaps between tiles of different detail. */
 const indices = new Map<number, T.BufferAttribute>();
 function index(step: number) {

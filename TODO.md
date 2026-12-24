@@ -8,6 +8,10 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 - [x] Measure the installed web app with a full village (31 houses, 34 lamps), 15 minutes over USB.
 - [x] Turn off one thing at a time and see what each costs.
 - [x] Lower resolution floor on touch screens, 0.85 to 0.7 (`adapt` in `src/main.ts`).
+- [x] The ground near the camera painted into pictures that wrap, a strip at a time (`src/render/ground.ts`,
+  `src/core/strips.ts`). With an empty scene the ground was 5 of 24 ms a frame on the tablet.
+- [ ] Measure the painted ground on the tablet: `probe-paint` = `0` in localStorage turns it off in dev.
+- [ ] Glow is 9 passes that each cost about the same whatever their size: fewer levels.
 - [ ] The same measurement in the screensaver.
 - [ ] Lighter post effects on touch screens: occlusion, depth of field and glow together cost about 9 frames a second.
 - [ ] Measure again in landscape: the second run was in portrait, so the two are not quite alike.

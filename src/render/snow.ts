@@ -28,6 +28,8 @@ export const bare = (p: Bit): Bit =>
       .r.sub(p.y),
   );
 
+/** Counts the times the map was made anew */
+export let charted = 0;
 let stale = true,
   work: { x: number; z: number; steps: ReturnType<typeof charting> } | null = null;
 /** Something was built */
@@ -51,4 +53,5 @@ export function chartSnow(x: number, z: number) {
   work = null;
   for (let i = 0; i < tops.length; i++) data[i] = T.DataUtils.toHalfFloat(tops[i]!);
   map.needsUpdate = true;
+  charted++;
 }
