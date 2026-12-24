@@ -21,7 +21,7 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
   and settle how strong it is by default.
 - [ ] Baked AO (`render/bake.ts`, knobs at `#dev`) is in, on top of SSAO. Measure what a bake and the look-ups cost on
   the tablet, then decide whether SSAO goes on touch, and how strong each is by default.
-- [ ] Light in the air shows little: make the shafts stand out more, not only as haze.
+- [ ] Shafts lie in low air that is thick at evening: measure them on the tablet (12 steps at a quarter of the size).
 - [ ] The same measurement in the screensaver.
 - [ ] Lighter post effects on touch screens: occlusion, depth of field and glow together cost about 9 frames a second.
 - [ ] Measure again in landscape: the second run was in portrait, so the two are not quite alike.
