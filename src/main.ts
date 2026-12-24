@@ -21,6 +21,7 @@ import { closeUp, filmNow, filming, startFilm, stepFilm } from './film/film';
 import { FX, PH, PW, aoKnobs, draw, opening as lens, paintGrass, shaftKnobs } from './render/post';
 // one file is all there is when built, so this cannot be loaded later
 import { devPanel } from './ui/dev';
+import { bakeAO, bakeKnobs } from './render/bake';
 import { fallout } from './render/air';
 import { chartSnow } from './render/snow';
 import {
@@ -168,6 +169,8 @@ export function step(now: number) {
   placeSign();
   pick();
   draw(dt);
+  // after the frame, so the sun's own copies are picked again before its shadows are drawn
+  bakeAO(cs.x, cs.z);
 }
 
 const loading = document.getElementById('load')!,
@@ -224,7 +227,7 @@ async function start() {
   const tune = () => {
     if (tuned || !/dev/.test(location.hash)) return;
     tuned = true;
-    devPanel({ AO: aoKnobs, Shafts: shaftKnobs });
+    devPanel({ AO: aoKnobs, Baked: bakeKnobs, Shafts: shaftKnobs });
   };
   tune();
   addEventListener('hashchange', tune);

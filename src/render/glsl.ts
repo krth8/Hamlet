@@ -162,6 +162,8 @@ export const wAt = (w: Bit): Bit => {
     from = i.add(vec2(0, o.mul(NEAR * 2 + 1))).toVar();
   return four((x, y) => textureLoad(U.W, ivec2(from.add(vec2(x, y)))).r, u.sub(i).toVar());
 };
+/** Height of the ground anywhere: fine where it is open, coarse beyond */
+export const landAt = (w: Bit): Bit => select(open(w), hAt(w), wAt(w));
 /** Wear of the ground: path, shade, mud and how far a house is */
 export const mAt = (w: Bit): Bit => {
   const t = clamp(tileAt(w), 0, SIDE - 1).toVar();

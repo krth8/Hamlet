@@ -19,8 +19,9 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 - [ ] Glow is 9 passes that each cost about the same whatever their size: fewer levels.
 - [ ] Light in the air through the shadow map (`SHAFT` in `render/post.ts`, knobs at `#dev`): measure it on the tablet,
   and settle how strong it is by default.
-- [ ] Baked AO: worked out once for each shape when it is made, and where things stand on the painted ground. Then maybe
-  no SSAO on touch.
+- [ ] Baked AO (`render/bake.ts`, knobs at `#dev`) is in, on top of SSAO. Measure what a bake and the look-ups cost on
+  the tablet, then decide whether SSAO goes on touch, and how strong each is by default.
+- [ ] Light in the air shows little: make the shafts stand out more, not only as haze.
 - [ ] The same measurement in the screensaver.
 - [ ] Lighter post effects on touch screens: occlusion, depth of field and glow together cost about 9 frames a second.
 - [ ] Measure again in landscape: the second run was in portrait, so the two are not quite alike.

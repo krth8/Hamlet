@@ -117,6 +117,19 @@ export function pick() {
   if (list.length) R3.compute(list);
 }
 
+/**
+ * Let the sun's copies be the ones some other camera sees, to draw what is there from where it looks. They are picked
+ * for the sun again before its shadows are next drawn.
+ */
+export function pickFor(c: T.Camera) {
+  if (!gpu) return;
+  c.updateMatrixWorld();
+  sunny.look(c, 0);
+  const list: Bit[] = [(clears.sun ??= clear(tasks.sun.flatMap((t) => t.orders)))];
+  for (const t of tasks.sun) if (t.on()) list.push(...[t.run].flat());
+  R3.compute(list);
+}
+
 export interface HerdLook {
   material: T.Material;
   /** the shape up close, and the one from `far` metres away */
