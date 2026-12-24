@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { TILE, groundAt } from '../core/grid';
+import { TILE } from '../core/grid';
 import { touch } from '../state';
 import { askew, fb, grassC, vn } from './glsl';
 import { R3, U, balance, cam, redrawShadows, scene, sun } from './stage';
@@ -157,87 +157,83 @@ export const aoKnobs = [
 ];
 
 /**
- * Light in the air: sunlit or moonlit where the light reaches, dark in the shade of trees, roofs and hills. Each point
- * looks back along its line of sight through the shadow map. The air dims what is behind it and gives back the light it
- * catches, so the shade in it stands out as dark shafts. Thicker when the sun or moon is low.
+ * Shafts of light against the sun or moon. Where the light falls in the picture, found through the shadow map, and the
+ * sky are drawn out in streaks towards where the light is, even when that is outside the picture, so what stands in the
+ * light cuts dark ones between them. Lamps and windows give none. Worked out at a quarter of the size, and the steps are
+ * jittered so they blur into one.
  */
 export const SHAFT = {
-  /** how bright the light in the air is */
-  amount: shared(1.4),
-  taps: shared(touch ? 12 : 32),
-  /** how far through the air it looks, in metres */
-  reach: shared(140),
-  /** how thick the air is by day, per metre, down by the ground */
-  density: shared(0.008),
-  /** how high the thick air lies: it is half as thick this many metres up, and so on */
-  low: shared(3),
-  /** how much thicker when the sun is low */
-  evening: shared(4),
+  /** how bright the shafts are */
+  amount: shared(0.5),
+  taps: shared(touch ? 16 : 32),
+  /** how far towards the light each point looks, as a share of the picture */
+  span: shared(0.5),
+  /** how much each step further on counts less */
+  decay: shared(0.96),
+  /** how much less they show over what is lit itself */
+  shade: shared(0.7),
+  /** in metres: what is nearer has less air in front of it to light */
+  near: shared(25),
+  /** how bright, against the light itself, a point must be to count as lit when the shafts are laid over it */
+  bright: shared(0.35),
   /** how much brighter the moon's shafts are than its light would give */
-  moon: shared(2),
-  /** how much the air dims what is behind it */
-  dim: shared(0.8),
-  /** how much more is seen looking towards the light: higher is a narrower glow around it */
+  moon: shared(3),
+  /** how much more they are seen right against the light: higher is only then */
   forward: shared(3),
-  /** how much is seen looking away from it */
-  around: shared(0.15),
 };
 export const shaftKnobs = knobs(SHAFT, [
-  ['amount', 0, 6, 0.05],
+  ['amount', 0, 4, 0.01],
   ['taps', 2, 64, 1],
-  ['reach', 10, 600, 5],
-  ['density', 0, 0.1, 0.001],
-  ['low', 0.5, 40, 0.5],
-  ['evening', 0, 12, 0.1],
+  ['span', 0.05, 1.5, 0.01],
+  ['decay', 0.8, 1, 0.002],
+  ['shade', 0, 1, 0.01],
+  ['bright', 0, 2, 0.01],
+  ['near', 1, 200, 1],
   ['moon', 0, 12, 0.1],
-  ['dim', 0, 1, 0.01],
-  ['forward', 0, 32, 0.5],
-  ['around', 0, 1, 0.01],
+  ['forward', 0, 16, 0.25],
 ] as const);
+/** how strong they are now, where the light is in the picture, and from the world to the shadow map */
 const shaftK = shared(0),
-  /** how thick the air is now, per metre, and how high the ground is that it lies on */
-  thick = shared(0),
-  floorY = shared(0),
-  /** from the world to the shadow map */
+  sunAt = shared(new T.Vector2()),
   toMap = shared(new T.Matrix4()),
   bias = shared(0),
   none = new T.DepthTexture(1, 1);
 none.compareFunction = T.LessEqualCompare;
 /** the node that reads the shadow map, once it has been made, so it can be given the map that is drawn */
 let map: Bit | null = null;
-/** light the air gives towards the camera, and how much of what lies behind it still comes through */
 const pShaft = pass(rH, (u) => {
   // made anew each time the shader is
   map = null;
-  const o = cm.element(3).xyz.toVar(),
-    w = cm.mul(vec4(vp(u), 1)).xyz.toVar(),
-    ray = normalize(w.sub(o)).toVar(),
+  const wide = vec2(vw.x.div(vw.y), 1),
+    to = sunAt.sub(u).toVar(),
+    long = length(to.mul(wide)).toVar(),
     n = SHAFT.taps.max(1).toVar(),
-    long = min(length(w.sub(o)), SHAFT.reach).toVar(),
-    by = long.div(n).toVar(),
-    t = by.mul(ign(screenCoordinate.xy)).toVar(),
-    give = float(0).toVar(),
-    deep = float(0).toVar(),
-    fall = float(Math.LN2).div(SHAFT.low).toVar();
+    // never further than `span` of the picture, so a light far outside it still gives shafts that are nearly straight
+    by = to
+      .mul(min(long, SHAFT.span).div(long.max(1e-4)))
+      .div(n)
+      .toVar(),
+    q = u.add(by.mul(ign(screenCoordinate.xy))).toVar(),
+    w = float(1).toVar(),
+    s = float(0).toVar(),
+    all = float(0).toVar();
   Loop({ start: int(0), end: int(n), type: 'int', condition: '<' }, () => {
-    const p = o.add(ray.mul(t)).toVar(),
-      s = toMap.mul(vec4(p, 1)).toVar(),
-      q = vec2(s.x, s.y.oneMinus()).toVar(),
-      out = max(max(q.x.sub(1), q.x.negate()), max(q.y.sub(1), q.y.negate())).greaterThan(0);
-    map ??= texture(none, clamp(q, 0, 1));
-    const lit = select(out, float(1), map.compare(s.z.add(bias)));
-    const k = thick
-      .mul(exp(max(p.y.sub(floorY), 0).mul(fall).negate()))
-      .mul(by)
-      .toVar();
-    give.addAssign(lit.mul(k).mul(exp(deep.negate())));
-    deep.addAssign(k);
-    t.addAssign(by);
+    const at = clamp(q, 0, 1).toVar(),
+      d = depthAt(at).toVar(),
+      sky = ss(0.99995, 0.99999, d),
+      p = cm.mul(vec4(vp(at), 1)).xyz,
+      m = toMap.mul(vec4(p, 1)).toVar(),
+      mq = vec2(m.x, m.y.oneMinus()).toVar(),
+      out = max(max(mq.x.sub(1), mq.x.negate()), max(mq.y.sub(1), mq.y.negate())).greaterThan(0);
+    map ??= texture(none, clamp(mq, 0, 1));
+    const lit = max(select(out, float(0), map.compare(m.z.add(bias))), sky),
+      inside = step(0, q.x).mul(step(q.x, 1)).mul(step(0, q.y)).mul(step(q.y, 1));
+    s.addAssign(lit.mul(inside).mul(w));
+    all.addAssign(w);
+    w.mulAssign(SHAFT.decay);
+    q.addAssign(by);
   });
-  const toward = max(dot(ray, U.sun), 0),
-    phase = mix(SHAFT.around, 1, pow(toward, SHAFT.forward));
-  // only against the light: what is seen away from it is neither lit nor dimmed
-  return vec4(give.mul(phase), mix(1, exp(deep.negate()), phase), 0, 1);
+  return vec4(s.div(all), 0, 0, 1);
 });
 
 /** The place at the middle of the nearest point. Depth is only known there, and this is worked out at half the size. */
@@ -395,16 +391,20 @@ const pAir = pass(rC, (u) => {
     c.assign(c.mul(left).add(veil.mul(left.oneMinus())));
     c.assign(mix(c, hor.mul(1.05).add(sunC.mul(pow(sn, 5).mul(0.5).add(0.06))), min(0.8, exp(m.negate()).oneMinus())));
   });
-  // light through the air towards the camera, over all of it, a little blurred
+  // shafts against the light, over all of it, a little blurred
   If(shaftK.greaterThan(0), () => {
-    const h = px.mul(touch ? 2 : 1),
+    const h = px.mul(2),
       air = see(rH, u.add(h))
-        .rg.add(see(rH, u.sub(h)).rg)
-        .add(see(rH, u.add(vec2(h.x, h.y.negate()))).rg)
-        .add(see(rH, u.add(vec2(h.x.negate(), h.y))).rg)
-        .mul(0.25)
-        .toVar();
-    c.assign(c.mul(mix(1, air.y, SHAFT.dim)).add(sunC.mul(air.x.mul(shaftK))));
+        .r.add(see(rH, u.sub(h)).r)
+        .add(see(rH, u.add(vec2(h.x, h.y.negate()))).r)
+        .add(see(rH, u.add(vec2(h.x.negate(), h.y))).r)
+        .mul(0.25);
+    // over what is lit itself they would only wash it out: they are seen most in the shade between
+    const strong = dot(sunC, vec3(0.21, 0.72, 0.07)).max(1e-3),
+      own = ss(SHAFT.bright, SHAFT.bright.mul(2), dot(c, vec3(0.21, 0.72, 0.07)).div(strong));
+    // and there is little air in front of what is near
+    const deep = exp(d.div(SHAFT.near).negate()).oneMinus();
+    c.addAssign(sunC.mul(air.mul(shaftK).mul(own.mul(SHAFT.shade).oneMinus()).mul(deep)));
   });
   const sharp = textureLoad(near, ivec2(0)).r.toVar(),
     off = d.sub(sharp).div(d).toVar(),
@@ -562,7 +562,7 @@ export function sizePost() {
   z(rA, 2);
   z(rA2, 2);
   z(rD, 2);
-  z(rH, touch ? 4 : 2);
+  z(rH, 4);
   down.forEach((t, i) => z(t, 4 << i));
   up.forEach((t, i) => z(t, 4 << i));
   whole.value.set(PW, PH);
@@ -573,7 +573,8 @@ export function sizePost() {
 /** Render one frame, `dt` seconds after the last. */
 /** How much further the lens is opened than usual, from 0 to 1 */
 export const opening = { close: 0 };
-const toSun = new T.Vector3();
+const toSun = new T.Vector3(),
+  ahead = new T.Vector3();
 export function draw(dt: number) {
   const t = Math.tan((cam.fov * Math.PI) / 360);
   vw.value.set(t * cam.aspect, t);
@@ -597,24 +598,24 @@ export function draw(dt: number) {
     pAO();
     pSoft();
   }
-  // light in the air while the sun or the moon is up, thicker the lower it is
+  // shafts only against the light, while the sun or the moon is up
   const sn = toSun.copy(U.sun.value as T.Vector3).normalize(),
-    map0 = sun.shadow.map?.depthTexture,
-    ng = U.night.value as number,
-    low = 1 - T.MathUtils.smoothstep(sn.y, 0.06, 0.5);
-  thick.value = (SHAFT.density.value as number) * (1 + (SHAFT.evening.value as number) * low);
-  floorY.value = groundAt((U.gc.value as T.Vector2).x, (U.gc.value as T.Vector2).y);
+    facing = cam.getWorldDirection(ahead).dot(sn),
+    ng = U.night.value as number;
+  ahead.copy(cam.position).addScaledVector(sn, 1000).project(cam);
+  sunAt.value.set(ahead.x * 0.5 + 0.5, 0.5 - ahead.y * 0.5);
   shaftK.value =
     (SHAFT.amount.value as number) *
+    Math.pow(Math.max(0, facing), SHAFT.forward.value as number) *
     T.MathUtils.smoothstep(sn.y, -0.02, 0.08) *
     (1 + ((SHAFT.moon.value as number) - 1) * ng) *
-    (1 - 0.5 * k) *
-    (map0 ? 1 : 0);
+    (1 - 0.5 * k);
+  const map0 = sun.shadow.map?.depthTexture;
   if (map0) {
     if (map) map.value = map0;
     toMap.value.copy(sun.shadow.matrix);
     bias.value = sun.shadow.bias;
-  }
+  } else shaftK.value = 0;
   if (shaftK.value > 0.002) pShaft();
   else shaftK.value = 0;
   pAir();
