@@ -17,6 +17,10 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
   The map is 4096 on computers and 3072 on touch screens. Before, a square around the middle of the view, so what lay
   further off had none, and shadows came and went as it moved. Measure on the tablet how often it is drawn anew.
 - [ ] Glow is 9 passes that each cost about the same whatever their size: fewer levels.
+- [ ] Light in the air through the shadow map (`SHAFT` in `render/post.ts`, knobs at `#dev`): measure it on the tablet,
+  and settle how strong it is by default.
+- [ ] Baked AO: worked out once for each shape when it is made, and where things stand on the painted ground. Then maybe
+  no SSAO on touch.
 - [ ] The same measurement in the screensaver.
 - [ ] Lighter post effects on touch screens: occlusion, depth of field and glow together cost about 9 frames a second.
 - [ ] Measure again in landscape: the second run was in portrait, so the two are not quite alike.

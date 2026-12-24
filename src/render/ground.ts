@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { C, CELLS, H, N, S, SIDE, TILE, TILES, mask, middle, opened, version } from '../core/grid';
+import { C, CELLS, H, N, S, SIDE, TILE, TILES, mask, middle, opened } from '../core/grid';
 import { strips, wrap } from '../core/strips';
 import { touch } from '../state';
 import { sendTile } from './fields';
@@ -467,7 +467,8 @@ const L = CELLS + 1,
     m.fragmentNode = mrt({ output: first, look, glint, wet });
     return new T.QuadMesh(m);
   })();
-const seen = new Uint32Array(TILES);
+/** Tiles whose paths, wear or heights changed since they were last painted */
+const dirty = new Set<number>();
 let frame = 0,
   weather = '',
   ready = false;
@@ -481,9 +482,7 @@ export function keepGround() {
   const win = plan.window!;
   corner.value.set(win[0], win[1]);
   inside.value.set((win[0] + 1) * TX, (win[1] + 1) * TX, (win[2] - 1) * TX, (win[3] - 1) * TX);
-  for (let t = 0; t < TILES; t++) {
-    if (version[t] === seen[t]) continue;
-    seen[t] = version[t]!;
+  for (const t of dirty) {
     if (!ready) continue;
     // a path drawn is still being drawn, so it waits until it stays as it is
     const [x, z] = middle(t),
@@ -495,6 +494,7 @@ export function keepGround() {
       t,
     );
   }
+  dirty.clear();
   ready = true;
   const r = (x: number) => Math.round(x * 50),
     now = [r(U.fall.value), r(U.snow.value), r(U.wet.value), U.wet.value ? r(U.night.value) : 0, charted].join();
@@ -633,6 +633,7 @@ export function syncGround(changed: number[]) {
       }
   }
   for (const t of all) {
+    dirty.add(t);
     sendTile(t);
     if (opened[t]) lay(t);
     else if (lands[t]) {

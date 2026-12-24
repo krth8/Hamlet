@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { TILE } from '../core/grid';
 import { touch } from '../state';
 import { askew, fb, grassC, vn } from './glsl';
-import { R3, U, balance, cam, redrawShadows, scene } from './stage';
+import { R3, U, balance, cam, redrawShadows, scene, sun } from './stage';
 import {
   type Bit,
   Fn,
@@ -37,6 +37,7 @@ import {
   smoothstep,
   sqrt,
   ss,
+  step,
   texture,
   textureLoad,
   vec2,
@@ -55,6 +56,8 @@ const rS = rt({ depthBuffer: true, samples: 4 }),
   rA2 = rt(),
   rC = rt(),
   rD = rt(),
+  /** light that falls through the sky past what stands in front of the sun, at a quarter of the size */
+  rH = rt(),
   down = [0, 1, 2, 3, 4].map(() => rt()),
   up = [0, 1, 2, 3].map(() => rt()),
   // What the middle of the screen shows is in focus. One pixel holds that distance and eases to each new one.
@@ -119,29 +122,30 @@ export const AO = {
   /** how much the blur keeps to one surface. 0 blurs across edges. */
   edge: shared(1.2),
 };
-/** The same, as knobs for the dev panel */
-export const aoKnobs = [
-  { name: 'amount', min: 0, max: 1, step: 0.01, get: () => FX.ao, set: (v: number) => void (FX.ao = v) },
-  ...(
-    [
-      ['radius', 0.2, 5, 0.05],
-      ['strength', 0, 12, 0.1],
-      ['taps', 1, 32, 1],
-      ['bias', 0, 0.012, 0.0005],
-      ['far', 10, 600, 10],
-      ['reach', 0.01, 0.4, 0.01],
-      ['power', 0, 4, 0.05],
-      ['cover', 0, 3, 0.05],
-      ['edge', 0, 6, 0.1],
-    ] as const
-  ).map(([name, min, max, step]) => ({
+/** Knobs for the dev panel, each for one number among `of` */
+const knobs = <K extends string>(of: Record<K, Bit>, list: readonly (readonly [K, number, number, number])[]) =>
+  list.map(([name, min, max, step]) => ({
     name,
     min,
     max,
     step,
-    get: () => AO[name].value as number,
-    set: (v: number) => void (AO[name].value = v),
-  })),
+    get: () => of[name].value as number,
+    set: (v: number) => void (of[name].value = v),
+  }));
+/** The same, as knobs for the dev panel */
+export const aoKnobs = [
+  { name: 'amount', min: 0, max: 1, step: 0.01, get: () => FX.ao, set: (v: number) => void (FX.ao = v) },
+  ...knobs(AO, [
+    ['radius', 0.2, 5, 0.05],
+    ['strength', 0, 12, 0.1],
+    ['taps', 1, 32, 1],
+    ['bias', 0, 0.012, 0.0005],
+    ['far', 10, 600, 10],
+    ['reach', 0.01, 0.4, 0.01],
+    ['power', 0, 4, 0.05],
+    ['cover', 0, 3, 0.05],
+    ['edge', 0, 6, 0.1],
+  ] as const),
   ...(['r', 'g', 'b'] as const).map((c) => ({
     name: 'tint ' + c,
     min: 0,
@@ -151,6 +155,60 @@ export const aoKnobs = [
     set: (v: number) => void ((AO.tint.value as T.Color)[c] = v),
   })),
 ];
+
+/**
+ * Light in the air: sunlit where the sun reaches, dark in the shade of trees, roofs and hills. Each point looks back along
+ * its line of sight through the shadow map, at a quarter of the size, and the steps are jittered so they blur into one.
+ */
+export const SHAFT = {
+  amount: shared(0.5),
+  taps: shared(touch ? 8 : 16),
+  /** how far through the air it looks, in metres */
+  reach: shared(150),
+  /** how much more is seen looking towards the sun: higher is a narrower glow around it */
+  forward: shared(5),
+  /** how much is seen looking away from it */
+  around: shared(0.25),
+};
+export const shaftKnobs = knobs(SHAFT, [
+  ['amount', 0, 3, 0.01],
+  ['taps', 2, 64, 1],
+  ['reach', 10, 600, 5],
+  ['forward', 0, 32, 0.5],
+  ['around', 0, 1, 0.01],
+] as const);
+const shaftK = shared(0),
+  /** from the world to the shadow map */
+  toMap = shared(new T.Matrix4()),
+  bias = shared(0),
+  none = new T.DepthTexture(1, 1);
+none.compareFunction = T.LessEqualCompare;
+/** the node that reads the shadow map, once it has been made, so it can be given the map that is drawn */
+let map: Bit | null = null;
+const pShaft = pass(rH, (u) => {
+  // made anew each time the shader is
+  map = null;
+  const o = cm.element(3).xyz.toVar(),
+    w = cm.mul(vec4(vp(u), 1)).xyz.toVar(),
+    ray = normalize(w.sub(o)).toVar(),
+    n = SHAFT.taps.max(1).toVar(),
+    by = min(length(w.sub(o)), SHAFT.reach)
+      .div(n)
+      .toVar(),
+    t = by.mul(ign(screenCoordinate.xy)).toVar(),
+    lit = float(0).toVar();
+  Loop({ start: int(0), end: int(n), type: 'int', condition: '<' }, () => {
+    const s = toMap.mul(vec4(o.add(ray.mul(t)), 1)).toVar(),
+      q = vec2(s.x, s.y.oneMinus()).toVar(),
+      out = max(max(q.x.sub(1), q.x.negate()), max(q.y.sub(1), q.y.negate())).greaterThan(0);
+    map ??= texture(none, clamp(q, 0, 1));
+    lit.addAssign(select(out, float(1), map.compare(s.z.add(bias))));
+    t.addAssign(by);
+  });
+  const toward = max(dot(ray, U.sun), 0),
+    phase = mix(SHAFT.around, 1, pow(toward, SHAFT.forward));
+  return vec4(lit.mul(by).mul(phase).div(150), 0, 0, 1);
+});
 
 /** The place at the middle of the nearest point. Depth is only known there, and this is worked out at half the size. */
 const at = (q: Bit, d?: Bit): Bit => vp(floor(q.mul(whole)).add(0.5).mul(px).toVar(), d);
@@ -307,6 +365,13 @@ const pAir = pass(rC, (u) => {
     c.assign(c.mul(left).add(veil.mul(left.oneMinus())));
     c.assign(mix(c, hor.mul(1.05).add(sunC.mul(pow(sn, 5).mul(0.5).add(0.06))), min(0.8, exp(m.negate()).oneMinus())));
   });
+  // light through the air towards the camera, over all of it, a little blurred
+  const h = px.mul(2),
+    air = see(rH, u.add(h))
+      .r.add(see(rH, u.sub(h)).r)
+      .add(see(rH, u.add(vec2(h.x, h.y.negate()))).r)
+      .add(see(rH, u.add(vec2(h.x.negate(), h.y))).r);
+  c.addAssign(sunC.mul(air.mul(shaftK).mul(0.25)));
   const sharp = textureLoad(near, ivec2(0)).r.toVar(),
     off = d.sub(sharp).div(d).toVar(),
     k = sign(off).mul(max(abs(off).sub(0.08), 0)),
@@ -463,6 +528,7 @@ export function sizePost() {
   z(rA, 2);
   z(rA2, 2);
   z(rD, 2);
+  z(rH, 4);
   down.forEach((t, i) => z(t, 4 << i));
   up.forEach((t, i) => z(t, 4 << i));
   whole.value.set(PW, PH);
@@ -473,6 +539,7 @@ export function sizePost() {
 /** Render one frame, `dt` seconds after the last. */
 /** How much further the lens is opened than usual, from 0 to 1 */
 export const opening = { close: 0 };
+const toSun = new T.Vector3();
 export function draw(dt: number) {
   const t = Math.tan((cam.fov * Math.PI) / 360);
   vw.value.set(t * cam.aspect, t);
@@ -496,6 +563,22 @@ export function draw(dt: number) {
     pAO();
     pSoft();
   }
+  // light in the air only while the sun is up
+  const sn = toSun.copy(U.sun.value as T.Vector3).normalize(),
+    map0 = sun.shadow.map?.depthTexture;
+  shaftK.value =
+    (SHAFT.amount.value as number) *
+    T.MathUtils.smoothstep(sn.y, -0.02, 0.12) *
+    (1 - 0.85 * (U.night.value as number)) *
+    (1 - 0.5 * k) *
+    (map0 ? 1 : 0);
+  if (map0) {
+    if (map) map.value = map0;
+    toMap.value.copy(sun.shadow.matrix);
+    bias.value = sun.shadow.bias;
+  }
+  if (shaftK.value > 0.002) pShaft();
+  else shaftK.value = 0;
   pAir();
   if (FX.dof > 0.01) pDof();
   if (FX.glow > 0.01) for (const p of [...pDown, ...pUp]) p();

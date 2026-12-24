@@ -18,7 +18,7 @@ import { stepSound } from './sound';
 import { stepSection } from './render/section';
 import { detailGround, keepGround } from './render/ground';
 import { closeUp, filmNow, filming, startFilm, stepFilm } from './film/film';
-import { FX, PH, PW, aoKnobs, draw, opening as lens, paintGrass } from './render/post';
+import { FX, PH, PW, aoKnobs, draw, opening as lens, paintGrass, shaftKnobs } from './render/post';
 import { fallout } from './render/air';
 import { chartSnow } from './render/snow';
 import {
@@ -218,7 +218,14 @@ async function start() {
   if (debug) loading.hidden = true;
   else unveil();
   // numbers to try by hand, on any device
-  if (/dev/.test(location.hash)) void import('./ui/dev').then(({ devPanel }) => devPanel({ AO: aoKnobs }));
+  let tuned = false;
+  const tune = () => {
+    if (tuned || !/dev/.test(location.hash)) return;
+    tuned = true;
+    void import('./ui/dev').then(({ devPanel }) => devPanel({ AO: aoKnobs, Shafts: shaftKnobs }));
+  };
+  tune();
+  addEventListener('hashchange', tune);
 }
 void start();
 keep();
