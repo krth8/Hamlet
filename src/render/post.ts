@@ -18,6 +18,7 @@ import {
   float,
   floor,
   fract,
+  int,
   ivec2,
   length,
   log,
@@ -96,15 +97,67 @@ function pass(out: T.RenderTarget | null, f: (u: Bit) => Bit) {
   };
 }
 const see = (t: T.RenderTarget, q: Bit): Bit => texture(t.texture, q).level(0);
-const TAPS = touch ? 16 : 40,
-  AOT = touch ? 7 : 12;
+const TAPS = touch ? 16 : 40;
+/** Ambient occlusion, every number of it, so it can be tried by hand (see `ui/dev.ts`) */
+export const AO = {
+  /** how far around a point is looked at, in metres */
+  radius: shared(1.3),
+  strength: shared(3.6),
+  taps: shared(touch ? 7 : 12),
+  /** how much a surface must rise before it shades, per metre away from the camera */
+  bias: shared(0.0025),
+  /** none further away than this */
+  far: shared(150),
+  /** the largest share of the picture it looks across */
+  reach: shared(0.12),
+  /** how hard the dark is: added to the amount in the settings */
+  power: shared(1),
+  /** the colour of the dark */
+  tint: shared(new T.Color(0.1, 0.09, 0.15)),
+  /** how much it is laid on, times the amount in the settings */
+  cover: shared(1.4),
+  /** how much the blur keeps to one surface. 0 blurs across edges. */
+  edge: shared(1.2),
+};
+/** The same, as knobs for the dev panel */
+export const aoKnobs = [
+  { name: 'amount', min: 0, max: 1, step: 0.01, get: () => FX.ao, set: (v: number) => void (FX.ao = v) },
+  ...(
+    [
+      ['radius', 0.2, 5, 0.05],
+      ['strength', 0, 12, 0.1],
+      ['taps', 1, 32, 1],
+      ['bias', 0, 0.012, 0.0005],
+      ['far', 10, 600, 10],
+      ['reach', 0.01, 0.4, 0.01],
+      ['power', 0, 4, 0.05],
+      ['cover', 0, 3, 0.05],
+      ['edge', 0, 6, 0.1],
+    ] as const
+  ).map(([name, min, max, step]) => ({
+    name,
+    min,
+    max,
+    step,
+    get: () => AO[name].value as number,
+    set: (v: number) => void (AO[name].value = v),
+  })),
+  ...(['r', 'g', 'b'] as const).map((c) => ({
+    name: 'tint ' + c,
+    min: 0,
+    max: 1,
+    step: 0.01,
+    get: () => (AO.tint.value as T.Color)[c],
+    set: (v: number) => void ((AO.tint.value as T.Color)[c] = v),
+  })),
+];
 
 /** The place at the middle of the nearest point. Depth is only known there, and this is worked out at half the size. */
 const at = (q: Bit, d?: Bit): Bit => vp(floor(q.mul(whole)).add(0.5).mul(px).toVar(), d);
 const pAO = pass(rA, (u) => {
   const d = lin(u).toVar(),
     dark = float(1).toVar();
-  If(d.lessThan(150), () => {
+  If(d.lessThan(AO.far), () => {
     const p = at(u, d).toVar(),
       r = at(u.add(vec2(px.x.mul(2), 0))).toVar(),
       l = at(u.sub(vec2(px.x.mul(2), 0))).toVar(),
@@ -113,26 +166,27 @@ const pAO = pass(rA, (u) => {
       dx = select(abs(r.z.sub(p.z)).lessThan(abs(p.z.sub(l.z))), r.sub(p), p.sub(l)),
       dy = select(abs(t.z.sub(p.z)).lessThan(abs(p.z.sub(b.z))), t.sub(p), p.sub(b)),
       n = normalize(cross(dx, dy)).toVar(),
-      R = 1.3,
+      R = AO.radius,
+      n0 = AO.taps.max(1).toVar(),
       a0 = around(),
       o = float(0).toVar(),
-      reach = min(float(R).div(d.mul(vw.y).mul(2)), 0.12).toVar();
-    Loop(AOT, ({ i }: Bit) => {
-      const k = float(i).add(0.5).div(AOT),
+      reach = min(R.div(d.mul(vw.y).mul(2)), AO.reach).toVar();
+    Loop({ start: int(0), end: int(n0), type: 'int', condition: '<' }, ({ i }: Bit) => {
+      const k = float(i).add(0.5).div(n0),
         a = a0.add(float(i).mul(2.4)).toVar(),
         v = at(u.add(vec2(cos(a).mul(vw.y).div(vw.x), sin(a)).mul(reach).mul(k)))
           .sub(p)
           .toVar(),
         vv = dot(v, v).toVar(),
-        f = max(vv.div(R * R).oneMinus(), 0).toVar();
+        f = max(vv.div(R.mul(R)).oneMinus(), 0).toVar();
       o.addAssign(
         f
           .mul(f)
-          .mul(max(dot(v, n).sub(d.mul(0.0025)), 0))
+          .mul(max(dot(v, n).sub(d.mul(AO.bias)), 0))
           .div(sqrt(vv.add(0.01))),
       );
     });
-    dark.assign(clamp(o.mul(-3.6 / AOT).add(1), 0, 1));
+    dark.assign(clamp(o.mul(AO.strength.negate().div(n0)).add(1), 0, 1));
   });
   return vec4(dark, d, 0, 1);
 });
@@ -151,7 +205,7 @@ const pSoft = pass(rA2, (u) => {
               .mul(2),
           ),
         ).toVar(),
-        k = max(0, abs(q.g.sub(c.g)).mul(-1.2).add(1))
+        k = max(0, abs(q.g.sub(c.g)).mul(AO.edge.negate()).add(1))
           .add(0.001)
           .toVar();
       s.addAssign(q.r.mul(k));
@@ -187,8 +241,8 @@ const pAir = pass(rC, (u) => {
     ray = normalize(w.sub(o)).toVar(),
     { sun, sunC, hor, top, ink, night: ng, t } = U;
   If(d.lessThan(1200), () => {
-    const a = pow(see(rA2, u).r.max(1e-4), ao.add(1));
-    c.mulAssign(mix(vec3(1), mix(vec3(0.1, 0.09, 0.15), vec3(1), a), min(1, ao.mul(1.4)).mul(clamp(q.a, 0, 1))));
+    const a = pow(see(rA2, u).r.max(1e-4), ao.add(AO.power));
+    c.mulAssign(mix(vec3(1), mix(AO.tint, vec3(1), a), min(1, ao.mul(AO.cover)).mul(clamp(q.a, 0, 1))));
     // shadows of clouds
     const cl = ss(
       0.4,
