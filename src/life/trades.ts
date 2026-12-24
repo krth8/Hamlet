@@ -474,6 +474,22 @@ function patrol(y: Yard, h: Hand): Task[] | null {
   return [...out, { route: walk(at, place(y, [0, 4.4])), pace: 0.95, time: 2 }];
 }
 
+/** Somebody looks in, and nobody is there: whoever is closest to the door goes to see what it is */
+export function callIn(place: number) {
+  const y = yards.find((o) => o.f.s === place);
+  if (!y) return;
+  const door = doorOf(y.f),
+    far = (h: Hand) => Math.hypot(h.b.x - door[0], h.b.z - door[1]),
+    // not those who are up on something, or away in the village
+    list = y.hands.filter((h) => !h.b.pose && !h.b.leaving && far(h) < 12).sort((a, b) => far(a) - far(b));
+  // somebody is there, or on the way in
+  if (y.hands.some((h) => h.b.inside && !h.b.pose && far(h) < 12)) return;
+  const h = list[0];
+  if (!h) return;
+  Object.assign(h, { at: null, steps: [], todo: [] });
+  give(h.b, { ...indoors(y, h, 25), pace: 1.5 });
+}
+
 /* ---- what stands there and moves ---- */
 function thing(look: Look, x: number, z: number, a: number, pose: Pose, tint = '#fff', size = 1): Being {
   const b = being({ id: 'jt' + ++count, look, s: count, x, z, a, size, tints: [tint, tint, tint], next: never });

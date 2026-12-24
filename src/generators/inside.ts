@@ -15,7 +15,7 @@ import {
   SMITHY,
   WEAVER,
 } from '../core/uses';
-import type { Act } from '../life/being';
+import type { Act, Kit } from '../life/being';
 import { P, RX, RY, RZ, T, any, begin, mul, now, spot } from './kit';
 import { setBorn } from './parts';
 import type { Plan } from './plan';
@@ -36,17 +36,33 @@ export interface Seat {
   by: Pt;
   /** only for animals */
   beast?: boolean;
+  /** only for those who work there, or for those who come to them */
+  who?: 'crew' | 'guest';
+  /** in the hand */
+  kit?: Kit;
 }
 /** Of the house that is open */
 export let seats: Seat[] = [];
 
-const CLOTH = ['#d98f7c', '#8fb0c9', '#9dbb86', '#e0bd78', '#b79ac4', '#cf9fae'],
+export const CLOTH = ['#d98f7c', '#8fb0c9', '#9dbb86', '#e0bd78', '#b79ac4', '#cf9fae'],
   SOOT = '#3c3734',
   BREAD = ['#d9a05a', '#e3b372', '#c98d4b'];
-type R = () => number;
+export type R = () => number;
 /** Where the piece being made stands: used to turn its places into seats */
 let stage = { y: 0, floor: 0, front: 0, c: null as unknown as Matrix4 };
-function seat(g: Matrix4, x: number, z: number, fx: number, fz: number, act: Act, beast = false) {
+export const setStage = (s: typeof stage) => void (stage = s);
+export const noSeats = () => void (seats = []);
+type Only = Pick<Seat, 'who' | 'kit'> & { up?: number };
+export function seat(
+  g: Matrix4,
+  x: number,
+  z: number,
+  fx: number,
+  fz: number,
+  act: Act,
+  beast = false,
+  { up = 0, ...only }: Only = {},
+) {
   const flat = (m: Matrix4, a: number, b: number): Pt => {
     const e = m.elements;
     return [e[0]! * a + e[8]! * b + e[12]!, e[2]! * a + e[10]! * b + e[14]!];
@@ -55,20 +71,21 @@ function seat(g: Matrix4, x: number, z: number, fx: number, fz: number, act: Act
   seats.push({
     at: flat(g, x, z),
     face: flat(g, fx, fz),
-    y: now.h.y + stage.y,
+    y: now.h.y + stage.y + up,
     floor: stage.floor,
     act,
     by: flat(stage.c, inC[12]!, stage.front),
     beast,
+    ...only,
   });
 }
 
 /** A piece of furniture, `w` wide, whose frame lies on the wall behind it with z into the room */
-interface Piece {
+export interface Piece {
   w: number;
   make(g: Matrix4, r: R): void;
 }
-const rack = (g: Matrix4, w: number, n: number, on: (g: Matrix4, i: number) => void) => {
+export const rack = (g: Matrix4, w: number, n: number, on: (g: Matrix4, i: number) => void) => {
   for (const e of [-1, 1]) P(g, 'stone', e * (w / 2 - 0.03), 0.68, 0.17, 0.06, 1.36, 0.3, DARK);
   for (let i = 0; i < n; i++) {
     const y = 0.26 + (i * 1.02) / Math.max(1, n - 1);
@@ -76,7 +93,7 @@ const rack = (g: Matrix4, w: number, n: number, on: (g: Matrix4, i: number) => v
     on(mul(g, T(0, y + 0.025, 0.17)), i);
   }
 };
-const hearth: Piece = {
+export const hearth: Piece = {
     w: 1.15,
     make(g, r) {
       const { stone } = now.style;
@@ -404,7 +421,7 @@ const hearth: Piece = {
     },
   };
 
-function fire(g: Matrix4, r: R) {
+export function fire(g: Matrix4, r: R) {
   for (const a of [0.5, -0.5, 1.6]) P(g, 'trunk', 0, 0.07, 0, 0.09, 0.42, 0.09, '#6d4a30', Math.PI / 2, a);
   for (let k = 0; k < 6; k++)
     P(
@@ -423,17 +440,23 @@ function fire(g: Matrix4, r: R) {
       1.7,
     );
 }
-function candle(g: Matrix4, x: number, y: number, z: number) {
+export function candle(g: Matrix4, x: number, y: number, z: number) {
   P(g, 'cyl', x, y + 0.09, z, 0.06, 0.18, 0.06, '#fffaf0');
   P(g, 'bud', x, y + 0.22, z, 0.05, 0.09, 0.05, '#ffcf6a', 0, 0, 0, 2);
 }
-function fishy(g: Matrix4, x: number, y: number, z: number) {
+export function fishy(g: Matrix4, x: number, y: number, z: number) {
   P(g, 'bud', x, y, z, 0.12, 0.3, 0.07, '#8fb3c6');
   P(g, 'cone', x, y + 0.17, z, 0.13, 0.1, 0.05, '#7f9fb5', Math.PI);
 }
 
+/** Hangs from the ceiling */
+export function lamp(g: Matrix4, x: number, y: number, z: number) {
+  P(g, 'box', x, y - 0.1, z, 0.02, 0.3, 0.02, IRON);
+  P(g, 'bud', x, y - 0.32, z, 0.17, 0.2, 0.17, '#ffd98a', 0, 0, 0, 1.6);
+  P(g, 'cone', x, y - 0.2, z, 0.24, 0.1, 0.24, IRON);
+}
 /** A table in the middle of the room, with what belongs on it. The frame is its foot. */
-function table(g: Matrix4, w: number, on: (g: Matrix4) => void, who: Act | null = 'sit') {
+export function table(g: Matrix4, w: number, on: (g: Matrix4) => void, who: Act | null = 'sit') {
   P(g, 'stone', 0, 0.52, 0, w, 0.07, 0.56, WOOD);
   for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) P(g, 'stone', x, 0.25, 0, 0.08, 0.5, 0.42, DARK);
   on(mul(g, T(0, 0.555, 0)));
@@ -444,7 +467,7 @@ function table(g: Matrix4, w: number, on: (g: Matrix4) => void, who: Act | null 
     seat(g, x, 0, 0, 0, who);
   }
 }
-const meal = (g: Matrix4) => {
+export const meal = (g: Matrix4) => {
     for (const x of [-0.26, 0.26]) {
       P(g, 'cyl', x, 0.015, 0.05, 0.2, 0.03, 0.2, PALE);
       P(g, 'bud', x, 0.05, 0.05, 0.13, 0.07, 0.13, '#c98d4b');
@@ -597,11 +620,65 @@ function ground(p: Plan): [Piece[], (g: Matrix4, w: number, r: R) => void] {
   ];
 }
 
+const BOARDS = ['#b48a5c', '#a87e52', '#bd9566'];
+/** A floor, as rows of boards from one wall to the other. With `r` it is round. */
+export function planking(
+  c: Matrix4,
+  o: { y: number; back: number; front: number; half: number; r?: number; paved?: boolean; boards?: string[] },
+) {
+  const { y, back, front, half, paved = false, boards = BOARDS } = o,
+    R = o.r ?? 0,
+    { style } = now,
+    r = spot(800, Math.round(y)),
+    k = paved ? 0.4 : 0.24;
+  for (let z = back; z < front - 0.04; z += k) {
+    const w = Math.min(k, front - z),
+      a = R ? Math.sqrt(Math.max(0, (R - 0.1) ** 2 - (z + w / 2) ** 2)) : half,
+      n = Math.max(1, Math.round((a * 2) / (paved ? 0.5 : 1.7)));
+    if (a < 0.1) continue;
+    for (let i = 0; i < n; i++)
+      P(
+        c,
+        paved ? 'block' : 'stone',
+        ((i + 0.5) / n - 0.5) * a * 2,
+        y + 0.03 + (paved ? (r() - 0.5) * 0.015 : 0),
+        z + w / 2,
+        (a * 2) / n - 0.012,
+        0.07,
+        w - 0.012,
+        any(paved ? style.stone : boards, r),
+        0,
+        0,
+        0,
+        0.9 + r() * 0.2,
+      );
+  }
+  if (y < 1) return;
+  // the boards are nailed to beams, and are closed from below
+  const deep = R ? Math.max(back, -R * 0.52) : back;
+  P(c, 'box', 0, y - 0.03, (deep + front) / 2, (R ? R * 1.7 : half * 2) - 0.02, 0.05, front - deep, style.wood);
+  for (let x = -half + 0.25; x < half; x += 0.62) {
+    const from = Math.max(back, R ? -Math.sqrt(Math.max(0, R ** 2 - x * x)) + 0.1 : back);
+    P(c, 'stone', x, y - 0.12, (from + front) / 2, 0.11, 0.13, front - from, style.wood);
+  }
+}
+/** Put pieces side by side until the wall is full */
+export function fillWall(c: Matrix4, list: Piece[], y: number, back: number, half: number, keep = 0) {
+  let room = half * 2 - keep - 0.1;
+  const take = list.filter((o) => (o.w <= room ? ((room -= o.w), true) : false)),
+    gap = room / (take.length + 1);
+  let x = -half + 0.05 + gap;
+  take.forEach((o, i) => {
+    o.make(mul(c, T(x + o.w / 2, y, back)), spot(820 + i, Math.round(y)));
+    x += o.w + gap;
+  });
+}
+
 /** Floors, furniture and a lamp in the house that is cut open. What is taken off the house itself is up to section.ts. */
 export function interior(h: House, p: Plan) {
   begin(h, p, 0);
   setBorn(section.since, h.y);
-  seats = [];
+  noSeats();
   const q = section.front,
     { style } = now,
     c = mul(now.m, RY((q * Math.PI) / 2)),
@@ -611,60 +688,11 @@ export function interior(h: House, p: Plan) {
     nave = p.use === CHAPEL,
     // the floors above reach halfway, so that one can see down to the one below
     cut = p.r ? p.r * 0.1 : (deep / 2) * (q % 2 === (p.ridge ? 1 : 0) ? 0.1 : 0.3),
-    boards = barn ? ['#a98a5e', '#b59668'] : ['#b48a5c', '#a87e52', '#bd9566'],
+    boards = barn ? ['#a98a5e', '#b59668'] : BOARDS,
     stone = p.use === SMITHY || (p.use === KEEP && style.name !== 'norse') || nave;
-  /** a floor, as rows of boards from one wall to the other */
-  const lay = (y: number, back: number, front: number, half: number, paved: boolean) => {
-    const r = spot(800, Math.round(y)),
-      k = paved ? 0.4 : 0.24;
-    for (let z = back; z < front - 0.04; z += k) {
-      const w = Math.min(k, front - z),
-        a = p.r ? Math.sqrt(Math.max(0, (p.r - 0.1) ** 2 - (z + w / 2) ** 2)) : half,
-        n = Math.max(1, Math.round((a * 2) / (paved ? 0.5 : 1.7)));
-      if (a < 0.1) continue;
-      for (let i = 0; i < n; i++)
-        P(
-          c,
-          paved ? 'block' : 'stone',
-          ((i + 0.5) / n - 0.5) * a * 2,
-          y + 0.03 + (paved ? (r() - 0.5) * 0.015 : 0),
-          z + w / 2,
-          (a * 2) / n - 0.012,
-          0.07,
-          w - 0.012,
-          any(paved ? style.stone : boards, r),
-          0,
-          0,
-          0,
-          0.9 + r() * 0.2,
-        );
-    }
-    if (y < 1) return;
-    P(c, 'box', 0, y - 0.03, (back + front) / 2, (p.r ? p.r * 1.7 : half * 2) - 0.02, 0.05, front - back, style.wood);
-    for (let x = -half + 0.25; x < half; x += 0.62)
-      P(
-        c,
-        'stone',
-        x,
-        y - 0.12,
-        (Math.max(back, p.r ? -Math.sqrt(Math.max(0, p.r ** 2 - x * x)) + 0.1 : back) + front) / 2,
-        0.11,
-        0.13,
-        front - Math.max(back, p.r ? -Math.sqrt(Math.max(0, p.r ** 2 - x * x)) + 0.1 : back),
-        style.wood,
-      );
-  };
-  /** put pieces side by side until the wall is full */
-  const fill = (list: Piece[], y: number, back: number, half: number, keep = 0) => {
-    let room = half * 2 - keep - 0.1;
-    const take = list.filter((o) => (o.w <= room ? ((room -= o.w), true) : false)),
-      gap = room / (take.length + 1);
-    let x = -half + 0.05 + gap;
-    take.forEach((o, i) => {
-      o.make(mul(c, T(x + o.w / 2, y, back)), spot(820 + i, Math.round(y)));
-      x += o.w + gap;
-    });
-  };
+  const lay = (y: number, back: number, front: number, half: number, paved: boolean) =>
+      planking(c, { y, back, front, half, r: p.r, paved, boards }),
+    fill = (list: Piece[], y: number, back: number, half: number, keep = 0) => fillWall(c, list, y, back, half, keep);
   const steps = !nave && !p.r;
   for (let f = 0; f < (nave ? 1 : p.n); f++) {
     const more = barn || p.use === KEEP ? 0 : style.jetty * Math.min(f, 2),
@@ -730,12 +758,7 @@ export function interior(h: House, p: Plan) {
       P(c, 'box', half * 0.2, y + 1.38, wall + 0.055, 0.34, 0.24, 0.02, any(['#8fb0c9', '#a3bf88', '#e0bd78'], r));
       P(c, 'bud', half * 0.2, y + 1.34, wall + 0.065, 0.2, 0.12, 0.02, any(['#7d9a45', '#d98474'], r));
     }
-    const lamp = mul(c, T(0, y + FH - 0.2, back + Math.min(depth * 0.5, 1.4)));
-    if (!nave) {
-      P(lamp, 'box', 0, -0.1, 0, 0.02, 0.3, 0.02, IRON);
-      P(lamp, 'bud', 0, -0.32, 0, 0.17, 0.2, 0.17, '#ffd98a', 0, 0, 0, 1.6);
-      P(lamp, 'cone', 0, -0.2, 0, 0.24, 0.1, 0.24, IRON);
-    }
+    if (!nave) lamp(c, 0, y + FH - 0.2, back + Math.min(depth * 0.5, 1.4));
   }
   if (nave || p.r || p.use === KEEP || p.rise < 1) return;
   // under the roof: things that are seldom used, or a loft full of hay

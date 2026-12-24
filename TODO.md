@@ -9,20 +9,20 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 - [x] Turn off one thing at a time and see what each costs.
 - [x] Lower resolution floor on touch screens, 0.85 to 0.7 (`adapt` in `src/main.ts`).
 - [x] The ground near the camera painted into pictures that wrap, a strip at a time (`src/render/ground.ts`,
-  `src/core/strips.ts`). With an empty scene the ground was 5 of 24 ms a frame on the tablet.
+      `src/core/strips.ts`). With an empty scene the ground was 5 of 24 ms a frame on the tablet.
 - [x] Measure the painted ground on the tablet, cool, portrait 715×1050 at 0.7: both near 60, but the GPU lag fell from
-  about 45 ms to about 25. `probe-paint` = `0` in localStorage turns it off in dev.
+      about 45 ms to about 25. `probe-paint` = `0` in localStorage turns it off in dev.
 - [ ] Measure it warm, over 15 minutes, in the installed web app.
 - [x] Shadows cover what the camera sees, out to 60 m + 3 × its distance (at most 420), and fade at the edge of the map.
-  The map is 4096 on computers and 3072 on touch screens. Before, a square around the middle of the view, so what lay
-  further off had none, and shadows came and went as it moved. Measure on the tablet how often it is drawn anew.
+      The map is 4096 on computers and 3072 on touch screens. Before, a square around the middle of the view, so what lay
+      further off had none, and shadows came and went as it moved. Measure on the tablet how often it is drawn anew.
 - [x] Buildings that only change their detail no longer build the whole village again (`detailParts`). With the camera
-  moving on a computer, the slowest 5 % of frames went from 38 ms of JavaScript to about 5. Measure on the tablet.
+      moving on a computer, the slowest 5 % of frames went from 38 ms of JavaScript to about 5. Measure on the tablet.
 - [ ] Glow is 9 passes that each cost about the same whatever their size: fewer levels.
 - [ ] Shafts from the sun and moon (`SHAFT` in `render/post.ts`, knobs at `#dev`): measure them on the tablet (24 steps
-  at a quarter of the size), and settle how strong they are by default.
+      at a quarter of the size), and settle how strong they are by default.
 - [ ] Baked AO (`render/bake.ts`, knobs at `#dev`) is in, on top of SSAO. Measure what a bake and the look-ups cost on
-  the tablet, then decide whether SSAO goes on touch, and how strong each is by default.
+      the tablet, then decide whether SSAO goes on touch, and how strong each is by default.
 - [ ] The same measurement in the screensaver.
 - [ ] Lighter post effects on touch screens: occlusion, depth of field and glow together cost about 9 frames a second.
 - [ ] Measure again in landscape: the second run was in portrait, so the two are not quite alike.
@@ -51,12 +51,13 @@ is slow (`adapt` in `src/main.ts`), three levels of detail (`src/lod.ts`).
 ## Now: more to build
 
 26 new places are in (`src/core/trades.ts` is the table, `src/generators/places.ts` and `trades.ts` what they look like,
-`src/life/trades.ts` what their people do). The builders are homes and shops, work, for everyone, castle and watch,
+`src/life/trades.ts` what their people do, `src/generators/rooms.ts` what is inside). The builders are homes and shops, work, for everyone, castle and watch,
 farms, leisure.
 
 - [ ] The places for leisure grow in steps: playground first (slide, sandbox, tree house),
-  then camp, picnic, archery, jetty, maypole, stage
+      then camp, picnic, archery, jetty, maypole, stage
 - [ ] Goods between the new places: corn to the mills, ore and charcoal to the smelter, iron to the smithy, medicine
+- [ ] An inside in the huts of the fishery, the loggers and the quarry too
 - [ ] A ship that sails in and out of the harbour, and is the one from the boatyard
 - [ ] Shop, weaver and potter with a look of their own
 - [ ] Measure a full village with all of them on the tablet
@@ -74,6 +75,6 @@ farms, leisure.
 - [ ] Years that pass: buildings are renewed, later cars and trains
 - [ ] A mail coach that stops at the inn, a railway station in a later era
 - [ ] Modes chosen with a new map: cosy, needs, a timeline through the eras, multiplayer where the server holds the truth;
-  friendly or not
+      friendly or not
 - [ ] Other themes, such as Middle Eastern and science fiction
 - [ ] License texts for three.js and the fonts inside the app

@@ -1,4 +1,6 @@
-import { planks, slipAt } from '../core/fun';
+import { from, planks, slipAt } from '../core/fun';
+import { N, W, flow, gx, samp } from '../core/grid';
+import type { Fun } from '../core/types';
 import {
   BARRACKS,
   BOATYARD,
@@ -86,12 +88,19 @@ function cartwheel(x: number, y: number, z: number, R: number, a = 0, lean = 0) 
   put('bud', x, y, z, 0.24, 0.24, 0.24, INK);
 }
 
+/** Which way the water runs past the wheel of a mill: 1 if it goes the way the house looks, and else -1 */
+function streams(f: Fun) {
+  const [x, z] = from(f, 3.05, 0.3),
+    c = Math.round(gx(z)) * N + Math.round(gx(x));
+  return flow[c * 2]! * Math.sin(f.a) + flow[c * 2 + 1]! * Math.cos(f.a) < 0 ? -1 : 1;
+}
+
 export const TRADESMEN: Record<number, Draw> = {
   // white and tall, to be seen from everywhere
   [WINDMILL]() {
     drum(0, 0, 0, 1, 2.05, 1.9, STONES);
     drum(0, 0, 1, 4.4, 1.85, 1.25, WHITE, '#efe6d3');
-    put('cyl', 0, 1.95, 0, 5, 0.12, 5, PLANK[1]!);
+    ring(20, 2.05, (x, z, a) => put('stone', x, 1.95, z, 0.78, 0.12, 0.96, PLANK, 0, a));
     ring(16, 2.4, (x, z, a, i) => {
       put('stone', x, 2.3, z, 0.08, 0.7, 0.08, WOOD);
       put('stone', x, 2.65, z, 0.98, 0.07, 0.08, WOOD, 0, a);
@@ -114,7 +123,7 @@ export const TRADESMEN: Record<number, Draw> = {
   },
 
   // low and heavy, all wheel
-  [WATERMILL](up) {
+  [WATERMILL](up, f, foot) {
     walls(-0.6, 0, 5, 3.4, 0, 2, 'stone', STONES);
     // it goes down to the water on that side
     walls(1.2, 0, 1.4, 3.4, -1.1, 1.1, 'stone', STONES);
@@ -123,20 +132,16 @@ export const TRADESMEN: Record<number, Draw> = {
     window(-0.2, 1.2, 1.72);
     window(1, 1.2, 1.72);
     window(1.95, 2.6, 0.6, 0.5, 0.6, HALF);
-    put('wheel', 3.05, 1.35, 0.3, 2, 2, 0.95, '#7a5636', 0, HALF);
-    pole([1.7, 1.35, 0.3], [3.8, 1.35, 0.3], 0.24, DARK);
-    // the water comes along a trough on legs
-    for (let i = 0; i < 5; i++) {
-      const z = -0.5 - i * 0.95;
-      for (const e of [-1, 1])
-        pole([3.05 + e * 0.7, Math.min(0, up(3.05 + e * 0.7, z)) - 0.3, z], [3.05 + e * 0.42, 3.5, z], 0.12, WOOD);
-      put('stone', 3.05, 3.45, z, 1.05, 0.12, 0.12, WOOD);
+    // it stands in the brook, which drags its foot along
+    const way = streams(f);
+    put('wheel', 3.05, 1.35, 0.3, 2, 2, 0.95, '#7a5636', 0, HALF * way);
+    pole([1.7, 1.35, 0.3], [3.85, 1.35, 0.3], 0.24, DARK);
+    for (const e of [-1, 1]) pole([3.8, up(3.8, 0.3 + e * 0.8) - 0.3, 0.3 + e * 0.8], [3.8, 1.4, 0.3], 0.16, DARK);
+    const top = Math.max(up(3.05, 0.3), samp(W, ...from(f, 3.05, 0.3)) - foot);
+    for (let i = 0; i < 16; i++) {
+      const s = 0.12 + r() * 0.18;
+      put('bud', 2.6 + r() * 0.9, top + 0.02, 0.3 + way * (0.7 + r() * 0.8), s * 1.4, s * 0.5, s * 1.8, '#e6f2f0');
     }
-    put('stone', 3.05, 3.57, -2.1, 0.95, 0.08, 5, PLANK[1]!);
-    for (const e of [-1, 1]) put('stone', 3.05 + e * 0.46, 3.73, -2.1, 0.08, 0.34, 5, PLANK[0]!);
-    put('box', 3.05, 3.71, -2.1, 0.84, 0.12, 5, WATER);
-    for (let i = 0; i < 4; i++)
-      put('bud', 3.05 + (i - 1.5) * 0.2, 3.35 - (i % 2) * 0.2, 0.62, 0.2, 0.7, 0.2, '#cfe8ea');
     sack(-3.5, 0, 2);
     sack(-3.2, 0, 2.45);
     sack(-2.9, 0, 2.05, '#cdb488');
@@ -562,7 +567,7 @@ export const TRADESMEN: Record<number, Draw> = {
     gable(0, -1.6, 7, 2.6, 1.7, 1.5, ['#8c4a3a', '#7d4032', '#9a5644'], { wall: LOGS });
     door(0, 0, -0.2, 0.9, 1.3, INK);
     for (const x of [-2.7, -1.5, 1.5, 2.7]) shield(x, 1, -0.12, x * x > 4 ? RED : GOLD);
-    for (const e of [-1, 1]) flag(e * 3.9, 0, 0.1, RED, 3.8);
+    for (const e of [-1, 1]) flag(e * 3.9, 0, 0.6, RED, 3.8);
     const stake = (x: number, z: number) => {
       const c = any(LOGS);
       put('trunk', x, 0.5, z, 0.28, 1, 0.28, c);

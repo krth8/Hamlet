@@ -25,7 +25,8 @@ import { fortify, keep } from './castle';
 import { fort } from '../world/fort';
 import { KEEP, CHAPEL } from '../core/uses';
 import { interior } from './inside';
-import { carve, section } from './section';
+import { furnish, hasRooms, shellsOf } from './rooms';
+import { carve, carveRooms, section } from './section';
 import { trees } from './trees';
 import { gateOf, yard } from './yard';
 
@@ -225,13 +226,19 @@ export function buildParts() {
     );
   for (const l of st.lamps)
     step('l' + l.s, [l.x, l.z, l.k, lampTurn(l), l.born, Math.round(samp(H, l.x, l.z) * 50)].join(), () => lamp(l));
-  for (const f of st.fun)
+  for (const f of st.fun) {
+    const open = section.f === f && hasRooms(f),
+      lod = () => (open ? 0 : (lods.get(f.s) ?? 0)),
+      where = [f.x, f.z, f.a, f.k, groundUnder(f)].join(),
+      make = () => fun(f, lod());
     step(
       'u' + f.s,
-      [f.x, f.z, f.a, f.k, f.g, f.born, groundUnder(f)].join(),
-      () => fun(f, lods.get(f.s) ?? 0),
-      () => (TRADES[f.k ?? 0] ? (lods.get(f.s) ?? 0) : ''),
+      [where, f.g, f.born, open && section.sides].join(),
+      open ? () => carveRooms(shellsOf(f), make) : make,
+      () => (TRADES[f.k ?? 0] ? lod() : ''),
     );
+    if (open) step('inside', [where, section.front, section.yaw, section.since].join(), () => furnish(f));
+  }
   plans.clear();
   const crossings = meetings();
   // houses from before, or put there by a scene

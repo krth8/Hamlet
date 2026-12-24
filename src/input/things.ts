@@ -65,6 +65,8 @@ export interface Thing {
   set(k: number, born?: number): void;
   /** for a pasture: who lives there, a kind of those in core/yards */
   herd?: { now(): number; set(f: number): void };
+  /** what it is, if there may be rooms in it to look into */
+  place?: Fun;
   /** left out for what is only part of something else */
   remove?(): void;
   /** a line around it or along it */
@@ -433,6 +435,7 @@ const reachOf = (f: Fun) => {
 /** The same place as another kind, which begins on land or at the water */
 const stepTo = (f: Fun, k: number): Pt => (ashore(f) && !(ashore({ k }) && ashore(f)) ? from(f, 0, -3.4) : [f.x, f.z]);
 const leisure = (f: Fun): Thing => ({
+  place: f,
   tool: menuOf(f),
   kinds: upTo(MENU[menuOf(f)].length).filter((i) => {
     const k = MENU[menuOf(f)][i]!;

@@ -10,6 +10,8 @@ What is next is in `TODO.md`: keep it up to date.
 - No visible text in the game, only icons with English `aria-label`/`title`, in the parchment style. The menu and the
   loading screen are the exceptions, with short English texts.
 - Every new building or detail ships with its own people and animations in the same round.
+- Every new building also has an inside to look into when it is cut open, furnished for its use and with those who are in
+  there, wherever that makes sense (not a well, a pavilion or a mine).
 - There are never more adults and children than there are beds in houses and hotels. New activities use those who live
   there already. Travellers and the like are exempt.
 - When world logic is designed, leave room for needs and happiness (optional), years that pass into new eras, and other

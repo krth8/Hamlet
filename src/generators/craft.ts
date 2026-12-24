@@ -53,7 +53,9 @@ export function pole(a: P3, b: P3, thick: number, color: Tint, part: PartName = 
   const [x, y, z] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
     long = Math.hypot(x, y, z) || 1,
     lean = Math.acos(y / long),
-    way = Math.atan2(x, z);
+    way = Math.atan2(x, z),
+    // exactly level and straight back it could lean any way there is
+    flat = (v: number) => (Math.abs(v) < 1e-9 ? 0 : v);
   put(
     part,
     (a[0] + b[0]) / 2,
@@ -65,7 +67,7 @@ export function pole(a: P3, b: P3, thick: number, color: Tint, part: PartName = 
     color,
     Math.asin(Math.sin(lean) * Math.cos(way)),
     0,
-    -Math.atan2(Math.sin(lean) * Math.sin(way), Math.cos(lean)),
+    -Math.atan2(flat(Math.sin(lean) * Math.sin(way)), flat(Math.cos(lean))),
   );
 }
 /** Four walls around a middle, from a height and up */

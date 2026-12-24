@@ -14,6 +14,7 @@ import {
 import { view } from '../view';
 import { mark, canUndo, st, undo } from '../core/village';
 import type { House } from '../core/types';
+import { plot } from '../core/fun';
 import { BARN, HOME, KEEP } from '../core/uses';
 import { plans } from '../generators/build';
 import { styleOf } from '../generators/plan';
@@ -56,7 +57,7 @@ import {
 } from './icons';
 import type { Thing } from '../input/things';
 import { HERDS, MADE, OUTLINES, PARTS, shelf, uses, type Choice } from './builders';
-import { openHouse, opened } from '../render/section';
+import { openHouse, openPlace, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
 import { holdThing, pullLine, startGrips } from './grips';
 import { holdHouse, startKnobs } from './knobs';
@@ -226,7 +227,25 @@ export const ui: Feedback = {
     lim();
   },
   choose(t) {
-    pick(null);
+    // a second tap closes it again, like that of a house
+    const f = t.place && t.place !== opened() ? t.place : null;
+    if (t.place && !f) return pick(null);
+    if (!f) pick(null);
+    else {
+      selected = null;
+      holdHouse(null);
+      openHouse(null);
+      openPlace(f, ct.yaw);
+      if (opened()) {
+        const { w, d, r = 0 } = plot(f);
+        ct.x = f.x;
+        ct.z = f.z;
+        ct.d = Math.min(ct.d, 15 + Math.max(w, d, r * 2));
+        ct.pit = Math.min(ct.pit, 0.55);
+        lim();
+      }
+    }
+    unfolded = '';
     expanded = false;
     chosen = t;
     holdThing(t);

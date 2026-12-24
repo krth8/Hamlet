@@ -1,11 +1,14 @@
+import { doorOf } from '../core/fun';
 import { outside } from '../core/terrain';
 import { rng } from '../core/math';
 import { INN, KEEP, PUB } from '../core/uses';
 import { plans } from '../generators/build';
 import { seats, type Seat } from '../generators/inside';
+import { hasRooms } from '../generators/rooms';
 import { section } from '../generators/section';
 import { run } from '../state';
 import { callHome } from './people';
+import { callIn } from './trades';
 import { being, give, live, type Being, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
 
@@ -21,8 +24,16 @@ const beast = (b: Being) => b.look === 'sheep';
 /** A place nobody has, on the same floor for those who are there already */
 function vacant(b: Being, floor?: number) {
   const taken = new Set(place.values()),
-    free = seats.filter((s) => !taken.has(s) && !!s.beast === beast(b) && (floor === undefined || s.floor === floor)),
-    beds = free.filter((s) => (s.act === 'sleep') === (run.light === 2));
+    who = b.id.startsWith('injt') ? 'crew' : 'guest',
+    free = seats.filter(
+      (s) =>
+        !taken.has(s) &&
+        !!s.beast === beast(b) &&
+        (floor === undefined || s.floor === floor) &&
+        (!s.who || s.who === who),
+    ),
+    // a bed that is only for some is for those who are ill, by day as well
+    beds = free.filter((s) => (s.act === 'sleep' && !s.who) === (run.light === 2));
   const list = beds.length ? beds : free;
   return list[Math.floor(r() * list.length)];
 }
@@ -37,8 +48,9 @@ function next(b: Being): Task {
   const time = s.act === 'sleep' ? 20 + r() * 20 : 7 + r() * 14;
   if (s.act !== 'sleep' && !beast(b) && r() < 0.35)
     b.say = { what: r() < 0.6 ? 'chat' : r() < 0.5 ? 'tune' : 'heart', time: 2 };
-  if (s === old) return { act: s.act, time, face: s.face };
-  return { route: [...(old ? [old.by] : []), s.by, s.at], pace: 0.7, act: s.act, time, face: s.face };
+  const at = { act: s.act, time, face: s.face, kit: s.kit };
+  if (s === old) return at;
+  return { ...at, route: [...(old ? [old.by] : []), s.by, s.at], pace: 0.7 };
 }
 /** Someone appears at a place of their own */
 function enter(o: Pick<Being, 'id' | 'look' | 's' | 'size' | 'tints'>): Being | null {
@@ -48,27 +60,32 @@ function enter(o: Pick<Being, 'id' | 'look' | 's' | 'size' | 'tints'>): Being | 
   place.set(b.id, s);
   Object.assign(b, { x: s.at[0], z: s.at[1], a: Math.atan2(s.face[0] - s.at[0], s.face[1] - s.at[1]) });
   b.level = () => place.get(b.id)?.y ?? s.y;
-  give(b, { act: s.act, face: s.face, time: 4 + r() * 12 });
+  give(b, { act: s.act, face: s.face, kit: s.kit, time: 4 + r() * 12 });
   return b;
 }
 
 export function stepIndoors(all: Being[], dt: number) {
-  const h = section.h,
-    p = h && plans.get(h.s);
-  if (!h || !p) {
+  const { h } = section,
+    f = section.f && hasRooms(section.f) ? section.f : null,
+    p = h && plans.get(h.s),
+    s = h && p ? h.s : f ? f.s : null;
+  if (s === null) {
     if (indoors.length) indoors = [];
     place.clear();
     where = -1;
     return;
   }
-  if (where !== h.s || known !== seats) {
+  if (where !== s || known !== seats) {
     // another house, or it was furnished anew
     known = seats;
-    where = h.s;
+    where = s;
     indoors = [];
     place.clear();
   }
-  const here = all.filter((b) => b.inside && !b.route.length && outside(h, b.x, b.z) < 0.1),
+  // in a place of work they are behind the door, and in a house wherever they came in
+  const door = f && doorOf(f),
+    within = (b: Being) => (door ? Math.hypot(b.x - door[0], b.z - door[1]) < 1.2 : outside(h!, b.x, b.z) < 0.1),
+    here = all.filter((b) => b.inside && !b.route.length && within(b)),
     ids = new Set(here.map((b) => 'in' + b.id));
   for (const b of indoors) if (b.id.startsWith('inp') && !ids.has(b.id)) b.leaving = true;
   for (const b of here)
@@ -79,8 +96,8 @@ export function stepIndoors(all: Being[], dt: number) {
   // never quite empty
   const people = seats.filter((s) => !s.beast).length,
     // in a castle or a tavern there is always someone. In a home it is those who live there, and they may well be out.
-    want = Math.min(Math.ceil(people * 0.6), p.use === PUB || p.use === INN || p.use === KEEP ? 4 : 0),
-    q = rng(h.s + indoors.length * 7),
+    want = Math.min(Math.ceil(people * 0.6), p && [PUB, INN, KEEP].includes(p.use) ? 4 : 0),
+    q = rng(s + indoors.length * 7),
     pick = (l: string[]) => l[Math.floor(q() * l.length)]!;
   const add = (o: Parameters<typeof enter>[0]) => {
     const b = enter(o);
@@ -89,7 +106,8 @@ export function stepIndoors(all: Being[], dt: number) {
   };
   if (!here.length && (due -= dt) <= 0) {
     due = 1;
-    callHome(h.s);
+    if (h) callHome(h.s);
+    else callIn(s);
   }
   let count = indoors.filter((b) => !b.leaving && !beast(b)).length;
   for (let i = 0; i < 6 && count < want; i++) {
@@ -99,7 +117,7 @@ export function stepIndoors(all: Being[], dt: number) {
       !add({
         id,
         look: q() < 0.5 ? 'dress' : 'cap',
-        s: h.s + i * 13,
+        s: s + i * 13,
         size: 0.92 + q() * 0.14,
         tints: [pick(CLOTH), pick(HEADS), pick(SKIN)],
       })
@@ -112,7 +130,7 @@ export function stepIndoors(all: Being[], dt: number) {
       add({
         id: 'inb' + i,
         look: 'sheep',
-        s: h.s + i,
+        s: s + i,
         size: i % 3 === 2 ? 0.62 : 0.88,
         tints: ['#f6efdf', i % 2 ? '#4a4038' : '#e6d2b8', '#fff'],
       });

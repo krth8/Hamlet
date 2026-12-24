@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MENU, crewOf, doorOf } from '../src/core/fun';
 import { H, W, samp } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
-import { rebuildGround } from '../src/core/terrain';
+import { outside, rebuildGround } from '../src/core/terrain';
 import {
   BALLOON,
+  BARRACKS,
   BOATYARD,
   CAROUSEL,
   DOCTOR,
@@ -12,9 +13,11 @@ import {
   HUNTER,
   LOOKOUT,
   MARKET,
+  MINE,
   PERCH,
   SCHOOL,
   SKITTLES,
+  STOREHOUSE,
   TRADES,
   WATERMILL,
   mazeWay,
@@ -22,10 +25,14 @@ import {
 import type { Fun, House, Pt } from '../src/core/types';
 import { clearVillage, pack, st, unpack } from '../src/core/village';
 import { buildParts, forgetChunks } from '../src/generators/build';
+import { seats } from '../src/generators/inside';
 import { batches, partNames } from '../src/generators/parts';
+import { hasRooms, roomsOf } from '../src/generators/rooms';
+import { section, sidesBy } from '../src/generators/section';
 import { fitAt } from '../src/input/things';
 import type { ToolName } from '../src/input/tools';
 import { kitOf } from '../src/life/being';
+import { indoors } from '../src/life/indoors';
 import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
 import { stands } from '../src/life/trades';
 import { run } from '../src/state';
@@ -269,4 +276,78 @@ it('puts the wheel of a mill in the brook, and none where there is no water', ()
   st.fun = [f];
   build();
   expect(samp(W, x, z) - samp(H, x, z)).toBeGreaterThan(0.05);
+});
+
+describe('a place cut open', () => {
+  const ROOMY = ALL.filter((k) => hasRooms({ k }));
+  const open = (f: Fun, yaw: number) => {
+    Object.assign(section, { h: null, f, yaw, since: 1, sides: sidesBy(yaw, f, false) });
+    section.front = section.sides[0]!;
+    buildParts();
+  };
+  afterEach(() => void Object.assign(section, { h: null, f: null, sides: [0], front: 0 }));
+
+  it('has rooms wherever there is a door to go in through', () => {
+    // but for the mine, and the lookout that is all posts
+    expect(ALL.filter((k) => TRADES[k]!.door && !hasRooms({ k }))).toEqual([MINE, LOOKOUT]);
+  });
+  it('has somewhere to be for all who work there, inside its walls, from whichever side it is opened', () => {
+    for (const k of ROOMY) {
+      const f = site(k);
+      st.fun = [f];
+      build();
+      const each = () => partNames.map((p) => batches[p].count).join(),
+        whole = each();
+      for (const yaw of [0.4, 1.7, 3.3, 4.9]) {
+        open(f, f.a + yaw);
+        expect(each(), `kind ${k}`).not.toBe(whole);
+        const mine = seats.filter((s) => s.who !== 'guest').length;
+        expect(mine, `kind ${k} from ${yaw}`).toBeGreaterThanOrEqual(Math.min(2, TRADES[k]!.crew ?? 1));
+        for (const s of seats) {
+          const far = Math.min(...roomsOf(f).map(({ h }) => outside(h, ...s.at)));
+          expect(far, `kind ${k} from ${yaw}`).toBeLessThan(k === STOREHOUSE ? 0.5 : 0);
+        }
+        for (const p of partNames) {
+          const b = batches[p];
+          for (let i = 0; i < b.count * 16; i++)
+            if (!Number.isFinite(b.matrix[i])) throw new Error(`${p} of kind ${k}`);
+        }
+      }
+      section.f = null;
+      buildParts();
+      expect(each(), `kind ${k}`).toBe(whole);
+    }
+  });
+  it('shows whoever is in there, and somebody of the crew looks in when it is empty', () => {
+    for (const k of ROOMY.filter((o) => TRADES[o]!.crew)) {
+      st.fun = [site(k)];
+      build();
+      pass(12);
+      open(st.fun[0]!, st.fun[0]!.a + 0.4);
+      let seen = 0;
+      for (let i = 0; i < 40 && !seen; i++) {
+        pass(2);
+        seen = indoors.filter((b) => b.here > 0.5).length;
+      }
+      expect(seen, `kind ${k}`).toBeGreaterThan(0);
+      expect(indoors.every((b) => !b.id.startsWith('inx'))).toBe(true);
+      section.f = null;
+      buildParts();
+      pass(0.2);
+      expect(indoors).toHaveLength(0);
+    }
+  });
+  it('keeps everything around it as it is', () => {
+    const f = { ...site(BARRACKS) };
+    st.fun = [f];
+    build();
+    const stakes = () => {
+      let n = 0;
+      for (let i = 0; i < batches.trunk.count; i++) if (batches.trunk.matrix[i * 16 + 14]! > 2.5) n++;
+      return n;
+    };
+    const before = stakes();
+    open(f, 0.4);
+    expect(stakes()).toBe(before);
+  });
 });

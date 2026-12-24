@@ -1,15 +1,24 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
-import type { House } from '../core/types';
+import type { Fun, House } from '../core/types';
 import { setKnife, type Knife, type PartName } from './parts';
 import { body, type Plan, type Side } from './plan';
 import { FH } from './style';
 
 /**
- * The one house that is cut open. `sides` are the walls towards the camera, which are taken away and come back as it
+ * The one house that is cut open, or the one place of work `f`, see generators/rooms. `sides` are the walls towards the camera, which are taken away and come back as it
  * goes round. `front` is where it was opened from: the rooms are furnished to be seen from there, and stay like that.
  */
-export const section: { h: House | null; sides: Side[]; front: Side; since: number } = {
+export const section: {
+  h: House | null;
+  f?: Fun | null;
+  sides: Side[];
+  front: Side;
+  since: number;
+  /** which way the camera was turned when it was opened */
+  yaw?: number;
+} = {
   h: null,
+  f: null,
   sides: [0],
   front: 0,
   since: -99,
@@ -17,6 +26,22 @@ export const section: { h: House | null; sides: Side[]; front: Side; since: numb
 /** Larger parts that were taken away, to be hinted at with a few lines */
 export let ghosts: Matrix4[] = [];
 
+/** Walls and a roof around a room: how they are cut, and what belongs to them */
+export interface Shell {
+  /** its middle, its floor and how large it is */
+  h: House;
+  sides: Side[];
+  /** how high above the floor the roof begins */
+  eaves: number;
+  /** how far out from the middle walls and roof still stand on a side that is open */
+  cut(s: Side): [walls: number, roof: number];
+  /** what stands out from the wall on a side */
+  beside?(s: Side): number;
+  /** only what is no further out than this belongs to it. Left out: everything does. */
+  pad?: number;
+  /** what is within this distance is its own, even if another room is closer */
+  claim?: number;
+}
 /** How far out from the middle the house still stands on a side that is open: its walls, and its roof */
 function cutAt(p: Plan, s: Side): [walls: number, roof: number] {
   const half = (s % 2 ? p.w : p.d) / 2;
@@ -30,23 +55,56 @@ const V = new Vector3(),
 /** Parts with flat sides, which can be made shorter */
 const LONG = new Set<PartName>(['stone', 'box', 'block', 'wall', 'slab', 'tile', 'thatch', 'glass', 'trunk', 'door']);
 
+/** How far outside the walls something is */
+function beyond(h: House, m: Matrix4) {
+  const [x, z] = [m.elements[12]! - h.x, m.elements[14]! - h.z];
+  if (h.r) return Math.hypot(x, z) - h.r;
+  const [c, s] = [Math.cos(h.a), Math.sin(h.a)];
+  return Math.max(Math.abs(x * c - z * s) - h.w / 2, Math.abs(x * s + z * c) - h.d / 2);
+}
+/** What stands on the ground around a place, and is lower than this, is not in the way */
+const LOW = 1.36;
+/** Takes the front off every part of what is around some rooms. Each part belongs to the room it is closest to. */
+function knives(shells: Shell[]): Knife {
+  const all = shells.map((o) => ({ ...o, cut: knife(o) }));
+  return (t, m) => {
+    let by = null,
+      least = Infinity;
+    for (const o of all) {
+      const far = beyond(o.h, m);
+      if (far <= (o.claim ?? -Infinity)) {
+        [by, least] = [o, far];
+        break;
+      }
+      if (far < least && far <= o.pad!) [by, least] = [o, far];
+    }
+    if (!by) return [[t, m]];
+    if (least > 0.2 && t !== 'tile') {
+      const e = m.elements,
+        y = e[13]! - by.h.y,
+        up = (Math.abs(e[1]!) + Math.abs(e[5]!) + Math.abs(e[9]!)) / 2;
+      // but what hangs on the wall, or on the roof where that comes far down, goes with it
+      if (y + up < LOW && y < by.eaves && (y - up < 0.3 || least > 0.8)) return [[t, m]];
+    }
+    return by.cut(t, m);
+  };
+}
 /** Takes the front off every part of a house, and makes what is solid inside hollow */
-function knife(whole: House, p: Plan): Knife {
-  const h = body(whole, p);
-  const planes = section.sides.flatMap((s) => {
-    const [at, roof] = cutAt(p, s),
+function knife({ h, sides, eaves, cut, beside, pad }: Shell): Knife {
+  const place = pad !== undefined;
+  const planes = sides.flatMap((s) => {
+    const [at, roof] = cut(s),
       a = h.a + (s * Math.PI) / 2,
       n = new Vector3(Math.sin(a), 0, Math.cos(a));
     return [
       {
         n,
         d: n.x * h.x + n.z * h.z + at,
-        out: (p.r || (s % 2 ? p.w : p.d) / 2) + (p.beside?.s === s ? p.beside.size : 0) - at,
+        out: (h.r || (s % 2 ? h.w : h.d) / 2) + (beside?.(s) ?? 0) - at,
         more: at - roof,
       },
     ];
   });
-  const eaves = p.n * FH - 0.05;
   const slice: Knife = (t, m0) => {
     const m = m0.clone();
     m.extractBasis(...X);
@@ -56,7 +114,9 @@ function knife(whole: House, p: Plan): Knife {
     // what lies under the floor stays
     if (y + up < 0.16) return [[t, m]];
     // solid through and through: leave only its walls
-    if ((t === 'box' || t === 'wall') && Math.min(...size) > 0.6) {
+    const upright = Math.abs(X[1].y) > size[1]! * 0.99,
+      wide = place && upright && Math.min(size[0]!, size[2]!) > 0.6;
+    if ((t === 'box' || t === 'wall') && (Math.min(...size) > 0.6 || (wide && size[1]! > 0.25))) {
       const [a, , c] = size as [number, number, number],
         k = 0.13;
       ghosts.push(m);
@@ -69,7 +129,7 @@ function knife(whole: House, p: Plan): Knife {
         slice(t, m.clone().multiply(new Matrix4().makeScale(w!, 1, d!).setPosition(x!, 0, z!))),
       );
     }
-    if ((t === 'cyl' || t === 'drum') && size[0]! > 1 && size[1]! > 0.5) {
+    if ((t === 'cyl' || t === 'drum') && size[0]! > 1 && (size[1]! > 0.5 || wide)) {
       const n = 18,
         out: [PartName, Matrix4][] = [];
       for (let i = 0; i < n; i++)
@@ -87,14 +147,15 @@ function knife(whole: House, p: Plan): Knife {
     // the filling under the tiles of a pointed roof
     if ((t === 'cone' || t === 'spire') && size[0]! > 1.6) return [];
     for (const { n, d: wall, out, more } of planes) {
-      const d = y > eaves ? wall - more : wall;
+      // the foot of a roof hangs lower than the top of the wall
+      const d = y > eaves || (place && t === 'tile') ? wall - more : wall;
       m.extractBasis(...X);
       const reach = X.map((x) => Math.abs(x.dot(n)) / 2),
         ext = reach.reduce((a, b) => a + b, 0),
         far = V.setFromMatrixPosition(m).dot(n) - d;
       if (far + ext < 0.01) continue;
       // tables and barrels in front of the house are not part of it
-      if (far > out + 0.36 && y + up < 1.36 && t !== 'block') continue;
+      if (!place && far > out + 0.36 && y + up < LOW && t !== 'block') continue;
       const gone = () => {
         if (Math.max(...size) > 1.15 || t === 'glass') ghosts.push(m);
         return [];
@@ -121,13 +182,28 @@ function knife(whole: House, p: Plan): Knife {
 /** Make a house with its front taken off */
 export function carve(h: House, p: Plan, make: () => void) {
   ghosts = [];
-  setKnife(knife(h, p));
+  setKnife(
+    knife({
+      h: { ...body(h, p), r: p.r || undefined },
+      sides: section.sides,
+      eaves: p.n * FH - 0.05,
+      cut: (s) => cutAt(p, s),
+      beside: (s) => (p.beside?.s === s ? p.beside.size : 0),
+    }),
+  );
+  make();
+  setKnife(null);
+}
+/** The same for a place with rooms */
+export function carveRooms(shells: Shell[], make: () => void) {
+  ghosts = [];
+  setKnife(knives(shells));
   make();
   setKnife(null);
 }
 /** Which walls the camera looks at. Leans towards the ones already open, so that they do not flicker. */
-export function sidesBy(yaw: number, h: House): Side[] {
-  const was = section.h === h ? section.sides : [],
+export function sidesBy(yaw: number, h: Pick<House, 'a' | 'r'>, open = section.h === h): Side[] {
+  const was = open ? section.sides : [],
     score = [0, 1, 2, 3].map((s) => ({
       s,
       k: Math.cos(yaw - h.a - (s * Math.PI) / 2) + (was[0] === s ? 0.16 : 0),
