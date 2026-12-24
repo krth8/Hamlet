@@ -172,8 +172,8 @@ export const SHAFT = {
   decay: shared(0.96),
   /** how much less they show over what is lit itself */
   shade: shared(0.7),
-  /** how close around the sun or moon the sky gives shafts: higher is closer, and 400 is about the sun or moon itself */
-  halo: shared(400),
+  /** how close around the sun or moon the sky gives shafts: higher is closer, and 1500 is about the sun or moon itself */
+  halo: shared(1500),
   /** how much further away than a point what is lit may be and still give shafts over it */
   behind: shared(1.2),
   /** how much the lit ground gives shafts, against what stands on it */
@@ -197,7 +197,7 @@ export const shaftKnobs = knobs(SHAFT, [
   ['near', 1, 200, 1],
   ['ground', 0, 1, 0.01],
   ['behind', 1, 4, 0.01],
-  ['halo', 0, 2000, 10],
+  ['halo', 0, 5000, 10],
   ['moon', 0, 12, 0.1],
   ['forward', 0, 16, 0.25],
 ] as const);
