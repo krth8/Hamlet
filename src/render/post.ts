@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { TILE } from '../core/grid';
 import { touch } from '../state';
-import { askew, fb, grassC, vn } from './glsl';
+import { askew, fb, grassC, landAt, vn } from './glsl';
 import { R3, U, balance, cam, redrawShadows, scene, sun } from './stage';
 import {
   type Bit,
@@ -172,6 +172,8 @@ export const SHAFT = {
   decay: shared(0.96),
   /** how much less they show over what is lit itself */
   shade: shared(0.7),
+  /** how much the lit ground gives shafts, against what stands on it */
+  ground: shared(1),
   /** in metres: what is nearer has less air in front of it to light */
   near: shared(25),
   /** how bright, against the light itself, a point must be to count as lit when the shafts are laid over it */
@@ -189,6 +191,7 @@ export const shaftKnobs = knobs(SHAFT, [
   ['shade', 0, 1, 0.01],
   ['bright', 0, 2, 0.01],
   ['near', 1, 200, 1],
+  ['ground', 0, 1, 0.01],
   ['moon', 0, 12, 0.1],
   ['forward', 0, 16, 0.25],
 ] as const);
@@ -221,12 +224,14 @@ const pShaft = pass(rH, (u) => {
     const at = clamp(q, 0, 1).toVar(),
       d = depthAt(at).toVar(),
       sky = ss(0.99995, 0.99999, d),
-      p = cm.mul(vec4(vp(at), 1)).xyz,
+      p = cm.mul(vec4(vp(at), 1)).xyz.toVar(),
       m = toMap.mul(vec4(p, 1)).toVar(),
       mq = vec2(m.x, m.y.oneMinus()).toVar(),
       out = max(max(mq.x.sub(1), mq.x.negate()), max(mq.y.sub(1), mq.y.negate())).greaterThan(0);
     map ??= texture(none, clamp(mq, 0, 1));
-    const lit = max(select(out, float(0), map.compare(m.z.add(bias))), sky),
+    // the ground itself counts only as much as `ground`, so the shafts come from what stands on it
+    const land = ss(0.25, 0.6, p.y.sub(landAt(p.xz))).oneMinus(),
+      lit = max(select(out, float(0), map.compare(m.z.add(bias))).mul(mix(1, SHAFT.ground, land)), sky),
       inside = step(0, q.x).mul(step(q.x, 1)).mul(step(0, q.y)).mul(step(q.y, 1));
     s.addAssign(lit.mul(inside).mul(w));
     all.addAssign(w);
