@@ -136,6 +136,18 @@ export function crestAt(x: number, z: number): number {
   });
   return top;
 }
+/** The same as something to glide over: it begins well before the rock, and has no edge. `y` is the ground there. */
+export function hummockAt(x: number, z: number, y: number): number {
+  let top = y;
+  tilesNear(x, z, 26, (t) => {
+    for (const k of crags.get(t) ?? []) {
+      const high = k.y + k.size * 0.75 - y,
+        d = Math.hypot(k.x - x, k.z - z) / (k.size * 0.8);
+      if (d < 2.6 && high > 0) top = Math.max(top, y + high * ramp(2.6, 0, d));
+    }
+  });
+  return top;
+}
 /** The ground in these tiles changed. Those already in view are redone at once. */
 export function tendRocks(changed: Iterable<number>) {
   for (const t of changed)

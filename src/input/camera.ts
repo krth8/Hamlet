@@ -1,6 +1,7 @@
 import { view } from '../view';
 import { groundAt } from '../core/grid';
-import { crestAt } from '../render/rocks';
+import { crestAt, hummockAt } from '../render/rocks';
+import { rise, swell } from './lift';
 import { clamp, mix, ss } from '../core/math';
 import { aimAt, eyeOf } from '../film/rig';
 import { NEAR } from '../core/wild';
@@ -24,18 +25,25 @@ export function fit() {
 addEventListener('resize', fit);
 
 /** Height of what is looked at. While filming it does not follow every bump in the ground. */
-let high = 0;
+let high = 0,
+  /** how far it has been lifted over what is in the way */
+  lift = 0,
+  was = [0, 0];
 /** `held`: something else moves the camera now, and this is how quickly it goes up and down with the ground */
 export function camera(dt: number, held = 0) {
   const k = 1 - Math.exp(-dt * 11);
   if (!held) for (const q of Object.keys(cs) as (keyof typeof cs)[]) cs[q] += (ct[q] - cs[q]) * k;
-  const y = held ? mix(high, aimAt(cs), 1 - Math.exp(-dt * held)) : aimAt(cs);
+  // by hand too it is not to jump with every bump, unless it is somewhere else altogether
+  const far = Math.hypot(cs.x - was[0]!, cs.z - was[1]!) > 40,
+    y = far ? aimAt(cs) : mix(high, aimAt(cs), 1 - Math.exp(-dt * (held || 6)));
   high = y;
+  was = [cs.x, cs.z];
   cam.position.set(...eyeOf(cs, y));
-  cam.position.y = Math.max(
-    cam.position.y,
-    Math.max(0, groundAt(cam.position.x, cam.position.z), crestAt(cam.position.x, cam.position.z)) + 0.7,
-  );
+  const { x, y: want, z } = cam.position,
+    low = Math.max(0, swell(groundAt, x, z));
+  lift = rise(lift, want, hummockAt(x, z, low) + 0.7, far ? 1 : dt, held ? 0.3 : 1.6);
+  // whatever happens it never looks out from inside of something
+  cam.position.y = Math.max(want + lift, Math.max(0, groundAt(x, z), crestAt(x, z)) + 0.3);
   cam.lookAt(cs.x, y, cs.z);
   cam.updateMatrixWorld();
 }
