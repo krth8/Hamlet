@@ -137,11 +137,25 @@ export const workStores = (): Store[] =>
   st.fun.flatMap((f): Store[] => {
     const use = idOf(f.k ?? 0),
       { good, uses } = kindOf(use) ?? {},
-      [, d = 0, ahead = 0] = landOf(f);
+      [w, d = 0, ahead = 0, side = 0] = landOf(f);
     if (!good && !uses) return [];
     const much = tradeOf(f)?.much ?? 1 + gradeOf(f) / 2;
     const by = f.k === MARKET ? from(f, 0, ahead + d / 2 + 0.4) : doorOf(f);
-    return [{ h: f, use, much, way: spot(...by, 30) }];
+    let way = spot(...by, 30);
+    // a cart stops outside a yard that is full of vats or vines, on the side where the road is
+    if (way.node < 0 && d)
+      for (const [u, v] of [
+        [side, ahead + d / 2 + 0.6],
+        [side + w / 2 + 0.6, ahead],
+        [side - w / 2 - 0.6, ahead],
+        [side, ahead - d / 2 - 0.6],
+      ] as const) {
+        const to = spot(...from(f, u, v), 30);
+        if (to.node < 0) continue;
+        way = to;
+        break;
+      }
+    return [{ h: f, use, much, way }];
   });
 function deliver(s: Site, n = 1) {
   const o = storeOf(s.f);

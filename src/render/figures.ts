@@ -1995,6 +1995,43 @@ function crates() {
   }
   return f;
 }
+/** Small barrels on end and one on top, their lids in the colour of the first tint */
+function kegs() {
+  const f = new Figure(0.004);
+  for (const [x, z, y] of [
+    [-0.16, -0.42, 0.45],
+    [0.16, -0.4, 0.45],
+    [-0.15, -0.1, 0.45],
+    [0.17, -0.08, 0.45],
+    [0.01, -0.26, 0.76],
+  ] as const) {
+    const ring = (l: [number, number][]) => up(l, 9).map((v) => v.clone().add(v3(x, y, z)));
+    f.add(
+      ring([
+        [0, 0.11],
+        [0.15, 0.145],
+        [0.3, 0.11],
+      ]),
+      '#a5764a',
+    );
+    for (const h of [0.06, 0.21])
+      f.add(
+        ring([
+          [h, 0.139],
+          [h + 0.03, 0.139],
+        ]),
+        '#6d655d',
+      );
+    f.add(
+      ring([
+        [0.29, 0.1],
+        [0.312, 0.1],
+      ]),
+      1,
+    );
+  }
+  return f;
+}
 /** Whole cheeses, in the colour of the first tint */
 function wheels() {
   const f = new Figure(0.004);
@@ -2648,6 +2685,7 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   goat: () => goat().done(),
   cob: () => cob().done(),
   wheels: () => wheels().done(),
+  kegs: () => kegs().done(),
   plough: () => plough().done(),
   stag: () => deer(true).done(),
   doe: () => deer(false).done(),

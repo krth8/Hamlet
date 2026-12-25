@@ -1,5 +1,6 @@
 import {
   M,
+  S,
   ball,
   box,
   cone,
@@ -1168,6 +1169,473 @@ function brook() {
   fir(1.4, -1.2, 0.4);
 }
 
+/** Rows of scales that lie over each other, on a string with leaves */
+function hops() {
+  const G = '#b7c665';
+  rod(
+    [
+      [0, 4.3, 0],
+      [0, 3.2, 0],
+    ],
+    '#7d9a4e',
+    5,
+  );
+  for (const e of [-1, 1])
+    poly(
+      [
+        [0, 3.7, 0],
+        [e * 0.6, 4.3, 0],
+        [e * 1.5, 4.35, 0],
+        [e * 1.25, 3.7, 0],
+        [e * 1.6, 3.2, 0],
+        [e * 0.7, 3.2, 0],
+      ],
+      e < 0 ? '#8fb055' : '#7d9a4e',
+      M,
+    );
+  const scale = (x: number, y: number, k: number, c: string) =>
+    poly(
+      [
+        [x - 0.5 * k, y + 0.5, 0],
+        [x + 0.5 * k, y + 0.5, 0],
+        [x + 0.46 * k, y - 0.1, 0],
+        [x, y - 0.55, 0],
+        [x - 0.46 * k, y - 0.1, 0],
+      ],
+      c,
+      M,
+    );
+  scale(0, 0.25, 0.9, dark(G, 0.12));
+  for (const [y, n, k] of [
+    [0.75, 2, 1],
+    [1.35, 3, 1],
+    [1.95, 3, 1.05],
+    [2.55, 2, 1.1],
+    [3, 1, 1.3],
+  ] as const)
+    for (let i = 0; i < n; i++) scale((i - (n - 1) / 2) * 0.82, y, k, (i + n) % 2 ? light(G, 0.25) : G);
+}
+/** A square kiln with a white cap, and the long house beside it */
+function malthouse() {
+  gabled(-2.3, 0.4, -1.4, 0.6, 1.5, 2.7, '#e2c98f', '#5f7f9e');
+  door(front(0.6), -0.95, 0.34, 1, RED);
+  box(0.2, 1.9, 0, 1.9, -1, 0.9, '#d9bf84');
+  peak(1.05, -0.05, 1, 1.9, 3.6, '#5f7f9e');
+  box(0.8, 1.3, 3.2, 3.75, -0.3, 0.2, CREAM, M);
+  peak(1.05, -0.05, 0.36, 3.75, 4.15, '#5f7f9e', M);
+  rect(front(0.9), 0.75, 0, 1.35, 0.8, INK);
+  flame(1.05, 0.05, 1, 0.45);
+}
+/** Straw wound round and round, and somebody on the way home to it */
+function apiary() {
+  box(-1.7, 1.7, 0, 0.3, -1.2, 1.2, WOOD);
+  turned(
+    0,
+    0,
+    [
+      [1.35, 0.3],
+      [1.42, 0.9],
+      [1.25, 1.7],
+      [0.85, 2.4],
+      [0.3, 2.8],
+    ],
+    '#e6bb5c',
+    '#e6bb5c',
+  );
+  for (const [y, r] of [
+    [0.8, 1.42],
+    [1.3, 1.36],
+    [1.8, 1.2],
+    [2.25, 0.95],
+  ] as const)
+    line(
+      ring(0, y, 0, r)
+        .slice(0, 15)
+        .concat(ring(0, y, 0, r).slice(27))
+        .slice(0, 15),
+      S,
+    );
+  plate(0.05, 0.75, 1.45, 0.3, INK, 0);
+  // the bee
+  const [x, y, z] = [1.75, 2.75, 1];
+  for (const e of [-0.15, 0.25]) ball([x + e, y + 0.42, z], 0.28, '#f4f7f4', S, 1.2);
+  ball([x, y, z], 0.42, GOLD, M, 0.75);
+  for (const e of [-0.1, 0.14])
+    line(
+      [
+        [x + e, y + 0.28, z + 0.3],
+        [x + e, y - 0.28, z + 0.3],
+      ],
+      3.4,
+    );
+}
+function vineyard() {
+  const C = ['#7d4f86', '#6d4478', '#8f6099'];
+  rod(
+    [
+      [0, 3.2, 0],
+      [0.15, 4.1, 0],
+    ],
+    WOOD,
+    6,
+  );
+  poly(
+    [
+      [0.1, 3.5, -0.1],
+      [0.5, 4.4, -0.1],
+      [1.1, 4, -0.1],
+      [1.9, 4.2, -0.1],
+      [1.7, 3.5, -0.1],
+      [2, 2.9, -0.1],
+      [1.2, 2.9, -0.1],
+    ],
+    '#7f9a4c',
+    M,
+  );
+  for (const [y, n] of [
+    [0.35, 1],
+    [0.95, 2],
+    [1.55, 3],
+    [2.15, 4],
+    [2.75, 3],
+  ] as const)
+    for (let i = 0; i < n; i++) ball([(i - (n - 1) / 2) * 0.72, y, (i % 2) * 0.1], 0.45, C[(i + n) % 3]!, M);
+}
+/** A bottle, and a glass of it */
+function winery() {
+  turned(
+    -0.7,
+    0,
+    [
+      [0.62, 0],
+      [0.62, 2.1],
+      [0.24, 2.8],
+      [0.24, 3.7],
+    ],
+    '#5f7a4c',
+    '#b98a5c',
+  );
+  poly(
+    [
+      [-1.22, 0.55, 0.62],
+      [-0.18, 0.55, 0.62],
+      [-0.18, 1.6, 0.62],
+      [-1.22, 1.6, 0.62],
+    ],
+    CREAM,
+    M,
+  );
+  ball([-0.7, 1.08, 0.64], 0.22, '#8c3f52', 0);
+  turned(
+    1.05,
+    0.4,
+    [
+      [0.5, 0],
+      [0.09, 0.12],
+      [0.09, 0.95],
+      [0.6, 1.35],
+      [0.62, 1.9],
+    ],
+    '#8c3f52',
+    '#a5556a',
+    M,
+  );
+  turned(
+    1.05,
+    0.4,
+    [
+      [0.62, 1.9],
+      [0.5, 2.4],
+    ],
+    '#eef2ea',
+    '#f8f8f0',
+    M,
+  );
+}
+/** A whole cheese with a piece cut out of it */
+function creamery() {
+  const Y = '#edc55c',
+    R = 1.9,
+    p = (a: number, y: number): At => [Math.cos(a) * R, y, Math.sin(a) * R],
+    from = 1.75,
+    to = 0.45 + TAU,
+    top = Array.from({ length: 31 }, (_, i) => p(from + ((to - from) * i) / 30, 1.5));
+  turned(
+    0,
+    0,
+    [
+      [R, 0],
+      [R, 1.5],
+    ],
+    Y,
+    light(Y),
+  );
+  // the notch: what is seen of the inside, and the plate below it
+  poly(
+    [
+      [0, 1.5, 0],
+      ...Array.from({ length: 9 }, (_, i) => p(0.45 + (1.3 * i) / 8, 1.5)),
+      ...Array.from({ length: 9 }, (_, i) => p(1.75 - (1.3 * i) / 8, 0)),
+    ],
+    CREAM,
+    0,
+  );
+  poly([[0, 1.5, 0], p(1.75, 1.5), p(1.75, 0), [0, 0, 0]], light(Y, 0.6), M);
+  poly([[0, 1.5, 0], p(0.45, 1.5), p(0.45, 0), [0, 0, 0]], light(Y, 0.45), M);
+  poly([[0, 1.5, 0], ...top], light(Y), M);
+  for (const [k, y, r] of [
+    [0.35, 0.95, 0.17],
+    [0.7, 0.5, 0.2],
+    [0.75, 1.1, 0.12],
+  ] as const)
+    ball([Math.cos(0.45) * R * k, y, Math.sin(0.45) * R * k], r, dark(Y, 0.2), S);
+}
+/** A step dug into orange ground, with a spade in it */
+function claypit() {
+  const C = '#cf8448';
+  box(-1.9, 1.9, 0, 0.5, -1.7, 1.7, C);
+  box(-1.9, 1.9, 0.5, 1.5, -1.7, -0.3, C);
+  poly(
+    [
+      [-1.9, 1.5, -0.3],
+      [1.9, 1.5, -0.3],
+      [1.9, 1.5, -1.7],
+      [-1.9, 1.5, -1.7],
+    ],
+    '#8fae58',
+  );
+  for (const [x, z, r] of [
+    [-1.2, 0.8, 0.5],
+    [-0.5, 1.1, 0.38],
+    [-0.8, 0.9, 0.42],
+  ] as const)
+    ball([x, 0.75, z], r, light(C, 0.15), M, 0.8);
+  rod(
+    [
+      [0.75, 1.2, 0.9],
+      [1.25, 3.5, 0.3],
+    ],
+    POLE,
+    6,
+  );
+  rod(
+    [
+      [0.95, 3.6, 0.3],
+      [1.6, 3.4, 0.3],
+    ],
+    POLE,
+    6,
+  );
+  hull(
+    [
+      [0.3, 1.25, 0.9],
+      [1.05, 1.1, 0.9],
+      [0.85, 0.35, 1.05],
+      [0.3, 0.5, 1.05],
+    ],
+    IRON,
+    M,
+  );
+}
+/** Staves that still spread like petals over the only hoop so far */
+function cooper() {
+  const n = 9;
+  turned(
+    0,
+    0,
+    [
+      [0.95, 0],
+      [1.05, 1],
+    ],
+    '#a5703f',
+    INK,
+  );
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n - 0.5) * 3,
+      e = 0.155,
+      q = 1.62;
+    poly(
+      [
+        on(0, 0, 0.98, a - e, 0),
+        on(0, 0, 0.98, a + e, 0),
+        on(0, 0, 1.1, a + e, 1.2),
+        on(0, 0, q, a + e * 0.9, 2.7),
+        on(0, 0, q, a - e * 0.9, 2.7),
+        on(0, 0, 1.1, a - e, 1.2),
+      ],
+      i % 2 ? '#b98351' : '#cc9a66',
+      M,
+    );
+  }
+  for (const y of [0.35, 1]) line(ring(0, y, 0, 1.08).slice(0, 15), 7);
+  for (const y of [0.35, 1]) line(ring(0, y, 0, 1.08).slice(0, 15), 4, IRON);
+  // and a mallet
+  rod(
+    [
+      [1.6, 0.2, 1.3],
+      [2.5, 1.6, 1.3],
+    ],
+    POLE,
+    5,
+  );
+  hull(
+    [
+      [2.05, 1.7, 1.3],
+      [2.75, 1.25, 1.3],
+      [3, 1.7, 1.3],
+      [2.3, 2.15, 1.3],
+    ],
+    WOOD,
+    M,
+  );
+}
+/** Halfway through a log */
+function sawmill() {
+  const at = (r: number, a: number): At => [0.35 + Math.cos(a) * r, 1.5 + Math.sin(a) * r, 0];
+  poly(
+    Array.from({ length: 56 }, (_, i) => at(i % 4 < 1 ? 1.95 : 1.62, -(i / 56) * TAU)),
+    '#c3cbd0',
+    M,
+  );
+  plate(0.35, 1.5, 0.02, 0.5, RED, M);
+  plate(0.35, 1.5, 0.03, 0.14, INK, 0);
+  log([0, 0.55, 0.75], 0.62, 2.1, 'x', '#a5764a', '#e6c793');
+  for (const x of [-1.5, -0.9]) ball([x, 0.1, 1.6], 0.24, '#ecd29a', M);
+}
+/** A clock in a tower between two gables */
+function townhall() {
+  const B = '#b8665a';
+  gabled(-2.3, 2.3, -1.4, 0, 1.7, 2.7, B, SLATE);
+  for (const u of [-1.6, 1.6]) rect(front(0), u - 0.28, 0.55, u + 0.28, 1.35, LIT);
+  box(-0.85, 0.85, 0, 3.5, -0.9, 0.6, B);
+  box(-0.98, 0.98, 3.4, 3.6, -1.03, 0.73, CREAM, M);
+  peak(0, -0.15, 0.95, 3.6, 5.5, COPPER);
+  plate(0, 2.65, 0.62, 0.62, CREAM, M);
+  line(
+    [
+      [0, 3.05, 0.65],
+      [0, 2.65, 0.65],
+      [0.3, 2.5, 0.65],
+    ],
+    3,
+  );
+  door(front(0.62), 0, 0.36, 1.25, '#5f7a6a');
+  ball([0, 5.55, -0.15], 0.17, GOLD, M);
+}
+/** A letter, sealed with red */
+function post() {
+  const z = 0;
+  poly(
+    [
+      [-2.1, 0, z],
+      [2.1, 0, z],
+      [2.1, 2.9, z],
+      [-2.1, 2.9, z],
+    ],
+    '#f6ecd2',
+  );
+  for (const e of [-1, 1])
+    line(
+      [
+        [e * 2.1, 0, z],
+        [e * 0.5, 1.45, z],
+      ],
+      M,
+    );
+  poly(
+    [
+      [-2.1, 2.9, z],
+      [2.1, 2.9, z],
+      [0, 1.15, z],
+    ],
+    '#e8d5a8',
+  );
+  ball([0, 1.3, 0.05], 0.48, RED, M);
+  plate(0, 1.3, 0.5, 0.2, light(RED), S);
+}
+/** What it is there for, and what puts it out */
+function firehouse() {
+  flame(-0.75, 0.9, -0.6, 1.7);
+  turned(
+    0.85,
+    0.6,
+    [
+      [0.72, 0],
+      [1.02, 1.5],
+    ],
+    '#c8503f',
+    WATER,
+  );
+  line(ring(0.85, 0.45, 0.6, 0.82).slice(0, 15), M, GOLD);
+  const arch = Array.from({ length: 13 }, (_, i): At => [
+    0.85 - Math.cos((i / 12) * Math.PI) * 1,
+    1.5 + Math.sin((i / 12) * Math.PI) * 1.05,
+    0.6,
+  ]);
+  line(arch, 6);
+  line(arch, 3, POLE);
+  for (const [x, y] of [
+    [-0.45, 0.6],
+    [-0.15, 1.25],
+  ] as const)
+    ball([x, y, 1], 0.17, WATER, S, 1.3);
+}
+/** A shirt on a line over a tub of suds */
+function washhouse() {
+  for (const x of [-2, 2])
+    rod(
+      [
+        [x, 0, -0.4],
+        [x, 3.9, -0.4],
+      ],
+      WOOD,
+      5,
+    );
+  line(
+    [
+      [-2, 3.75, -0.4],
+      [0, 3.6, -0.4],
+      [2, 3.75, -0.4],
+    ],
+    S,
+  );
+  poly(
+    [
+      [-0.6, 3.6, -0.3],
+      [-0.25, 3.35, -0.3],
+      [0.25, 3.35, -0.3],
+      [0.6, 3.6, -0.3],
+      [1.55, 3, -0.3],
+      [1.2, 2.4, -0.3],
+      [0.75, 2.65, -0.3],
+      [0.75, 1.3, -0.3],
+      [-0.75, 1.3, -0.3],
+      [-0.75, 2.65, -0.3],
+      [-1.2, 2.4, -0.3],
+      [-1.55, 3, -0.3],
+    ],
+    '#fbf6ea',
+  );
+  turned(
+    0,
+    0.7,
+    [
+      [1.05, 0],
+      [1.25, 0.95],
+    ],
+    '#b17d55',
+    WATER,
+  );
+  line(ring(0, 0.45, 0.7, 1.16).slice(0, 15), M, IRON);
+  for (const [x, y, r] of [
+    [-0.75, 1.1, 0.34],
+    [-0.2, 1.2, 0.42],
+    [0.45, 1.1, 0.36],
+    [0.95, 1.05, 0.24],
+  ] as const)
+    ball([x, y, 0.9], r, '#f4fafa', M);
+}
+
 export const PLACES = {
   carousel: picture(carousel, 20, 16),
   fountain: picture(fountain, 20, 24),
@@ -1196,4 +1664,17 @@ export const PLACES = {
   boatyard: picture(boatyard, 22, 16),
   cartwright: picture(cartwright, 14, 8),
   brook: picture(brook, 40, 42),
+  hops: picture(hops, 0, 0),
+  malthouse: picture(malthouse, 22, 14),
+  apiary: picture(apiary, 0, 14),
+  vineyard: picture(vineyard, 0, 0),
+  winery: picture(winery, 0, 12),
+  creamery: picture(creamery, 0, 34),
+  claypit: picture(claypit, 26, 24),
+  cooper: picture(cooper, 0, 20),
+  sawmill: picture(sawmill, 16, 12),
+  townhall: picture(townhall, 14, 8),
+  post: picture(post, 0, 0),
+  firehouse: picture(firehouse, 0, 14),
+  washhouse: picture(washhouse, 0, 14),
 };

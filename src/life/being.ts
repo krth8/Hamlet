@@ -156,6 +156,7 @@ export type Look =
   | 'logs'
   | 'blocks'
   | 'wheels'
+  | 'kegs'
   | 'plough'
   // see life/church and life/washing
   | 'bell'

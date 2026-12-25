@@ -8,7 +8,18 @@ import { buildParts, forgetChunks, plans } from '../src/generators/build';
 import { out } from '../src/life/being';
 import { setOut } from '../src/life/carts';
 import { idOf } from '../src/core/catalog';
-import { BREWERY, SMELTER, WINDMILL } from '../src/core/trades';
+import {
+  APIARY,
+  BREWERY,
+  COOPER,
+  HOPS,
+  MALTHOUSE,
+  SAWMILL,
+  SMELTER,
+  VINEYARD,
+  WINDMILL,
+  WINERY,
+} from '../src/core/trades';
 import { buy, has, market, stores } from '../src/life/goods';
 import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
 import { run } from '../src/state';
@@ -125,4 +136,35 @@ it('takes what the mill, the brewery and the smelter make to those who want it',
     Object.values(most).filter((n) => n > 1),
     JSON.stringify(most),
   ).toHaveLength(6);
+});
+
+it('brings hops and malt to the brewery, planks to the cooper, and grapes, barrels and honey to where they are used', () => {
+  st.houses = [];
+  [PUB, SHOP].forEach((u, i) =>
+    st.houses.push({ x: i * 9 + 19, z: -6, w: 4.6, d: 4, a: 0, n: 2, s: 400 + i * 7, c: 0, k: 0, y: 0, u }),
+  );
+  st.fun = [
+    ...[HOPS, MALTHOUSE, BREWERY, APIARY].map((k, i) => ({ x: i * 16 - 24, z: 7, a: Math.PI, s: 60 + i, k })),
+    ...[SAWMILL, COOPER, WINERY, VINEYARD].map((k, i) => ({ x: i * 13 - 32, z: -9, a: 0, s: 70 + i, k })),
+  ];
+  rebuildGround();
+  buildParts();
+  settle();
+  const wanted = [
+      [idOf(BREWERY), 'hops'],
+      [idOf(BREWERY), 'malt'],
+      [idOf(BREWERY), 'beer'],
+      [idOf(COOPER), 'planks'],
+      [idOf(WINERY), 'grapes'],
+      [idOf(WINERY), 'wine'],
+      [SHOP, 'honey'],
+    ] as const,
+    most: Record<string, number> = {};
+  pass(3000, () => {
+    for (const [u, g] of wanted) most[u + g] = Math.max(most[u + g] ?? 0, has(at(u), g));
+  });
+  expect(
+    Object.values(most).filter((n) => n >= 1),
+    JSON.stringify(most),
+  ).toHaveLength(wanted.length);
 });

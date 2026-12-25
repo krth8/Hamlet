@@ -906,10 +906,10 @@ input::-moz-range-thumb {
   align-self: stretch;
   align-items: flex-start;
   justify-content: space-between;
-  min-height: 116px;
+  min-height: 174px;
 }
 .slim #pop[data-of='build'] .shelf {
-  min-height: 154px;
+  min-height: 206px;
 }
 #tabs[hidden] {
   display: none;

@@ -73,9 +73,12 @@ const whole = (what: string) => {
     for (let i = 0; i < b.count * 16; i++) if (!Number.isFinite(b.matrix[i])) throw new Error(`${p} of ${what}`);
   }
 };
-/** One of them where it can stand */
+/** One of them where it can stand. What never grew in steps is halfway to its largest, and then as large as it gets. */
 function site(k: number, g = 0): Fun {
-  const f: Fun = { x: 0, z: 0, a: 0, s: 40 + k, k, ...(g ? { g } : {}) };
+  const span = spanOf({ k }),
+    [w, d] = [span?.w, span?.d].map((o) => (o ? Math.round((o[0] + ((o[2] - o[0]) * g) / 2) * 10) / 10 : 0)),
+    more = span && !span.was.length ? { w, d } : { g },
+    f: Fun = { x: 0, z: 0, a: 0, s: 40 + k, k, ...(g ? more : {}) };
   if (!ashore(f)) return f;
   for (let q = 0; q < 6000; q++) {
     const at: Pt = [Math.cos(q * 2.4) * (4 + q * 0.025), Math.sin(q * 2.4) * (4 + q * 0.025)],

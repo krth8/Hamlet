@@ -143,6 +143,7 @@ const THINGS = new Set<Shape>([
     'balloon',
     'ship',
     'hull',
+    'kegs',
   ]),
   /** the only things with a shadow */
   SHADED = new Set<Look>(['snowman', 'cart', 'plough', 'fir', 'oak', 'balloon', 'hull']),

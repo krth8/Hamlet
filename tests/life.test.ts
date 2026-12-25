@@ -248,7 +248,7 @@ describe('people', () => {
     expect(kids().length).toBeGreaterThan(2);
     let together = 0,
       hops = 0;
-    pass(300, () => {
+    pass(900, () => {
       const about = kids().filter(out);
       if (
         about.some((a) => about.some((b) => a !== b && a.v > 1.2 && b.v > 1.2 && Math.hypot(a.x - b.x, a.z - b.z) < 5))

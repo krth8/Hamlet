@@ -51,7 +51,7 @@ describe('the shelves of the builders', () => {
       expect(new Set(all.map((c) => c[0])).size).toBe(all.length);
       // a home of the style that suits the place is drawn like any other
       expect(new Set(all.map((c) => c[1])).size).toBe(all.length);
-      expect(all.filter((c) => /mill$/i.test(c[0])).map((c) => c[0])).toEqual(['Windmill', 'Watermill']);
+      expect(all.filter((c) => /mill$/i.test(c[0])).map((c) => c[0])).toEqual(['Windmill', 'Watermill', 'Sawmill']);
     }
   });
   it('comes back to what was chosen on each shelf of buildings', () => {

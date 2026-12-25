@@ -154,8 +154,8 @@ describe('a pasture', () => {
     let most = 0,
       carts = 0;
     pass(500, () => {
-      most = Math.max(most, has(shop(), 'cheese'));
-      if (beings.some((b) => b.look === 'wheels')) carts++;
+      most = Math.max(most, has(shop(), 'milk'));
+      if (beings.some((b) => b.look === 'kegs')) carts++;
     });
     expect(most).toBeGreaterThan(1);
     expect(carts).toBeGreaterThan(0);

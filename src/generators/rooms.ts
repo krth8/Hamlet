@@ -62,6 +62,7 @@ import {
   ward,
   wheels,
 } from './furniture';
+import { HALLS } from './halls';
 import {
   barrels,
   bed,
@@ -998,13 +999,13 @@ export interface Chamber {
   /** its middle, floor, turn and size, like those of a house */
   h: House;
 }
-export const hasRooms = (f: Pick<Fun, 'k'>) => !!ROOMS[f.k ?? 0] || !!HUTS[f.k ?? 0];
+export const hasRooms = (f: Pick<Fun, 'k'>) => [ROOMS, HUTS, HALLS].some((o) => o[f.k ?? 0]);
 /** The rooms of a place as large as it is, where it stands */
 export const roomsOf = (f: Fun): Chamber[] => {
   const g = gradeOf(f),
     k = f.k ?? 0,
     own = ROOMS[k] ?? [],
-    all = HUTS[k] ? [hutRoom(f)] : (LAID[k]?.(f, own) ?? own.filter((o) => (o.g ?? 0) <= g));
+    all = HUTS[k] ? [hutRoom(f)] : HALLS[k] ? HALLS[k](f) : (LAID[k]?.(f, own) ?? own.filter((o) => (o.g ?? 0) <= g));
   return cellsOf(f)
     .flatMap(([u, v]) => (u || v ? all.map((o) => put(o, o.at[0] + u, o.at[1] + v)) : all))
     .map((room, i) => {

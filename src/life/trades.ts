@@ -10,6 +10,7 @@ import {
   CARTWRIGHT,
   CHARCOAL,
   DOCTOR,
+  FIREHOUSE,
   FURNACES,
   HARBOUR,
   HERBS,
@@ -20,11 +21,13 @@ import {
   LOOKOUT,
   MINE,
   PERCH,
+  POST,
   QUAY,
   SCHOOL,
   SMELTER,
   STOREHOUSE,
   TRADES,
+  WASHHOUSE,
   WATERMILL,
   WINDMILL,
   cellsOf,
@@ -37,6 +40,8 @@ import { doors, housesBy, spot, wet } from '../world/roads';
 import { outside } from '../core/terrain';
 import { being, give, type Act, type Being, type Kit, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
+import { JOBS_IN, LOOKS, scenery, stir } from './holdings';
+import { act, bring, fetch, into, job, later, moved, type Job, type P3, type Step } from './jobs';
 import { way } from './visitors';
 import { around } from './work';
 
@@ -45,66 +50,6 @@ import { around } from './work';
  * other, and nobody begins on one that somebody else is at. Only what goes beyond the yard is written out by hand.
  */
 const r = Math.random;
-type P3 = [u: number, y: number, v: number];
-interface Step {
-  /** where to stand, and what to turn to */
-  at?: Pt;
-  face?: Pt;
-  act?: Act;
-  time: number;
-  /** in the hand, on the way there too */
-  kit?: Kit;
-  /** so high above the ground of the place, without walking there */
-  high?: number;
-  /** up or down a ladder */
-  climb?: [P3, P3];
-  /** out of sight behind the door */
-  inside?: boolean;
-  /** something is made, see `made` */
-  made?: boolean;
-}
-interface Job {
-  steps: Step[];
-  /** how often, next to the others */
-  much?: number;
-  /** only for these, by their number in the crew */
-  who?: number[];
-  /** in the dark and in the rain as well */
-  always?: boolean;
-  /** only once the place has grown so many steps */
-  g?: number;
-}
-const act = (a: Act, at: Pt, face: Pt, time: number, kit?: Kit, more: Partial<Step> = {}): Step => ({
-    act: a,
-    at,
-    face,
-    time,
-    kit,
-    ...more,
-  }),
-  into = (time: number): Step => ({ inside: true, time }),
-  /** out of the door with something, and put it down there */
-  bring = (kit: Kit, at: Pt, face: Pt, inside = 5): Step[] => [into(inside), act('pick', at, face, 1.6, kit)],
-  /** and the other way */
-  fetch = (kit: Kit, at: Pt, face: Pt, inside = 6): Step[] => [
-    act('scoop', at, face, 1.8),
-    { inside: true, time: inside, kit },
-  ],
-  job = (steps: Step[], much = 1, who?: number[], always?: boolean): Job => ({ steps, much, who, always }),
-  /** the same further to the side and ahead */
-  moved = (jobs: Job[], off: number, on = 0): Job[] =>
-    jobs.map((j) => ({
-      ...j,
-      steps: j.steps.map((s) => ({
-        ...s,
-        at: s.at && [s.at[0] + off, s.at[1] + on],
-        face: s.face && [s.face[0] + off, s.face[1] + on],
-        climb: s.climb && (s.climb.map(([u, y, v]) => [u + off, y, v + on]) as [P3, P3]),
-      })),
-    })),
-  /** and only when there is more there */
-  later = (g: number, jobs: Job[], off = 0): Job[] => moved(jobs, off).map((j) => ({ ...j, g }));
-
 /** the way up to the lookout and to the top of the kiln */
 const RUNGS: [P3, P3] = [
     [0.2, 0, 2.45],
@@ -375,6 +320,7 @@ const LAID: Record<number, (f: Fun, all: Job[]) => Job[]> = {
   },
 };
 const jobsOf = (f: Fun): Job[] => {
+  if (JOBS_IN[f.k ?? 0]) return JOBS_IN[f.k ?? 0]!(f);
   const all = JOBS[f.k ?? 0] ?? [];
   return LAID[f.k ?? 0]?.(f, all) ?? all;
 };
@@ -540,6 +486,10 @@ const ready = (y: Yard, h: Hand) => y.jobs.some((j) => free(y, h, j));
 function beyond(y: Yard, h: Hand): Task[] | null {
   if (y.f.k === HUNTER && h.n === 0) return hunt(y, h);
   if (y.f.k === DOCTOR || (y.f.k === HERBS && r() < 0.4)) return visit(y, h, y.f.k === DOCTOR ? 'bag' : 'basket');
+  // letters to every door, clean linen home again, and an eye on all the chimneys
+  if (y.f.k === POST && r() < 0.8) return visit(y, h, 'bag');
+  if (y.f.k === WASHHOUSE && r() < 0.4) return visit(y, h, 'basket');
+  if (y.f.k === FIREHOUSE && h.n === 0 && r() < 0.4) return patrol(y, h);
   if (y.f.k === BARRACKS && (h.n % 4 === 0 || h.n % 4 === 3) && r() < 0.6) return patrol(y, h);
   return null;
 }
@@ -677,7 +627,7 @@ function props(y: Yard) {
     );
     return [hull];
   }
-  return [];
+  return scenery(f, thing);
 }
 function found(f: Fun, sig: string): Yard {
   const y: Yard = {
@@ -691,7 +641,7 @@ function found(f: Fun, sig: string): Yard {
     off: -1,
   };
   y.props = props(y);
-  const dress = DRESS[f.k!] ?? ['cap'];
+  const dress = DRESS[f.k!] ?? LOOKS[f.k!]?.dress ?? ['cap'];
   for (let i = 0; i < crewOf(f); i++) {
     const h = { n: i, row: 0, todo: [], at: null, steps: [] } as unknown as Hand;
     if (y.cells.length > 1) h.row = Math.floor(i / whole(f.k!));
@@ -704,7 +654,7 @@ function found(f: Fun, sig: string): Yard {
       z,
       a: f.a,
       size: 0.94 + r() * 0.14,
-      tints: [COATS[f.k!] ?? pick(CLOTH, r), pick(HEADS, r), pick(SKIN, r)],
+      tints: [COATS[f.k!] ?? LOOKS[f.k!]?.coat ?? pick(CLOTH, r), pick(HEADS, r), pick(SKIN, r)],
       next: () => next(y, h),
     });
     // out through the door, one after the other
@@ -731,6 +681,7 @@ export function keepTrades(): Being[] {
 export function stepTrades(dt: number) {
   clock += dt;
   for (const y of yards) {
+    stir(y.f, y.props, dt);
     const b = y.props[0];
     if (!b) continue;
     // a beacon is lit when it is dark

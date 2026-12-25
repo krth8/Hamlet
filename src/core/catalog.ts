@@ -36,7 +36,16 @@ export type Good =
   | 'chests'
   | 'charcoal'
   | 'iron'
-  | 'tools';
+  | 'tools'
+  | 'hops'
+  | 'malt'
+  | 'honey'
+  | 'grapes'
+  | 'wine'
+  | 'milk'
+  | 'clay'
+  | 'barrels'
+  | 'planks';
 
 /** Every sort of building has one number: a house that of its use, and a place in core/fun that of its kind and this */
 const PLACE = 100;
@@ -77,13 +86,17 @@ export const CATALOG: Kind[] = [
     { id: 0, yard: FENCE },
     { id: U.BARN },
     { id: FOLD, good: 'wool', hidden: true },
-    { id: DAIRY, good: 'cheese', hidden: true },
+    { id: DAIRY, good: 'milk', hidden: true },
     { id: HENS, good: 'eggs', hidden: true },
+    { id: idOf(T.HOPS), good: 'hops', grows: true },
+    { id: idOf(T.VINEYARD), good: 'grapes', grows: true },
+    { id: idOf(T.APIARY), good: 'honey', grows: true },
     { id: idOf(T.HERBS), good: 'herbs', grows: true },
     { id: idOf(T.HUNTER), good: 'meat' },
     { id: idOf(FISHERY), good: 'fish', byHand: true },
     { id: idOf(LOGGING), good: 'wood', byHand: true },
     { id: idOf(QUARRY), good: 'stone', byHand: true },
+    { id: idOf(T.CLAYPIT), good: 'clay' },
     { id: idOf(T.MINE), good: 'ore' },
   ]),
   ...by('craft', [
@@ -92,31 +105,40 @@ export const CATALOG: Kind[] = [
     // the house with sails, before there were mills of their own
     { id: U.MILL, good: 'flour', of: ['grain'], hidden: true },
     { id: U.BAKERY, good: 'bread', of: ['flour'] },
-    { id: idOf(T.BREWERY), good: 'beer', of: ['grain'] },
+    { id: idOf(T.CREAMERY), good: 'cheese', of: ['milk'] },
+    { id: idOf(T.MALTHOUSE), good: 'malt', of: ['grain'] },
+    { id: idOf(T.BREWERY), good: 'beer', of: ['malt', 'hops'], uses: ['barrels'] },
+    { id: idOf(T.WINERY), good: 'wine', of: ['grapes'], uses: ['barrels'] },
     { id: U.WEAVER, good: 'cloth', of: ['wool'] },
-    { id: U.POTTER, good: 'pots' },
-    { id: U.JOINER, good: 'chests', of: ['wood'] },
+    { id: U.POTTER, good: 'pots', of: ['clay'] },
+    { id: idOf(T.SAWMILL), good: 'planks', of: ['wood'] },
+    { id: U.JOINER, good: 'chests', of: ['planks'] },
+    { id: idOf(T.COOPER), good: 'barrels', of: ['planks'] },
     { id: idOf(T.CHARCOAL), good: 'charcoal', of: ['wood'] },
     { id: idOf(T.SMELTER), good: 'iron', of: ['ore', 'charcoal'] },
     { id: U.SMITHY, good: 'tools', of: ['iron'] },
-    { id: idOf(T.CARTWRIGHT), uses: ['wood', 'iron'] },
-    { id: idOf(T.BOATYARD), uses: ['wood'] },
+    { id: idOf(T.CARTWRIGHT), uses: ['planks', 'iron'] },
+    { id: idOf(T.BOATYARD), uses: ['planks'] },
     { id: idOf(T.STOREHOUSE) },
   ]),
   ...by('serve', [
-    { id: U.SHOP, uses: ['bread', 'cheese', 'eggs', 'cloth', 'pots', 'chests', 'tools'] },
-    { id: idOf(T.MARKET), uses: ['greens', 'fruit', 'cheese', 'eggs', 'meat', 'pots'] },
+    { id: U.SHOP, uses: ['bread', 'milk', 'cheese', 'eggs', 'honey', 'cloth', 'pots', 'chests', 'tools'] },
+    { id: idOf(T.MARKET), uses: ['greens', 'fruit', 'grapes', 'cheese', 'eggs', 'meat', 'honey', 'pots'] },
     { id: U.FISHER, uses: ['fish'] },
     { id: U.FLORIST },
-    { id: U.PUB, uses: ['beer', 'bread', 'fish', 'cheese'] },
+    { id: U.PUB, uses: ['beer', 'wine', 'bread', 'fish', 'cheese'] },
     { id: idOf(T.DOCTOR), uses: ['herbs'] },
     { id: idOf(T.HOSPITAL), uses: ['herbs'] },
+    { id: idOf(T.TOWNHALL) },
+    { id: idOf(T.POST) },
+    { id: idOf(T.WASHHOUSE) },
+    { id: idOf(T.FIREHOUSE) },
     { id: idOf(T.SCHOOL) },
     { id: idOf(T.LIBRARY) },
     { id: U.CHAPEL },
     { id: idOf(T.HARBOUR) },
   ]),
-  ...by('home', [{ id: U.HOME }, { id: U.INN, uses: ['beer', 'bread', 'meat', 'eggs'] }]),
+  ...by('home', [{ id: U.HOME }, { id: U.INN, uses: ['beer', 'wine', 'bread', 'meat', 'eggs'] }]),
   ...by(
     'fun',
     [

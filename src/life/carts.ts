@@ -16,6 +16,7 @@ import { origin, way } from './visitors';
  * Merchants with a horse and cart. They come along the roads from somewhere else with what nobody here makes, take what
  * is made from one place to where it is wanted, sell the rest in the middle of the village, and leave again.
  */
+/** at a time, and up to twice as many where a lot is made and sold */
 const MOST = touch ? 1 : 2,
   PACE = 1.55,
   /** from the middle of the horse to the axle */
@@ -42,7 +43,16 @@ const MOST = touch ? 1 : 2,
     charcoal: ['sacks', '#4b4542'],
     iron: ['blocks', '#8b929b'],
     tools: ['crates', '#707a86'],
-    beer: ['crates', '#a86b2e'],
+    beer: ['kegs', '#a86b2e'],
+    hops: ['sacks', '#9db56a'],
+    malt: ['sacks', '#c08a4a'],
+    honey: ['kegs', '#e8b23c'],
+    grapes: ['crates', '#7a4a78'],
+    wine: ['kegs', '#8c3f52'],
+    milk: ['kegs', '#dfe6e4'],
+    clay: ['blocks', '#c07a4e'],
+    barrels: ['kegs', '#a5764a'],
+    planks: ['logs', '#d8b27c'],
   },
   r = Math.random;
 interface Stop {
@@ -100,7 +110,9 @@ function plan(): Stop[] {
     short = stores
       .flatMap((s) => wants(s).map((g) => ({ s, g, much: has(s, g) })))
       .filter((o) => o.much < 1.5 && !busy.has(o.s))
-      .sort((a, b) => a.much - b.much + (r() - 0.5));
+      // what somebody here has made goes before what has to come from far away
+      .map((o) => ({ ...o, late: o.much - +stores.some((q) => q !== o.s && makes(q) === o.g && has(q, o.g) >= 1) }))
+      .sort((a, b) => a.late - b.late + (r() - 0.5));
   let brought: Good | null = null;
   for (const { s, g } of short) {
     if (stops.length > 3) break;
@@ -324,8 +336,13 @@ export function stepCarts(all: Being[], dt: number) {
   }
   if ((due -= dt) <= 0) {
     due = 12;
-    if (carts.length < MOST && run.light !== 2 && !run.rain && setOut())
-      due = (45 + r() * 60) * (1 + 6 / (1 + stores.length));
+    if (
+      carts.length < Math.min(MOST * 2, MOST + Math.floor(stores.length / 8)) &&
+      run.light !== 2 &&
+      !run.rain &&
+      setOut()
+    )
+      due = (45 + r() * 60) * (0.5 + 9 / (2 + stores.length));
   }
   if (fresh.length) all.push(...fresh);
   fresh = [];
