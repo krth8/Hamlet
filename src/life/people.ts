@@ -173,6 +173,8 @@ let wells: { by: Spot; at: Pt }[] = [],
 const MOST = touch ? 90 : 220,
   /** how far from home somebody works */
   REACH = 80,
+  /** how often one thing leads to another, without going home in between */
+  ROAM = 0.65,
   r = Math.random;
 const night = () => run.light === 2,
   evening = () => run.light === 1,
@@ -194,7 +196,7 @@ function go(
   to: Spot,
   there: Task[],
   from: Spot = p.home,
-  { kit, end = to }: { kit?: Kit; end?: Spot } = {},
+  { kit, end = to, on }: { kit?: Kit; end?: Spot; on?: boolean } = {},
 ): Task[] | null {
   const way = route(from, to),
     back = route(end, p.home);
@@ -203,7 +205,11 @@ function go(
     look = p.self,
     walk = (route: Pt[]): Task => ({ route, pace, look, kit }),
     start = { ...from },
-    home = [...(lift(b, end, p.home, walk([])) ?? [walk(back)]), inside(p.home)];
+    // whoever has nothing to bring home, and no horse there, mostly finds something else to do right away
+    home = () =>
+      on && !p.horse && !night() && !raining() && r() < ROAM
+        ? []
+        : [...(lift(b, end, p.home, walk([])) ?? [walk(back)]), inside(p.home)];
   const [first, ...rest] = there,
     // the first thing to do may be right there, or a few steps further on
     begin = first?.route ? there : rest,
@@ -213,7 +219,11 @@ function go(
       ? trip(p, p.horse, from, to)
       : null;
   if (!ride)
-    return [...(lift(b, start, to, walk([]), arrive) ?? [{ ...walk(way), ...arrive, route: way }]), ...begin, ...home];
+    return [
+      ...(lift(b, start, to, walk([]), arrive) ?? [{ ...walk(way), ...arrive, route: way }]),
+      ...begin,
+      ...home(),
+    ];
   const saddle = { pace: raining() ? 2.6 : 1.7 + r() * 0.3, look: 'rider' as const, act: 'stand' as const, time: 0.5 };
   return [
     walk(ride.up),
@@ -482,16 +492,22 @@ const visit: Errand = (b, p, from) => {
     const all = doors.filter((d) => d.h !== p.home.h && (joined(d, p.home) || p.home.node < 0));
     if (!all.length) return null;
     // mostly to the neighbours, and now and then all the way across, rather on horseback
-    const d = r() < (p.horse ? 0.25 : 0.06) ? pick(all, r) : closest(all, (o) => o, from, 7);
+    const d = r() < (p.horse ? 0.25 : 0.06) ? pick(all, r) : closest(all, (o) => o, from, 5);
     return go(
       b,
       p,
       d,
       [
-        inside(d, 20 + r() * 35, () => raining() && !(p.home.h && !p.child && mustTakeIn(p.home.h.s))),
+        // children would rather be out again
+        inside(
+          d,
+          p.child ? 15 + r() * 25 : 35 + r() * 45,
+          () => raining() && !(p.home.h && !p.child && mustTakeIn(p.home.h.s)),
+        ),
         { route: [[d.x, d.z]] },
       ],
       from,
+      { on: !p.child },
     );
   },
   fetch: Errand = (b, p, from) => bring(b, p, from, draws(from)),
@@ -508,6 +524,7 @@ const visit: Errand = (b, p, from) => {
           closest(corners, (c) => c, from, 5),
           [{ act: 'stand', time: 8 + r() * 12 }],
           from,
+          { on: true },
         )
       : null,
   /** out to whatever stands outside one's own door */
@@ -520,14 +537,14 @@ const visit: Errand = (b, p, from) => {
         b,
         p,
         w.way,
-        [{ route: [help.at], act, kit, time: 35 + r() * 40, face: help.face }, { route: [[w.way.x, w.way.z]] }],
+        [{ route: [help.at], act, kit, time: 70 + r() * 70, face: help.face }, { route: [[w.way.x, w.way.z]] }],
         from,
       );
     }
     if (w.use === FISHER && w.shore && r() < 0.7) {
       const way = spot(...w.shore),
         [x, z] = w.shore;
-      return go(b, p, way, [{ act: 'fish', time: 25 + r() * 30, face: waterFrom(x, z) }], from);
+      return go(b, p, way, [{ act: 'fish', time: 50 + r() * 50, face: waterFrom(x, z) }], from);
     }
     return go(
       b,
@@ -537,7 +554,7 @@ const visit: Errand = (b, p, from) => {
         {
           route: [w.keeper.at],
           act: w.use === SMITHY ? 'craft' : isPub(w.use) ? 'talk' : 'stand',
-          time: 45 + r() * 50,
+          time: 90 + r() * 80,
           face: w.keeper.face,
         },
         { route: [[w.way.x, w.way.z]] },
@@ -554,7 +571,7 @@ const visit: Errand = (b, p, from) => {
         i = t.guests.findIndex((_, k) => (t.taken[k] ?? 0) < clock);
       if (i < 0) return null;
       const g = t.guests[i]!,
-        time = pub ? 30 + r() * 35 : 7 + r() * 9,
+        time = pub ? 45 + r() * 50 : 10 + r() * 12,
         tasks = go(
           b,
           p,
@@ -564,6 +581,7 @@ const visit: Errand = (b, p, from) => {
             { route: [[t.way.x, t.way.z]] },
           ],
           from,
+          { on: true },
         );
       if (tasks) t.taken[i] = clock + time + 40;
       return tasks;
@@ -596,7 +614,7 @@ const visit: Errand = (b, p, from) => {
           { route: on, kit, pace: kit === 'barrow' ? 0.9 : 1.1, act: 'pick', time: 2.5, face: [t.to!.h.x, t.to!.h.z] },
         ],
         from,
-        { end: t.to!.way },
+        { end: t.to!.way, on: true },
       );
     if (tasks) t.shown = true;
     return tasks;
@@ -685,7 +703,7 @@ const kite: Errand = (b, p, from) => {
 const relax = (b: Being, p: Person, from: Spot, only?: (k: number) => boolean): Task[] | null => {
   const o = outing(b, p.child, p.home, only);
   if (!o) return null;
-  const tasks = go(b, p, o.to, o.tasks, from);
+  const tasks = go(b, p, o.to, o.tasks, from, { on: true });
   if (!tasks) return null;
   o.keep();
   p.idling = true;
@@ -787,11 +805,11 @@ function next(b: Being): Task {
         ? worship
         : p.child && between(8, 14) && r() < 0.6 && venues.some((v) => v.k === SCHOOL)
           ? lesson
-          : day && p.works && r() < 0.5
+          : day && p.works && r() < 0.7
             ? tend
             : market.until > run.time + 10 && !night() && r() < 0.65
               ? fair
-              : day && !p.child && r() < 0.07
+              : day && !p.child && r() < 0.1
                 ? mourn
                 : news.until > run.time + 8 && !night() && r() < 0.22
                   ? gossip
@@ -801,7 +819,7 @@ function next(b: Being): Task {
                       ? kindle
                       : free && r() < (night() ? 0.5 : p.child ? 0.6 : evening() ? 0.65 : busy ? 0.22 : 0.42)
                         ? relax
-                        : p.child && !night() && r() < 0.75
+                        : p.child && !night() && r() < 0.85
                           ? r() < 0.35 && !evening()
                             ? kite
                             : r() < 0.3
@@ -1007,7 +1025,8 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
     ...trades.map((t): Store => ({
       h: t.h,
       use: t.use,
-      way: t.way,
+      // what stands behind the house is brought in at the door
+      way: t.way.node < 0 ? (door(t.h) ?? t.way) : t.way,
       keeper: t.keeper.at,
       much: 1 + t.hands.length / 2,
       jobs: 1 + t.hands.length,
@@ -1254,6 +1273,13 @@ export function meet(all: Being[], dt: number) {
   }
   if ((due -= dt) > 0) return;
   due = 0.25;
+  // whoever has washing out does not stay on a visit when it rains
+  if (run.rain)
+    for (const b of all) {
+      const p = people.get(b.id);
+      if (p && !p.child && b.inside && !b.route.length && b.time > 4 && mustTakeIn(p.home.h!.s) && !atDoor(b))
+        b.time = 1 + r() * 3;
+    }
   if (met.size > 400) for (const [k, until] of met) if (until < clock) met.delete(k);
   const abroad = all.filter((b) => known(b) && !b.level && out(b));
   abroad.forEach((b, i) => {
@@ -1266,6 +1292,8 @@ export function meet(all: Being[], dt: number) {
       const o = abroad[j]!,
         d = Math.hypot(b.x - o.x, b.z - o.z);
       if (d > 2.8 || b.halt || o.halt || !free(b) || !free(o)) continue;
+      // not in the doorway
+      if (d <= 1.25 && (doorAt(b) || doorAt(o))) continue;
       const pair = b.id + o.id;
       if (clock < (met.get(pair) ?? 0)) continue;
       const [rider, other] = b.look === 'rider' ? [b, o] : [o, b];

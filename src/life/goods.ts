@@ -529,7 +529,7 @@ function move() {
     return;
   }
   const empty = all.find((h) => left(h.s));
-  if (empty && (mood() > 0.55 || here.length <= 3)) {
+  if (empty && (mood() > 0.55 || here.length < 3)) {
     lives.set(empty.s, newcomers(empty));
     last = clock;
     moved++;

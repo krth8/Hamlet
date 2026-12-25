@@ -1,10 +1,10 @@
 import { st } from '../core/village';
 import { crewOf } from '../core/fun';
-import { CATALOG, idOf, type Good } from '../core/catalog';
+import { CATALOG, idOf, kindOf, type Good } from '../core/catalog';
 import { BASICS, NEED, SERVES, amuses, bears, wellBeing, type Basic, type Need } from '../core/needs';
 import { STOP } from '../core/trades';
 import { BARN } from '../core/uses';
-import { homes, leaves, left, lifeOf, people, present, realm, stateOf, stores } from './goods';
+import { homes, leaves, left, lifeOf, makes, people, present, realm, stateOf, stores } from './goods';
 
 /** What is wrong in a village, for the player to see to. In a cosy one there is never anything. */
 export type Trouble = { s: number; weight: number } & (
@@ -64,11 +64,23 @@ export const needsNow = () => {
     .map((need) => ({ need, met: average((h) => met(h, need)), much: matters(need) }))
     .sort((a, b) => a.met * a.much + (1 - a.much) - (b.met * b.much + (1 - b.much)));
 };
-/** What the workshops and shops are short of, and at how many of them */
+/**
+ * What the workshops and shops are short of, and at how many of them. When those who make it wait for something
+ * themselves, that is what is missing: another brewery is no help where there is no malt.
+ */
 export function shortages(): { good: Good; n: number }[] {
   const all = new Map<Good, number>();
   for (const s of stores) for (const g of stateOf(s).lacks) all.set(g, (all.get(g) ?? 0) + 1);
-  return [...all].map(([good, n]) => ({ good, n })).sort((a, b) => b.n - a.n);
+  const waits = new Set(
+    [...all.keys()].filter((g) => {
+      const by = stores.filter((s) => makes(s) === g);
+      return by.length && by.every((s) => stateOf(s).lacks.some((o) => kindOf(s.use)!.of?.includes(o)));
+    }),
+  );
+  return [...all]
+    .filter(([g]) => !waits.has(g))
+    .map(([good, n]) => ({ good, n }))
+    .sort((a, b) => b.n - a.n);
 }
 /** What can be built when there is too little of something, what is not here yet first */
 export function remedies(need: Need): number[] {

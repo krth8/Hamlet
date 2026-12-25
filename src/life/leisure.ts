@@ -218,7 +218,7 @@ function bathe(v: Venue, s: Seat): Task[] {
 function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
   const { show } = v;
   const f = v.f,
-    rest = 18 + r() * 28,
+    rest = 35 + r() * 45,
     sit = (y: number, act: Task['act'] = 'sit', long = rest): Task[] => [
       { route: [s.at], pace: 0.7 },
       { from: s.at, act, time: long, face: s.face, pose: seated(y) },
@@ -270,7 +270,7 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
     case 'swing':
       return [
         { route: [s.at], pace: 0.9 },
-        { from: s.at, act: 'swing', time: 14 + r() * 22, face: s.face, pose: onSwing(v, nth(v, i)) },
+        { from: s.at, act: 'swing', time: 22 + r() * 28, face: s.face, pose: onSwing(v, nth(v, i)) },
       ];
     case 'seesaw':
       return [
@@ -278,7 +278,7 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
         {
           from: s.at,
           act: 'sit',
-          time: 16 + r() * 16,
+          time: 22 + r() * 24,
           face: s.face,
           pose: onSeesaw(v, nth(v, i) % 2 ? -1 : 1, nth(v, i) >> 1),
         },
@@ -288,7 +288,7 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
         { route: [s.at], pace: 0.9 },
         {
           act: 'sit',
-          time: 20 + r() * 20,
+          time: 26 + r() * 26,
           pose: (b) => {
             const at = gallop(v, i);
             return { ...at, y: at.y + 0.3 - 0.27 * b.size };
@@ -387,7 +387,7 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
     }
     case 'call':
       return [
-        { route: [...(s.via ? [s.via] : []), s.at], pace: 0.8, inside: true, time: s.time! * (0.7 + r() * 0.7) },
+        { route: [...(s.via ? [s.via] : []), s.at], pace: 0.8, inside: true, time: s.time! * (1 + r() * 0.9) },
         { from: s.at, route: [s.via ?? s.by], pace: 0.8 },
       ];
     case 'do': {
@@ -395,7 +395,7 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
         act: s.act,
         kit: s.kit,
         look: s.look,
-        time: s.time! * (0.6 + r() * 0.8),
+        time: s.time! * (1.1 + r() * 1.1),
         face: s.face,
       });
       return [{ route: [s.at], pace: 0.8 }, again(), { act: 'stand', time: 1 + r() * 2, face: s.face }, again()];

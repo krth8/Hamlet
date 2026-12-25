@@ -89,6 +89,11 @@ Those who are seen with a basket or a cart only show what is written there. `tes
 - [x] Few are up at night, children go in before it is dark, toys are only for children
 - [x] Getting about as a need of its own: it counts more the further beyond 100 m people have to walk, and stops with a
       horse and coach are what helps
+- [x] A village built as its panel advises, run for four hours at a time (cosy, life, all seasons, and a player who only
+      builds homes). People were on their way 70 % of the day: now they stay longer and go from one thing to the next
+- [ ] They are still walking 55–60 % of the day. What is left is mostly how far it is, and how slowly they go
+- [ ] In `life` nothing is hard for those who follow the advice, and it takes two hours before anybody leaves those who do
+      not. The purse is mostly spent on orders from far away, which nobody is told
 - [ ] Other things than a coach on the same lines in later eras: trams, buses
 - [x] All about the village behind the face: needs, what to build for them, what is short, work, purse and tax
 - [ ] Building costs money and goods in `life`

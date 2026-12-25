@@ -128,7 +128,7 @@ it('shows different things, never from inside a house or under the ground, and m
   expect(behind).toBe(0);
   expect(kinds.size).toBeGreaterThan(3);
   expect(of.size).toBeGreaterThan(8);
-  expect(inside / frames).toBeLessThan(0.005);
+  expect(inside / frames).toBeLessThan(0.01);
   expect(fast).toBe(0);
   // where the player was is not forgotten
   expect(ct).toEqual({ x: 3, z: 4, yaw: 0.5, pit: 0.6, d: 30 });

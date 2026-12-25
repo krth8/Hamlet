@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { turnDay, stepDay, unpackDay } from '../src/clock';
-import { BAKERY, SHOP } from '../src/core/uses';
+import { BAKERY, HOME, PUB, SHOP } from '../src/core/uses';
 import { st } from '../src/core/village';
 import { ARCHERY, PLAYGROUND } from '../src/core/fun';
 import { CAROUSEL, MARKET, SCHOOL, SKITTLES } from '../src/core/trades';
@@ -16,6 +16,7 @@ import {
   packGoods,
   people,
   realm,
+  stateOf,
   stepGoods,
   stores,
   trips,
@@ -161,6 +162,43 @@ describe('a town', () => {
     realm.tax = 0.05;
     count(DAY * 3);
     expect(people()).toBeGreaterThan(few);
+  });
+  it('does not have the last few move in and out all the time', () => {
+    raiseTown(12);
+    unpackGoods('life');
+    st.fun = [];
+    st.yards = [];
+    st.houses = st.houses.filter((h) => h.u === HOME);
+    buildParts();
+    settle();
+    realm.purse = 0;
+    realm.tax = 0.4;
+    count(DAY * 9);
+    const lives = () => homes.filter((h) => !left(h.s)).length,
+      n = lives();
+    expect(n).toBeLessThan(12);
+    let turns = 0,
+      was = n;
+    count(DAY * 2, () => {
+      if (lives() !== was) turns++;
+      was = lives();
+    });
+    expect(turns).toBeLessThanOrEqual(Math.max(0, n - 3));
+  });
+  it('gets goods in by the door where the back of the house cannot be reached', () => {
+    raiseTown(6);
+    // three in a row with hardly a gap, so that the tables of the pub stand behind it, and houses at the back
+    const [x, z] = [30, 40],
+      house = (dx: number, dz: number, u: number, a = 0) =>
+        ({ x: x + dx, z: z + dz, w: 5, d: 4.4, a, n: 2, s: 9000 + dx * 10 + dz, c: 0, k: 0, y: 0, u }) as const;
+    st.houses.push(house(-7, 0, 9), house(0, 0, PUB), house(7, 0, 9));
+    st.paths.push({ p: Array.from({ length: 21 }, (_, i) => [x - 20 + i * 2, z + 4.8]), s: 9999 });
+    st.houses.push(house(-10, -9, 9), house(-3, -9, 9), house(3, -9, 9), house(10, -9, 9));
+    buildParts();
+    settle();
+    const pub = stores.find((s) => s.h.s === 9000)!;
+    expect(pub.way.node).toBeGreaterThanOrEqual(0);
+    expect(stateOf(pub).road).toBe(false);
   });
   it('never minds in a cosy village', () => {
     raiseTown(6);

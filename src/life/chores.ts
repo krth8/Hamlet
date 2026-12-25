@@ -46,7 +46,7 @@ export function farming({ k, places }: Land): Chore | null {
     left = places.slice(),
     row: Pt[] = [];
   let at = any(left);
-  while (left.length && row.length < 5) {
+  while (left.length && row.length < 8) {
     // on to the nearest that is not done yet
     left.sort((a, b) => Math.hypot(b[0] - at[0], b[1] - at[1]) - Math.hypot(a[0] - at[0], a[1] - at[1]));
     row.push((at = left.pop()!));
