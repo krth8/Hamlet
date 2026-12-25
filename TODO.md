@@ -70,6 +70,24 @@ materials, crafts, shops and services, homes. Leisure and the castle have button
 - [ ] Shop, weaver and potter with a look of their own
 - [ ] Measure a full village with all of them on the tablet
 
+## Next up: goods, needs and taxes (to be settled first)
+
+A town of 48 places, 56 buildings and 120 residents was run for an hour (two days), three lives each in fair and in
+changing weather. What was found:
+
+- About 4 % of what the shops, pubs and workshops would use up is there. 9 of 10 who go to buy something find nothing.
+- Raw materials stand full about nine tenths of the time or more, while most crafts lack what they need for as long.
+- Carts are one bottleneck: about 3 on the road, 17 in an hour. With 18 on the road it is still only 19 %.
+- Goods are made whether anybody is at work or not, a store holds 4 whatever its size, and nothing is saved.
+- At most 140 residents and horses together (`MOST` in `life/people.ts`): 8 of 40 homes stood empty.
+- Residents spend about 60 % of their time walking. The school, doctor, post and wash house are hardly used.
+
+- [ ] Settle how stores, work, needs, well-being and taxes hang together
+- [ ] Stores that grow with the building, are saved, and say what is missing with an icon
+- [ ] Things are made by those who are at work, and carried by those who live there
+- [ ] Households that use up food and goods, and a well-being that follows from it
+- [ ] Money and taxes: how much people put up with follows from how well they are
+
 ## Next
 
 - [ ] Loading screen: a picture of the scene the player builds for it (`src/cover.webp`)
