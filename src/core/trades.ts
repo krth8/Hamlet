@@ -1,5 +1,7 @@
 import type { Act, Kit, Look } from '../life/being';
 import type { Box, Place } from './fun';
+import { SQUARE, marketIn } from './plots';
+import { sizeIn, type Span } from './size';
 import type { Pt } from './types';
 
 /**
@@ -40,6 +42,8 @@ export type Land = [r: number] | [w: number, d: number, ahead: number, side?: nu
 type Disc = readonly [u: number, v: number, r: number];
 export interface Trade {
   land: Land;
+  /** how large it can be pulled, if there is room in it. The rest here is as it is when it is put down. */
+  span?: Span;
   /** what cannot be walked through */
   walls?: Box[];
   discs?: Disc[];
@@ -137,12 +141,6 @@ export const PONIES = [
     PONIES.slice(0, 1 + g).flatMap(({ n, r }, k) =>
       Array.from({ length: n }, (_, i) => ({ r, a: 0.2 + k * 0.13 + (i / n) * Math.PI * 2 })),
     ),
-  /** the stalls of a market: at the front, at the back, and at both ends. How far out, and where along that side. */
-  stallsOf = (g: number): { x: number; out: number; a: number }[] => [
-    ...STALLS.map((x) => ({ x, out: 2.8, a: 0 })),
-    ...(g > 0 ? STALLS.map((x) => ({ x, out: 2.8, a: Math.PI })) : []),
-    ...(g > 1 ? [1, -1].flatMap((e) => [-0.9, 0.9].map((x) => ({ x, out: 5.3, a: (e * Math.PI) / 2 }))) : []),
-  ],
   /** where the pins of the skittles stand, and where they are bowled from */
   PINS = Array.from({ length: 9 }, (_, i): Pt => {
     const [a, b] = [i % 3, Math.floor(i / 3)];
@@ -152,7 +150,6 @@ export const PONIES = [
   /** height of the floor of the pavilion, and of the one up in the lookout */
   DAIS = 0.67,
   PERCH = 5.5,
-  STALLS = [-2.55, -0.85, 0.85, 2.55],
   /** a fountain: how wide its water is, and how far out the benches stand */
   BASIN = { r: (g: number) => 1.75 + 0.5 * g, bench: (g: number) => 3.1 + 0.65 * g },
   /** the walls of the yard of a barracks, but where a building stands in their place */
@@ -215,21 +212,32 @@ const spin = (a: number, [u, v]: Pt): Pt => {
     [-0.5, 1.1],
     [0.5, 1.1],
     [0, 1.1],
-  ],
-  traders = (g: number): Place[] => {
-    const all = stallsOf(g).map(
-      ({ x, out, a }) =>
-        (u: number, v: number) =>
-          spin(a, [x + u, out + v]),
-    );
-    return [
+  ];
+/** All there is to know of a market so wide and deep */
+function market(w: number, d: number): Pick<Trade, 'land' | 'posts' | 'bare' | 'tall' | 'places'> {
+  const { stalls, hall, posts, poles } = marketIn(w, d),
+    all = stalls.map(({ u, v, a }) => (e: number, ahead: number): Pt => {
+      const [x, z] = spin(a, [e, ahead]);
+      return [u + x, v + z];
+    });
+  return {
+    land: [w, d, SQUARE.ahead!],
+    posts: [
+      ...posts.flatMap((u) => [-1.7, 1.7].map((v): Pt => [u, hall + v])),
+      ...all.flatMap((p) => [-0.5, 0, 0.5].map((e) => p(e, 0))),
+      ...poles,
+    ],
+    bare: [box(0, SQUARE.ahead! + 0.2, w - 0.4, d - 1)],
+    tall: [6.8, 1.6, 0, hall],
+    places: [
       ...all.map((p): Place => busy('talk', p(0, -0.65), p(0, 2.2), { who: 'grown', time: 24, by: p(0, -1.9) })),
       ...all.flatMap((p) => [
         busy('pick', p(-0.28, 0.85), p(0, -0.4), { time: 7 }),
         busy('talk', p(0.3, 0.95), p(0, -0.6), { time: 9 }),
       ]),
-    ];
+    ],
   };
+}
 
 export const TRADES: Record<number, Trade> = {
   [CAROUSEL]: {
@@ -440,17 +448,7 @@ export const TRADES: Record<number, Trade> = {
       [2.2, 6.3, -1.5],
     ],
   },
-  [MARKET]: {
-    land: [8.4, 8, 1],
-    posts: [
-      ...[-3.4, -1.7, 0, 1.7, 3.4].flatMap((u) => [-1.7, 1.7].map((v): Pt => [u, v])),
-      ...STALLS.flatMap((u) => [-0.5, 0, 0.5].map((e): Pt => [u + e, 2.8])),
-    ],
-    bare: [box(0, 1.2, 8, 7)],
-    tall: [6.8, 1.6],
-    lure: [2.2, 0.8, 0],
-    places: traders(0),
-  },
+  [MARKET]: { span: SQUARE, ...market(SQUARE.w[0], SQUARE.d[0]), lure: [2.2, 0.8, 0] },
   [HERBS]: {
     land: [9, 7.4, 0.3],
     discs: [[-0.8, -1, 1.8]],
@@ -663,15 +661,6 @@ const GROWN: Record<number, (g: number, t: Trade) => Partial<Trade>> = {
     tall: [3.7 + g * 0.6, 0.9],
     places: bathers(g),
   }),
-  [MARKET]: (g, t) => ({
-    land: [g > 1 ? 14.4 : 8.4, 10, 0],
-    posts: [
-      ...t.posts!.slice(0, 10),
-      ...stallsOf(g).flatMap(({ x, out, a }) => [-0.5, 0, 0.5].map((e) => spin(a, [x + e, out]))),
-    ],
-    bare: [box(0, 0, g > 1 ? 13.6 : 8, 9)],
-    places: traders(g),
-  }),
   [BREWERY]: (g, t) => ({
     land: g > 1 ? [16.4, 7.4, 0.2, 0.7] : [12.2, 7.4, 0.2, -1.4],
     walls: [...t.walls!, box(-5.7, -0.2, 3.3, 4.3)],
@@ -769,9 +758,19 @@ function inRow(k: number, g: number): Partial<Trade> {
 }
 const known = new Map<number, Trade>();
 /** All there is to know of a place as large as it has become */
-export function tradeOf({ k = 0, g = 0 }: { k?: number; g?: number }): Trade | undefined {
-  const t = TRADES[k];
-  if (!t || !g || !expands(k)) return t;
+export function tradeOf(f: { k?: number; g?: number; w?: number; d?: number }): Trade | undefined {
+  const { k = 0, g = 0 } = f,
+    t = TRADES[k];
+  if (!t) return;
+  if (t.span) {
+    const [w, d] = sizeIn(t.span, f),
+      id = -(Math.round(w * 10) * 1000 + Math.round(d * 10)) * 100 - k;
+    // it goes through many sizes while it is pulled
+    if (known.size > 300) known.clear();
+    if (!known.has(id)) known.set(id, { ...t, ...market(w, d) });
+    return known.get(id);
+  }
+  if (!g || !expands(k)) return t;
   const id = k * 3 + g;
   if (!known.has(id)) known.set(id, { ...t, ...(ROWS[k] ? inRow(k, g) : GROWN[k]!(g, t)) });
   return known.get(id);

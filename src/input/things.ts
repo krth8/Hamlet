@@ -2,7 +2,7 @@ import { GAP, along, bend, joints, nearestOn, round, supple } from '../core/bend
 import { outOf } from '../core/walls';
 import { treeId, woodsOf } from '../core/forest';
 import { curve } from '../core/curves';
-import { facing, lampTurn } from '../core/facing';
+import { askew, facing, lampTurn, lineUp, squared } from '../core/facing';
 import { outside } from '../core/terrain';
 import { clamp } from '../core/math';
 import { B, EDGE, samp, H, W, tilesNear } from '../core/grid';
@@ -22,13 +22,15 @@ import {
   bound,
   gradeOf,
   landOf,
-  grows,
+  spanOf,
+  steps,
   isBuilt,
   longOf,
   moor,
   plot,
   rim,
 } from '../core/fun';
+import { SIDES, across as size, altered, pulled } from '../core/size';
 import { world } from '../generators/build';
 import { herdIn } from '../world/rules';
 import { brookBy, harbour } from '../world/waters';
@@ -80,10 +82,14 @@ export interface Grip {
   /** moved over the ground, one place of a line bent, pulled up and down, made wider, or turned */
   kind: 'move' | 'bend' | 'top' | 'side' | 'turn' | 'flip';
   at(): [x: number, y: number, z: number];
+  /** what it is called, if that is not what its kind is called */
+  name?: string;
   /** for `side`: the way that is out */
   out?: Pt;
   /** Begins a pull. What it gives back is told how far it has been pulled since then. */
   pull(): (dx: number, dz: number, dy: number) => void;
+  /** what one press of an arrow key does, where a small pull would do nothing */
+  nudge?(by: 1 | -1): void;
   /** what a tap on it does */
   tap?(): void;
 }
@@ -367,7 +373,7 @@ export function fitAt(f: Fun, x: number, z: number, a = f.a): Need | null {
   if (st.houses.some((h) => outside(h, x, z) < (isBuilt(f) && !trade ? 2.4 : 0.6))) return 'room';
   if (isBuilt(f) && st.fun.some((o) => o.s !== f.s && covers(o, x, z))) return 'room';
   if ((f.k === LOGGING || trade?.needs === 'trees') && !wooded(x, z)) return 'trees';
-  if (trade ? trade.needs !== 'cliff' : f.g && !isBuilt(f)) {
+  if (trade ? trade.needs !== 'cliff' : altered(f) && !isBuilt(f)) {
     const need = fitGround({ ...f, x, z, a });
     if (need) return need;
   }
@@ -388,8 +394,13 @@ function fitGround(f: Fun): Need | null {
   const p = plot(f),
     others = st.fun.filter((o) => o.s !== f.s && isBuilt(o)),
     h: number[] = [];
-  for (const i of [-1, -0.5, 0, 0.5, 1])
-    for (const j of [-1, -0.5, 0, 0.5, 1]) {
+  // close enough for no house to stand between them
+  const evenly = (long: number) => {
+    const n = Math.max(4, Math.ceil(long / 1.2));
+    return upTo(n + 1).map((i) => (i / n) * 2 - 1);
+  };
+  for (const i of evenly(p.r ? 0 : p.w))
+    for (const j of evenly(p.r ? 0 : p.d)) {
       if (p.r && Math.hypot(i, j) > 1.05) continue;
       const [u, v] = p.r ? [i * p.r, j * p.r] : [(i * p.w) / 2, (j * p.d) / 2],
         [x, z] = from(p, u, v),
@@ -439,12 +450,107 @@ export const covers = (f: Fun, x: number, z: number) => (ashore(f) ? within(rim(
 const HANDLE = [3.2, 2.6, 1.6, 0, 2.2, 3.4, 3.2, 0, 3.1, 3.7];
 const reachOf = (f: Fun) => {
   const land = landOf(f);
-  if (TRADES[f.k ?? 0] || (f.g && !isBuilt(f)))
+  if (TRADES[f.k ?? 0] || (altered(f) && !isBuilt(f)))
     return land[1] === undefined ? land[0] + 0.5 : land[1] / 2 + land[2]! + 0.5;
   return (HANDLE[f.k ?? 0] ?? 3) + gradeOf(f) * 0.7;
 };
 /** The same place as another kind, which begins on land or at the water */
 const stepTo = (f: Fun, k: number): Pt => (ashore(f) && !(ashore({ k }) && ashore(f)) ? from(f, 0, -3.4) : [f.x, f.z]);
+/** Made into another kind: what has room in it is as large as it was, and the rest has steps or neither */
+function trim(f: Fun): Fun {
+  if (!steps(f)) delete f.g;
+  if (!spanOf(f)) {
+    delete f.w;
+    delete f.d;
+  }
+  return f;
+}
+/** It is changed to what it would be if there is room for that, and else a ghost shows it and what it lacks */
+function become(f: Fun, next: Fun, free: boolean) {
+  const need = free ? null : fitAt(next, next.x, next.z);
+  if (need) return haunt(next, need, settleAt);
+  lay();
+  Object.assign(f, next);
+  if (next.w) delete f.g;
+}
+function grade(f: Fun, to: number) {
+  const now = clamp(Math.round(to), 0, 2);
+  if (now === gradeOf(f)) return lay();
+  // seen as it would be, and what it lacks there
+  const need = fitGrown(f, now);
+  if (need) return haunt({ ...f, g: now }, need, settleAt);
+  lay();
+  if (now) f.g = now;
+  else delete f.g;
+}
+const fits = (f: Fun) => !fitAt({ ...f }, f.x, f.z);
+/** Each side is pulled by itself, and one corner turns it: the same handles as those around a house in ui/knobs */
+function stretching(f: Fun): Grip[] {
+  const span = spanOf(f)!,
+    way = (side: number): Pt => {
+      const [u, v] = SIDES[side]!,
+        [c, s] = [Math.cos(f.a), Math.sin(f.a)];
+      return [c * u + s * v, c * v - s * u];
+    },
+    turn = (a: number, free: boolean) => {
+      const step = Math.PI / 36,
+        line = lineUp(f.x, f.z),
+        // it catches where it is in line with what is around it
+        to = line !== null && askew(line, a) < step ? squared(line, a) : Math.round(a / step) * step;
+      if (Math.abs(to - f.a) > 1e-6) become(f, { ...f, a: to }, free);
+    },
+    corner = () => {
+      const p = plot(f);
+      return from(p, p.w / 2 + 1.3, p.d / 2 + 1.3);
+    };
+  return [
+    ...[0, 1, 2, 3].map((side): Grip => ({
+      kind: 'side',
+      name: 'Move this side',
+      get out() {
+        return way(side);
+      },
+      at() {
+        const p = plot(f),
+          [u, v] = way(side),
+          out = size(p, side) / 2 + 0.9;
+        return on(p.x + u * out, p.z + v * out);
+      },
+      pull() {
+        const was = { ...f },
+          p = plot(f),
+          [u, v] = way(side),
+          free = !fits({ ...f, w: p.w, d: p.d });
+        return (dx, dz) => {
+          const o = pulled(
+              p,
+              side,
+              size(p, side) / 2 + dx * u + dz * v,
+              ...((side % 2 ? span.w : span.d).slice(1) as Pt),
+            ),
+            now = plot(f);
+          if (o.w === now.w && o.d === now.d) return lay();
+          become(f, { ...was, x: was.x + o.x - p.x, z: was.z + o.z - p.z, w: o.w, d: o.d }, free);
+        };
+      },
+    })),
+    {
+      kind: 'turn',
+      at: () => on(...corner()),
+      pull() {
+        const [x, z] = corner(),
+          // it turns around where it stands
+          { x: mx, z: mz, a } = f,
+          angle = (u: number, v: number) => Math.atan2(u - mx, v - mz),
+          a0 = angle(x, z),
+          { w, d } = plot(f),
+          free = !fits({ ...f, w, d });
+        return (dx, dz) => turn(a + angle(x + dx, z + dz) - a0, free);
+      },
+      nudge: (by) => become(f, { ...f, a: f.a + (by * Math.PI) / 36 }, !fits(f)),
+    },
+  ];
+}
 const leisure = (f: Fun): Thing => ({
   place: f,
   tool: menuOf(f),
@@ -452,7 +558,7 @@ const leisure = (f: Fun): Thing => ({
     const k = MENU[menuOf(f)][i]!;
     if (k === (f.k ?? 0)) return true;
     if (k === JETTY) return !!moor(f.x, f.z);
-    return (!isBuilt({ k }) && !isBuilt(f)) || settleAt({ ...f, k }, ...stepTo(f, k));
+    return (!isBuilt({ k }) && !isBuilt(f)) || settleAt(trim({ ...f, k }), ...stepTo(f, k));
   }),
   now: () => MENU[menuOf(f)].indexOf(f.k ?? 0),
   set(kind, born) {
@@ -460,10 +566,9 @@ const leisure = (f: Fun): Thing => ({
     const was = { ...f };
     if (k) f.k = k;
     else delete f.k;
+    trim(f);
     // out of the water with it, unless it is a jetty
     if (!settleAt(f, ...stepTo(was, k))) Object.assign(f, { k: undefined }, was);
-    // only some of them come in more than one size
-    if (!grows(f)) delete f.g;
     f.born = born;
   },
   remove: () => void (st.fun = st.fun.filter((o) => o !== f)),
@@ -482,7 +587,8 @@ const leisure = (f: Fun): Thing => ({
         return (dx, dz) => void tryAt(f, x + dx, z + dz, (free ? facing(f, x + dx, z + dz, a) : null) ?? a);
       },
     },
-    ...(bound(f)
+    ...(spanOf(f) ? stretching(f) : []),
+    ...(bound(f) || spanOf(f)
       ? []
       : [
           {
@@ -492,10 +598,11 @@ const leisure = (f: Fun): Thing => ({
               const [x, z] = from(f, 0, reachOf(f));
               return (dx: number, dz: number) => void (f.a = Math.atan2(x + dx - f.x, z + dz - f.z));
             },
+            nudge: (by: 1 | -1) => void (f.a += (by * Math.PI) / 36),
           },
         ]),
-    // a small place becomes a great one, where more people work
-    ...(grows(f)
+    // what is one thing becomes a greater one, step by step
+    ...(steps(f)
       ? [
           {
             kind: 'side' as const,
@@ -504,17 +611,9 @@ const leisure = (f: Fun): Thing => ({
             pull() {
               const g = gradeOf(f),
                 [c, s] = [Math.cos(f.a), -Math.sin(f.a)];
-              return (dx: number, dz: number) => {
-                const now = clamp(Math.round(g + (dx * c + dz * s) / 1.1), 0, 2);
-                if (now === gradeOf(f)) return lay();
-                // seen as it would be, and what it lacks there
-                const need = fitGrown(f, now);
-                if (need) return haunt({ ...f, g: now }, need, settleAt);
-                lay();
-                if (now) f.g = now;
-                else delete f.g;
-              };
+              return (dx: number, dz: number) => grade(f, g + (dx * c + dz * s) / 1.1);
             },
+            nudge: (by: 1 | -1) => grade(f, gradeOf(f) + by),
           },
         ]
       : []),
@@ -592,6 +691,7 @@ export function thingAt(q: Hit): Thing | null {
             const [x, z] = arm();
             return (dx, dz) => void (l.a = Math.atan2(-(z + dz - l.z), x + dx - l.x));
           },
+          nudge: (by) => void (l.a = lampTurn(l) + (by * Math.PI) / 36),
         },
       ],
     }));

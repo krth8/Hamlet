@@ -1,4 +1,5 @@
 import { crewOf, doorsOf, from, gradeOf, isWork, slipAt } from '../core/fun';
+import { formOf } from '../core/size';
 import { W, groundAt, samp } from '../core/grid';
 import { clamp, mix, pick } from '../core/math';
 import {
@@ -651,7 +652,7 @@ export function keepTrades(): Being[] {
   yards = st.fun
     .filter((f) => isWork(f) && TRADES[f.k ?? 0])
     .map((f) => {
-      const sig = [f.x, f.z, f.a, f.k, f.g, groundUnder(f)].join(),
+      const sig = [...formOf(f), groundUnder(f)].join(),
         was = old.get(f.s);
       if (was?.sig !== sig) return found(f, sig);
       was.f = f;

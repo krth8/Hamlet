@@ -92,7 +92,7 @@ function button(g: Grip) {
   const b = document.createElement('button'),
     [name, icon] = HANDLES[g.kind === 'side' ? 'wide' : g.kind === 'bend' ? 'move' : g.kind];
   b.dataset.grip = g.kind;
-  b.title = b.ariaLabel = name;
+  b.title = b.ariaLabel = g.name ?? name;
   b.innerHTML = g.kind === 'bend' ? '' : svg(icon, 32);
   const done = () => {
     release();
@@ -157,7 +157,8 @@ function button(g: Grip) {
     mark();
     const [x, z] = by as [number, number],
       more = (x - z) * 0.25;
-    if (g.kind === 'move' || g.kind === 'bend') g.pull()(x * 0.5, z * 0.5, 0);
+    if (g.nudge) g.nudge(x - z > 0 ? 1 : -1);
+    else if (g.kind === 'move' || g.kind === 'bend') g.pull()(x * 0.5, z * 0.5, 0);
     else g.pull()((g.out?.[0] ?? 0) * more, (g.out?.[1] ?? 0) * more, more);
     done();
   };

@@ -57,9 +57,10 @@ materials, crafts, shops and services, homes. Leisure and the castle have button
 - [ ] Growth in steps for those that have none yet: pavilion, maze, bath, watermill, hunter, doctor, hospital, mine,
       library, lookout, harbour, boatyard, cartwright (`expands` in `src/core/trades.ts` tells who grows)
 - [ ] Growing costs money or goods, once there are any
-- [ ] One standard for size: what has room in it is pulled by its sides like a house, and fills itself with what there
-      is room for. Archery, campsite and market first. Only what is one single thing (fountain, carousel) has steps.
-      Turning a place should look for room and catch the line of the path, as a house does.
+- [ ] The standard for size (`core/size.ts`: each side pulled by itself, like a house) for the other places with room in
+      them, after archery, campsite and market: skittles, balloons, windmills, storehouse, picnic, playground, herbs, then
+      school, barracks and brewery. Only what is one single thing (fountain, carousel) keeps steps.
+      Turning those should look for room and catch the line of the path, as a house does.
 - [ ] What beer and food are made of, each a building or a field with people of its own: hop garden and malthouse (for the
       brewery), bees (honey, mead), vineyard and wine press, dairy (cheese out of milk), clay pit (for the potter), cooper
 - [ ] Goods still without a use: stone but for the castle. Storehouse and harbour do not hold or trade anything yet

@@ -1,5 +1,5 @@
 import {
-  BUTTS,
+  BUTT,
   CAMP,
   JETTY,
   JETTY_LONG,
@@ -8,7 +8,7 @@ import {
   PLAYGROUND,
   POLE,
   SEESAW,
-  buttsOf,
+  rangeOf,
   gradeOf,
   swingsOf,
   SWINGS,
@@ -19,6 +19,7 @@ import {
   type Doing,
   type Place,
 } from '../core/fun';
+import { formOf } from '../core/size';
 import { BALLOON, CAROUSEL, PINS, SADDLE, SKITTLES, TRADES, BATH, mazeWay, poniesOf, rowOf } from '../core/trades';
 import { H, W, samp } from '../core/grid';
 import { mix, ss } from '../core/math';
@@ -628,26 +629,30 @@ function props(old: Map<string, Being>): Being[] {
           },
           ['#d9604e', '#e9b44c', '#6f94ad'][i],
         );
-    if (v.seats[0]?.what === 'shoot')
-      buttsOf(gradeOf(f)).forEach((u, i) => {
+    if (v.seats[0]?.what === 'shoot') {
+      const { all, line, far } = rangeOf(f),
+        // the further it goes the higher and longer it flies
+        long = (far - line - 0.75) / 6.45;
+      all.forEach((u, i) => {
         const s = v.seats[i]!,
-          [x0, z0] = from(f, u, -3.1),
-          [x1, z1] = from(f, u + 0.08 - i * 0.15, BUTTS.far - 0.35);
+          [x0, z0] = from(f, u, line + 0.4),
+          [x1, z1] = from(f, u + 0.08 - (i % 4) * 0.09, far - 0.35);
         add(v, 'arrow' + i, 'arrow', [x0, z0], f.a, () => {
           const b = s.on,
             // the same turn of the bow as in render/creatures
             c = b ? (((time + ((b.s % 97) / 100) * 9) * DRAW) % 1) - LOOSE : 1;
           if (!b || b.settled < 0.8 || c < 0) return { x: x0, y: -50, z: z0 };
-          const k = Math.min(1, c / 0.07),
-            [ya, yb] = [samp(H, x0, z0) + 0.72, samp(H, x1, z1) + BUTTS.y + 0.05];
+          const k = Math.min(1, c / (0.07 * long)),
+            [ya, yb] = [samp(H, x0, z0) + 0.72, samp(H, x1, z1) + BUTT + 0.05];
           return {
             x: mix(x0, x1, k),
-            y: mix(ya, yb, k) + 4 * k * (1 - k) * 0.28,
+            y: mix(ya, yb, k) + 4 * k * (1 - k) * 0.28 * long,
             z: mix(z0, z1, k),
             pitch: k < 1 ? (k - 0.5) * 0.3 : 0.06,
           };
         });
       });
+    }
   }
   return list;
 }
@@ -666,7 +671,7 @@ export function chartFun(old: Map<string, Being>): Being[] {
     ...rinks.map((q): [Fun, Rink] => [{ x: q.x, z: q.z, a: 0, s: q.s, k: RINK }, q]),
   ];
   venues = all.map(([f, rink]): Venue => {
-    const sig = [f.x, f.z, f.a, f.k, f.g, rink ? rink.r + ',' + rink.by : groundUnder(f)].join(),
+    const sig = [...formOf(f), rink ? rink.r + ',' + rink.by : groundUnder(f)].join(),
       was = before.get(f.s),
       same = was?.sig === sig,
       k = f.k ?? 0,

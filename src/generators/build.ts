@@ -1,4 +1,5 @@
 import { plot } from '../core/fun';
+import { formOf } from '../core/size';
 import { TRADES } from '../core/trades';
 import { felled, keyOf } from '../world/felled';
 import { fun, groundUnder } from './fun';
@@ -229,7 +230,7 @@ export function buildParts() {
   for (const f of st.fun) {
     const open = section.f === f && hasRooms(f),
       lod = () => (open ? 0 : (lods.get(f.s) ?? 0)),
-      where = [f.x, f.z, f.a, f.k, f.g, groundUnder(f)].join(),
+      where = [...formOf(f), groundUnder(f)].join(),
       make = () => fun(f, lod());
     step(
       'u' + f.s,

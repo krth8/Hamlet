@@ -36,6 +36,8 @@ What is next is in `TODO.md`: keep it up to date.
 - `src/core/catalog.ts` is the one list of all buildings: which shelf each is on, and what it makes out of what. Raw
   materials come out of nothing, crafts make something out of them, and shops and services use it up. A new building
   goes in there first, and the menu, the goods and the carts follow.
+- What has room in it is pulled larger by each side, houses and places alike: `src/core/size.ts` is the standard, and what
+  is inside follows from width and depth (`src/core/plots.ts`). Only what is one single thing grows in steps (`g`).
 - Lists that saves or shaders index into (kinds, acts, kits) are only added to at the end.
 - `src/generators` builds the parts in cached chunks with three levels of detail (`src/lod.ts`), `src/world/roads.ts` is
   what people walk on, `src/life` is everyone who lives there, `src/film` the camera that goes by itself when left alone,

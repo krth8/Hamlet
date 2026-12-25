@@ -26,8 +26,9 @@ import {
   FURNACES,
   KILNS,
   STOCKADE,
-  stallsOf,
 } from '../core/trades';
+import { SQUARE, marketIn } from '../core/plots';
+import { sizeIn } from '../core/size';
 import {
   DARK,
   HALF,
@@ -271,69 +272,69 @@ export const TRADESMEN: Record<number, Draw> = {
 
   // only a roof with a clock, and colour under it
   [MARKET](_, f, foot) {
-    put('box', 0, 0.03, 0, 7.8, 0.06, 4.4, STONES[0]!);
-    for (let i = 0; i < 5; i++)
-      for (const z of [-1.7, 1.7]) {
-        const x = -3.4 + i * 1.7;
+    const [w, d] = sizeIn(SQUARE, f),
+      { stalls, hall, posts, poles } = marketIn(w, d);
+    put('box', 0, 0.03, hall, w - 0.6, 0.06, 4.4, STONES[0]!);
+    for (const x of posts)
+      for (const z of [hall - 1.7, hall + 1.7]) {
         put('block', x, 0.2, z, 0.5, 0.4, 0.5, STONES[2]!);
         pole([x, 0.3, z], [x, 2.9, z], 0.24, WOOD);
-        for (const e of [-1, 1]) if (Math.abs(x + e * 0.8) < 3.6) pole([x, 2.1, z], [x + e * 0.7, 2.85, z], 0.12, WOOD);
+        for (const e of [-1, 1])
+          if (Math.abs(x + e * 0.8) < w / 2 - 0.6) pole([x, 2.1, z], [x + e * 0.7, 2.85, z], 0.12, WOOD);
       }
-    for (const z of [-1.7, 1.7]) put('stone', 0, 2.95, z, 7.3, 0.22, 0.22, DARK);
-    gable(0, 0, 7, 3.6, 3, 2.1, ['#c98a4a', '#bb7c3f', '#d6995a'], { wall: ['#e9dcc0'], eave: 0.55, end: 0.45 });
+    for (const e of [-1.7, 1.7]) put('stone', 0, 2.95, hall + e, w - 1.1, 0.22, 0.22, DARK);
+    gable(0, hall, w - 1.4, 3.6, 3, 2.1, ['#c98a4a', '#bb7c3f', '#d6995a'], {
+      wall: ['#e9dcc0'],
+      eave: 0.55,
+      end: 0.45,
+    });
     // the clock has a small tower of its own
-    walls(0, 0, 1, 1, 4.6, 1.5, 'plaster', PALE);
-    disc(0, 5.6, 0.54, 0.74, 0.06, CREAM);
-    put('box', 0.08, 5.66, 0.6, 0.28, 0.05, 0.03, INK, 0, 0, 0.6);
-    put('box', 0, 5.72, 0.6, 0.04, 0.28, 0.03, INK);
+    walls(0, hall, 1, 1, 4.6, 1.5, 'plaster', PALE);
+    disc(0, 5.6, hall + 0.54, 0.74, 0.06, CREAM);
+    put('box', 0.08, 5.66, hall + 0.6, 0.28, 0.05, 0.03, INK, 0, 0, 0.6);
+    put('box', 0, 5.72, hall + 0.6, 0.04, 0.28, 0.03, INK);
     const line = [
       [0.85, 0],
       [0.06, 1.1],
     ] as const;
-    dome(0, 0, 6.1, line, COPPER, { wide: 0.24 });
+    dome(0, hall, 6.1, line, COPPER, { wide: 0.24 });
     const wares = [
       [RED, '#e0a04a', '#b05a7a'],
       ['#8fb3c6', '#a9c3cc', '#d8e0dc'],
       ['#e6cc8a', '#d6a85a', '#c98a4a'],
       ['#8fa957', '#6f9440', '#d9d6a0'],
     ];
-    const stall = (x: number, k: number) => {
+    const stall = (k: number) => {
       const c = [RED, BLUE, GOLD, GREEN][k]!;
-      put('box', x, 0.45, 2.8, 1.25, 0.1, 0.8, PLANK[0]!);
+      put('box', 0, 0.45, 0, 1.25, 0.1, 0.8, PLANK[0]!);
       for (const e of [-1, 1]) {
-        put('box', x + e * 0.55, 0.22, 2.8, 0.08, 0.45, 0.7, WOOD);
-        pole([x + e * 0.62, 0, 3.3], [x + e * 0.62, 1.6, 3.3], 0.07, WOOD);
+        put('box', e * 0.55, 0.22, 0, 0.08, 0.45, 0.7, WOOD);
+        pole([e * 0.62, 0, 0.5], [e * 0.62, 1.6, 0.5], 0.07, WOOD);
       }
       for (let i = 0; i < 6; i++)
-        put('box', x - 0.62 + (i + 0.5) * 0.21, 1.78, 2.8, 0.21, 0.05, 1.3, i % 2 ? CREAM : c, 0.32);
-      for (let i = 0; i < 14; i++)
-        put('bud', x + (r() - 0.5), 0.58, 2.8 + (r() - 0.5) * 0.55, 0.19, 0.19, 0.19, wares[k]!);
+        put('box', -0.62 + (i + 0.5) * 0.21, 1.78, 0, 0.21, 0.05, 1.3, i % 2 ? CREAM : c, 0.32);
+      for (let i = 0; i < 14; i++) put('bud', r() - 0.5, 0.58, (r() - 0.5) * 0.55, 0.19, 0.19, 0.19, wares[k]!);
     };
-    stallsOf(gradeOf(f)).forEach(({ x, out, a }, i) => {
-      // they are all drawn as if they stood at the front
-      const far = out - 2.8;
-      apart(f, foot, Math.sin(a) * far, Math.cos(a) * far, a, () => stall(x, (i + (i >> 2)) % 4));
-    });
-    if (gradeOf(f) > 1)
-      // paved all around, with pennants from the hall out to poles at the corners
-      for (const e of [-1, 1])
-        for (const q of [-1, 1]) {
-          const [x, z] = [e * 6.6, q * 3.6];
-          put('box', e * 5.3, 0.02, q * 1.2, 3, 0.05, 2.4, STONES[0]!);
-          pole([x, 0, z], [x, 3, z], 0.12, WOOD);
-          put('bud', x, 3.1, z, 0.22, 0.22, 0.22, GOLD);
-          const n = 9;
-          for (let i = 0; i < n; i++) {
-            const at = (t: number): [number, number, number] => [
-              x + (e * 3.9 - x) * t,
-              2.95 + 0.1 * t - 1.4 * t * (1 - t),
-              z + (q * 1.9 - z) * t,
-            ];
-            pole(at(i / n), at((i + 1) / n), 0.03, ROPE);
-            const [a, b, c] = at((i + 0.5) / n);
-            put('cone', a, b - 0.12, c, 0.2, 0.24, 0.03, [RED, GOLD, BLUE, GREEN][i % 4]!, Math.PI, e * q * 0.55);
-          }
-        }
+    stalls.forEach(({ u, v, a }, i) => apart(f, foot, u, v, a, () => stall((i + (i >> 2)) % 4)));
+    // pennants from the hall out to poles at the corners
+    for (const [x, z] of poles) {
+      const q = Math.sign(z - hall),
+        end = hall + q * 1.9,
+        long = Math.abs(z - end),
+        n = Math.max(3, Math.round(long / 0.5)),
+        at = (t: number): [number, number, number] => [
+          x,
+          2.95 + 0.1 * t - Math.min(1.4, long * 0.3) * t * (1 - t),
+          z + (end - z) * t,
+        ];
+      pole([x, 0, z], [x, 3, z], 0.12, WOOD);
+      put('bud', x, 3.1, z, 0.22, 0.22, 0.22, GOLD);
+      for (let i = 0; i < n; i++) {
+        pole(at(i / n), at((i + 1) / n), 0.03, ROPE);
+        const [a, b, c] = at((i + 0.5) / n);
+        put('cone', a, b - 0.12, c, 0.2, 0.24, 0.03, [RED, GOLD, BLUE, GREEN][i % 4]!, Math.PI, Math.PI / 2);
+      }
+    }
   },
 
   // a round hut under a crooked green hat

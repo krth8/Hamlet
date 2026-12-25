@@ -1,4 +1,5 @@
 import { ashore, from, isBuilt, landOf } from '../core/fun';
+import { altered } from '../core/size';
 import { TRADES } from '../core/trades';
 import { outside } from '../core/terrain';
 import type { Fun, Pt } from '../core/types';
@@ -27,7 +28,7 @@ let yards: Yard[] = [];
 export function forgetAbout() {
   yards = st.fun.flatMap((f) => {
     // on the grass one goes straight there, but for where there is much to go around
-    if (!TRADES[f.k ?? 0] && (!f.g || isBuilt(f) || ashore(f))) return [];
+    if (!TRADES[f.k ?? 0] && (!altered(f) || isBuilt(f) || ashore(f))) return [];
     const land = landOf(f),
       [w, d, ahead, side = 0] = land.length === 1 ? [land[0] * 2, land[0] * 2, 0] : land,
       front = ashore(f) ? 2.9 : ahead + d / 2 + RIM,

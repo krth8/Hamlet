@@ -21,12 +21,13 @@ import {
   plot,
   rim,
   solids,
+  spanOf,
 } from '../src/core/fun';
 import { MENU } from '../src/core/catalog';
 import { H, W, samp } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
 import { outside, rebuildGround } from '../src/core/terrain';
-import { BALLOON, CAROUSEL, MAZE, SKITTLES, TRADES, WINDMILL } from '../src/core/trades';
+import { BALLOON, CAROUSEL, MARKET, MAZE, SKITTLES, TRADES, WINDMILL } from '../src/core/trades';
 import type { Fun, House, Pt } from '../src/core/types';
 import { clearVillage, pack, st, unpack } from '../src/core/village';
 import { buildParts, forgetChunks } from '../src/generators/build';
@@ -248,9 +249,9 @@ describe('the handle that makes them larger', () => {
     expect(f.g).toBeUndefined();
   });
   it('does not go into the house next door', () => {
-    const f = site(ARCHERY);
+    const f = site(PLAYGROUND);
     st.fun = [f];
-    st.houses = [house(5.6, 0)];
+    st.houses = [house(6.5, 0)];
     build();
     grip(f).pull()(5, 0, null as never);
     expect(f.g).toBeUndefined();
@@ -259,6 +260,140 @@ describe('the handle that makes them larger', () => {
     grip(f).pull()(5, 0, null as never);
     expect(f.g).toBe(2);
     expect(fitAt(f, 1, 0)).toBeNull();
+  });
+});
+
+describe('what has room in it is pulled by its sides', () => {
+  const ROOMY = GROWING.filter((k) => spanOf({ k }));
+  const grips = (f: Fun) => {
+    const [x, z] = [plot(f).x, plot(f).z],
+      y = samp(H, x, z);
+    const t = thingAt({
+      x,
+      z,
+      far: 20,
+      sight: { o: { x, y: y + 20, z: z + 0.01 }, d: { x: 0, y: -1, z: 0 } },
+    } as never)!;
+    return t.grips();
+  };
+  const sides = (f: Fun) => grips(f).filter((o) => o.kind === 'side');
+  /** Pull a side so far out, and look at the ground again as the game does */
+  const pull = (f: Fun, side: number, by: number) => {
+    const g = sides(f)[side]!;
+    g.pull()(g.out![0] * by, g.out![1] * by, 0);
+    build();
+  };
+  const edge = (f: Fun, side: number): Pt => {
+    const p = plot(f),
+      [u, v] = [
+        [0, p.d / 2],
+        [p.w / 2, 0],
+        [0, -p.d / 2],
+        [-p.w / 2, 0],
+      ][side]!;
+    return from(p, u!, v!);
+  };
+  it('are the archery, the camp and the market', () => {
+    expect(ROOMY.sort()).toEqual([CAMP, ARCHERY, MARKET].sort());
+  });
+  it.each(ROOMY)('while the side across from it stands: %i', (k) => {
+    for (const side of [0, 1, 2, 3]) {
+      const f = { ...site(k), a: 0.7 };
+      st.fun = [f];
+      build();
+      expect(sides(f)).toHaveLength(4);
+      const still = edge(f, (side + 2) % 4),
+        was = plot(f);
+      pull(f, side, 3);
+      const now = plot(f);
+      expect(side % 2 ? now.w - was.w : now.d - was.d).toBeCloseTo(3, 1);
+      expect(side % 2 ? now.d : now.w).toBeCloseTo(side % 2 ? was.d : was.w, 5);
+      edge(f, (side + 2) % 4).forEach((e, i) => expect(e).toBeCloseTo(still[i]!, 5));
+      unpack(JSON.parse(JSON.stringify(pack(0))));
+      expect(plot(st.fun[0]!).w).toBeCloseTo(now.w, 5);
+      expect(plot(st.fun[0]!).d).toBeCloseTo(now.d, 5);
+    }
+  });
+  it.each(ROOMY)('and never larger or smaller than it can be: %i', (k) => {
+    const f = site(k),
+      s = spanOf(f)!;
+    st.fun = [f];
+    build();
+    pull(f, 1, 40);
+    pull(f, 0, 40);
+    expect([plot(f).w, plot(f).d]).toEqual([s.w[2], s.d[2]]);
+    pull(f, 3, -40);
+    pull(f, 2, -40);
+    expect([plot(f).w, plot(f).d]).toEqual([s.w[1], s.d[1]]);
+  });
+  it.each(
+    ROOMY.flatMap((k) => {
+      const { w, d } = spanOf({ k })!;
+      return [
+        [k, w[1], d[1]],
+        [k, w[2], d[1]],
+        [k, w[1], d[2]],
+        [k, w[2], d[2]],
+        [k, (w[0] + w[2]) / 2, (d[0] + d[2]) / 2],
+        [k, w[0] + 1.3, d[0] + 2.1],
+      ] as const;
+    }),
+  )('with all in it inside it and within reach: %i of %f by %f', (k, w, d) => {
+    const f: Fun = { ...site(k), w, d };
+    st.fun = [f];
+    build();
+    whole(`kind ${k} of ${w} by ${d}`);
+    const p = plot(f),
+      seats = placesIn(f),
+      gate = spot(...from(p, 0, p.d / 2 + 2), 30);
+    expect(seats.length).toBeGreaterThan(0);
+    for (const q of solids(f)) expect(outside(p, ...q), `wall at ${q}`).toBeLessThan(0.1);
+    for (const s of seats) {
+      expect(outside(p, ...s.at), `${s.what} at ${s.at}`).toBeLessThan(0.1);
+      const to = spot(...s.by, 30);
+      expect(route(gate, to), `${s.what} at ${s.by}`).not.toBeNull();
+      expect(Math.hypot(to.x - s.by[0], to.z - s.by[1]), `${s.what} near ${s.by}`).toBeLessThan(0.8);
+      for (const o of seats)
+        if (o !== s)
+          expect(Math.hypot(o.at[0] - s.at[0], o.at[1] - s.at[1]), `${s.what} in ${o.what}`).toBeGreaterThan(0.4);
+    }
+  });
+  it('and holds more the larger it is', () => {
+    for (const k of ROOMY) {
+      const { w, d } = spanOf({ k })!,
+        n = (x: number, z: number) => placesIn({ ...site(k), w: x, d: z }).length;
+      expect(n(w[2], d[0]), `wide ${k}`).toBeGreaterThan(n(w[0], d[0]));
+      if (k !== ARCHERY) expect(n(w[0], d[2]), `deep ${k}`).toBeGreaterThan(n(w[0], d[0]));
+    }
+  });
+  it('turns by its corner, but not into a house', () => {
+    const f: Fun = { ...site(ARCHERY), w: 3.2, d: 14 };
+    st.fun = [f];
+    st.houses = [house(6, 0)];
+    build();
+    const turn = () => grips(f).find((o) => o.kind === 'turn')!,
+      go = turn().pull();
+    for (const x of [1, 3, 5]) go(x, -x, 0);
+    expect(f.a).toBeGreaterThan(0);
+    expect(fitAt({ ...f }, f.x, f.z)).toBeNull();
+    const a = f.a;
+    go(9, -9, 0);
+    expect(f.a).toBe(a);
+    st.houses = [];
+    build();
+    turn().nudge!(1);
+    expect(f.a).toBeCloseTo(a + Math.PI / 36, 5);
+  });
+  it('stops at the house next door', () => {
+    const f = site(ARCHERY);
+    st.fun = [f];
+    st.houses = [house(6, 0)];
+    build();
+    const g = sides(f)[1]!,
+      go = g.pull();
+    for (let x = 0.1; x < 6; x += 0.1) go(x, 0, 0);
+    expect(plot(f).w).toBeGreaterThan(4);
+    expect(edge(f, 1)[0]).toBeLessThan(3.6);
   });
 });
 

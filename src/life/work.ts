@@ -21,6 +21,8 @@ import {
   isWork,
   planks,
 } from '../core/fun';
+import { formOf, sizeIn } from '../core/size';
+import { SQUARE, marketIn } from '../core/plots';
 import { colorOf } from '../core/forest';
 import { H, W, groundAt, samp, tilesNear } from '../core/grid';
 import { clamp, mix, pick } from '../core/math';
@@ -138,8 +140,10 @@ export const workStores = (): Store[] =>
       { good, uses } = kindOf(use) ?? {},
       [, d = 0, ahead = 0] = landOf(f);
     if (!good && !uses) return [];
+    // a market with twice as many stalls takes half as much again
+    const much = f.k === MARKET ? 0.5 + marketIn(...sizeIn(SQUARE, f)).stalls.length / 8 : 1 + gradeOf(f) / 2;
     const by = f.k === MARKET ? from(f, 0, ahead + d / 2 + 0.4) : doorOf(f);
-    return [{ h: f, use, much: 1 + gradeOf(f) / 2, way: spot(...by, 30) }];
+    return [{ h: f, use, much, way: spot(...by, 30) }];
   });
 function deliver(s: Site, n = 1) {
   const o = storeOf(s.f);
@@ -833,7 +837,7 @@ function stepCrane(s: Site, dt: number) {
 }
 const sign = (f: Fun) => {
   const l = f.k === FISHERY ? lakeAt(f, true) : null;
-  return [f.x, f.z, f.a, f.k, f.g, groundUnder(f), !!l, f.k === FISHERY && run.winter].join();
+  return [...formOf(f), groundUnder(f), !!l, f.k === FISHERY && run.winter].join();
 };
 /** Those at work now. A place that was moved or changed begins anew. */
 export function keepWork(): Being[] {

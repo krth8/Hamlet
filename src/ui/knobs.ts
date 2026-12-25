@@ -3,6 +3,7 @@ import { Vector3 } from 'three/webgpu';
 import { EDGE } from '../core/grid';
 import { clamp } from '../core/math';
 import { local } from '../core/terrain';
+import { across, pulled } from '../core/size';
 import type { House } from '../core/types';
 import { KEEP } from '../core/uses';
 import { mark, unmark } from '../core/village';
@@ -39,7 +40,7 @@ export function project(x: number, y: number, z: number): [number, number] | nul
   V.set(x, y, z).project(cam);
   return V.z < 1 ? [((V.x + 1) / 2) * view.w, ((1 - V.y) / 2) * view.h] : null;
 }
-const size = (h: House, s: number) => (h.r ? h.r * 2 : s % 2 ? h.w : h.d);
+const size = (h: House, s: number) => (h.r ? h.r * 2 : across(h, s));
 const roofTop = (h: House) => h.n * FH + plan(h).rise + 0.9;
 
 /** Keep the handles at the house while it or the camera moves. */
@@ -76,14 +77,8 @@ function stretch(h: House, s: number, to: number) {
     h.r = clamp(to, ...RADIUS);
     return;
   }
-  const old = size(h, s),
-    now = clamp(old / 2 + to, LEAST, most(h)),
-    [x, z] = world(h, ...offSide(s, 0, (now - old) / 2));
-  if (Math.abs(x) > EDGE || Math.abs(z) > EDGE) return;
-  h.x = x;
-  h.z = z;
-  if (s % 2) h.w = now;
-  else h.d = now;
+  const { x, z, w, d } = pulled(h, s, to, LEAST, most(h));
+  if (Math.abs(x) <= EDGE && Math.abs(z) <= EDGE) Object.assign(h, { x, z, w, d });
 }
 
 export function startKnobs(changed: () => void) {

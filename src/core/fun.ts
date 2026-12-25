@@ -2,6 +2,8 @@ import { H, W, samp } from './grid';
 import { clamp, mix, ss } from './math';
 import type { Act, Kit, Look } from '../life/being';
 import { BOATYARD, DAIS, HARBOUR, PAVILION, QUAY, TRADES, expands, tradeOf, type Land } from './trades';
+import { GROUND, RANGE, buttsIn, campIn, rangeIn } from './plots';
+import { sizeIn, type Span } from './size';
 import type { Fun, House, Pt } from './types';
 import { st } from './village';
 
@@ -164,7 +166,17 @@ export const pilesOf = (f: Fun) => [...PILES[f.k!]!, ...MORE[f.k!]!.slice(0, gra
 export const racksOf = (f: Fun) => Array.from({ length: 1 + gradeOf(f) }, (_, i) => RACK.u - i * 1.15);
 /** The face of a quarry reaches further into the hill */
 export const faceOf = (f: Fun) => ({ ...FACE, w: FACE.w + gradeOf(f) * 1.1, u: FACE.u - gradeOf(f) * 0.55 });
-export const grows = (f: Pick<Fun, 'k'>) => !isBuilt(f) || !!WIDER[f.k ?? 0] || expands(f.k ?? 0);
+/** Those with room in them, which are pulled larger by their sides */
+export const spanOf = (f: Pick<Fun, 'k'>): Span | undefined =>
+  f.k === ARCHERY ? RANGE : (f.k ?? 0) === CAMP ? GROUND : TRADES[f.k!]?.span;
+/** and all others that become larger, step by step */
+export const steps = (f: Pick<Fun, 'k'>) => !spanOf(f) && (!isBuilt(f) || !!WIDER[f.k ?? 0] || expands(f.k ?? 0));
+export const grows = (f: Pick<Fun, 'k'>) => !!spanOf(f) || steps(f);
+export const rangeOf = (f: Fun) => {
+  const [w, d] = sizeIn(RANGE, f);
+  return { all: buttsIn(w), ...rangeIn(d), w, d };
+};
+export const campOf = (f: Fun) => campIn(...sizeIn(GROUND, f));
 /** How much more room the huts need */
 const WIDER: Record<number, [w: number, d: number]> = {
   [FISHERY]: [2.3, 0.6],
@@ -182,7 +194,8 @@ export const SWINGS = { y: 1.92, rope: 1.42, at: [-1.95, -0.85] },
   /** the plank goes along v */
   SEESAW = { u: 1.65, y: 0.42, half: 1.3 },
   POLE = { y: 3.75, ring: 1.95 },
-  BUTTS = { u: [-0.85, 0.85], far: 3.7, y: 0.95 },
+  /** how high up the middle of a target is */
+  BUTT = 0.95,
   DECK = { w: 3.8, d: 2.2, v: -1.35, high: 0.36 };
 
 const around = (n: number, r: number, start = 0) =>
@@ -190,22 +203,6 @@ const around = (n: number, r: number, start = 0) =>
     const a = start + (i / n) * Math.PI * 2;
     return [Math.sin(a) * r, Math.cos(a) * r];
   });
-/** Tents around a fire, each looking at it: which way they are from it, and how far out they begin */
-export const tentsOf = (g: number): { a: number; out: number }[] =>
-  [[0], [0, -1.2, 1.2], [0, -1.05, 1.05, -2.1, 2.1]][g]!.map((e) => ({ a: Math.PI + e, out: [1.42, 2.5, 2.9][g]! }));
-/** The logs around a fire: where the middle of each is, and which way it lies */
-export const logsOf = (g: number): [u: number, v: number, turn: number][] =>
-  g
-    ? Array.from({ length: 4 + g }, (_, i) => {
-        const a = ((i + 0.5) / (4 + g)) * Math.PI * 2,
-          r = 1.28 + 0.24 * g;
-        return [Math.sin(a) * r, Math.cos(a) * r, a];
-      })
-    : [
-        [1.35, 0.1, Math.PI / 2],
-        [-1.35, 0.1, Math.PI / 2],
-        [0, 1.45, 0],
-      ];
 /** Swings hang in pairs. A place that has done well has two of them. */
 export const swingsOf = (g: number): Pt[] => [
     ...SWINGS.at.map((u): Pt => [u, 0]),
@@ -238,8 +235,6 @@ export const HEADS = [JETTY_WIDE, 1.5, 2.5],
   HEAD = 3,
   CABIN: Box = { u: -1.75, v: 3.45, w: 0.95, d: 0.8 },
   TOWER = { u: 1.8, v: 3.95, high: 1.15 };
-/** Targets side by side */
-export const buttsOf = (g: number): number[] => [BUTTS.u, [-1.7, 0, 1.7], [-3.4, -1.7, 0, 1.7, 3.4]][g]!;
 /** How far out the posts with pennants stand around a maypole */
 export const postsAt = (g: number) => 2.75 + 0.85 * g;
 /** Benches in front of the stage */
@@ -256,24 +251,25 @@ const doing = (act: Act, at: Pt, face: Pt, more: Partial<Place> = {}): Place => 
     ...more,
   }),
   child = { who: 'child' as const };
-const PLACES: Record<number, (g: number) => Place[]> = {
-  [CAMP]: (g) => [
-    ...logsOf(g).flatMap(([u, v, turn]) =>
-      [-0.32, 0.32].map((e): Place => {
-        const at: Pt = [u + Math.cos(turn) * e, v - Math.sin(turn) * e],
-          k = g ? 1.33 : 1.62;
-        return { what: 'sit', at, by: [at[0] * k, at[1] * k + (g || turn ? 0 : 0.1)], face: [0, 0] };
+const PLACES: Record<number, (g: number, f: Fun) => Place[]> = {
+  [CAMP]: (_, f) => {
+    const { tents, logs, large } = campOf(f);
+    return [
+      ...logs.flatMap(({ u, v, a }) =>
+        [-0.32, 0.32].map((e): Place => {
+          const at: Pt = [u + Math.cos(a) * e, v - Math.sin(a) * e],
+            k = large ? 1.33 : 1.62;
+          return { what: 'sit', at, by: [at[0] * k, at[1] * k + (large || a ? 0 : 0.1)], face: [0, 0] };
+        }),
+      ),
+      // somebody stirs the pot, and some have gone to lie down
+      ...(large ? [doing('sweep', [0.62, -0.62], [0, 0], { who: 'grown', kit: 'stick', time: 14 })] : []),
+      ...tents.slice(1).map(({ u, v, a }): Place => {
+        const to = (r: number): Pt => [u + Math.sin(a) * r, v + Math.cos(a) * r];
+        return { what: 'lounge', at: to(0.75), by: to(-0.4), face: to(-9) };
       }),
-    ),
-    // somebody stirs the pot, and some have gone to lie down
-    ...(g ? [doing('sweep', [0.62, -0.62], [0, 0], { who: 'grown', kit: 'stick', time: 14 })] : []),
-    ...tentsOf(g)
-      .slice(1)
-      .map(({ a, out }): Place => {
-        const to = (r: number): Pt => [Math.sin(a) * r, Math.cos(a) * r];
-        return { what: 'lounge', at: to(out + 0.75), by: to(out - 0.4), face: [0, 0] };
-      }),
-  ],
+    ];
+  },
   [PLAYGROUND]: (g) => [
     ...SWINGS.at.map((u): Place => ({ what: 'swing', at: [u, 0], by: [u, 1.7], face: [u, 9], ...child })),
     ...[1, -1].map((e): Place => ({
@@ -391,20 +387,14 @@ const PLACES: Record<number, (g: number) => Place[]> = {
         ]
       : []),
   ],
-  [ARCHERY]: (g) => {
-    const all = buttsOf(g),
-      e = all[all.length - 1]! + 0.55;
+  [ARCHERY]: (_, f) => {
+    const { all, line, far } = rangeOf(f),
+      last = all[all.length - 1]!;
     return [
-      ...all.map((u): Place => ({
-        what: 'shoot',
-        at: [u, -3.5],
-        by: [u, -4.1],
-        face: [u, BUTTS.far],
-        who: 'grown',
-      })),
+      ...all.map((u): Place => ({ what: 'shoot', at: [u, line], by: [u, line - 0.6], face: [u, far], who: 'grown' })),
       // and those who look on
-      ...(g
-        ? [-1, 1].map((q, i) => doing(i ? 'cheer' : 'talk', [q * (e - 0.6), -4.5], [q * 0.8, 0], { time: 9 }))
+      ...(all.length > 2
+        ? [-1, 1].map((q, i) => doing(i ? 'cheer' : 'talk', [q * (last - 0.85), line - 0.6], [q * 0.8, 0], { time: 9 }))
         : []),
     ];
   },
@@ -464,7 +454,7 @@ const PLACES: Record<number, (g: number) => Place[]> = {
 };
 /** The places people can take, in the land */
 export const placesIn = (f: Fun): Place[] =>
-  (tradeOf(f)?.places ?? PLACES[f.k ?? 0]?.(gradeOf(f)) ?? []).map((p) => ({
+  (tradeOf(f)?.places ?? PLACES[f.k ?? 0]?.(gradeOf(f), f) ?? []).map((p) => ({
     ...p,
     at: from(f, ...p.at),
     by: from(f, ...p.by),
@@ -472,9 +462,9 @@ export const placesIn = (f: Fun): Place[] =>
     face: from(f, ...p.face),
   }));
 
-/** The land each takes, and what it takes when it has grown. The huts of core/fun grow by WIDER instead. */
+/** The land each takes, and what it takes when it has grown. The huts grow by WIDER instead, and some have a Span. */
 const SIZE: Land[][] = [
-  [[2.7], [4.2], [4.6]],
+  [],
   [
     [5.8, 3.4, 0],
     [6.2, 6.4, -1.5],
@@ -490,11 +480,7 @@ const SIZE: Land[][] = [
     [1.3, 1.2, 0],
     [1.3, 1.2, 0],
   ],
-  [
-    [3.2, 8.4, 0],
-    [5, 9, -0.3],
-    [8.4, 9, -0.3],
-  ],
+  [],
   [[2.9], [3.75], [4.6]],
   [
     [4.4, 5, 0],
@@ -505,7 +491,9 @@ const SIZE: Land[][] = [
   [[6.2, 5, 0]],
   [[7.6, 6.2, 0]],
 ];
-export function landOf(f: Pick<Fun, 'k' | 'g'>): Land {
+export function landOf(f: Pick<Fun, 'k' | 'g' | 'w' | 'd'>): Land {
+  const span = spanOf(f);
+  if (span) return [...sizeIn(span, f), span.ahead ?? 0];
   const g = gradeOf(f),
     trade = tradeOf(f);
   if (trade) return trade.land;
@@ -583,33 +571,46 @@ export function rim(f: Fun): Pt[] {
 
 const box = (u: number, v: number, w: number, d: number, soft = 0.35) =>
   1 - ss(-soft, soft, Math.max(Math.abs(u) - w / 2, Math.abs(v) - d / 2));
-/** How worn the ground is by those who come, from 0 to 1, in its own frame */
-export function worn(k: number, u: number, v: number, g = 0): number {
-  if (g && WIDER[k]) {
-    u /= 1 + g * 0.16;
-    v /= 1 + g * 0.16;
+/** How worn the ground is by those who come, from 0 to 1, at each point in its own frame */
+export function wornIn(f: Fun): (u: number, v: number) => number {
+  if (f.k === ARCHERY) {
+    const { all, line, far } = rangeOf(f);
+    return (u, v) =>
+      0.65 *
+      Math.max(...all.map((at) => Math.max(box(u - at, v - line, 0.5, 0.6), box(u - at, v - far + 0.1, 0.8, 0.6))));
   }
-  const r = Math.hypot(u, v),
-    trade = tradeOf({ k, g });
+  if (!f.k) {
+    const { tents, logs, large } = campOf(f),
+      out = large ? Math.hypot(logs[0]!.u, logs[0]!.v) - 0.2 : 1;
+    return (u, v) =>
+      Math.max(
+        0.75 * (1 - ss(out, out + 1.1, Math.hypot(u, v))),
+        // turned so that each tent is straight ahead
+        ...tents.map((t) => {
+          const [c, s] = [Math.cos(t.a), Math.sin(t.a)],
+            [x, y] = [u - t.u, v - t.v];
+          return 0.7 * box(c * x - s * y, s * x + c * y - 0.58, 1.7, 1.7);
+        }),
+      );
+  }
+  const trade = tradeOf(f);
   if (trade)
-    return (
+    return (u, v) =>
       0.75 *
       Math.max(
         0,
         ...trade.bare.map((b) =>
           'w' in b ? box(u - b.u, v - b.v, b.w, b.d) : 1 - ss(-0.35, 0.35, Math.hypot(u - b[0], v - b[1]) - b[2]),
         ),
-      )
-    );
-  if (k === CAMP)
-    return Math.max(
-      0.75 * (1 - ss(1 + g * 0.35, 2.1 + g * 0.35, r)),
-      // turned so that each tent is behind the fire
-      ...tentsOf(g).map(({ a, out }) => {
-        const [c, s] = [Math.cos(a - Math.PI), Math.sin(a - Math.PI)];
-        return 0.7 * box(c * u - s * v, s * u + c * v + out + 0.58, 1.7, 1.7);
-      }),
-    );
+      );
+  return (u, v) => worn(f.k!, u, v, gradeOf(f));
+}
+function worn(k: number, u: number, v: number, g: number): number {
+  if (g && WIDER[k]) {
+    u /= 1 + g * 0.16;
+    v /= 1 + g * 0.16;
+  }
+  const r = Math.hypot(u, v);
   if (k === PLAYGROUND)
     return (
       0.7 *
@@ -629,11 +630,6 @@ export function worn(k: number, u: number, v: number, g = 0): number {
         ...blanketsOf(g).map(([a, b]) => box(u - a, v - b, 1.8, 1.4, 0.25)),
         g > 1 ? box(u - TABLE.u, v - TABLE.v, TABLE.w, 1.7) : 0,
       )
-    );
-  if (k === ARCHERY)
-    return (
-      0.65 *
-      Math.max(...buttsOf(g).map((at) => Math.max(box(u - at, v + 3.5, 0.5, 0.6), box(u - at, v - 3.6, 0.8, 0.6))))
     );
   if (k === MAYPOLE)
     return (
@@ -808,11 +804,11 @@ export function solids(f: Fun): Pt[] {
       : k === CAMP
         ? [
             ...around(8, 0.4),
-            ...tentsOf(g).flatMap(({ a, out }) =>
-              [-0.5, 0, 0.5].flatMap((u) =>
+            ...campOf(f).tents.flatMap(({ u, v, a }) =>
+              [-0.5, 0, 0.5].flatMap((e) =>
                 [1.28, 0.88, 0.48, 0.08].map((d): Pt => {
-                  const [c, s, v] = [Math.cos(a), Math.sin(a), out + d];
-                  return [c * u + s * v, c * v - s * u];
+                  const [c, s] = [Math.cos(a), Math.sin(a)];
+                  return [u + c * e + s * d, v + c * d - s * e];
                 }),
               ),
             ),
@@ -836,7 +832,7 @@ export function solids(f: Fun): Pt[] {
               ? sidesOf(TABLE)
               : []
             : k === ARCHERY
-              ? buttsOf(g).flatMap((u) => [-0.3, 0, 0.3].map((e): Pt => [u + e, BUTTS.far]))
+              ? rangeOf(f).all.flatMap((u) => [-0.3, 0, 0.3].map((e): Pt => [u + e, rangeOf(f).far]))
               : k === MAYPOLE
                 ? [[0, 0]]
                 : k === STAGE

@@ -1,6 +1,6 @@
 import {
   ARCHERY,
-  BUTTS,
+  BUTT,
   CABIN,
   CAMP,
   DECK,
@@ -25,15 +25,15 @@ import {
   benchesOf,
   blanketsOf,
   boards,
-  buttsOf,
+  campOf,
   gradeOf,
   landOf,
-  logsOf,
   postsAt,
-  tentsOf,
+  rangeOf,
   from,
   planks,
 } from '../core/fun';
+import { altered } from '../core/size';
 import { H, samp } from '../core/grid';
 import { pick, rng } from '../core/math';
 import type { Fun, Rand } from '../core/types';
@@ -80,7 +80,7 @@ function pole(a: [number, number, number], b: [number, number, number], thick: n
 type Build = (f: Fun, r: Rand, up: (u: number, v: number) => number) => void;
 const BUILD: Record<number, Build> = {
   [CAMP](f, r, up) {
-    const g = gradeOf(f),
+    const { tents, logs, large, gate } = campOf(f),
       foot = samp(H, f.x, f.z);
     for (let k = 0; k < 10; k++) {
       const a = (k / 10) * 6.283,
@@ -92,13 +92,13 @@ const BUILD: Record<number, Build> = {
       const a = k * 1.257 + 0.3;
       pole([Math.sin(a) * 0.34, 0.06, Math.cos(a) * 0.34], [0, 0.46, 0], 0.095, k % 2 ? DARK : '#594538', 0.15);
     }
-    for (const [u, v, turn] of logsOf(g))
+    for (const { u, v, a: turn } of logs)
       put('trunk', u, up(u, v) + 0.14, v, 0.29, 1.35, 0.29, pick(['#7a5b41', '#866449'], r), 0.2, 0, turn, HALF);
     // tents on two poles each, open towards the fire
     const first = Math.floor(r() * CLOTHS.length);
-    tentsOf(g).forEach(({ a, out }, i) => {
+    tents.forEach(({ u, v, a }, i) => {
       const turn = a - Math.PI,
-        [mu, mv] = [Math.sin(a) * (out - 1.42), Math.cos(a) * (out - 1.42)],
+        [mu, mv] = [u - Math.sin(a) * 1.42, v - Math.cos(a) * 1.42],
         [tc, ts] = [Math.cos(turn), Math.sin(turn)],
         low = (u: number, v: number) => up(mu + tc * u + ts * v, mv + tc * v - ts * u);
       apart(f, foot, mu, mv, turn, () => {
@@ -136,7 +136,7 @@ const BUILD: Record<number, Build> = {
         put('cyl', 0, y + 0.16, back + 0.3, 0.2, 0.7, 0.2, '#d8c39a', 0.35, 0, 0, HALF);
       });
     });
-    if (g) {
+    if (large) {
       // a pot over the fire, on three legs
       for (let k = 0; k < 3; k++) {
         const a = k * 2.094 + 0.5,
@@ -148,16 +148,17 @@ const BUILD: Record<number, Build> = {
       put('cyl', 0, 0.99, 0, 0.4, 0.05, 0.4, '#5f5852', 0.46);
       put('cyl', 0, 1.015, 0, 0.32, 0.02, 0.32, '#b5784a', 0.47);
     }
-    if (g > 1) {
+    if (gate) {
       // lanterns on poles where one comes in
       for (const e of [-1, 1]) {
-        const [x, z] = [e * 1.25, 4];
+        const [x, z] = [e * 1.25, gate];
         put('trunk', x, up(x, z) + 0.85, z, 0.09, 1.8, 0.09, WOOD, 0.4);
         put('glass', x, up(x, z) + 1.88, z, 0.2, 0.26, 0.2, 0, 0.5, 0, 0, 0, BURNS);
         put('cone', x, up(x, z) + 2.08, z, 0.32, 0.16, 0.32, '#4d443d', 0.5);
       }
     }
-    // firewood
+    // firewood beside the tent across the fire
+    const [wu, wv] = [1.28, tents[0]!.v - 0.2];
     for (const [i, j] of [
       [0, 0],
       [1, 0],
@@ -165,18 +166,7 @@ const BUILD: Record<number, Build> = {
       [0.5, 1],
       [1.5, 1],
     ] as const)
-      put(
-        'trunk',
-        [1.5, 2.45, 2.75][g]! + i * 0.17,
-        up([1.6, 2.6, 2.9][g]!, [-1.3, 0.6, 0.9][g]!) + 0.09 + j * 0.15,
-        [-1.45, 0.6, 0.9][g]!,
-        0.16,
-        0.6,
-        0.16,
-        WOOD,
-        0.3,
-        HALF,
-      );
+      put('trunk', wu + i * 0.17, up(wu + 0.2, wv) + 0.09 + j * 0.15, wv, 0.16, 0.6, 0.16, WOOD, 0.3, HALF);
   },
   [PLAYGROUND](f, r, up) {
     const g = gradeOf(f),
@@ -542,24 +532,24 @@ const BUILD: Record<number, Build> = {
     put('cyl', -w * 0.6, y + 0.12, 1, 0.24, 0.24, 0.24, '#a8845f', 0.5);
   },
   [ARCHERY](f, r, up) {
-    const all = buttsOf(gradeOf(f)),
+    const { all, line, far } = rangeOf(f),
       /** how far out the outermost is, more than when there are only two */
       wide = all[all.length - 1]! - 0.85;
     all.forEach((u) => {
-      const v = BUTTS.far,
+      const v = far,
         y = up(u, v);
       for (const e of [-1, 1]) pole([u + e * 0.42, y - 0.05, v + 0.05], [u + e * 0.1, y + 1.62, v + 0.12], 0.075, WOOD);
       pole([u, y - 0.05, v + 0.75], [u, y + 1.55, v + 0.14], 0.075, WOOD, 0.05);
       const rings = [LINEN, '#c4685a', LINEN, '#c4685a', '#e3b34f'];
-      put('cyl', u, y + BUTTS.y, v, 1.06, 0.16, 1.06, STRAW[1]!, 0.15, HALF - 0.07);
+      put('cyl', u, y + BUTT, v, 1.06, 0.16, 1.06, STRAW[1]!, 0.15, HALF - 0.07);
       rings.forEach((c, i) => {
         const s = 0.94 - i * 0.19;
-        put('cyl', u, y + BUTTS.y, v - 0.085 - i * 0.006, s, 0.02, s, c, 0.2 + i * 0.05, HALF - 0.07);
+        put('cyl', u, y + BUTT, v - 0.085 - i * 0.006, s, 0.02, s, c, 0.2 + i * 0.05, HALF - 0.07);
       });
       for (let k = 0; k < 2; k++) {
         const [a, b] = [(r() - 0.5) * 0.5, (r() - 0.5) * 0.5];
-        put('box', u + a, y + BUTTS.y + b, v - 0.3, 0.02, 0.02, 0.42, '#a8845f', 0.5, 0.05);
-        put('box', u + a, y + BUTTS.y + b, v - 0.48, 0.07, 0.07, 0.09, LINEN, 0.5, 0.05, 0, 0.78);
+        put('box', u + a, y + BUTT + b, v - 0.3, 0.02, 0.02, 0.42, '#a8845f', 0.5, 0.05);
+        put('box', u + a, y + BUTT + b, v - 0.48, 0.07, 0.07, 0.09, LINEN, 0.5, 0.05, 0, 0.78);
       }
     });
     // hay behind, and a line to stand at
@@ -571,8 +561,8 @@ const BUILD: Record<number, Build> = {
       put(
         'stone',
         u,
-        up(u, 4.55) + 0.22 + k * 0.42,
-        4.55,
+        up(u, far + 0.85) + 0.22 + k * 0.42,
+        far + 0.85,
         0.96,
         0.42,
         0.5,
@@ -582,23 +572,23 @@ const BUILD: Record<number, Build> = {
         r() * 0.1,
       );
     for (let k = 0; k < 16; k++) {
-      const [u, v] = [(r() - 0.5) * (3.8 + wide * 2), 4.3 + r() * 0.6];
+      const [u, v] = [(r() - 0.5) * (3.8 + wide * 2), far + 0.6 + r() * 0.6];
       put('straw', u, up(u, v), v, 0.4, 0.3 + r() * 0.2, 0.4, pick(STRAW, r), 0.3, (r() - 0.5) * 0.8, r() * 6);
     }
     for (const e of [-1, 1])
-      put('trunk', e * (1.6 + wide), up(e * (1.6 + wide), -3) + 0.2, -3, 0.1, 0.55, 0.1, WOOD, 0.1);
-    put('box', 0, up(0, -3) + 0.38, -3, 3.2 + wide * 2, 0.04, 0.04, '#d2bd8c', 0.2);
+      put('trunk', e * (1.6 + wide), up(e * (1.6 + wide), line + 0.5) + 0.2, line + 0.5, 0.1, 0.55, 0.1, WOOD, 0.1);
+    put('box', 0, up(0, line + 0.5) + 0.38, line + 0.5, 3.2 + wide * 2, 0.04, 0.04, '#d2bd8c', 0.2);
     // pennants between tall poles at both ends, when it is a contest
     if (wide > 2)
       for (const e of [-1, 1]) {
         const x = e * (1.6 + wide);
-        put('trunk', x, up(x, 4.5) + 1.4, 4.5, 0.1, 2.9, 0.1, WOOD, 0.2);
+        put('trunk', x, up(x, far + 0.8) + 1.4, far + 0.8, 0.1, 2.9, 0.1, WOOD, 0.2);
         for (let k = 0; k < 3; k++)
           put(
             'box',
             x - e * (0.2 + k * 0.24),
-            up(x, 4.5) + 2.55 - k * 0.03,
-            4.5,
+            up(x, far + 0.8) + 2.55 - k * 0.03,
+            far + 0.8,
             0.25,
             0.5 - k * 0.12,
             0.03,
@@ -608,13 +598,13 @@ const BUILD: Record<number, Build> = {
       }
     // a barrel of arrows
     const x0 = 1.75 + wide,
-      y = up(x0, -3.7);
-    put('cyl', x0, y + 0.25, -3.7, 0.36, 0.5, 0.36, '#a07a52', 0.2);
-    for (const h of [0.12, 0.4]) put('cyl', x0, y + h, -3.7, 0.38, 0.05, 0.38, '#5e4a3a', 0.2);
+      y = up(x0, line - 0.2);
+    put('cyl', x0, y + 0.25, line - 0.2, 0.36, 0.5, 0.36, '#a07a52', 0.2);
+    for (const h of [0.12, 0.4]) put('cyl', x0, y + h, line - 0.2, 0.38, 0.05, 0.38, '#5e4a3a', 0.2);
     for (let k = 0; k < 6; k++) {
       const [a, b] = [(r() - 0.5) * 0.2, (r() - 0.5) * 0.2];
-      put('box', x0 + a, y + 0.6, -3.7 + b, 0.02, 0.4, 0.02, '#c4a273', 0.3, b, 0, -a);
-      put('box', x0 + a * 1.2, y + 0.78, -3.7 + b * 1.2, 0.06, 0.1, 0.06, pick(CLOTHS, r), 0.3, b, 0.6, -a);
+      put('box', x0 + a, y + 0.6, line - 0.2 + b, 0.02, 0.4, 0.02, '#c4a273', 0.3, b, 0, -a);
+      put('box', x0 + a * 1.2, y + 0.78, line - 0.2 + b * 1.2, 0.06, 0.1, 0.06, pick(CLOTHS, r), 0.3, b, 0.6, -a);
     }
   },
   [MAYPOLE](f, r, up) {
@@ -883,9 +873,11 @@ export function groundUnder(f: Fun) {
   let h = 7 + tide(f);
   const [a, b] = TRADES[f.k ?? 0] ? [6, 6] : [3, 4.5],
     // further out in steps of the same length, so that a small one looks at what it always did
-    [w, , , side = 0] = landOf(f),
-    more = f.g ? 1.5 * Math.ceil(Math.max(0, w / 2 + Math.abs(side) - a) / 1.5) : 0;
-  for (let u = -a - more; u <= a + more; u += 1.5)
-    for (let v = -b; v <= b; v += 1.5) h = (Math.imul(h, 31) + Math.round(samp(H, ...from(f, u, v)) * 50)) | 0;
+    [w, d = 0, ahead = 0, side = 0] = landOf(f),
+    more = (half: number) => (altered(f) ? 1.5 * Math.ceil(Math.max(0, half) / 1.5) : 0),
+    p = a + more(w / 2 + Math.abs(side) - a),
+    q = b + more(d / 2 + Math.abs(ahead) - b);
+  for (let u = -p; u <= p; u += 1.5)
+    for (let v = -q; v <= q; v += 1.5) h = (Math.imul(h, 31) + Math.round(samp(H, ...from(f, u, v)) * 50)) | 0;
   return h;
 }

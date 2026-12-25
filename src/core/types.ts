@@ -59,7 +59,9 @@ export interface Fun {
   /** which way it faces */ a: number;
   s: number;
   k?: number;
-  /** places of work grow in two steps */ g?: number;
+  /** what is one thing grows in two steps */ g?: number;
+  /** what has room in it is as wide and deep as it was pulled, see core/size */ w?: number;
+  d?: number;
   born?: number;
 }
 export interface Village {
