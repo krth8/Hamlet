@@ -41,6 +41,7 @@ import { CLOTH, HEADS, SKIN } from './dress';
 import { idOf, kindOf } from '../core/catalog';
 import { MARKET, tradeOf } from '../core/trades';
 import { has, makes, room, stores, type Store } from './goods';
+import { leftAt, ownCrews, staffed } from './crews';
 import { onIce } from './leisure';
 import { way } from './visitors';
 
@@ -382,12 +383,16 @@ function stepTrees(dt: number) {
 /* ---- a day's work ---- */
 const yard = (s: Site, u: number, v: number) => from(s.f, u, v);
 /** In through the door for a while, and until there is something to do outside */
+/** Nobody is here to be this one now */
+const off = (s: Site, h: Hand) => !leftAt(s.f.s, h.job),
+  /** a boat takes two */
+  manned = (s: Site, o: Boat) => o.crew.length > 1 && !o.crew.some((h) => off(s, h));
 const indoors = (s: Site, h: Hand, time: number): Task => ({
   route: along(s, [h.b.x, h.b.z], doorOf(s.f)),
   pace: working() ? 1.1 : 1.6,
   inside: true,
   time,
-  hold: () => !working(),
+  hold: () => !working() || off(s, h),
 });
 /** Something at one place in the yard */
 const at = (s: Site, h: Hand | Pt, u: number, v: number, face: Pt, t: Task): Task => ({
@@ -415,7 +420,7 @@ function next(s: Site, h: Hand): Task {
   const t = h.todo.shift();
   if (t) return t;
   if (h.boat && !(h.boat.phase === 'moored' && !h.boat.aboard.has(h))) return aboard(h.boat, h);
-  if (!working()) return indoors(s, h, 1 + r() * 4);
+  if (!working() || off(s, h)) return indoors(s, h, 1 + r() * 4);
   const list = s.f.k === FISHERY ? fisher(s, h) : s.f.k === LOGGING ? logger(s, h) : mason(s, h);
   h.todo = list;
   return h.todo.shift() ?? indoors(s, h, 8);
@@ -496,7 +501,7 @@ function fisher(s: Site, h: Hand): Task[] {
         ...hang(s, end),
       ];
   }
-  if (b && !frozen() && b.phase === 'moored' && b.time < clock) {
+  if (b && manned(s, b) && !frozen() && b.phase === 'moored' && b.time < clock) {
     const by = yard(s, b.side * 0.4, 4.6 + (b.crew.indexOf(h) ? 0.7 : -0.5));
     return [
       { route: along(s, [h.b.x, h.b.z], by), pace: 1.1, kit: b.crew.indexOf(h) ? 'rod' : undefined, face: b.berth },
@@ -560,14 +565,11 @@ function aboard(o: Boat, h: Hand): Task {
     if (r() < 0.5) h.b.say = { what: 'heart', time: 2 };
     return { from: by, time: 0.6 + (rows ? 0.8 : 0), face: o.berth };
   }
-  if (o.phase === 'moored' && !working()) {
+  const s = sites.find((q) => q.boats.includes(o))!;
+  if (o.phase === 'moored' && (!working() || !manned(s, o))) {
     o.aboard.delete(h);
     return {
-      from: yard(
-        sites.find((q) => q.boats.includes(o))!,
-        o.side * 0.4,
-        rows ? 4.1 : 5.3,
-      ),
+      from: yard(s, o.side * 0.4, rows ? 4.1 : 5.3),
       time: 0.3,
     };
   }
@@ -585,7 +587,7 @@ function stepBoat(s: Site, o: Boat, dt: number) {
     const [x, z] = o.berth;
     Object.assign(o, { x: mix(o.x, x, Math.min(1, dt * 2)), z: mix(o.z, z, Math.min(1, dt * 2)) });
     o.a += turn(s.f.a + Math.PI - o.a) * Math.min(1, dt * 2);
-    if (o.aboard.size === o.crew.length && o.crew.every((h) => h.b.pose) && o.catch.inside) {
+    if (o.crew.length && o.aboard.size === o.crew.length && o.crew.every((h) => h.b.pose) && o.catch.inside) {
       const l = s.lake!,
         others = s.boats.flatMap((p) => (p !== o && p.aim ? [p.aim] : []));
       // not right outside the door, and not where the others are
@@ -736,6 +738,8 @@ function found(f: Fun, sig: string): Site {
       s.boats.push(boat(s, 1));
       if (s.lake.at.length > ROOMY) s.boats.push(boat(s, -1));
       n = s.boats.length * 2 + 1 + gradeOf(f);
+      // no more than there are jobs, when it is those of the village who do them
+      if (!ownCrews()) n = Math.min(n, crewOf(f));
       // something jumps now and then
       for (let k = 0; k < 2; k++) s.props.push(leaper(s, k));
     }
@@ -768,7 +772,8 @@ function found(f: Fun, sig: string): Site {
       next: () => next(s, h),
     });
     // out through the door, one after the other
-    give(h.b, { inside: true, time: 0.5 + i * 1.4 + r(), hold: () => !working() });
+    give(h.b, { inside: true, time: 0.5 + i * 1.4 + r(), hold: () => !working() || off(s, h) });
+    staffed(f.s, i, h.b);
     const o = s.boats[i >> 1];
     if (o) {
       h.boat = o;
@@ -840,7 +845,7 @@ function stepCrane(s: Site, dt: number) {
 }
 const sign = (f: Fun) => {
   const l = f.k === FISHERY ? lakeAt(f, true) : null;
-  return [...formOf(f), groundUnder(f), !!l, f.k === FISHERY && run.winter].join();
+  return [...formOf(f), groundUnder(f), !!l, f.k === FISHERY && run.winter, ownCrews()].join();
 };
 /** Those at work now. A place that was moved or changed begins anew. */
 export function keepWork(): Being[] {

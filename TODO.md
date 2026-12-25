@@ -89,7 +89,8 @@ Those who are seen with a basket or a cart only show what is written there. `tes
 - [x] Few are up at night, children go in before it is dark, toys are only for children
 - [x] A rhythm to the day (`src/life/routine.ts`): work, a break, shopping on the way home and an evening out. Two behind
       a counter take turns, those without work of their own lend a hand nearby, and each place has its busy hours
-- [ ] In life: a pool of those without work that every new place draws its people from, and more homes when it is empty
+- [x] In life: a pool of those without work that every new place draws its people from, and more homes when it is empty
+- [ ] Choose which places get people first, when there are too few
 - [x] Getting about as a need of its own: it counts more the further beyond 100 m people have to walk, and stops with a
       horse and coach are what helps
 - [x] A village built as its panel advises, run for four hours at a time (cosy, life, all seasons, and a player who only

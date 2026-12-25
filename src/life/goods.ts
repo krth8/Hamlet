@@ -122,8 +122,20 @@ export let stores: Store[] = [],
   homes: Home[] = [],
   trips: Trip[] = [],
   /** a new number each time somebody has moved in or out */
-  moved = 0;
-let services: { id: number; x: number; z: number; much: number }[] = [],
+  moved = 0,
+  /** how many grown-ups have no work */
+  idle = 0;
+interface Service {
+  id: number;
+  x: number;
+  z: number;
+  much: number;
+  /** whose it is, how many are needed there, and how many there are, where that is not taken for granted */
+  s?: number;
+  jobs?: number;
+  staff?: number;
+}
+let services: Service[] = [],
   clock = 0,
   rest = 0,
   count = 0,
@@ -154,6 +166,8 @@ export const lifeOf = (house: number) => lives.get(house);
 export const left = (house: number) => realm.mode === 'life' && !!lives.get(house)?.gone;
 export const leaves = (house: number) => realm.mode === 'life' && (lives.get(house)?.going ?? 0) > 0;
 /** Which sorts of buildings there are */
+/** Where there is work to do besides the stores: at a school, say */
+export const posts = () => services.filter((o) => o.jobs);
 export const present = () => services.map((o) => o.id);
 export const people = () => homes.reduce((n, h) => n + (left(h.s) ? 0 : h.adults + h.kids), 0);
 /** How all of them are */
@@ -186,8 +200,9 @@ export function open(l: Store[]) {
     return true;
   });
 }
-export function openHomes(l: Home[], all: typeof services) {
+export function openHomes(l: Home[], all: typeof services, free = 0) {
   homes = l;
+  idle = free;
   services = all;
   settled = true;
   for (const h of l) if (!lives.has(h.s)) lives.set(h.s, newcomers(h));
@@ -475,6 +490,7 @@ function eat() {
   }
 }
 /** How much there is of what cannot be carried home */
+const manned = (o: Service) => (o.jobs ? (o.staff ?? 0) / o.jobs : 1);
 function provide(n: number) {
   // nobody is paid, so nobody does more than half of it
   const paid = realm.mode === 'cosy' || realm.purse > 0 ? 1 : 0.5;
@@ -489,7 +505,7 @@ function provide(n: number) {
         const s = stores.find((q) => q.use === o.id && q.h.x === o.x && q.h.z === o.z),
           // a doctor without herbs can still do something
           stocked = !s || wants(s).every((g) => has(s, g) > 0) ? 1 : 0.5;
-        return sum + does * o.much * stocked * (PUBLIC.has(o.id) ? paid : 1);
+        return sum + does * o.much * manned(o) * stocked * (PUBLIC.has(o.id) ? paid : 1);
       }, 0);
       l.met[need] = Math.min(1, all / Math.max(1, n));
     }
@@ -538,7 +554,7 @@ function move() {
 /** What tax brings in in a day, and what those who work for everybody are paid */
 export const budget = () => ({
   comes: homes.reduce((n, h) => n + (left(h.s) ? 0 : h.adults), 0) * WAGE * realm.tax,
-  goes: services.reduce((n, o) => n + costOf(o.id), 0),
+  goes: services.reduce((n, o) => n + costOf(o.id) * manned(o), 0),
 });
 function turn() {
   clock++;

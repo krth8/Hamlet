@@ -4,7 +4,8 @@ import { CATALOG, idOf, kindOf, type Good } from '../core/catalog';
 import { BASICS, NEED, SERVES, amuses, bears, wellBeing, type Basic, type Need } from '../core/needs';
 import { STOP } from '../core/trades';
 import { BARN } from '../core/uses';
-import { homes, leaves, left, lifeOf, makes, people, present, realm, stateOf, stores } from './goods';
+import { ownCrews } from './crews';
+import { homes, idle, leaves, left, lifeOf, makes, people, posts, present, realm, stateOf, stores } from './goods';
 
 /** What is wrong in a village, for the player to see to. In a cosy one there is never anything. */
 export type Trouble = { s: number; weight: number } & (
@@ -35,6 +36,7 @@ export function troubles(): Trouble[] {
     if (road) tell({ s, kind: 'road', weight: 2.5 });
     if (lacks[0]) tell({ s, kind: 'good', what: lacks[0], weight: 2 });
   }
+  for (const o of posts()) if (!o.staff) tell({ s: o.s!, kind: 'hands', weight: 3 });
   return [...worst.values()].sort((a, b) => b.weight - a.weight);
 }
 const average = (what: (house: number) => number) => {
@@ -103,11 +105,14 @@ export const makerOf = (g: Good) => {
 };
 /** How many there is work for, and how many of those places are taken */
 export const work = () => {
-  // those who run a place always come with it
-  const crews = st.fun.reduce((n, f) => n + crewOf(f), 0);
-  return stores.reduce((o, s) => ({ jobs: o.jobs + (s.jobs ?? 0), staff: o.staff + (s.staff ?? 0) }), {
+  // those who run a place come with it in a cosy village, and in life they are of those who live there
+  const crews = ownCrews() ? st.fun.reduce((n, f) => n + crewOf(f), 0) : 0,
+    places = new Set(posts().map((o) => o.s)),
+    all = [...stores.filter((s) => !places.has(s.h.s)), ...posts()];
+  return all.reduce((o, s) => ({ ...o, jobs: o.jobs + (s.jobs ?? 0), staff: o.staff + (s.staff ?? 0) }), {
     jobs: crews,
     staff: crews,
+    idle,
   });
 };
 /** The most they can be asked to pay without minding it */

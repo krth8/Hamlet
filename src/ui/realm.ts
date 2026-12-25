@@ -1,5 +1,6 @@
 import { MOST_TAX } from '../core/needs';
-import { budget, mood, people, realm } from '../life/goods';
+import { HOME } from '../core/uses';
+import { budget, idle, mood, people, realm } from '../life/goods';
 import { fair, makerOf, missing, needsNow, remedies, shortages, work } from '../life/troubles';
 import { filming } from '../film/film';
 import { saveBooks } from '../save';
@@ -31,8 +32,14 @@ function facts() {
   const all = needsNow(),
     low = all.filter((o) => o.met < LOW && o.much > 0.25).slice(0, 3),
     well = all.filter((o) => o.met >= LOW),
-    lacks = shortages().slice(0, 4);
+    lacks = shortages().slice(0, 4),
+    { jobs, staff } = work(),
+    open = jobs - staff;
   return (
+    // with nobody left to take a job, the next thing is somewhere to live
+    (open && !idle
+      ? `<section><h3>Everybody has work</h3><div class="need">${svg(PERSON[1], 27)}<span>${open} ${open === 1 ? 'job' : 'jobs'} nobody has</span>${builds(HOME, short)}</div></section>`
+      : '') +
     (low.length
       ? `<section><h3>They miss</h3>${low
           .map(
@@ -124,7 +131,7 @@ export function showRealm(dt: number) {
     net = Math.round(comes - goes);
   write(
     $('how').querySelector<HTMLElement>('.say')!,
-    `${svg(icon, 46)}<div><h2>${how}</h2><p>${n} people · ${coins(Math.floor(realm.purse))}, ${net < 0 ? '−' : '+'}${Math.abs(net)} a day</p></div>`,
+    `${svg(icon, 46)}<div><h2>${how}</h2><p>${n} people${idle ? `, ${idle} without work` : ''} · ${coins(Math.floor(realm.purse))}, ${net < 0 ? '−' : '+'}${Math.abs(net)} a day</p></div>`,
   );
   write($('facts'), facts());
   write($('rest'), whole ? `Less${svg(UP, 18)}` : `All needs, and the tax${svg(DOWN, 18)}`);

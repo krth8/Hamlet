@@ -5,6 +5,7 @@ import { CHAPEL, INN } from '../core/uses';
 import { st } from '../core/village';
 import { plans } from '../generators/build';
 import type { Being } from './being';
+import { ownCrews } from './crews';
 
 /**
  * Who there is room for. Everyone who belongs in the village, old or young, has a bed in a house, in the hut where they
@@ -43,12 +44,14 @@ export function census(all: readonly Being[]): Census {
     n.beds += bedsIn(h);
     n.rooms += roomsIn(h);
   }
-  for (const f of st.fun) if (isWork(f)) n.beds += crewOf(f);
+  // in life nobody lives where they work
+  if (ownCrews()) for (const f of st.fun) if (isWork(f)) n.beds += crewOf(f);
   for (const b of all) {
     if (b.leaving) continue;
     if (b.id[0] === 'p' || b.look === 'priest') n[b.size < 0.8 ? 'children' : 'adults']++;
     else if (b.id[0] === 'v') n.travellers++;
     else if (
+      ownCrews() &&
       b.id[0] === 'j' &&
       b.size > 0.9 &&
       ['cap', 'hat', 'dress', 'merchant', 'smith', 'archer', 'guard', 'knight'].includes(b.look)

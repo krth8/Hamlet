@@ -10,7 +10,7 @@ import { run } from '../state';
  * When people do what. Everybody who has work goes there in the morning, has a break in the middle of the day, and is
  * done in the afternoon. Nobody is quite as early as anybody else. This only says when: life/people says what.
  */
-export type Work = 'counter' | 'land' | 'helper' | 'school';
+export type Work = 'counter' | 'land' | 'helper' | 'school' | 'watch';
 /**
  * Where there are more than one, they take turns: the first until the middle of the day, and the second from then on.
  * Whoever is off does what they like.
@@ -25,6 +25,11 @@ const COMMON: Hours = [
   LAND: Hours = [
     [6.4, 11.6],
     [13.1, 17],
+  ],
+  /** those who look out over the village while it sleeps */
+  WATCH: Hours = [
+    [19.6, 24],
+    [0, 5.4],
   ],
   LESSONS: Hours = [[8.3, 12.6]],
   /** bread is made before anybody else is up, and those behind the bar are there for as long as there are guests */
@@ -48,19 +53,21 @@ export function hourOf(s: number): number {
 const hoursOf = ([work, use, turn]: Job): Hours =>
   work === 'school'
     ? LESSONS
-    : work === 'land'
-      ? LAND
-      : use !== undefined && isPub(use)
-        ? turn
-          ? BARS[turn]
-          : BAR
-        : use === BAKERY
+    : work === 'watch'
+      ? WATCH
+      : work === 'land'
+        ? LAND
+        : use !== undefined && isPub(use)
           ? turn
-            ? OVENS[turn]
-            : OVEN
-          : turn
-            ? TURNS[turn]
-            : COMMON;
+            ? BARS[turn]
+            : BAR
+          : use === BAKERY
+            ? turn
+              ? OVENS[turn]
+              : OVEN
+            : turn
+              ? TURNS[turn]
+              : COMMON;
 /** Seconds until they are done for now, or zero when they are not at work */
 export function shiftLeft(s: number, ...job: Job): number {
   const h = hourOf(s),

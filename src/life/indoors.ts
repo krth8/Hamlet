@@ -8,6 +8,7 @@ import { hasRooms } from '../generators/rooms';
 import { section } from '../generators/section';
 import { run } from '../state';
 import { callHome } from './people';
+import { hidden } from './crews';
 import { callIn } from './trades';
 import { lookIn } from './work';
 import { being, give, live, type Being, type Task } from './being';
@@ -87,7 +88,7 @@ export function stepIndoors(all: Being[], dt: number) {
   const doors = f && doorsOf(f),
     within = (b: Being) =>
       doors ? doors.some((d) => Math.hypot(b.x - d[0], b.z - d[1]) < 1.2) : outside(h!, b.x, b.z) < 0.1,
-    here = all.filter((b) => b.inside && !b.route.length && within(b)),
+    here = all.filter((b) => b.inside && !b.route.length && within(b) && !hidden(b)),
     ids = new Set(here.map((b) => 'in' + b.id));
   for (const b of indoors) if (b.id.startsWith('inp') && !ids.has(b.id)) b.leaving = true;
   for (const b of here)

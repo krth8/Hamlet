@@ -12,11 +12,13 @@ import { STYLES } from '../generators/style';
 import {
   has,
   homes,
+  idle,
   leaves,
   left,
   lifeOf,
   makes,
   people,
+  posts,
   realm,
   room,
   stateOf,
@@ -71,6 +73,11 @@ export interface Told {
 }
 type Line = [icon: string, text: string];
 
+/** Either there are too few people, or those without work live somewhere else */
+const nobody = (): Line => [
+  PERSON[1],
+  idle ? 'Nobody works here. It is too far to walk.' : 'Nobody works here. More people have to move in.',
+];
 /** The one thing that keeps it from working */
 function trouble(s: Store): Line | null {
   const { lacks, hands, road } = stateOf(s),
@@ -83,7 +90,7 @@ function trouble(s: Store): Line | null {
       return [icon, `The shelves are empty. Most of all it needs ${strong(names)}.`];
     return [icon, `It has run out of ${strong(names)}.`];
   }
-  if (hands) return [PERSON[1], 'Nobody works here. More people have to move in.'];
+  if (hands) return nobody();
   if (road) return [KINDS.path![1]![1], 'There is no road to it.'];
   return null;
 }
@@ -91,7 +98,7 @@ function trouble(s: Store): Line | null {
 function doing(s: Store, use: number): Line | null {
   const out = makes(s),
     into = wants(s),
-    at = s.jobs ? `${s.staff ?? 0} at work` : '',
+    at = s.jobs ? `${s.staff ?? 0}${(s.staff ?? 0) < s.jobs ? ` of ${s.jobs}` : ''} at work` : '',
     say = (icon: string, text: string): Line => [icon, [text, at].filter(Boolean).join(' · ')];
   if (kindOf(use)?.grows && season() === 'winter') return say(signOf(use)[1], 'Nothing grows in the snow');
   if (out) return say(GOODS[out][1], enough(out, GOODS[out][0], has(s, out) / room(s)));
@@ -219,14 +226,25 @@ export function about(seed: number): Told | null {
     gives = (Object.keys(SERVES) as Need[]).filter((k) => SERVES[k]![id]),
     mine = all.find((s) => s.use === id),
     crew = f ? crewOf(f) : 0,
+    // in life they are of those who live in the village, and there may be too few of them
+    post = posts().find((o) => o.s === seed),
     [name, icon] = signOf(id),
     home = id === HOME,
     theirs = h ? family(h.s) : { now: null, wrong: null },
     others = all.filter((s) => s !== mine);
   if (amuses(id)) gives.push('fun');
   if (id === idOf(STOP)) gives.push('travel');
-  const wrong = (mine && trouble(mine)) ?? (home || leaves(seed) ? theirs.wrong : null),
-    fine = (mine && doing(mine, id)) ?? (home ? theirs.now : crew ? ([PERSON[1], `${crew} at work`] as Line) : null),
+  const wrong =
+      (mine && trouble(mine)) ??
+      (post && !post.staff ? nobody() : null) ??
+      (home || leaves(seed) ? theirs.wrong : null),
+    fine =
+      (mine && doing(mine, id)) ??
+      (home
+        ? theirs.now
+        : crew
+          ? ([PERSON[1], post ? `${post.staff} of ${crew} at work` : `${crew} at work`] as Line)
+          : null),
     cost = realm.mode === 'life' ? costOf(id) : 0;
   return {
     name,

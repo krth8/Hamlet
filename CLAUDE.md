@@ -42,6 +42,8 @@ What is next is in `TODO.md`: keep it up to date.
   says what is wrong and what to build for it.
 - `src/life/routine.ts` says when: shifts, breaks and how busy each place is by the hour. A new place where people come gets
   its curve there. `src/life/people.ts` says what they do then.
+- In cosy those who work at a place come with it and live there. In life they are residents without work who walk there
+  and are seen as the crew while they are at it (`src/life/crews.ts`): whatever a crew does asks `leftAt` first.
 - In a `cosy` village nothing goes wrong and nothing warns. Whatever has consequences asks for `realm.mode === 'life'`.
 - Villages are plain data in `st` (`src/core/village.ts`). A seed `s` is what identifies a thing.
 - `src/core/catalog.ts` is the one list of all buildings: which shelf each is on, and what it makes out of what. Raw

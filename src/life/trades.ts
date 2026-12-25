@@ -44,6 +44,7 @@ import { CLOTH, HEADS, SKIN } from './dress';
 import { JOBS_IN, LOOKS, scenery, stir } from './holdings';
 import type { Trip } from './goods';
 import { hands, kitFor } from './porters';
+import { leftAt, ownCrews, staffed } from './crews';
 import { act, bring, fetch, into, job, later, moved, type Job, type P3, type Step } from './jobs';
 import { way } from './visitors';
 import { around } from './work';
@@ -505,6 +506,8 @@ function next(y: Yard, h: Hand): Task {
     h.at = null;
   }
   // nobody sets out on a long way just before they go home
+  // nobody is here as this one now, or they are to go home
+  if (h.left?.() === 0) return { ...indoors(y, h, 0.5), hold: () => h.left?.() === 0 };
   if (fair() && (h.left?.() ?? AWAY) >= AWAY && r() < 0.45) {
     const far = beyond(y, h);
     if (far) {
@@ -647,7 +650,9 @@ export function callIn(place: number) {
       return Math.hypot(h.b.x - door[0], h.b.z - door[1]);
     },
     // not those who are up on something, or away in the village
-    list = y.hands.filter((h) => !h.b.pose && !h.b.leaving && far(h) < 12).sort((a, b) => far(a) - far(b));
+    list = y.hands
+      .filter((h) => h.left?.() !== 0 && !h.b.pose && !h.b.leaving && far(h) < 12)
+      .sort((a, b) => far(a) - far(b));
   // somebody is there, or on the way in
   if (y.hands.some((h) => h.b.inside && !h.b.pose && far(h) < 12)) return;
   const h = list[0];
@@ -740,6 +745,7 @@ function found(f: Fun, sig: string): Yard {
   for (let i = 0; i < crewOf(f); i++) {
     const h = { n: i, row: 0, todo: [], at: null, steps: [] } as unknown as Hand;
     if (y.cells.length > 1) h.row = Math.floor(i / whole(f.k!));
+    h.left = () => leftAt(f.s, i);
     const [x, z] = own(y, h);
     h.b = being({
       id: 'jt' + ++count,
@@ -755,6 +761,7 @@ function found(f: Fun, sig: string): Yard {
     // out through the door, one after the other
     give(h.b, { inside: true, time: 0.5 + i * 1.6 + r() });
     h.b.inside = true;
+    staffed(f.s, i, h.b);
     y.hands.push(h);
   }
   return y;
@@ -765,7 +772,7 @@ export function keepTrades(): Being[] {
   yards = st.fun
     .filter((f) => isWork(f) && TRADES[f.k ?? 0])
     .map((f) => {
-      const sig = [...formOf(f), groundUnder(f)].join(),
+      const sig = [...formOf(f), groundUnder(f), ownCrews()].join(),
         was = old.get(f.s);
       if (was?.sig !== sig) return found(f, sig);
       was.f = f;
