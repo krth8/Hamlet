@@ -13,6 +13,7 @@ import {
   crewOf,
   faceOf,
   gradeOf,
+  landOf,
   pilesOf,
   racksOf,
   doorOf,
@@ -36,7 +37,9 @@ import { ROOMY, lakeAt, rowTo, type Lake } from '../world/waters';
 import { run } from '../state';
 import { being, give, type Being, type Kit, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
-import { CATCH, ROCK, TIMBER, add, has, makes, stores, type Store } from './goods';
+import { idOf, kindOf } from '../core/catalog';
+import { MARKET } from '../core/trades';
+import { add, has, makes, stores, type Store } from './goods';
 import { onIce } from './leisure';
 import { way } from './visitors';
 
@@ -45,7 +48,6 @@ import { way } from './visitors';
  * at a logging camp and grow up again, and stone is cut in a quarry. Those who do it live in the hut there.
  */
 const r = Math.random,
-  USES: Record<number, number> = { [FISHERY]: CATCH, [LOGGING]: TIMBER, [QUARRY]: ROCK },
   /** how far woodcutters go */
   REACH = 26,
   /** seconds until a tree is as tall as it was */
@@ -127,11 +129,18 @@ function thing(look: Look, x: number, z: number, a: number, pose: Pose, tint = '
   return Object.assign(b, { pose, time: Infinity });
 }
 /** Only the first three: the places of core/trades are in life/trades */
-const ours = (f: Fun) => isWork(f) && USES[f.k!] !== undefined;
-const storeOf = (f: Fun): Store | undefined => stores.find((s) => s.h.s === f.s && s.use === USES[f.k!]);
-/** What is brought in there, for the carts to take elsewhere */
+const ours = (f: Fun) => isWork(f) && [FISHERY, LOGGING, QUARRY].includes(f.k!);
+const storeOf = (f: Fun): Store | undefined => stores.find((s) => s.h.s === f.s && s.use === idOf(f.k!));
+/** All places where something is made or used up, for the carts to go between. One comes to a market from the front. */
 export const workStores = (): Store[] =>
-  st.fun.filter(ours).map((f) => ({ h: f, use: USES[f.k!]!, way: spot(...doorOf(f), 30) }));
+  st.fun.flatMap((f): Store[] => {
+    const use = idOf(f.k ?? 0),
+      { good, uses } = kindOf(use) ?? {},
+      [, d = 0, ahead = 0] = landOf(f);
+    if (!good && !uses) return [];
+    const by = f.k === MARKET ? from(f, 0, ahead + d / 2 + 0.4) : doorOf(f);
+    return [{ h: f, use, much: 1 + gradeOf(f) / 2, way: spot(...by, 30) }];
+  });
 function deliver(s: Site, n = 1) {
   const o = storeOf(s.f);
   if (o) add(o, makes(o)!, n);

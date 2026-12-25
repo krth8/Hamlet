@@ -1,0 +1,157 @@
+import { ARCHERY, CAMP, FISHERY, JETTY, LOGGING, MAYPOLE, PICNIC, PLAYGROUND, QUARRY, STAGE } from './fun';
+import * as T from './trades';
+import type { Fun } from './types';
+import * as U from './uses';
+import { FENCE, FIELD, GARDEN, ORCHARD } from './yards';
+
+/**
+ * Everything that can be built, and what it is for. The shelves of the builders, the goods in the village and the carts
+ * between them all follow this one list. What decides where something belongs is what goes in and what comes out:
+ *
+ * - `raw`    makes something out of nothing but land, water and wood
+ * - `craft`  makes something out of what others have made
+ * - `serve`  is where people come to get something, and what is brought there is used up
+ * - `home`   is where one sleeps
+ * - `fun` and `watch` are for idle hours, and to keep watch
+ */
+export type Branch = 'raw' | 'craft' | 'serve' | 'home' | 'fun' | 'watch';
+export type Good =
+  | 'grain'
+  | 'fruit'
+  | 'greens'
+  | 'herbs'
+  | 'wool'
+  | 'cheese'
+  | 'eggs'
+  | 'fish'
+  | 'meat'
+  | 'wood'
+  | 'stone'
+  | 'ore'
+  | 'flour'
+  | 'bread'
+  | 'beer'
+  | 'cloth'
+  | 'pots'
+  | 'chests'
+  | 'charcoal'
+  | 'iron'
+  | 'tools';
+
+/** Every sort of building has one number: a house that of its use, and a place in core/fun that of its kind and this */
+const PLACE = 100;
+export const idOf = (k: number) => PLACE + k;
+/** Land that is grown on, and barns by what lives in them */
+export const FARM = -1,
+  GROVE = -2,
+  PATCH = -3,
+  FOLD = -4,
+  DAIRY = -5,
+  HENS = -6;
+
+export interface Kind {
+  id: number;
+  branch: Branch;
+  /** what it makes, and what that takes */
+  good?: Good;
+  of?: Good[];
+  /** it is there only when somebody has brought it in, see life/work */
+  byHand?: boolean;
+  /** what is sold or used up there */
+  uses?: Good[];
+  /** nothing comes of it in the snow */
+  grows?: boolean;
+  /** for land: its kind in core/yards */
+  yard?: number;
+  /** not on any shelf: it comes with something else, or is only in villages from before */
+  hidden?: boolean;
+}
+const by = (branch: Branch, l: Omit<Kind, 'branch'>[]): Kind[] => l.map((o) => ({ ...o, branch }));
+
+/** In the order they have on their shelves */
+export const CATALOG: Kind[] = [
+  ...by('raw', [
+    { id: FARM, yard: FIELD, good: 'grain', grows: true },
+    { id: GROVE, yard: ORCHARD, good: 'fruit', grows: true },
+    { id: PATCH, yard: GARDEN, good: 'greens', grows: true },
+    { id: 0, yard: FENCE },
+    { id: U.BARN },
+    { id: FOLD, good: 'wool', hidden: true },
+    { id: DAIRY, good: 'cheese', hidden: true },
+    { id: HENS, good: 'eggs', hidden: true },
+    { id: idOf(T.HERBS), good: 'herbs', grows: true },
+    { id: idOf(T.HUNTER), good: 'meat' },
+    { id: idOf(FISHERY), good: 'fish', byHand: true },
+    { id: idOf(LOGGING), good: 'wood', byHand: true },
+    { id: idOf(QUARRY), good: 'stone', byHand: true },
+    { id: idOf(T.MINE), good: 'ore' },
+  ]),
+  ...by('craft', [
+    { id: idOf(T.WINDMILL), good: 'flour', of: ['grain'] },
+    { id: idOf(T.WATERMILL), good: 'flour', of: ['grain'] },
+    // the house with sails, before there were mills of their own
+    { id: U.MILL, good: 'flour', of: ['grain'], hidden: true },
+    { id: U.BAKERY, good: 'bread', of: ['flour'] },
+    { id: idOf(T.BREWERY), good: 'beer', of: ['grain'] },
+    { id: U.WEAVER, good: 'cloth', of: ['wool'] },
+    { id: U.POTTER, good: 'pots' },
+    { id: U.JOINER, good: 'chests', of: ['wood'] },
+    { id: idOf(T.CHARCOAL), good: 'charcoal', of: ['wood'] },
+    { id: idOf(T.SMELTER), good: 'iron', of: ['ore', 'charcoal'] },
+    { id: U.SMITHY, good: 'tools', of: ['iron'] },
+    { id: idOf(T.CARTWRIGHT), uses: ['wood', 'iron'] },
+    { id: idOf(T.BOATYARD), uses: ['wood'] },
+    { id: idOf(T.STOREHOUSE) },
+  ]),
+  ...by('serve', [
+    { id: U.SHOP, uses: ['bread', 'cheese', 'eggs', 'cloth', 'pots', 'chests', 'tools'] },
+    { id: idOf(T.MARKET), uses: ['greens', 'fruit', 'cheese', 'eggs', 'meat', 'pots'] },
+    { id: U.FISHER, uses: ['fish'] },
+    { id: U.FLORIST },
+    { id: U.PUB, uses: ['beer', 'bread', 'fish', 'cheese'] },
+    { id: idOf(T.DOCTOR), uses: ['herbs'] },
+    { id: idOf(T.HOSPITAL), uses: ['herbs'] },
+    { id: idOf(T.SCHOOL) },
+    { id: idOf(T.LIBRARY) },
+    { id: U.CHAPEL },
+    { id: idOf(T.HARBOUR) },
+  ]),
+  ...by('home', [{ id: U.HOME }, { id: U.INN, uses: ['beer', 'bread', 'meat', 'eggs'] }]),
+  ...by(
+    'fun',
+    [
+      CAMP,
+      PLAYGROUND,
+      PICNIC,
+      JETTY,
+      ARCHERY,
+      MAYPOLE,
+      STAGE,
+      T.CAROUSEL,
+      T.FOUNTAIN,
+      T.PAVILION,
+      T.SKITTLES,
+      T.BALLOON,
+      T.MAZE,
+      T.BATH,
+    ].map((k) => ({ id: idOf(k) })),
+  ),
+  ...by('watch', [
+    { id: idOf(T.BARRACKS), uses: ['tools'] },
+    { id: idOf(T.LOOKOUT) },
+    { id: U.KEEP, uses: ['stone', 'wood'], hidden: true },
+  ]),
+];
+const KINDS = new Map(CATALOG.map((o) => [o.id, o]));
+export const kindOf = (id: number) => KINDS.get(id);
+export const isPlace = (id: number) => id >= PLACE;
+
+/** What is built by choosing a spot for it: the kinds in core/fun that each such builder makes, in their order */
+export type Menu = Exclude<Branch, 'home'>;
+export const MENU = Object.fromEntries(
+  (['raw', 'craft', 'serve', 'fun', 'watch'] as const).map((m) => [
+    m,
+    CATALOG.filter((o) => o.branch === m && isPlace(o.id)).map((o) => o.id - PLACE),
+  ]),
+) as Record<Menu, number[]>;
+export const menuOf = (f: Pick<Fun, 'k'>) => kindOf(idOf(f.k ?? 0))!.branch as Menu;

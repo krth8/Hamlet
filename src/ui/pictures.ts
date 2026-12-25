@@ -1844,6 +1844,50 @@ function shop() {
     ball([x, 1.2, 0.65], 0.32, c, M);
   awning(-2, 2, 3.2, 0, 2.45, 1.5);
 }
+/** What one goes to the shop for */
+function basket() {
+  turned(
+    0,
+    0,
+    [
+      [1.15, 0],
+      [1.5, 0.7],
+      [1.62, 1.35],
+    ],
+    '#b98550',
+    '#6d4a30',
+  );
+  for (const y of [0.45, 0.9]) line(ring(0, y, 0, y < 0.6 ? 1.38 : 1.55).slice(0, 15), M);
+  for (let i = 0; i < 6; i++) {
+    const a = -1.2 + i * 0.48;
+    line([on(0, 0, 1.2, a, 0.05), on(0, 0, 1.61, a, 1.3)]);
+  }
+  // a loaf stands up behind a cheese and apples
+  hull(
+    [...ring(-0.75, 1.3, -0.2, 0.36), ...ring(-1.05, 2.75, -0.2, 0.3), ...ring(-1.08, 2.95, -0.2, 0.14)],
+    '#d79a50',
+    M,
+  );
+  for (const y of [1.8, 2.2, 2.6])
+    line(
+      [
+        [-1.15, y, 0.1],
+        [-0.72, y + 0.2, 0.1],
+      ],
+      M,
+    );
+  ball([1, 1.6, -0.1], 0.42, '#8fb45c', M);
+  ball([0.45, 1.65, 0.5], 0.44, '#d9503f', M);
+  ball([-0.35, 1.6, 0.75], 0.42, LIT, M);
+  rod(
+    Array.from({ length: 13 }, (_, i): At => {
+      const a = (i / 12) * Math.PI;
+      return [Math.cos(a) * 1.6, 1.35 + Math.sin(a) * 2, 0];
+    }),
+    '#a06c3e',
+    5,
+  );
+}
 function loaf() {
   const skin = (a: number, b: number, k = 1): At => [
       Math.cos(a) * Math.cos(b) * 2.1 * k,
@@ -2748,6 +2792,7 @@ export const PICTURES = {
   ),
   mug: picture(mug, 20, 20),
   shop: picture(shop, 28, 18),
+  basket: picture(basket, 0, 24),
   loaf: picture(loaf, 24, 25),
   anvil: picture(anvil, 24, 18),
   mill: picture(mill(0), 24, 14),

@@ -12,7 +12,6 @@ import {
   INN,
   JOINER,
   KEEP,
-  MILL,
   POTTER,
   PUB,
   SHOP,
@@ -35,7 +34,6 @@ const MIX: [use: number, weight: number, from: number][] = [
   [JOINER, 2, 5],
   [WEAVER, 2, 5],
   [POTTER, 2, 6],
-  [MILL, 1, 6],
   [CHAPEL, 2.5, 8],
 ];
 
@@ -70,8 +68,7 @@ export function suit(h: House): number {
       const have = uses.filter((o) => o === u).length;
       if (n < from || have * 13 >= n) return [u, 0];
       if (u === FISHER && !byWater(h)) return [u, 0];
-      if ((u === CHAPEL && size < 11) || (u === MILL && h.n > 2) || (u === INN && (size < 13 || h.n < 2)))
-        return [u, 0];
+      if ((u === CHAPEL && size < 11) || (u === INN && (size < 13 || h.n < 2))) return [u, 0];
       return [u, weight * (u === JOINER && trees ? 2 : (u === PUB || u === SHOP || u === INN) && road ? 1.6 : 1)];
     });
   let pick = r() * list.reduce((s, [, w]) => s + w, 0);

@@ -5,7 +5,7 @@ import type { Pt } from './types';
 /**
  * Everything the village has besides its houses, from the carousel to the harbour: how much land it takes, what is in
  * the way there, who works in it and what people come for. All in its own frame, where v is forward, out of the door.
- * What it looks like is in generators/places, and what its people do all day in life/trades.
+ * What it is for is in core/catalog, what it looks like in generators/places, and what its people do in life/trades.
  */
 export const CAROUSEL = 10,
   FOUNTAIN = 11,
@@ -34,14 +34,11 @@ export const CAROUSEL = 10,
   BOATYARD = 34,
   CARTWRIGHT = 35;
 
-/** The builder that makes it: for fun, for making things, for the good of all, or to keep watch */
-export type Menu = 'fun' | 'work' | 'town' | 'watch';
 /** A circle, or a box, how far ahead the middle of it is and how far to the side */
 export type Land = [r: number] | [w: number, d: number, ahead: number, side?: number];
 /** Middle and radius */
 type Disc = readonly [u: number, v: number, r: number];
 export interface Trade {
-  menu: Menu;
   land: Land;
   /** what cannot be walked through */
   walls?: Box[];
@@ -236,7 +233,6 @@ const spin = (a: number, [u, v]: Pt): Pt => {
 
 export const TRADES: Record<number, Trade> = {
   [CAROUSEL]: {
-    menu: 'fun',
     land: [3.2],
     discs: [[0, 0, 2.7]],
     bare: [[0, 0, 3.4]],
@@ -246,7 +242,6 @@ export const TRADES: Record<number, Trade> = {
     places: riders(0),
   },
   [FOUNTAIN]: {
-    menu: 'fun',
     land: [3.6],
     discs: [[0, 0, 1.75]],
     bare: [[0, 0, 3.7]],
@@ -255,7 +250,6 @@ export const TRADES: Record<number, Trade> = {
     places: bathers(0),
   },
   [PAVILION]: {
-    menu: 'fun',
     land: [4.3],
     discs: [],
     posts: ring(26, 2.32, 0.42).filter(([u, v]) => !(v > 0 && Math.abs(u) < 0.75)),
@@ -285,7 +279,6 @@ export const TRADES: Record<number, Trade> = {
     ],
   },
   [SKITTLES]: {
-    menu: 'fun',
     land: [5.4, 10.6, 0.3],
     walls: [box(0, 0, 2.3, 9)],
     posts: [
@@ -310,7 +303,6 @@ export const TRADES: Record<number, Trade> = {
     ],
   },
   [BALLOON]: {
-    menu: 'fun',
     land: [4.3],
     discs: [[0, 0, 0.75]],
     posts: [
@@ -330,7 +322,6 @@ export const TRADES: Record<number, Trade> = {
     ],
   },
   [MAZE]: {
-    menu: 'fun',
     land: [8.4, 8.4, 0],
     posts: HEDGES.flatMap((l, j) =>
       [...l].flatMap((c, i) => {
@@ -350,7 +341,6 @@ export const TRADES: Record<number, Trade> = {
     })),
   },
   [BATH]: {
-    menu: 'fun',
     land: [8.4, 8.6, 0.6],
     walls: [box(-0.6, -1.2, 5.7, 3.1), box(0, 2.9, 5, 2.7)],
     door: [-0.6, 0.85],
@@ -380,7 +370,6 @@ export const TRADES: Record<number, Trade> = {
     ],
   },
   [WINDMILL]: {
-    menu: 'work',
     land: [3.1],
     discs: [[0, 0, 1.95]],
     door: [0, 2.35],
@@ -389,7 +378,6 @@ export const TRADES: Record<number, Trade> = {
     tall: [7.8, 1.6],
   },
   [WATERMILL]: {
-    menu: 'work',
     land: [6.6, 5.6, 0.4],
     walls: [box(-0.6, 0, 5.1, 3.5)],
     door: [-1.8, 2.1],
@@ -400,7 +388,6 @@ export const TRADES: Record<number, Trade> = {
     tall: [3.9, 2],
   },
   [STOREHOUSE]: {
-    menu: 'work',
     land: [6.4, 6.4, 0.3],
     walls: [box(0, 0, 3, 2.6)],
     posts: [
@@ -416,7 +403,6 @@ export const TRADES: Record<number, Trade> = {
     tall: [5.8, 1.7],
   },
   [HUNTER]: {
-    menu: 'work',
     land: [8.4, 7.2, 0.2],
     walls: [box(0, 0, 4.6, 3.7)],
     posts: [
@@ -438,7 +424,6 @@ export const TRADES: Record<number, Trade> = {
     smoke: [[-1.1, 4.2, -0.9]],
   },
   [BREWERY]: {
-    menu: 'work',
     land: [9.4, 7.4, 0.2],
     walls: [box(-1.6, 0, 3.9, 3.5)],
     discs: [
@@ -456,7 +441,6 @@ export const TRADES: Record<number, Trade> = {
     ],
   },
   [MARKET]: {
-    menu: 'town',
     land: [8.4, 8, 1],
     posts: [
       ...[-3.4, -1.7, 0, 1.7, 3.4].flatMap((u) => [-1.7, 1.7].map((v): Pt => [u, v])),
@@ -468,7 +452,6 @@ export const TRADES: Record<number, Trade> = {
     places: traders(0),
   },
   [HERBS]: {
-    menu: 'town',
     land: [9, 7.4, 0.3],
     discs: [[-0.8, -1, 1.8]],
     posts: [
@@ -486,7 +469,6 @@ export const TRADES: Record<number, Trade> = {
     smoke: [[0.5, 4.3, -1.7]],
   },
   [DOCTOR]: {
-    menu: 'town',
     land: [5.4, 6, 0.5],
     walls: [box(0, 0, 2.7, 3.1), box(0.65, 1.65, 1, 0.5)],
     posts: [[1.9, 2.3]],
@@ -498,7 +480,6 @@ export const TRADES: Record<number, Trade> = {
     places: calls([-0.45, 2.45], 2, 18),
   },
   [HOSPITAL]: {
-    menu: 'town',
     land: [10.6, 8.6, 0],
     walls: [box(0, -2.8, 9.7, 2.7), box(-3.6, 0.6, 2.7, 4.7), box(3.6, 0.6, 2.7, 4.7)],
     discs: [[0, 3, 0.5]],
@@ -520,7 +501,6 @@ export const TRADES: Record<number, Trade> = {
     ],
   },
   [MINE]: {
-    menu: 'work',
     land: [8, 8, 0.6],
     walls: [box(0, -1.2, 5.4, 2.4)],
     discs: [[-3, 2, 0.9]],
@@ -533,7 +513,6 @@ export const TRADES: Record<number, Trade> = {
     tall: [6.6, 1, 0, -1.4],
   },
   [CHARCOAL]: {
-    menu: 'work',
     land: [9.6, 7.6, -0.1],
     discs: [[0, 0, 2.25]],
     walls: [box(-3.9, -0.1, 1.7, 3), box(3.6, -2.4, 2.2, 2)],
@@ -548,7 +527,6 @@ export const TRADES: Record<number, Trade> = {
     smoke: [[0, 1.9, 0]],
   },
   [SMELTER]: {
-    menu: 'work',
     land: [9.4, 6.8, 0.6],
     discs: [
       [-0.4, 0, 1.85],
@@ -562,7 +540,6 @@ export const TRADES: Record<number, Trade> = {
     smoke: [[-0.4, 5.7, 0]],
   },
   [SCHOOL]: {
-    menu: 'town',
     land: [8.6, 7.4, 1.2],
     walls: [box(0, 0, 5.6, 3.4), box(0, 1.9, 1.4, 1)],
     posts: [[-2.9, 3.3], [-2.3, 3.3], ...fenceOf(0)],
@@ -580,7 +557,6 @@ export const TRADES: Record<number, Trade> = {
     ],
   },
   [LIBRARY]: {
-    menu: 'town',
     land: [3.9],
     discs: [[0, 0, 2.55]],
     posts: [
@@ -599,7 +575,6 @@ export const TRADES: Record<number, Trade> = {
     ],
   },
   [BARRACKS]: {
-    menu: 'watch',
     land: [9.2, 7.2, 0.5],
     walls: [box(0, -1.6, 7.1, 2.7)],
     posts: [...yardOf(0)],
@@ -609,7 +584,6 @@ export const TRADES: Record<number, Trade> = {
     tall: [3.3, 1.4, 0, -1.6],
   },
   [LOOKOUT]: {
-    menu: 'watch',
     land: [6, 5.4, 0.2],
     walls: [box(0, 0, 3, 3)],
     posts: [[2.9, 1.6]],
@@ -622,7 +596,6 @@ export const TRADES: Record<number, Trade> = {
     tall: [9, 1.4],
   },
   [HARBOUR]: {
-    menu: 'town',
     land: [9.4, 3.8, -1.9],
     walls: [box(-1.6, -1.9, 2.5, 2.3)],
     posts: [[1.4, -1.6]],
@@ -636,7 +609,6 @@ export const TRADES: Record<number, Trade> = {
     places: [busy('wave', [3.7, 1.9], [2, 9], { time: 9 }), busy('talk', [0.4, 0.6], [2, 9], { time: 12 })],
   },
   [BOATYARD]: {
-    menu: 'work',
     land: [9.4, 6.4, -3.2],
     walls: [box(-3, -3.6, 2.7, 2.7), box(0.9, -2.4, 2, 4.8)],
     posts: [
@@ -652,7 +624,6 @@ export const TRADES: Record<number, Trade> = {
     tall: [3.6, 1.6, 0.9, -2.4],
   },
   [CARTWRIGHT]: {
-    menu: 'work',
     land: [8, 6.6, 0.4],
     walls: [box(-1, -0.8, 4.4, 3)],
     posts: [

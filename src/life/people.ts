@@ -4,7 +4,7 @@ import { outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
 import { CHAPEL, FISHER, FLORIST, PUB, SHOP, SMITHY, WEAVER, isPub } from '../core/uses';
-import { FIELD, GARDEN, dug, grown, within } from '../core/yards';
+import { FIELD, GARDEN, ORCHARD, dug, grown, within } from '../core/yards';
 import { posts, type Posts } from '../generators/trade';
 import { fruitTrees } from '../generators/yard';
 import { plans } from '../generators/build';
@@ -27,7 +27,8 @@ import { reading, news } from './post';
 import { panes } from '../generators/fittings';
 import { celebrate, type Feast } from './wedding';
 import { harness, plod, unharness, type Team } from './plough';
-import { FARM, buy, market, open, type Store } from './goods';
+import { FARM, GROVE, PATCH } from '../core/catalog';
+import { buy, market, open, type Store } from './goods';
 import { workStores } from './work';
 import { being, give, out, type Act, type Being, type Kit, type Look, type Say, type Task } from './being';
 
@@ -841,8 +842,12 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
     ...workStores(),
     ...trades.map((t): Store => ({ h: t.h, use: t.use, way: t.way, keeper: t.keeper.at })),
     ...[...farms].flatMap(([h, l]): Store[] => {
-      const way = l.some((o) => o.k === FIELD) && door(h);
-      return way ? [{ h, use: FARM, way }] : [];
+      const way = door(h);
+      return [
+        [FIELD, FARM],
+        [ORCHARD, GROVE],
+        [GARDEN, PATCH],
+      ].flatMap(([k, use]) => (way && l.some((o) => o.k === k) ? [{ h, use: use!, way }] : []));
     }),
     ...barns,
   ]);

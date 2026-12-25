@@ -8,7 +8,8 @@ import { hauntHouse, hauntLamp, hauntLine, lay, release, sigh, wraith, type Need
 import { clamp, noise } from '../core/math';
 import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
-import { JETTY, MENU } from '../core/fun';
+import { MENU, type Branch } from '../core/catalog';
+import { JETTY } from '../core/fun';
 import type { Fun, House, Lamp, Pt, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
 import { suit } from '../world/suit';
@@ -35,8 +36,9 @@ export type ToolName =
   | 'house'
   | 'tower'
   | 'farm'
-  | 'work'
-  | 'town'
+  | 'raw'
+  | 'craft'
+  | 'serve'
   | 'watch'
   | 'fun'
   | 'tree'
@@ -47,17 +49,19 @@ export const GROUPS = {
   look: ['look'],
   land: ['land', 'stream', 'tree'],
   roads: ['path', 'bridge', 'lamp'],
-  houses: ['house'],
-  work: ['work'],
-  town: ['town'],
-  castle: ['tower', 'watch'],
-  farm: ['farm'],
+  // what is on its shelves is sorted by what it is for, see TABS
+  build: ['house', 'farm', 'raw', 'craft', 'serve'],
   fun: ['fun'],
+  castle: ['tower', 'watch'],
   erase: ['erase'],
 } satisfies Record<string, ToolName[]>;
 export type Group = keyof typeof GROUPS;
 export const groupOf = (t: ToolName) =>
   (Object.keys(GROUPS) as Group[]).find((g) => (GROUPS[g] as ToolName[]).includes(t))!;
+/** The shelves for buildings, in the order goods go through them, and the one that is open */
+export const TABS = ['raw', 'craft', 'serve', 'home'] as const satisfies Branch[];
+export type Tab = (typeof TABS)[number];
+export const bench = { tab: 'home' as Tab };
 export const tool = { name: 'look' as ToolName, mode: 'up' as SculptMode, size: 3.2 };
 /** The kind each builder makes, an index in KINDS. For houses 0 follows the neighbours and the styles come after. */
 export const kinds: Partial<Record<ToolName, number>> = {};
@@ -630,8 +634,9 @@ export function begin(q: Hit, ui: Feedback): Action | null {
     case 'lamp':
       return hang(q, ui);
     case 'fun':
-    case 'work':
-    case 'town':
+    case 'raw':
+    case 'craft':
+    case 'serve':
     case 'watch':
       return pitch(q, ui);
     case 'erase':

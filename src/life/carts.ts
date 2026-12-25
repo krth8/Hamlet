@@ -7,7 +7,8 @@ import { doors, floorAt, housesBy, net, route, spot, wet, type Spot } from '../w
 import { run, touch } from '../state';
 import { being, give, type Being, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
-import { add, forgetGoods, has, makes, market, spare, stepGoods, stores, wants, type Good, type Store } from './goods';
+import type { Good } from '../core/catalog';
+import { add, forgetGoods, has, makes, market, spare, stepGoods, stores, wants, type Store } from './goods';
 import { corners, hitch } from './people';
 import { origin, way } from './visitors';
 
@@ -33,6 +34,15 @@ const MOST = touch ? 1 : 2,
     stone: ['blocks', '#cfc4ad'],
     cheese: ['wheels', '#f0c558'],
     eggs: ['crates', '#f6ecd9'],
+    fruit: ['crates', '#c4554a'],
+    greens: ['crates', '#7f9d4b'],
+    herbs: ['crates', '#a99bc9'],
+    meat: ['crates', '#a8584c'],
+    ore: ['blocks', '#96604a'],
+    charcoal: ['sacks', '#4b4542'],
+    iron: ['blocks', '#8b929b'],
+    tools: ['crates', '#707a86'],
+    beer: ['crates', '#a86b2e'],
   },
   r = Math.random;
 interface Stop {

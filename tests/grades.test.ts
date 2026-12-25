@@ -5,7 +5,6 @@ import {
   FISHERY,
   JETTY,
   LOGGING,
-  MENU,
   PICNIC,
   PLAYGROUND,
   QUARRY,
@@ -23,6 +22,7 @@ import {
   rim,
   solids,
 } from '../src/core/fun';
+import { MENU } from '../src/core/catalog';
 import { H, W, samp } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
 import { outside, rebuildGround } from '../src/core/terrain';

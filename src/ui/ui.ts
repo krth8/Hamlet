@@ -21,7 +21,18 @@ import { styleOf } from '../generators/plan';
 import { SHAPES, shapeOf } from '../generators/shape';
 import { STYLES } from '../generators/style';
 import { ring } from '../input/ring';
-import { GROUPS, type Feedback, type Group, type ToolName, groupOf, tool, roofFor } from '../input/tools';
+import {
+  GROUPS,
+  TABS,
+  bench,
+  type Feedback,
+  type Tab,
+  type Group,
+  type ToolName,
+  groupOf,
+  tool,
+  roofFor,
+} from '../input/tools';
 import { FX } from '../render/post';
 import { U, setLight } from '../render/stage';
 import { save } from '../save';
@@ -54,9 +65,10 @@ import {
   YES,
   svg,
   KINDS,
+  SHELVES,
 } from './icons';
 import type { Thing } from '../input/things';
-import { HERDS, MADE, OUTLINES, PARTS, shelf, uses, type Choice } from './builders';
+import { HERDS, MADE, OUTLINES, PARTS, openTab, shelf, uses, type Choice } from './builders';
 import { openHouse, openPlace, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
 import { holdThing, pullLine, startGrips } from './grips';
@@ -174,7 +186,7 @@ function showPopup() {
     $('of').innerHTML = material(shapesOf(h), 'shape', 'Shape') + material(madeOf(h));
     const use = h.u ?? (plans.get(h.s)?.kind === 'barn' ? BARN : plans.get(h.s)?.use || HOME);
     $('uses').hidden = !!h.r || use === KEEP;
-    $('uses').innerHTML = uses(STYLES.indexOf(style))
+    $('uses').innerHTML = uses(STYLES.indexOf(style), use)
       .map(([u, item]) => choice({ item, on: u === use, pick() {} }, `data-u="${u}"`, 40))
       .join('');
   }
@@ -354,6 +366,11 @@ function refresh() {
   document.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => press(b, b.dataset.g === group));
   showSky();
   $('pop').dataset.of = group;
+  $('pop').dataset.tab = bench.tab;
+  $('tabs').hidden = group !== 'build';
+  $('tabs')
+    .querySelectorAll<HTMLElement>('button')
+    .forEach((b) => press(b, b.dataset.tab === bench.tab));
   $('things').style.setProperty('--n', String(Math.min(things.length, 7)));
   $('things').style.setProperty('--few', String(things.length > 7 ? 5 : Math.min(things.length, 4)));
   $('things').innerHTML = things.map((c, k) => choice(c, `data-thing="${k}"`)).join('');
@@ -398,6 +415,7 @@ export function startUi() {
     .join('');
   const dot = (d: number) => `<i class="dot" style="width:${d}px;height:${d}px"></i>`;
   $('sub').innerHTML =
+    `<div id="tabs" role="group" aria-label="What it is for">${TABS.map((k) => `<button data-tab="${k}" ${named(SHELVES[k][0])}>${svg(SHELVES[k][1], 38)}</button>`).join('')}</div>` +
     '<div class="shelf"><div id="things" role="group" aria-label="What to build"></div><div id="made"></div></div>' +
     `<div id="brush"><label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label></div>`;
   $('sel').innerHTML =
@@ -447,11 +465,12 @@ export function startUi() {
   watch.change = showPopup;
   $('sub').onclick = (e) => {
     const b = button(e),
-      { thing, made } = b?.dataset ?? {},
+      { thing, made, tab } = b?.dataset ?? {},
       now = shelf(groupOf(tool.name)),
       before = tool.name;
     if (!b) return;
     unfolded = b.dataset.fold === unfolded ? '' : (b.dataset.fold ?? '');
+    if (tab) openTab(tab as Tab);
     if (thing) now.things[+thing]!.pick();
     if (made) now.made[+made]!.pick();
     refresh();

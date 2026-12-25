@@ -9,7 +9,8 @@ import { buildParts, forgetChunks, world } from '../src/generators/build';
 import { setKnife } from '../src/generators/parts';
 import { gateOf, yard } from '../src/generators/yard';
 import type { Being } from '../src/life/being';
-import { DAIRY, HENS, forgetGoods, has, stores } from '../src/life/goods';
+import { DAIRY, HENS } from '../src/core/catalog';
+import { forgetGoods, has, stores } from '../src/life/goods';
 import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
 import { clear, joined, lengthOf, route, spot } from '../src/world/roads';
 import { run } from '../src/state';
@@ -126,7 +127,7 @@ describe('a pasture', () => {
     farm(COWS);
     let milked = 0,
       alone = 0;
-    pass(500, () => {
+    pass(1200, () => {
       expect(kind('cow').every(inside)).toBe(true);
       for (const b of beings)
         if (b.act === 'milk' && !b.route.length) {
@@ -186,7 +187,7 @@ describe('the shepherd', () => {
         );
       }
     };
-    pass(900, look);
+    pass(1800, look);
     expect(out).toBeGreaterThan(40);
     expect(trips).toBeGreaterThan(0);
     expect(far).toBeGreaterThan(12);

@@ -11,7 +11,8 @@ import { clear, housesBy, route, spot, wet, type Spot } from '../world/roads';
 import type { Herd, Thing } from '../world/rules';
 import { run, touch } from '../state';
 import type { Chore } from './chores';
-import { DAIRY, FOLD, HENS, add, makes, stores } from './goods';
+import { DAIRY, FOLD, HENS } from '../core/catalog';
+import { add, makes, stores } from './goods';
 import { being, give, type Being, type Look, type Task } from './being';
 
 /** What everybody in a pasture knows, by yard */
@@ -458,7 +459,7 @@ export function tending(yard: number): Chore | null {
       done = () => {
         if (waits()) {
           delete flocks.get(yard)!.call;
-          produce(f, 1.5);
+          if (here()) produce(f, 1.5);
         }
         return false;
       };
@@ -476,9 +477,22 @@ export function tending(yard: number): Chore | null {
           face: stand,
           hold: () => !here() && waits() && clock < call.until - 25,
         },
-        milk
-          ? { act: 'milk', kit: 'stool', time: 12 + r() * 8, face: stand, hold: done }
-          : { act: 'groom', time: 9 + r() * 8, face: stand, hold: done },
+        {
+          // looked at when it begins: nobody sits down to milk one that never came
+          get act() {
+            if (!here() || !waits()) return 'stand';
+            call.until = Math.max(call.until, clock + 25);
+            return milk ? 'milk' : 'groom';
+          },
+          get kit() {
+            return milk ? (here() && waits() ? 'stool' : 'bucket') : undefined;
+          },
+          get time() {
+            return here() && waits() ? (milk ? 12 : 9) + r() * 8 : 1.5;
+          },
+          face: stand,
+          hold: done,
+        },
       ],
     };
   }

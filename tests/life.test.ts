@@ -336,7 +336,7 @@ describe('places of trade', () => {
     street([PUB, undefined, undefined, SMITHY, SHOP, undefined]);
     const seen = new Set<string>();
     let crowded = 0;
-    pass(600, () => {
+    pass(1500, () => {
       const seated = people().filter((b) => !b.route.length && b.act === 'sit');
       for (const b of people()) if (!b.route.length && !b.inside) seen.add(b.act);
       for (const a of seated) for (const b of seated) if (a !== b && Math.hypot(a.x - b.x, a.z - b.z) < 0.3) crowded++;

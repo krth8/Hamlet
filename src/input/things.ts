@@ -8,6 +8,7 @@ import { clamp } from '../core/math';
 import { B, EDGE, samp, H, W, tilesNear } from '../core/grid';
 import type { Fun, Pt, Stroke, Tree, Yard } from '../core/types';
 import { st } from '../core/village';
+import { MENU, menuOf } from '../core/catalog';
 import { TRADES, WATERMILL } from '../core/trades';
 import {
   CAMP,
@@ -18,14 +19,12 @@ import {
   STAGE,
   ashore,
   from,
-  MENU,
   bound,
   gradeOf,
   landOf,
   grows,
   isBuilt,
   longOf,
-  menuOf,
   moor,
   plot,
   rim,

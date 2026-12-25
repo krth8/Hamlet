@@ -50,14 +50,19 @@ is slow (`adapt` in `src/main.ts`), three levels of detail (`src/lod.ts`).
 
 ## Now: more to build
 
-26 new places are in (`src/core/trades.ts` is the table, `src/generators/places.ts` and `trades.ts` what they look like,
-`src/life/trades.ts` what their people do, `src/generators/rooms.ts` what is inside). The builders are homes and shops, work, for everyone, castle and watch,
-farms, leisure.
+26 new places are in (`src/core/catalog.ts` says what each is for and what it makes, `src/core/trades.ts` how it is laid out, `src/generators/places.ts` and `trades.ts` what they look like,
+`src/life/trades.ts` what their people do, `src/generators/rooms.ts` what is inside). Buildings are on four shelves: raw
+materials, crafts, shops and services, homes. Leisure and the castle have buttons of their own.
 
 - [ ] Growth in steps for those that have none yet: pavilion, maze, bath, watermill, hunter, doctor, hospital, mine,
       library, lookout, harbour, boatyard, cartwright (`expands` in `src/core/trades.ts` tells who grows)
 - [ ] Growing costs money or goods, once there are any
-- [ ] Goods between the new places: corn to the mills, ore and charcoal to the smelter, iron to the smithy, medicine
+- [ ] One standard for size: what has room in it is pulled by its sides like a house, and fills itself with what there
+      is room for. Archery, campsite and market first. Only what is one single thing (fountain, carousel) has steps.
+      Turning a place should look for room and catch the line of the path, as a house does.
+- [ ] What beer and food are made of, each a building or a field with people of its own: hop garden and malthouse (for the
+      brewery), bees (honey, mead), vineyard and wine press, dairy (cheese out of milk), clay pit (for the potter), cooper
+- [ ] Goods still without a use: stone but for the castle. Storehouse and harbour do not hold or trade anything yet
 - [ ] A ship that sails in and out of the harbour, and is the one from the boatyard
 - [ ] Shop, weaver and potter with a look of their own
 - [ ] Measure a full village with all of them on the tablet

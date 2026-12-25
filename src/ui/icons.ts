@@ -1,5 +1,9 @@
 import type { SculptMode } from '../core/sculpt';
-import type { Group, ToolName } from '../input/tools';
+import { CATALOG, MENU, idOf, isPlace, type Menu } from '../core/catalog';
+import * as F from '../core/fun';
+import * as T from '../core/trades';
+import * as U from '../core/uses';
+import type { Group, Tab, ToolName } from '../input/tools';
 import type { Need } from '../input/wraith';
 import { PICTURES as P } from './pictures';
 import { PLACES as Q } from './places';
@@ -38,8 +42,9 @@ export const TOOLS: Record<ToolName, Item> = {
   house: ['House', P.timbered],
   tower: ['Castle', P.castle],
   farm: ['Farm', P.picket],
-  work: ['Work', Q.windmill],
-  town: ['For everyone', Q.market],
+  raw: ['Raw materials', P.logging],
+  craft: ['Crafts', Q.windmill],
+  serve: ['Shops and services', Q.market],
   watch: ['Watch', Q.lookout],
   tree: ['Trees', P.mixed],
   fun: ['Leisure', P.tent],
@@ -55,13 +60,18 @@ export const FAMILIES: Record<Group, Item> = {
   look: TOOLS.look,
   land: ['Land', P.hills],
   roads: ['Roads', P.gravel],
-  houses: ['Houses', P.timbered],
-  work: ['Work', Q.windmill],
-  town: ['For everyone', Q.market],
-  castle: ['Castle and watch', P.castle],
-  farm: ['Farms', P.field],
+  build: ['Buildings', P.timbered],
   fun: ['Leisure', P.tent],
+  castle: ['Castle and watch', P.castle],
   erase: TOOLS.erase,
+};
+
+/** The shelves of buildings, see core/catalog */
+export const SHELVES: Record<Tab, Item> = {
+  raw: ['Raw materials', P.field],
+  craft: ['Crafts: something new out of raw materials', P.anvil],
+  serve: ['Shops and services', P.shop],
+  home: ['Homes', P.timbered],
 };
 
 const DASH = 'stroke-dasharray="3 3.6"';
@@ -97,23 +107,65 @@ export const BUILDS: Item[] = [
   ['Stone', P.stony],
   ['Log house with a grass roof', P.logged],
 ];
-/** What a house can be used for, by its number in core/uses */
-export const USES: [use: number, ...Item][] = [
-  [9, 'Home', P.timbered],
-  [1, 'Barn', P.barn],
-  [2, 'Pub', P.mug],
-  [15, 'Inn', P.inn],
-  [3, 'Shop', P.shop],
-  [4, 'Bakery', P.loaf],
-  [5, 'Smithy', P.anvil],
-  [6, 'Mill', P.mill],
-  [7, "Fisherman's house", P.fish],
-  [8, 'Chapel', P.chapel],
-  [11, 'Flower shop', P.flowers],
-  [12, 'Weaver', P.cloth],
-  [13, 'Potter', P.pot],
-  [14, 'Carpenter', P.saw],
-];
+/** The name and picture of every building, by its number in core/catalog */
+export const SIGNS: Record<number, Item> = {
+  [U.HOME]: ['Home', P.timbered],
+  [U.INN]: ['Inn', P.inn],
+  [U.BARN]: ['Barn', P.barn],
+  [U.BAKERY]: ['Bakery', P.loaf],
+  [U.WEAVER]: ['Weaver', P.cloth],
+  [U.POTTER]: ['Potter', P.pot],
+  [U.JOINER]: ['Carpenter', P.saw],
+  [U.SMITHY]: ['Smithy', P.anvil],
+  [U.MILL]: ['Mill', P.mill],
+  [U.SHOP]: ['Shop', P.basket],
+  [U.FISHER]: ['Fishmonger', P.fish],
+  [U.FLORIST]: ['Flower shop', P.flowers],
+  [U.PUB]: ['Pub', P.mug],
+  [U.CHAPEL]: ['Chapel', P.chapel],
+  [idOf(F.FISHERY)]: ['Fishery', P.fishery],
+  [idOf(F.LOGGING)]: ['Logging camp', P.logging],
+  [idOf(F.QUARRY)]: ['Quarry', P.quarry],
+  [idOf(T.HERBS)]: ['Herb garden', Q.herbs],
+  [idOf(T.HUNTER)]: ["Hunter's lodge", Q.hunter],
+  [idOf(T.MINE)]: ['Mine', Q.mine],
+  [idOf(T.WINDMILL)]: ['Windmill', Q.windmill],
+  [idOf(T.WATERMILL)]: ['Watermill', Q.watermill],
+  [idOf(T.BREWERY)]: ['Brewery', Q.brewery],
+  [idOf(T.CHARCOAL)]: ['Charcoal kiln', Q.charcoal],
+  [idOf(T.SMELTER)]: ['Smelter', Q.smelter],
+  [idOf(T.CARTWRIGHT)]: ['Cartwright', Q.cartwright],
+  [idOf(T.BOATYARD)]: ['Boatyard', Q.boatyard],
+  [idOf(T.STOREHOUSE)]: ['Storehouse', Q.storehouse],
+  [idOf(T.MARKET)]: ['Market', Q.market],
+  [idOf(T.DOCTOR)]: ['Doctor', Q.doctor],
+  [idOf(T.HOSPITAL)]: ['Hospital', Q.hospital],
+  [idOf(T.SCHOOL)]: ['School', Q.school],
+  [idOf(T.LIBRARY)]: ['Library', Q.library],
+  [idOf(T.HARBOUR)]: ['Harbour', Q.harbour],
+  [idOf(T.BARRACKS)]: ['Barracks', Q.barracks],
+  [idOf(T.LOOKOUT)]: ['Lookout', Q.lookout],
+  [idOf(F.CAMP)]: ['Campsite', P.campsite],
+  [idOf(F.PLAYGROUND)]: ['Playground', P.playground],
+  [idOf(F.PICNIC)]: ['Picnic', P.picnic],
+  [idOf(F.JETTY)]: ['Bathing jetty', P.jetty],
+  [idOf(F.ARCHERY)]: ['Archery', P.archery],
+  [idOf(F.MAYPOLE)]: ['Maypole', P.maypole],
+  [idOf(F.STAGE)]: ['Stage', P.stage],
+  [idOf(T.CAROUSEL)]: ['Carousel', Q.carousel],
+  [idOf(T.FOUNTAIN)]: ['Fountain', Q.fountain],
+  [idOf(T.PAVILION)]: ['Music pavilion', Q.pavilion],
+  [idOf(T.SKITTLES)]: ['Skittles', Q.skittles],
+  [idOf(T.BALLOON)]: ['Balloon', Q.balloon],
+  [idOf(T.MAZE)]: ['Maze', Q.maze],
+  [idOf(T.BATH)]: ['Bathhouse', Q.bath],
+};
+/** The places a builder makes, in the order of its MENU */
+const places = (m: Menu) => MENU[m].map((k) => SIGNS[idOf(k)]!);
+/** What a house can be used for, by its number in core/uses: homes first, and then by what they are for */
+export const USES: [use: number, ...Item][] = CATALOG.filter((o) => o.id > 0 && !isPlace(o.id) && SIGNS[o.id])
+  .sort((a, b) => +(b.branch === 'home') - +(a.branch === 'home'))
+  .map((o) => [o.id, ...SIGNS[o.id]!]);
 /** Only a little gold star on it: chosen for you */
 export const AUTO = (body: string) =>
   body + p('m25 1 1.6 4.4L31 7l-4.4 1.6L25 13l-1.6-4.4L19 7l4.4-1.6Z', GOLD, 'stroke-width="1.4"');
@@ -159,51 +211,11 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
     ['Bushes', P.bushes],
     ['Forest', P.forest],
   ],
-  // in the order of MENU in core/fun, as the next three
-  work: [
-    ['Fishery', P.fishery],
-    ['Logging camp', P.logging],
-    ['Quarry', P.quarry],
-    ['Windmill', Q.windmill],
-    ['Watermill', Q.watermill],
-    ['Storehouse', Q.storehouse],
-    ["Hunter's lodge", Q.hunter],
-    ['Brewery', Q.brewery],
-    ['Mine', Q.mine],
-    ['Charcoal kiln', Q.charcoal],
-    ['Smelter', Q.smelter],
-    ['Boatyard', Q.boatyard],
-    ['Cartwright', Q.cartwright],
-  ],
-  town: [
-    ['Market', Q.market],
-    ['Herb garden', Q.herbs],
-    ['Doctor', Q.doctor],
-    ['Hospital', Q.hospital],
-    ['School', Q.school],
-    ['Library', Q.library],
-    ['Harbour', Q.harbour],
-  ],
-  watch: [
-    ['Barracks', Q.barracks],
-    ['Lookout', Q.lookout],
-  ],
-  fun: [
-    ['Campsite', P.campsite],
-    ['Playground', P.playground],
-    ['Picnic', P.picnic],
-    ['Bathing jetty', P.jetty],
-    ['Archery', P.archery],
-    ['Maypole', P.maypole],
-    ['Stage', P.stage],
-    ['Carousel', Q.carousel],
-    ['Fountain', Q.fountain],
-    ['Music pavilion', Q.pavilion],
-    ['Skittles', Q.skittles],
-    ['Balloon', Q.balloon],
-    ['Maze', Q.maze],
-    ['Bathhouse', Q.bath],
-  ],
+  raw: places('raw'),
+  craft: places('craft'),
+  serve: places('serve'),
+  watch: places('watch'),
+  fun: places('fun'),
   lamp: [
     ['Lantern', P.lantern],
     ['Stone lantern', P.stoneLantern],

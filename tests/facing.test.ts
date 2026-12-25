@@ -1,3 +1,4 @@
+import { MENU } from '../src/core/catalog';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { askew, facing, lampTurn, lineUp } from '../src/core/facing';
 import { ARCHERY, CAMP, FISHERY, QUARRY, STAGE, from } from '../src/core/fun';
@@ -121,7 +122,7 @@ it('has places look to the path, except those that shoot', () => {
 });
 it('holds what needs water or a hill turned to it, before it is there', () => {
   // too far from the shore, and too small a lake to live off
-  const a = tap('work', 0, -2, 0);
+  const a = tap('raw', MENU.raw.indexOf(FISHERY), -2, 0);
   expect(a.end()).toBe(false);
   expect(wraith!.need).toBe('lake');
   expect(facing({ k: FISHERY }, -2, 0, 0)).toBeCloseTo(Math.PI / 2, 1);
@@ -134,7 +135,7 @@ it('finds the shore for a fishery wherever along it that it is held', () => {
   let stood = 0;
   for (let z = -10; z <= 10; z += 2) {
     clearVillage();
-    const a = tap('work', 0, 11, z);
+    const a = tap('raw', MENU.raw.indexOf(FISHERY), 11, z);
     if (!a.end()) continue;
     stood++;
     const f = st.fun[0]!,

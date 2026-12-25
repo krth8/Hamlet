@@ -2,11 +2,13 @@ import { beforeEach, expect, it } from 'vitest';
 import { startLand } from '../src/core/scenes';
 import { outside, rebuildGround } from '../src/core/terrain';
 import type { Pt } from '../src/core/types';
-import { BAKERY, HOME, MILL, SHOP } from '../src/core/uses';
+import { BAKERY, HOME, MILL, PUB, SHOP, SMITHY } from '../src/core/uses';
 import { clearVillage, st } from '../src/core/village';
 import { buildParts, forgetChunks, plans } from '../src/generators/build';
 import { out } from '../src/life/being';
 import { setOut } from '../src/life/carts';
+import { idOf } from '../src/core/catalog';
+import { BREWERY, SMELTER, WINDMILL } from '../src/core/trades';
 import { buy, has, market, stores } from '../src/life/goods';
 import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
 import { run } from '../src/state';
@@ -95,4 +97,32 @@ it('is gone with the place it was going to, and shelves can be empty', () => {
   settle();
   pass(2);
   expect(on('cart')).toHaveLength(0);
+});
+
+it('takes what the mill, the brewery and the smelter make to those who want it', () => {
+  st.houses = [];
+  [BAKERY, PUB, SMITHY].forEach((u, i) =>
+    st.houses.push({ x: i * 12 - 12, z: -5, w: 4.6, d: 4, a: 0, n: 2, s: 400 + i * 7, c: 0, k: 0, y: 0, u }),
+  );
+  st.fun = [WINDMILL, BREWERY, SMELTER].map((k, i) => ({ x: i * 15 - 15, z: 9, a: Math.PI, s: 60 + i, k }));
+  rebuildGround();
+  buildParts();
+  settle();
+  for (const k of [WINDMILL, BREWERY, SMELTER]) expect(at(idOf(k)).way.node, `kind ${k}`).toBeGreaterThanOrEqual(0);
+  const most: Record<string, number> = {};
+  pass(2600, () => {
+    for (const [u, g] of [
+      [idOf(WINDMILL), 'flour'],
+      [BAKERY, 'bread'],
+      [idOf(BREWERY), 'beer'],
+      [PUB, 'beer'],
+      [idOf(SMELTER), 'iron'],
+      [SMITHY, 'tools'],
+    ] as const)
+      most[u + g] = Math.max(most[u + g] ?? 0, has(at(u), g));
+  });
+  expect(
+    Object.values(most).filter((n) => n > 1),
+    JSON.stringify(most),
+  ).toHaveLength(6);
 });

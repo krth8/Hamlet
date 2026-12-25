@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MENU, crewOf, doorOf } from '../src/core/fun';
+import { MENU } from '../src/core/catalog';
+import { crewOf, doorOf } from '../src/core/fun';
 import { H, W, samp } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
 import { outside, rebuildGround } from '../src/core/terrain';

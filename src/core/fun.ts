@@ -1,11 +1,11 @@
 import { H, W, samp } from './grid';
 import { clamp, mix, ss } from './math';
 import type { Act, Kit, Look } from '../life/being';
-import { BOATYARD, DAIS, HARBOUR, PAVILION, QUAY, TRADES, expands, tradeOf, type Land, type Menu } from './trades';
+import { BOATYARD, DAIS, HARBOUR, PAVILION, QUAY, TRADES, expands, tradeOf, type Land } from './trades';
 import type { Fun, House, Pt } from './types';
 import { st } from './village';
 
-/** Places to spend an idle hour, in the order of KINDS.fun */
+/** Places to spend an idle hour. What more there is follows in core/trades, and what they are for is in core/catalog. */
 export const CAMP = 0,
   PLAYGROUND = 1,
   PICNIC = 2,
@@ -17,21 +17,6 @@ export const CAMP = 0,
   FISHERY = 7,
   LOGGING = 8,
   QUARRY = 9;
-/** Which builder makes each, in the order in which they are chosen. The rest of them are in core/trades. */
-export const MENU = ((): Record<Menu, number[]> => {
-  const of = (menu: Menu) =>
-    Object.keys(TRADES)
-      .map(Number)
-      .filter((k) => TRADES[k]!.menu === menu);
-  return {
-    fun: [CAMP, PLAYGROUND, PICNIC, JETTY, ARCHERY, MAYPOLE, STAGE, ...of('fun')],
-    work: [FISHERY, LOGGING, QUARRY, ...of('work')],
-    town: of('town'),
-    watch: of('watch'),
-  };
-})();
-export const menuOf = (f: Pick<Fun, 'k'>) =>
-  (Object.keys(MENU) as Menu[]).find((m) => MENU[m].includes(f.k ?? 0)) ?? 'fun';
 /** Those that somebody lives and works at */
 export const isWork = (f: Fun) => crewOf(f) > 0;
 /** More than a few things on the grass: they want room around them, and nobody builds into them */
