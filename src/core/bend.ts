@@ -52,9 +52,9 @@ export function bend(p: Pt[], u: number, span: number, dx: number, dz: number, c
 }
 /**
  * A line drawn by hand without the shaking of the hand: evenly spaced, and in soft curves. The ends stay where they are,
- * and what was drawn straight stays straight.
+ * and what was drawn straight stays straight. `much` is how much of that is done at each part of its length, from 0 to 1.
  */
-export function flowing(p: Pt[], soft = 1.5): Pt[] {
+export function flowing(p: Pt[], soft = 1.5, much?: (u: number) => number): Pt[] {
   if (p.length < 4) return p;
   const c = curve(p, 0.35),
     n = c.length - 1,
@@ -70,10 +70,42 @@ export function flowing(p: Pt[], soft = 1.5): Pt[] {
       z += q[1] * w;
       all += w;
     }
-    out.push([x / all, z / all]);
+    const k = much?.(i / n) ?? 1,
+      [a, b] = c[i]!;
+    out.push([a + (x / all - a) * k, b + (z / all - b) * k]);
   }
   if (n % 2) out.push([...c[n]!]);
   return out;
+}
+/**
+ * A line without the small loops where it crosses itself, that are filled by its own width and only look like a tangle.
+ * A way around something is kept. `half` is half of how wide it is.
+ */
+export function untangled(p: Pt[], half: number): Pt[] {
+  let q = p;
+  for (let i = 0; i < q.length - 3; i++) {
+    const [a, b] = [q[i]!, q[i + 1]!];
+    let [long, area] = [0, 0];
+    for (let j = i + 2; j < q.length - 1 && long < 40; j++) {
+      const [c, d] = [q[j]!, q[j + 1]!],
+        [m, o] = [q[j - 1]!, a];
+      long += Math.hypot(c[0] - m[0], c[1] - m[1]);
+      area += ((m[0] - o[0]) * (c[1] - o[1]) - (c[0] - o[0]) * (m[1] - o[1])) / 2;
+      const [rx, rz, sx, sz] = [b[0] - a[0], b[1] - a[1], d[0] - c[0], d[1] - c[1]],
+        by = rx * sz - rz * sx;
+      if (Math.abs(by) < 1e-9) continue;
+      const t = ((c[0] - a[0]) * sz - (c[1] - a[1]) * sx) / by,
+        v = ((c[0] - a[0]) * rz - (c[1] - a[1]) * rx) / by;
+      if (t < 0 || t > 1 || v < 0 || v > 1) continue;
+      // a round hole is half as wide as this again, and a narrow one is as wide as this
+      if (Math.abs(area) / (long + 0.1) > half * 0.65) continue;
+      q = [...q.slice(0, i + 1), [a[0] + rx * t, a[1] + rz * t], ...q.slice(j + 1)];
+      // there may be more of them on the same step
+      i--;
+      break;
+    }
+  }
+  return q;
 }
 /** The part of a line that is nearest to a point, and how far away it is */
 export function nearestOn(p: Pt[], x: number, z: number): { u: number; far: number } {

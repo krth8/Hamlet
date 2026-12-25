@@ -18,7 +18,9 @@ ring.renderOrder = 9;
 ring.visible = false;
 scene.add(ring);
 
-const outlinePos = new T.BufferAttribute(new Float32Array((STEPS + 1) * 3), 3);
+/** the most points a line can be drawn with: a long road is as round as a short one */
+const MOST = 1600;
+const outlinePos = new T.BufferAttribute(new Float32Array(MOST * 3), 3);
 /** The footprint of the chosen house */
 export const outline = new T.Line(new T.BufferGeometry().setAttribute('position', outlinePos), ring.material);
 outline.frustumCulled = false;
@@ -42,6 +44,7 @@ export function showOutline(h: House | null) {
       [x, z] = world(h, u, v);
     outlinePos.setXYZ(i, x, Math.max(0, samp(H, x, z)) + 0.1, z);
   }
+  outline.geometry.setDrawRange(0, STEPS + 1);
   outlinePos.needsUpdate = true;
 }
 
@@ -49,14 +52,16 @@ export function showOutline(h: House | null) {
 export function showMark(p: Pt[] | null) {
   outline.visible = !!p;
   if (!p?.length) return;
-  for (let i = 0; i <= STEPS; i++) {
-    const u = (i / STEPS) * (p.length - 1),
+  const steps = Math.min(MOST - 1, Math.max(STEPS, (p.length - 1) * 2));
+  for (let i = 0; i <= steps; i++) {
+    const u = (i / steps) * (p.length - 1),
       k = Math.min(p.length - 2, Math.floor(u)),
       [a, b] = [p[Math.max(0, k)]!, p[Math.max(0, k) + 1] ?? p[0]!],
       x = a[0] + (b[0] - a[0]) * (u - k),
       z = a[1] + (b[1] - a[1]) * (u - k);
     outlinePos.setXYZ(i, x, floorAt(x, z) + 0.12, z);
   }
+  outline.geometry.setDrawRange(0, steps + 1);
   outlinePos.needsUpdate = true;
 }
 

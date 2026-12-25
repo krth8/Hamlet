@@ -76,6 +76,10 @@ export function pullLine(x: number, z: number): Action | null {
     },
     end() {
       release();
+      if (moved) {
+        g.settle?.();
+        run.dirty = true;
+      }
       if (moved && thing === t) holdThing(t);
       return moved;
     },
@@ -96,6 +100,7 @@ function button(g: Grip) {
   b.innerHTML = g.kind === 'bend' ? '' : svg(icon, 32);
   const done = () => {
     release();
+    g.settle?.();
     held = null;
     run.dirty = true;
     run.shadow = 2;

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from 'vitest';
-import { nearestOn, rub } from '../src/core/bend';
+import { flowing, nearestOn, rub, untangled } from '../src/core/bend';
 import { startLand } from '../src/core/scenes';
 import { H, samp } from '../src/core/grid';
 import { rebuildGround } from '../src/core/terrain';
@@ -64,4 +64,25 @@ it('takes hold of a line anywhere and bends it there', async () => {
   // the ends stay where they were
   expect(f.p[0]).toEqual([-10, 0]);
   expect(f.p.at(-1)).toEqual([10, 0]);
+});
+
+it('leaves out loops that are filled by the width of the line, and keeps a way around something', () => {
+  const ringed = (r: number): Pt[] => [
+    ...Array.from({ length: 10 }, (_, i): Pt => [i - 10.2, 0]),
+    ...Array.from({ length: 24 }, (_, i): Pt => [Math.sin((i / 23) * 6.6) * r, r - Math.cos((i / 23) * 6.6) * r]),
+    ...Array.from({ length: 10 }, (_, i): Pt => [r + 1 + i, i * 0.3]),
+  ];
+  const tangle = untangled(ringed(0.8), 0.85);
+  expect(tangle.length).toBeLessThan(25);
+  expect(tangle[0]).toEqual([-10.2, 0]);
+  expect(tangle.at(-1)).toEqual(ringed(0.8).at(-1));
+  expect(untangled(ringed(6), 0.85)).toEqual(ringed(6));
+  expect(untangled(line, 0.85)).toEqual(line);
+});
+it('smooths only the part that was pulled', () => {
+  const p = Array.from({ length: 60 }, (_, i): Pt => [i * 0.7, i % 4 < 2 ? 0.4 : -0.4]),
+    q = flowing(p, 1.5, (u) => (u < 0.5 ? 1 : 0)),
+    off = (from: number, to: number) => Math.max(...q.filter(([x]) => x > from && x < to).map(([, z]) => Math.abs(z)));
+  expect(off(5, 18)).toBeLessThan(0.15);
+  expect(off(24, 40)).toBeGreaterThan(0.2);
 });

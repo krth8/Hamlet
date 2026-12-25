@@ -1,4 +1,4 @@
-import { flowing, round, rub } from '../core/bend';
+import { flowing, round, rub, untangled } from '../core/bend';
 import { curve } from '../core/curves';
 import { askew, facing, lineUp, squared, wayBy } from '../core/facing';
 import { treeId, woodsOf } from '../core/forest';
@@ -574,10 +574,14 @@ function draw(q0: Hit, key: 'streams' | 'paths' | 'yards' | 'walls' | 'bridges',
       f.born = now();
       if (drawn && key === 'paths') {
         meet(f);
-        const soft = flowing(f.p),
+        const soft = flowing(untangled(f.p, 0.85 * (f.wide ?? 1)), 2),
           hits = (p: Pt[]) => st.houses.filter((h) => p.some((q) => outside(h, ...q) < -0.1)).length;
         // but not through a house that it went around
         if (hits(soft) <= hits(f.p)) f.p = soft;
+        change();
+      }
+      if (drawn && key === 'streams') {
+        f.p = flowing(untangled(f.p, 1));
         change();
       }
       if (drawn && key === 'walls') guardThe(f, st.houses);
