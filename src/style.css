@@ -780,6 +780,13 @@ input::-moz-range-thumb {
 #thing {
   flex-wrap: nowrap;
 }
+/* as large on a phone, in as many rows as that takes */
+.slim #thing {
+  flex-wrap: wrap;
+}
+.slim #thing > button {
+  flex: none;
+}
 #thing button {
   flex: 0 1 52px;
   height: 50px;

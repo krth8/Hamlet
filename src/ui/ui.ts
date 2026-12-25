@@ -68,7 +68,7 @@ import {
   SHELVES,
 } from './icons';
 import type { Thing } from '../input/things';
-import { HERDS, MADE, OUTLINES, PARTS, openTab, shelf, uses, type Choice } from './builders';
+import { HERDS, MADE, OUTLINES, PARTS, WALLS, openTab, shelf, uses, type Choice } from './builders';
 import { openHouse, openPlace, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
 import { holdThing, pullLine, startGrips } from './grips';
@@ -165,7 +165,7 @@ function showPopup() {
         b.setAttribute('aria-expanded', String(b.dataset.g === groupOf(tool.name) && !$('sub').hidden)),
     );
   if (chosen) {
-    const { tool: t, kinds: list, now, herd } = chosen,
+    const { tool: t, kinds: list, now, herd, made } = chosen,
       kinds = list.map((k): Choice => ({ item: KINDS[t]![k]!, on: k === now(), pick() {} }));
     $('thing').innerHTML =
       // who lives there comes first, and what the fence is made of unfolds
@@ -173,6 +173,7 @@ function showPopup() {
         ? HERDS.map((item, f) => choice({ item, on: f === herd.now(), pick() {} }, `data-herd="${f}"`, 44)).join('') +
           material(kinds, 'kind', 'Fence')
         : kinds.map((c, i) => choice(c, `data-kind="${list[i]}"`, 44)).join('')) +
+      material(made ? WALLS.map((item, k) => ({ item, on: k === made.now(), pick() {} })) : []) +
       (chosen.remove ? `<hr><button data-kind="del" ${named(HOUSE.del[0])}>${svg(HOUSE.del[1])}</button>` : '');
   }
   if (h) {
@@ -554,7 +555,7 @@ export function startUi() {
     },
   );
   $('thing').onclick = (e) => {
-    const { kind: k, herd, fold } = button(e)?.dataset ?? {},
+    const { kind: k, herd, fold, made } = button(e)?.dataset ?? {},
       t = chosen;
     if (fold) {
       unfolded = unfolded === fold ? '' : fold;
@@ -567,6 +568,15 @@ export function startUi() {
       t.herd.set(+herd);
       showPopup();
       run.dirty = true;
+      return changed();
+    }
+    if (made && t?.made) {
+      if (+made === t.made.now()) return showPopup();
+      mark();
+      t.made.set(+made);
+      showPopup();
+      run.dirty = true;
+      run.shadow = 2;
       return changed();
     }
     if (!k || !t || +k === t.now()) return;

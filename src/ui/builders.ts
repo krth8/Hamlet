@@ -1,5 +1,6 @@
 import { FENCE, FIELD } from '../core/yards';
 import { CATALOG, MENU, idOf, isPlace, type Kind, type Menu } from '../core/catalog';
+import { WALLED } from '../core/made';
 import { BARN, CHAPEL, HOME, MILL } from '../core/uses';
 import type { SculptMode } from '../core/sculpt';
 import { bench, castle, kinds, tool, trade, type Group, type Tab, type ToolName } from '../input/tools';
@@ -23,6 +24,8 @@ export const MADE: Item[] = [
   ['Stone', P.ofStone],
   ['Logs', P.ofWood],
 ];
+/** The same for the walls of places, which are what suits each of them unless something else is chosen */
+export const WALLS: Item[] = [['As it usually is', AUTO(P.ofFrame)], ...MADE];
 /** How a home can be put together, in the order of SHAPES */
 export const OUTLINES: Item[] = [
   ['Plain house', P.timbered],
@@ -78,6 +81,9 @@ const use = (t: ToolName) => void (tool.name = t),
   });
 /** The fence that was made last, to come back to after a field */
 let fence = 0;
+/** What the walls of the place that a tool makes can be: one choice for all that is built, the same as for houses */
+const wallsOf = (t: ToolName): Choice[] =>
+  t in MENU && WALLED.has(MENU[t as Menu][kinds[t] ?? 0]!) ? kindsOf('house', WALLS) : [];
 
 /** Kinds of a tool that shares its builder with others: choosing one is to choose the tool as well */
 const own = (t: ToolName): Choice[] =>
@@ -163,7 +169,7 @@ export function shelf(g: Group): Shelf {
             ? kindsOf('house', [['Like the neighbours', AUTO(P.ofFrame)], ...MADE])
             : t === 'farm' && now < FIELD
               ? kindsOf('farm').slice(FENCE, FIELD)
-              : [],
+              : wallsOf(t),
       };
     }
     case 'castle':
@@ -178,7 +184,7 @@ export function shelf(g: Group): Shelf {
         ],
         made:
           t !== 'tower'
-            ? []
+            ? wallsOf(t)
             : [MADE[1]!, MADE[2]!].map((item, k) => ({
                 item,
                 on: +castle.wood === k,
@@ -186,7 +192,7 @@ export function shelf(g: Group): Shelf {
               })),
       };
     case 'fun':
-      return { things: own('fun'), made: [] };
+      return { things: own('fun'), made: wallsOf(t) };
     default:
       return { things: [], made: [] };
   }

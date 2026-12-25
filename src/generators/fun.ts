@@ -40,7 +40,8 @@ import { pick, rng } from '../core/math';
 import type { Fun, Rand } from '../core/types';
 import type { Toy } from '../core/plots';
 import { TRADES, gridOf } from '../core/trades';
-import { apart, craft, ladder } from './craft';
+import { apart, craft, ladder, setMade } from './craft';
+import { madeOf } from '../core/made';
 import { BURNS, frame, put, setBorn, setLeast } from './parts';
 import { PLACES } from './places';
 import { STONE } from './style';
@@ -870,6 +871,7 @@ export function fun(f: Fun, lod = 0) {
 }
 function one(f: Fun, y: number, lod: number, nth = 0) {
   frame(f.x, y, f.z, f.a);
+  setMade(madeOf(f));
   const up = (u: number, v: number) => samp(H, ...from(f, u, v)) - y;
   const by = PLACES[f.k ?? 0] ?? TRADESMEN[f.k ?? 0] ?? HELD[f.k ?? 0];
   if (by) {
@@ -878,8 +880,11 @@ function one(f: Fun, y: number, lod: number, nth = 0) {
     setLeast(lod * 0.16);
     by(up, f, y);
     setLeast(0);
-  } else if (WORK[f.k ?? 0]) WORK[f.k!]!(f, rng(f.s), up, pole);
-  else BUILD[f.k ?? 0]?.(f, rng(f.s), up);
+  } else if (WORK[f.k ?? 0]) {
+    craft(f.s, 0);
+    WORK[f.k!]!(f, rng(f.s), up, pole);
+  } else BUILD[f.k ?? 0]?.(f, rng(f.s), up);
+  setMade(0);
 }
 /** Changes when the ground it stands on does */
 export function groundUnder(f: Fun) {

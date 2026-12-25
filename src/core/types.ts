@@ -62,6 +62,7 @@ export interface Fun {
   /** what is one thing grows in two steps */ g?: number;
   /** what has room in it is as wide and deep as it was pulled, see core/size */ w?: number;
   d?: number;
+  /** what its walls are made of, see core/made */ m?: number;
   born?: number;
 }
 export interface Village {

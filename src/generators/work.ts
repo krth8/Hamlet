@@ -23,6 +23,7 @@ import { H, W, samp } from '../core/grid';
 import { pick } from '../core/math';
 import { BOATYARD, HARBOUR } from '../core/trades';
 import type { Fun, Rand } from '../core/types';
+import { walls } from './craft';
 import { BURNS, put } from './parts';
 import { section } from './section';
 import { STONE } from './style';
@@ -46,6 +47,8 @@ interface Look {
   roof: string[];
   door: string;
   high: number;
+  /** its walls were chosen by the player, see core/made */
+  made?: boolean;
   /** open to the front, only a roof on posts */
   open?: boolean;
   /** no roof at all, for one to look past it into the hut */
@@ -87,10 +90,13 @@ function hut({ u, v, w, d }: Box, r: Rand, up: Up, o: Look) {
       put('stone', u + (e * w) / 2, top - 0.06, v, 0.13, 0.13, d + 0.2, DARK, 0.2);
     }
   else {
-    side(bl!, br!);
-    side(bl!, fl!);
-    side(br!, fr!);
-    side(fl!, fr!, [w / 2, 0.52, 1.02]);
+    if (o.made) walls(u, v, w, d, y, o.high, 'plank', o.walls);
+    else {
+      side(bl!, br!);
+      side(bl!, fl!);
+      side(br!, fr!);
+      side(fl!, fr!, [w / 2, 0.52, 1.02]);
+    }
     put('stone', u, y + 0.5, v + d / 2 - 0.02, 0.56, 1.02, 0.05, o.door, 0.25);
     for (const e of [-1, 1]) put('stone', u + e * 0.31, y + 0.52, v + d / 2 + 0.03, 0.07, 1.08, 0.08, DARK, 0.25);
     put('stone', u, y + 1.07, v + d / 2 + 0.03, 0.74, 0.08, 0.1, DARK, 0.25);
@@ -182,6 +188,7 @@ export const WORK: Record<number, (f: Fun, r: Rand, up: Up, pole: Pole) => void>
       roof: ['#a8674f', '#b57358', '#9c5d49'],
       door: '#e4d6b4',
       high: highOf(f),
+      made: !!f.m,
     });
     // the pier, with a rail of rope only where no boat lies
     for (let v = -0.55, k = 0; v < PIER_LONG; v += 0.235, k++)
@@ -269,6 +276,7 @@ export const WORK: Record<number, (f: Fun, r: Rand, up: Up, pole: Pole) => void>
       roof: ['#7f8f58', '#8a9a60', '#748450'],
       door: '#6f4f38',
       high: highOf(f),
+      made: !!f.m,
     });
     // where the trunks are sawn
     for (const { u, v } of grade > 1 ? [BUCK, BUCK2] : [BUCK]) {
@@ -377,6 +385,7 @@ export const WORK: Record<number, (f: Fun, r: Rand, up: Up, pole: Pole) => void>
       roof: ['#8b8f93', '#9a9c9c', '#7f858a'],
       door: '#6f4f38',
       high: highOf(f),
+      made: !!f.m,
     });
     // the face: courses of rock, each set back over the one below, and cut away in the middle
     const { u, v, w } = faceOf(f);

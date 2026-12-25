@@ -230,7 +230,7 @@ export function buildParts() {
   for (const f of st.fun) {
     const open = section.f === f && hasRooms(f),
       lod = () => (open ? 0 : (lods.get(f.s) ?? 0)),
-      where = [...formOf(f), groundUnder(f)].join(),
+      where = [...formOf(f), f.m, groundUnder(f)].join(),
       make = () => fun(f, lod());
     step(
       'u' + f.s,

@@ -2,7 +2,8 @@ import { from } from '../core/fun';
 import type { Fun, Rand } from '../core/types';
 import { rng } from '../core/math';
 import { frame, put as lay, type PartName } from './parts';
-import { STONE } from './style';
+import { FRAME, LOG } from '../core/made';
+import { STONE, blend } from './style';
 
 /**
  * Tools to build with where each building is drawn by hand instead of worked out from a plan, see generators/places. It
@@ -26,6 +27,19 @@ export function craft(seed: number, lod: number, which = 0) {
   nth = which;
   r = rng(seed * 13 + 7);
   far = lod;
+}
+/** What the player wants the walls of the building in progress to be made of, see core/made. 0 is as it was drawn. */
+let chosen = 0;
+export const setMade = (m: number) => void (chosen = m);
+const LIME = ['#efe4cd', '#e9dcc2'],
+  TIMBER = ['#8d6545', '#7f5a3e', '#9a7150'],
+  /** a little of the colour it had stays in it, so that one still knows which it is */
+  tinged = (l: readonly string[], was: Tint, k: number) => l.map((c) => blend(c, one(was), k));
+/** What a wall that was drawn as one thing is instead */
+function instead(how: Wall, color: Tint): [how: Wall, color: Tint] {
+  if (chosen === FRAME) return ['timber', how === 'plaster' || how === 'timber' ? color : tinged(LIME, color, 0.3)];
+  if (chosen === LOG) return ['log', tinged(TIMBER, color, 0.22)];
+  return ['stone', tinged(STONES, color, 0.25)];
 }
 export const afar = () => far > 0;
 export const any = <V>(l: readonly V[]): V => l[Math.floor(r() * l.length)]!;
@@ -93,6 +107,11 @@ export function walls(
   color: Tint,
   wood: Tint = DARK,
 ) {
+  // what is below is a foundation, and stays one
+  if (chosen && y > -0.5 && (h > 0.75 || how !== 'stone')) {
+    [how, color] = instead(how, color);
+    wood = DARK;
+  }
   if (far && how === 'stone') return put('wall', x, y + h / 2, z, w + 0.1, h, d + 0.1, one(color));
   const thick = how === 'plank' || how === 'log' ? 0.02 : 0.06;
   put('box', x, y + h / 2, z, w - thick, h, d - thick, one(color), 0, 0, 0, far && how !== 'plaster' ? 0.94 : 0.86);
@@ -195,6 +214,7 @@ export function gable(
     slope = reach / Math.cos(lean),
     rows = Math.max(4, Math.round(slope / (size * 0.95))),
     n = Math.round(L / size);
+  if (wall && chosen) wall = instead('plank', wall)[1];
   if (wall)
     for (let i = 0; i < (far ? 4 : 9); i++) {
       const k = far ? 4 : 9,
@@ -328,6 +348,60 @@ export function dome(
     }
   }
 }
+/** The same round wall of wood: plaster between posts, or boards side by side */
+function tub(x: number, z: number, y: number, h: number, ra: number, rb: number, how: Wall, color: Tint) {
+  const rows = far ? 2 : Math.max(2, Math.round(h / 0.7)),
+    frame = how === 'timber',
+    at = (s: number) => ra + (rb - ra) * s;
+  for (let i = 0; i < rows; i++) {
+    const R = at((i + 0.5) / rows) * 2 - 0.02;
+    put('cyl', x, y + ((i + 0.5) / rows) * h, z, R, h / rows + 0.02, R, one(color), 0, 0, 0, 0.94);
+  }
+  if (far > 1 || (far && !frame)) return;
+  const n = frame ? Math.round(ra * 5) : Math.round((ra * 6.2832) / 0.3),
+    lean = Math.atan2(ra - rb, h);
+  for (let j = 0; j < n; j++) {
+    const a = ((j + 0.5) / n) * 6.2832,
+      [s, c] = [Math.sin(a), Math.cos(a)],
+      [p, q] = [Math.sin(-lean), Math.cos(-lean)],
+      // leaned inwards first, and then turned to look out
+      turn = [Math.atan2(p, c * q), Math.asin(s * q), Math.atan2(-s * p, c)] as const,
+      // each in pieces, as only what is small enough goes with the wall it is on when that is cut open
+      k = far ? 1 : rows;
+    for (let i = 0; i < k; i++) {
+      const v = (i + 0.5) / k,
+        R = at(v);
+      const wide = frame ? 0.13 : (R * 6.2832) / n - 0.012;
+      put(
+        'stone',
+        ...([x + s * R, y + v * h, z + c * R, wide, h / k + 0.01, 0.1] as const),
+        frame ? DARK : color,
+        ...turn,
+        frame ? 1 : 0.92 + ((j * 7) % 5) * 0.03,
+      );
+    }
+  }
+  if (!frame) return;
+  for (const v of [0.02, 0.5, 0.98]) {
+    const R = at(v),
+      m = far ? 12 : Math.round(R * 12);
+    for (let j = 0; j < m; j++) {
+      const a = (j / m) * 6.2832;
+      put(
+        'stone',
+        x + Math.sin(a) * R,
+        y + v * h,
+        z + Math.cos(a) * R,
+        (R * 6.2832) / m + 0.03,
+        0.13,
+        0.11,
+        DARK,
+        0,
+        a,
+      );
+    }
+  }
+}
 /** A round wall of stones that may be wider below than above */
 export function drum(
   x: number,
@@ -339,6 +413,11 @@ export function drum(
   color: Tint,
   core = one(color),
 ) {
+  if (chosen && h > 1) {
+    const [how, tint] = instead('stone', color);
+    if (how !== 'stone') return tub(x, z, y, h, ra, rb, how, tint);
+    [color, core] = [tint, blend(one(tint), DARK, 0.2)];
+  }
   const rows = Math.max(1, Math.round(h / (far ? 1 : 0.3)));
   for (let i = 0; i < rows; i++) {
     const s = (i + 0.5) / rows,

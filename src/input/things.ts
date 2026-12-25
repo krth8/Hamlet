@@ -6,6 +6,7 @@ import { askew, facing, lampTurn, lineUp, squared } from '../core/facing';
 import { outside } from '../core/terrain';
 import { clamp } from '../core/math';
 import { B, EDGE, samp, H, W, tilesNear } from '../core/grid';
+import { WALLED } from '../core/made';
 import type { Fun, Pt, Stroke, Tree, Yard } from '../core/types';
 import { st } from '../core/village';
 import { MENU, menuOf } from '../core/catalog';
@@ -67,6 +68,8 @@ export interface Thing {
   set(k: number, born?: number): void;
   /** for a pasture: who lives there, a kind of those in core/yards */
   herd?: { now(): number; set(f: number): void };
+  /** what its walls are made of, in the order of STYLES counted from one: 0 is what they always were */
+  made?: { now(): number; set(m: number): void };
   /** what it is, if there may be rooms in it to look into */
   place?: Fun;
   /** left out for what is only part of something else */
@@ -458,6 +461,7 @@ const reachOf = (f: Fun) => {
 const stepTo = (f: Fun, k: number): Pt => (ashore(f) && !(ashore({ k }) && ashore(f)) ? from(f, 0, -3.4) : [f.x, f.z]);
 /** Made into another kind: what has room in it is as large as it was, and the rest has steps or neither */
 function trim(f: Fun): Fun {
+  if (!WALLED.has(f.k ?? 0)) delete f.m;
   if (!steps(f)) delete f.g;
   if (!spanOf(f)) {
     delete f.w;
@@ -553,6 +557,18 @@ function stretching(f: Fun): Grip[] {
 }
 const leisure = (f: Fun): Thing => ({
   place: f,
+  // asked for every time, as it can be made into something else
+  get made() {
+    return WALLED.has(f.k ?? 0)
+      ? {
+          now: () => f.m ?? 0,
+          set(m: number) {
+            if (m) f.m = m;
+            else delete f.m;
+          },
+        }
+      : undefined;
+  },
   tool: menuOf(f),
   kinds: upTo(MENU[menuOf(f)].length).filter((i) => {
     const k = MENU[menuOf(f)][i]!;
