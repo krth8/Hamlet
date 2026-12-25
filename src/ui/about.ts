@@ -1,7 +1,7 @@
 import { DAIRY, FARM, FOLD, GROVE, HENS, PATCH, idOf, type Good } from '../core/catalog';
-import { BASICS, NEED, NEEDED, PUBLIC, SALARY, SERVES, amuses, type Basic, type Need } from '../core/needs';
+import { BASICS, NEED, NEEDED, SERVES, costOf, amuses, type Basic, type Need } from '../core/needs';
 import { BARN, HOME, KEEP } from '../core/uses';
-import { STOREHOUSE } from '../core/trades';
+import { STOP, STOREHOUSE } from '../core/trades';
 import { crewOf } from '../core/fun';
 import { st } from '../core/village';
 import { plans } from '../generators/build';
@@ -24,20 +24,20 @@ import { ARROW, CHILD, COIN, GOODS, PERSON, WANTS, face } from './goods';
 import { KINDS, NEEDS, SIGNS, svg, type Item } from './icons';
 
 /** What a building is, what goes in and comes out of it, and how those who live there are, on a small sheet beside it */
-const named = (name: string) => `role="img" aria-label="${name}" title="${name}"`;
-const percent = (n: number) => Math.round(Math.max(0, Math.min(1, n)) * 100);
+export const named = (name: string) => `role="img" aria-label="${name}" title="${name}"`;
+export const percent = (n: number) => Math.round(Math.max(0, Math.min(1, n)) * 100);
 /** One thing with a bar for how much there is of it, or a red sign for what is missing */
-function tile([name, icon]: Item, share?: number, wrong = false, size = 30) {
+export function tile([name, icon]: Item, share?: number, wrong = false, size = 30, much = 1) {
   const full = share === undefined ? '' : percent(share);
   return (
     `<span class="tile${wrong ? ' wrong' : ''}" ${named(name + (full === '' ? '' : `, ${full} %`) + (wrong ? ', missing' : ''))}>` +
     svg(icon, size) +
-    (full === '' ? '' : `<i style="--n:${full}%"></i>`) +
+    (full === '' ? '' : `<i style="--n:${full}%;--much:${much.toFixed(2)}"></i>`) +
     (wrong ? svg(NEEDS.no[1], 15, 'class="no"') : '') +
     '</span>'
   );
 }
-const count = ([name, icon]: Item, n: number | string) =>
+export const count = ([name, icon]: Item, n: number | string) =>
   `<span class="count" ${named(`${name}: ${n}`)}>${svg(icon, 24)}<b>${n}</b></span>`;
 
 const OF_LAND: Record<number, Item> = {
@@ -48,7 +48,7 @@ const OF_LAND: Record<number, Item> = {
   [DAIRY]: HERDS[2]!,
   [HENS]: HERDS[3]!,
 };
-const signOf = (use: number): Item => SIGNS[use] ?? OF_LAND[use] ?? SIGNS[HOME]!;
+export const signOf = (use: number): Item => SIGNS[use] ?? OF_LAND[use] ?? SIGNS[HOME]!;
 
 /** What goes in, and what comes out */
 function trade(s: Store, whole: boolean) {
@@ -94,7 +94,11 @@ function needs(seed: number) {
   return (
     '<div class="line many">' +
     NEEDED.filter((k) => n >= NEED[k].from)
-      .map((k) => tile(WANTS[k], have(k), (l.met[k] ?? 1) < 0.4, 24))
+      .map((k) => {
+        // the bar for getting about grows with how far they have to go
+        const much = k === 'travel' ? l.far : 1;
+        return tile(WANTS[k], have(k), (l.met[k] ?? 1) < 0.4 && much > 0.25, 24, much);
+      })
       .join('') +
     '</div>'
   );
@@ -120,6 +124,7 @@ export function about(seed: number): string {
     crew = f ? crewOf(f) : 0,
     [name, icon] = signOf(use);
   if (amuses(use)) gives.push('fun');
+  if (use === idOf(STOP)) gives.push('travel');
   return (
     `<div class="line head"><span ${named(name)}>${svg(icon, 44)}</span>` +
     (jobs
@@ -128,7 +133,7 @@ export function about(seed: number): string {
         ? count(PERSON, crew)
         : '') +
     gives.map((k) => tile(WANTS[k])).join('') +
-    (realm.mode === 'life' && PUBLIC.has(use) ? count(['What it costs in a day', COIN[1]], -SALARY) : '') +
+    (realm.mode === 'life' && costOf(use) ? count(['What it costs in a day', COIN[1]], -costOf(use)) : '') +
     (h ? household(h.s) : '') +
     '</div>' +
     line(mine ? trade(mine, true) : '') +

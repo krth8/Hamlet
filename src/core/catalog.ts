@@ -135,6 +135,7 @@ export const CATALOG: Kind[] = [
     { id: idOf(T.LIBRARY) },
     { id: U.CHAPEL },
     { id: idOf(T.HARBOUR) },
+    { id: idOf(T.STOP) },
   ]),
   ...by('home', [{ id: U.HOME }, { id: U.INN, uses: ['beer', 'wine', 'bread', 'meat', 'eggs'] }]),
   ...by(

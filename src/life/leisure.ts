@@ -30,6 +30,7 @@ import { st } from '../core/village';
 import { groundUnder } from '../generators/fun';
 import { spot, type Spot } from '../world/roads';
 import { run } from '../state';
+import { BENDS, away } from './ways';
 import { RINK, findRinks, type Rink } from './rinks';
 import { being, out, type Act, type Being, type Look, type Pose, type Task } from './being';
 import { JUGGLING, ball, isStage, lasts, part, stepShow, type Show } from './shows';
@@ -495,7 +496,8 @@ export function outing(b: Being, child: boolean, home: Spot, only?: (k: number) 
     v: Venue | null = null,
     i = 0;
   for (const o of venues) {
-    const d = Math.hypot(o.f.x - home.x, o.f.z - home.z);
+    // as the crow flies, or as near as the coach brings it
+    const d = away(o.f, home) / BENDS;
     if (d > (only ? 95 : 60) || !open(o) || (only && !only(o.k))) continue;
     const free = vacant(o, child);
     if (!free.length) continue;

@@ -11,6 +11,7 @@ import {
   MAZE,
   PAVILION,
   SKITTLES,
+  STOP,
   gridOf,
 } from '../core/trades';
 import { ALLEYS, longer } from '../core/plots';
@@ -245,6 +246,33 @@ export const PLACES: Record<number, Draw> = {
       bush(Math.sin(a) * 2.7, Math.cos(a) * 2.7, 0.5, ['#6f9440', '#7da04c']);
       put('bud', Math.sin(a) * 2.8, 0.45, Math.cos(a) * 2.8, 0.2, 0.2, 0.2, ['#e8a9b6', '#f5efe4', '#b9a4d6']);
     }
+  },
+
+  // where one waits for the coach: a bench out of the rain, and a sign with a wheel that is seen from afar
+  [STOP]() {
+    const PAINT = ['#5f8299', '#b5533f', '#7a8f4c'][nth]!;
+    put('box', 0, 0.05, -0.2, 2.9, 0.1, 1.7, STONES[2]!);
+    for (const x of [-1.25, 1.25]) {
+      pole([x, 0, -0.85], [x, 2.1, -0.85], 0.13, WOOD);
+      pole([x, 0, 0.35], [x, 2.1, 0.35], 0.13, WOOD);
+      pole([x, 2.05, -0.85], [x, 2.05, 0.35], 0.1, WOOD);
+      put('stone', x, 0.75, -0.55, 0.05, 1, 0.5, PAINT);
+    }
+    for (let i = 0; i < 9; i++) put('stone', -1.12 + i * 0.28, 0.95, -0.85, 0.26, 1.5, 0.05, PAINT);
+    put('stone', 0, 1.74, -0.85, 2.5, 0.07, 0.09, CREAM);
+    gable(0, -0.25, 2.7, 1.5, 2.1, 0.62, [SHINGLE, CLAY, SLATE][nth]!, { eave: 0.22, end: 0.14, size: 0.3 });
+    bench(0, -0.5, 0, 2.1);
+    // the sign out by the road
+    pole([1.5, 0, 1.05], [1.5, 2.6, 1.05], 0.11, DARK);
+    put('bud', 1.5, 2.66, 1.05, 0.16, 0.16, 0.16, GOLD);
+    put('cyl', 1.5, 2.12, 1.05, 0.72, 0.07, 0.72, PAINT, HALF);
+    put('cyl', 1.5, 2.12, 1.05, 0.5, 0.1, 0.5, CREAM, HALF);
+    for (let i = 0; i < 3; i++) put('stone', 1.5, 2.12, 1.05, 0.5, 0.05, 0.13, GOLD, 0, 0, (i * Math.PI) / 3);
+    put('cyl', 1.5, 2.12, 1.05, 0.14, 0.16, 0.14, GOLD, HALF);
+    // flowers in a tub, and a lantern under the roof
+    put('cyl', -1.5, 0.2, 0.75, 0.42, 0.4, 0.42, WOOD);
+    bush(-1.5, 0.75, 0.32, ['#6f9440', '#7da04c'], 0.4);
+    put('glass', 0, 1.88, 0.3, 0.18, 0.24, 0.18, 0);
   },
 
   [SKITTLES](_, f) {

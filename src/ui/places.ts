@@ -1636,7 +1636,62 @@ function washhouse() {
     ball([x, y, 0.9], r, '#f4fafa', M);
 }
 
+/** A wheel on a signpost, and a bench under a roof behind it */
+function stop() {
+  for (const x of [-2.1, 0.7])
+    rod(
+      [
+        [x, 0, -0.6],
+        [x, 2.5, -0.6],
+      ],
+      WOOD,
+      5,
+    );
+  poly(
+    [
+      [-2.1, 0.7, -0.62],
+      [0.7, 0.7, -0.62],
+      [0.7, 1.9, -0.62],
+      [-2.1, 1.9, -0.62],
+    ],
+    BLUE,
+  );
+  box(-1.9, 0.5, 0.66, 0.84, -0.55, -0.05, '#b17d55', M);
+  for (const x of [-1.6, 0.2]) box(x - 0.1, x + 0.1, 0, 0.66, -0.5, -0.1, '#8f6038', M);
+  poly(
+    [
+      [-2.6, 2.4, 0.2],
+      [1.2, 2.4, 0.2],
+      [0.85, 3.25, -0.7],
+      [-2.25, 3.25, -0.7],
+    ],
+    RED,
+  );
+  rod(
+    [
+      [1.7, 0, 0.7],
+      [1.7, 3, 0.7],
+    ],
+    '#6e4f35',
+    6,
+  );
+  ball([1.7, 3.05, 0.75], 1.02, GOLD, M);
+  ball([1.7, 3.05, 0.95], 0.72, CREAM, M);
+  for (let i = 0; i < 3; i++) {
+    const [c, s] = [Math.cos((i * Math.PI) / 3) * 0.7, Math.sin((i * Math.PI) / 3) * 0.7];
+    line(
+      [
+        [1.7 - c, 3.05 - s, 1.7],
+        [1.7 + c, 3.05 + s, 1.7],
+      ],
+      M,
+    );
+  }
+  ball([1.7, 3.05, 1.75], 0.2, RED, S);
+}
+
 export const PLACES = {
+  stop: picture(stop, 12, 12),
   carousel: picture(carousel, 20, 16),
   fountain: picture(fountain, 20, 24),
   pavilion: picture(pavilion, 20, 16),

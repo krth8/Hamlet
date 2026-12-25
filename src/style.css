@@ -1143,7 +1143,8 @@ input::-moz-range-thumb {
 }
 /* how much there is of it */
 .tile i {
-  width: 28px;
+  --much: 1;
+  width: calc(9px + 19px * var(--much));
   height: 6px;
   border: 1.5px solid var(--ink);
   border-radius: 3px;
@@ -1163,7 +1164,8 @@ input::-moz-range-thumb {
   gap: 2px;
 }
 #info b,
-#realm b {
+#realm b,
+#stats b {
   font:
     700 19px/1 Almendra,
     Georgia,
@@ -1207,6 +1209,11 @@ input::-moz-range-thumb {
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
+#alarms .all {
+  width: 60px;
+  height: 60px;
+  margin: -70px 0 0 -30px;
+}
 #alarms .leaving {
   background: #edbb74;
 }
@@ -1240,8 +1247,76 @@ input::-moz-range-thumb {
   border: 0;
   border-left: 1px solid var(--hair);
 }
+#stats {
+  display: grid;
+  gap: 8px;
+  width: min(330px, calc(var(--w, 100vw) - 16px));
+  max-height: calc(var(--h, 100vh) - 220px);
+  padding: 11px 13px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+#facts {
+  display: grid;
+  gap: 8px;
+}
+#stats .line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.needs {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 7px 0;
+  border: solid var(--hair);
+  border-width: 1px 0;
+}
+.needs:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.needs > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+}
+/* as long as it matters, and as full as it is met */
+.needs i {
+  --much: 1;
+  width: calc(16px + 74px * var(--much));
+  height: 10px;
+  margin-right: calc(74px * (1 - var(--much)));
+  border: 2px solid var(--ink);
+  border-radius: 5px;
+  background: linear-gradient(90deg, #7d9a45 var(--n), #fbf4df var(--n));
+}
+.needs .low {
+  background: linear-gradient(90deg, var(--red) var(--n), #e9b9a4 var(--n));
+}
+#stats button {
+  width: 38px;
+  height: 36px;
+  background: #e6d6ae;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.needs .for {
+  gap: 4px;
+  justify-content: end;
+}
+.lacks span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
 #tax {
-  padding: 4px 14px;
+  border-top: 1px solid var(--hair);
 }
 #tax label {
   display: flex;
@@ -1250,7 +1325,7 @@ input::-moz-range-thumb {
 }
 #tax input {
   --fair: 50%;
-  width: 150px;
+  flex: 1;
 }
 #tax input::-webkit-slider-runnable-track {
   height: 6px;

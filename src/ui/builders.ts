@@ -1,9 +1,9 @@
 import { FENCE, FIELD } from '../core/yards';
-import { CATALOG, MENU, idOf, isPlace, type Kind, type Menu } from '../core/catalog';
+import { CATALOG, MENU, idOf, isPlace, kindOf, type Kind, type Menu } from '../core/catalog';
 import { WALLED } from '../core/made';
 import { BARN, CHAPEL, HOME, MILL } from '../core/uses';
 import type { SculptMode } from '../core/sculpt';
-import { bench, castle, kinds, tool, trade, type Group, type Tab, type ToolName } from '../input/tools';
+import { TABS, bench, castle, kinds, tool, trade, type Group, type Tab, type ToolName } from '../input/tools';
 import { AUTO, KINDS, MODES, SIGNS, TOOLS, USES, type Item } from './icons';
 import { PICTURES as P } from './pictures';
 
@@ -112,6 +112,15 @@ function building({ id, yard, branch }: Kind, style: number): Choice {
     on: t === 'house' && trade.use === id,
     pick: () => (use('house'), void (trade.use = id)),
   };
+}
+/** Any building at all, picked up by its number in core/catalog */
+export function takeUp(id: number) {
+  const o = kindOf(id);
+  if (!o) return;
+  // the other two have groups of their own
+  const tab = TABS.find((k) => k === o.branch);
+  if (tab) bench.tab = tab;
+  building(o, 0).pick();
 }
 /** What was chosen last from each shelf of buildings */
 const latest: Partial<Record<Tab, number>> = {};

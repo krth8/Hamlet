@@ -82,8 +82,10 @@ Those who are seen with a basket or a cart only show what is written there. `tes
       over the buildings, a purse, tax, and people who move out and in
 - [x] A sheet beside whatever is tapped that tells what goes in and out and who works there
 - [x] Few are up at night, children go in before it is dark, toys are only for children
-- [ ] Getting about as a need of its own: it counts more the further people have to walk, and stops with a horse and
-      carriage are what helps. Buses and trams in later eras.
+- [x] Getting about as a need of its own: it counts more the further beyond 100 m people have to walk, and stops with a
+      horse and coach are what helps
+- [ ] Other things than a coach on the same lines in later eras: trams, buses
+- [x] All about the village behind the face: needs, what to build for them, what is short, work, purse and tax
 - [ ] Building costs money and goods in `life`
 - [ ] An empty house looks empty: dark windows, shutters closed
 - [ ] Those who live in the huts where they work can leave too

@@ -6,7 +6,7 @@ import { st } from '../core/village';
 import { filming } from '../film/film';
 import { cs } from '../input/camera';
 import { placeBy, type Thing } from '../input/things';
-import { realm } from '../life/goods';
+import { mood, realm } from '../life/goods';
 import { troubles, type Trouble } from '../life/troubles';
 import { GOODS, LEAVING, PERSON, WANTS, face } from './goods';
 import { KINDS, NEEDS, svg, type Item } from './icons';
@@ -28,7 +28,10 @@ const TOLD = { good: 'Missing: ', need: 'Missing: ', hands: 'Missing: ', road: '
 let list: { t: Trouble; at: () => [number, number, number]; e: HTMLElement }[] = [],
   sign = '',
   due = 0,
-  open: (o: House | Thing) => void = () => {};
+  open: (o: House | Thing) => void = () => {},
+  /** from far away there is only one sign, over the middle of the village: how they are */
+  all: HTMLElement | null = null,
+  how = '';
 
 /** Above the middle of a house or a place */
 function over(seed: number): (() => [number, number, number]) | null {
@@ -59,13 +62,38 @@ function look() {
   });
   box().replaceChildren(...list.map((o) => o.e));
 }
-export function startAlarms(to: typeof open) {
+export function startAlarms(to: typeof open, stats: () => void) {
   open = to;
+  all = document.createElement('button');
+  all.className = 'all';
+  all.onclick = stats;
+}
+function overview() {
+  const { houses } = st,
+    [name, icon] = face(mood()),
+    mid = (k: 'x' | 'y' | 'z') => houses.reduce((s, h) => s + h[k], 0) / houses.length,
+    p = houses.length ? project(mid('x'), mid('y') + 9, mid('z')) : null;
+  if (!all) return;
+  if (all.parentNode !== box() || box().childElementCount > 1) box().replaceChildren(all);
+  // the others are put back when one comes closer
+  sign = '';
+  if (how !== name) {
+    all.title = all.ariaLabel = name;
+    all.innerHTML = svg(icon, 44);
+    how = name;
+  }
+  const off = !p || p[1] < 120 || p[1] > view.h - 90 || p[0] < 20 || p[0] > view.w - 20;
+  all.style.visibility = off ? 'hidden' : '';
+  if (!off) all.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)`;
 }
 export function placeAlarms(dt: number) {
-  const off = realm.mode !== 'life' || cs.d > FAR || filming() || reading();
+  const off = realm.mode !== 'life' || filming() || reading();
   if (box().hidden !== off) box().hidden = off;
   if (off) return;
+  if (cs.d > FAR) {
+    due = 0;
+    return overview();
+  }
   if ((due -= dt) <= 0) {
     due = 1;
     look();

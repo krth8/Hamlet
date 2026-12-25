@@ -197,6 +197,16 @@ export const WANTS: Record<Need, Item> = {
     p('M16 9C12 5 7 5 3 6v19c4-1 9-1 13 3 4-4 9-4 13-3V6c-4-1-9-1-13 3Z', CREAM) +
       p('M16 9v19M7 11c2 0 4 0 5 1M7 16c2 0 4 0 5 1M25 11c-2 0-4 0-5 1M25 16c-2 0-4 0-5 1'),
   ],
+  travel: [
+    'A coach for those who have far to go',
+    p('M4 12h19v9H4Z', RED) +
+      p('M2 5h23l-2 4H4Z', CREAM) +
+      p('M5 9v3M22 9v3M23 19h7') +
+      disc(9, 23, 4.5, GOLD) +
+      disc(9, 23, 1.2, CREAM) +
+      disc(20, 23, 4.5, GOLD) +
+      disc(20, 23, 1.2, CREAM),
+  ],
   safety: [
     'Somebody to keep watch',
     p('M16 3c4 3 8 4 11 4 1 11-3 18-11 22C8 25 4 18 5 7c3 0 7-1 11-4Z', STEEL) +

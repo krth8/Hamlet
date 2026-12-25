@@ -143,6 +143,7 @@ export const SIGNS: Record<number, Item> = {
   [idOf(T.SCHOOL)]: ['School', Q.school],
   [idOf(T.LIBRARY)]: ['Library', Q.library],
   [idOf(T.HARBOUR)]: ['Harbour', Q.harbour],
+  [idOf(T.STOP)]: ['Stop for the coach', Q.stop],
   [idOf(T.BARRACKS)]: ['Barracks', Q.barracks],
   [idOf(T.LOOKOUT)]: ['Lookout', Q.lookout],
   [idOf(T.HOPS)]: ['Hop garden', Q.hops],

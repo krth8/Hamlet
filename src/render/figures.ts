@@ -1907,6 +1907,64 @@ function cart() {
   );
   return f;
 }
+/** Four wheels, two benches across, the seat of the driver in front, and a striped roof on posts */
+function coach() {
+  const f = new Figure(0.004),
+    R = 0.33,
+    DARK = '#6e4f35',
+    HIGH = 1.82;
+  for (const z of [-0.62, 0.55])
+    for (const e of [-1, 1]) {
+      const x = e * 0.5,
+        turn: Joint = [1, R, z],
+        n = 12,
+        at = (k: number, q: number): Corner => {
+          const a = (k / n) * Math.PI * 2;
+          return [x, R + Math.cos(a) * q, z + Math.sin(a) * q];
+        };
+      for (let k = 0; k < n; k++) f.add(rod(at(k, R - 0.025), at(k + 1, R - 0.025), 0.034), DARK, turn, 0);
+      for (let k = 0; k < n; k += 2) f.add(rod(at(k, 0.04), at(k, R - 0.03), 0.018), '#d9a94f', turn, 0);
+      f.add(rod([x - e * 0.05, R, z], [x + e * 0.05, R, z], 0.062, 0.05, 6), IRON, turn, 0);
+    }
+  for (const z of [-0.62, 0.55]) f.add(rod([-0.5, R, z], [0.5, R, z], 0.03), DARK);
+  for (let i = 0; i < 4; i++)
+    f.add(box((i - 1.5) * 0.19, 0.48, -0.05, 0.18, 0.05, 1.86), i % 2 ? '#b08a5c' : '#a27c50');
+  for (const e of [-1, 1]) {
+    // low sides in the colour of the line, open where one steps in
+    f.add(box(e * 0.39, 0.64, -0.62, 0.04, 0.28, 0.72), 1);
+    f.add(box(e * 0.39, 0.64, 0.5, 0.04, 0.28, 0.76), 1);
+    f.add(box(e * 0.39, 0.8, -0.62, 0.06, 0.035, 0.74), '#e8c877');
+    f.add(box(e * 0.39, 0.8, 0.5, 0.06, 0.035, 0.78), '#e8c877');
+    f.add(box(e * 0.47, 0.3, -0.12, 0.16, 0.03, 0.24), DARK);
+    for (const z of [-0.96, 0.32]) f.add(rod([e * 0.38, 0.5, z], [e * 0.38, HIGH, z], 0.024, 0.022, 5), WOOD);
+    f.add(rod([e * 0.25, 0.46, 0.88], [e * 0.29, 0.6, 2.35], 0.028, 0.022), '#9a7347');
+  }
+  f.add(box(0, 0.64, -0.99, 0.78, 0.28, 0.04), 1);
+  f.add(box(0, 0.64, 0.9, 0.78, 0.28, 0.04), 1);
+  // the benches, and what one leans on
+  for (const [z, y] of [
+    [-0.68, 0.77],
+    [-0.12, 0.77],
+    [0.56, 0.85],
+  ] as const) {
+    f.add(box(0, y, z, 0.72, 0.045, 0.26), WOOD);
+    f.add(box(0, y + 0.18, z - 0.16, 0.72, 0.13, 0.03), '#a87e52');
+  }
+  // stripes across, a little lower at the edges
+  for (let i = 0; i < 8; i++) {
+    const z = -1.08 + i * 0.21,
+      paint = i % 2 ? '#f4ecdb' : 1;
+    f.add(box(0, HIGH + 0.07, z, 0.5, 0.04, 0.21), paint);
+    for (const e of [-1, 1]) {
+      f.add(box(e * 0.36, HIGH + 0.035, z, 0.26, 0.04, 0.21), paint);
+      f.add(box(e * 0.48, HIGH - 0.05, z, 0.025, 0.14, 0.2), paint);
+    }
+  }
+  // a lantern for the evening
+  f.add(box(0.44, 1.0, 0.96, 0.1, 0.15, 0.1), '#e8b550');
+  f.add(box(0.44, 1.1, 0.96, 0.13, 0.04, 0.13), DARK);
+  return f;
+}
 /** What is on it, in the colour of what that is */
 function sacks() {
   const f = new Figure(0.012);
@@ -2662,6 +2720,7 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   ship: () => vessel(true).done(),
   hull: () => vessel(false).done(),
   cart: () => cart().done(),
+  coach: () => coach().done(),
   sacks: () => sacks().done(),
   crates: () => crates().done(),
   logs: () => logs().done(),

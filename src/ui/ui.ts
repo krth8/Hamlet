@@ -68,14 +68,14 @@ import {
   SHELVES,
 } from './icons';
 import type { Thing } from '../input/things';
-import { HERDS, MADE, OUTLINES, PARTS, WALLS, openTab, shelf, uses, type Choice } from './builders';
+import { HERDS, MADE, OUTLINES, PARTS, WALLS, openTab, shelf, takeUp, uses, type Choice } from './builders';
 import { openHouse, openPlace, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
 import { holdThing, pullLine, startGrips } from './grips';
 import { holdHouse, startKnobs } from './knobs';
 import { holdInfo } from './info';
 import { startAlarms } from './alarms';
-import { foldTax, startRealm } from './realm';
+import { openStats, startRealm } from './realm';
 import { endLesson, teach, teaching, watch } from './lesson';
 import { menuOpen, startMenu } from './menu';
 import { filmAuto, listenFilm, setFilmAuto, startFilm } from '../film/film';
@@ -156,7 +156,7 @@ function placePopup() {
 }
 function showPopup() {
   const h = selected;
-  if (h || chosen) foldTax();
+  if (h || chosen) openStats(false);
   $('sel').hidden = !h;
   $('thing').hidden = !chosen;
   $('sub').hidden = !!h || !!chosen || !expanded || !hasPanel(groupOf(tool.name));
@@ -548,8 +548,20 @@ export function startUi() {
 
   startKnobs(changed);
   startGrips(changed);
-  startRealm();
-  startAlarms((o) => ('w' in o && 'n' in o ? ui.peek(o) : ui.choose(o as Thing)));
+  startRealm((id) => {
+    takeUp(id);
+    pick(null);
+    expanded = true;
+    refresh();
+    teach(tool.name);
+  });
+  startAlarms(
+    (o) => ('w' in o && 'n' in o ? ui.peek(o) : ui.choose(o as Thing)),
+    () => {
+      ui.select(null);
+      openStats(true);
+    },
+  );
   $('undo').onclick = stepBack;
   startMenu(
     () => {

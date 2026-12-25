@@ -15,6 +15,8 @@ import { forgetToys, keepToys, stepToys } from './toys';
 import { forgetSites, keepSites, stepSites } from './sites';
 import { forgetTrades, keepTrades, stepTrades } from './trades';
 import { forgetWork, keepWork, stepWork } from './work';
+import { forgetCoaches, keepCoaches, stepCoaches } from './coach';
+import { chartStops } from './ways';
 import { forgetCarts, keepCarts, stepCarts } from './carts';
 import { forgetGoods, moved, stepGoods } from './goods';
 import { forgetTeams, keepTeams, stepTeams } from './plough';
@@ -50,6 +52,7 @@ export function settle() {
   const { place, herds, things } = world,
     old = new Map(beings.filter((b) => !b.leaving).map((b) => [b.id, b]));
   chart(plans, place.forts);
+  chartStops();
   const moving = chartFun(old);
   const living = folk(place, things, old, herds),
     now = [
@@ -60,6 +63,7 @@ export function settle() {
       ...keepToys(),
       ...keepSites(),
       ...keepCarts(),
+      ...keepCoaches(),
       ...keepWork(),
       ...keepTrades(),
       ...pets(old, living),
@@ -89,6 +93,7 @@ export function forgetBeings() {
   forgetToys();
   forgetSites();
   forgetCarts();
+  forgetCoaches();
   forgetGoods();
   forgetWork();
   forgetTrades();
@@ -115,6 +120,7 @@ export function stepLife(dt: number) {
   stepToys(beings, dt);
   stepSites(beings, dt);
   stepCarts(beings, dt);
+  stepCoaches(beings, dt);
   stepWork(beings, dt);
   stepTrades(dt);
   stepHerds(dt);

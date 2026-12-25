@@ -17,7 +17,7 @@ const LAKE = 62,
   WIDE = 92,
   STREETS = [-105, -63, -21, 21, 54];
 /** A whole town on level land by a lake: one of everything there is, two shops, farms, and so many homes in between */
-export function raiseTown(homes: number) {
+export function raiseTown(homes: number, stops = 0) {
   forgetChunks();
   clearVillage();
   forgetBeings();
@@ -62,7 +62,7 @@ export function raiseTown(homes: number) {
             u,
           }),
       ]);
-  for (const k of Object.values(MENU).flat()) {
+  for (const k of [...Object.values(MENU).flat(), ...Array<number>(stops).fill(T.STOP)]) {
     if (k === T.WATERMILL || F.ashore({ k })) continue;
     const [a, b, ahead = 0] = F.landOf({ k }),
       [w, d] = b === undefined ? [a * 2, a * 2] : [a, b];

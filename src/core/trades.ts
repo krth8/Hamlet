@@ -54,7 +54,9 @@ export const CAROUSEL = 10,
   LOOKOUT = 32,
   HARBOUR = 33,
   BOATYARD = 34,
-  CARTWRIGHT = 35;
+  CARTWRIGHT = 35,
+  /** the numbers up to this are in core/holdings */
+  STOP = 49;
 export * from './holdings';
 export type { Land, Trade };
 
@@ -321,6 +323,18 @@ export const TRADES: Record<number, Trade> = {
         face: [0, 0],
       })),
     ],
+  },
+  // a roof on posts with a bench under it, and the road in front
+  [STOP]: {
+    land: [3.4, 2.6, 0],
+    posts: [
+      ...along([-1.25, -0.85], [1.25, -0.85], 0.4),
+      ...([-1.25, 1.25] as const).map((u): Pt => [u, 0.35]),
+      [1.5, 1.05],
+    ],
+    door: [0, 0.7],
+    bare: [box(0, 0.2, 3, 2)],
+    tall: [2.6, 1.4],
   },
   [SKITTLES]: {
     span: ALLEYS,

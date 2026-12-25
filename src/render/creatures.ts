@@ -115,6 +115,7 @@ const THINGS = new Set<Shape>([
     'scaffold',
     'ladder',
     'cart',
+    'coach',
     'sacks',
     'crates',
     'string',
@@ -146,7 +147,7 @@ const THINGS = new Set<Shape>([
     'kegs',
   ]),
   /** the only things with a shadow */
-  SHADED = new Set<Look>(['snowman', 'cart', 'plough', 'fir', 'oak', 'balloon', 'hull']),
+  SHADED = new Set<Look>(['snowman', 'cart', 'coach', 'plough', 'fir', 'oak', 'balloon', 'hull']),
   /** too small or too far up to be seen from as far as a swing or a fire */
   LITTLE = new Set<Look>([
     'arrow',
@@ -201,7 +202,7 @@ function still(look: Shape) {
     const tall = attribute('iM', 'vec4').x;
     p.y.assign(select(attribute('aLimb', 'vec4').z.greaterThan(0.5), p.y.add(tall), p.y.mul(tall)));
   }
-  if (look === 'cart') {
+  if (look === 'cart' || look === 'coach') {
     // the wheels go round
     const own = attribute('aLimb', 'vec4'),
       way = turned(p.yz.sub(own.xy), attribute('iM', 'vec4').x);
@@ -1047,6 +1048,7 @@ const SMALL = new Set<Look>([
     rider: [0.8, 1.6],
     horse: [0.7, 1.5],
     cart: [1.1, 1.7],
+    coach: [1.3, 2.4],
     balloon: [4.4, 4.4],
     hull: [1.5, 4.2],
     fir: [2, 2],

@@ -151,6 +151,7 @@ export type Look =
   | 'ladder'
   // on the road, see life/carts
   | 'cart'
+  | 'coach'
   | 'sacks'
   | 'crates'
   | 'logs'

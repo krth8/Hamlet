@@ -15,6 +15,7 @@ import {
   LOOKOUT,
   MARKET,
   MINE,
+  STOP,
   PERCH,
   SCHOOL,
   SKITTLES,
@@ -289,8 +290,8 @@ describe('a place cut open', () => {
   afterEach(() => void Object.assign(section, { h: null, f: null, sides: [0], front: 0 }));
 
   it('has rooms wherever there is a door to go in through', () => {
-    // but for the mine, and the lookout that is all posts
-    expect(ALL.filter((k) => TRADES[k]!.door && !hasRooms({ k }))).toEqual([MINE, LOOKOUT]);
+    // but for the mine, the lookout that is all posts, and the open shelter by the road
+    expect(ALL.filter((k) => TRADES[k]!.door && !hasRooms({ k }))).toEqual([MINE, LOOKOUT, STOP]);
   });
   it('has somewhere to be for all who work there, inside its walls, from whichever side it is opened', () => {
     for (const k of ROOMY) {

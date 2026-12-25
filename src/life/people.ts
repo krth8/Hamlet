@@ -36,6 +36,8 @@ import { clock as sun, dayMode } from '../clock';
 import { idOf } from '../core/catalog';
 import { SCHOOL, tradeOf } from '../core/trades';
 import { workStores } from './work';
+import { lift } from './coach';
+import { BENDS, away } from './ways';
 import { being, give, out, type Act, type Being, type Kit, type Look, type Say, type Task } from './being';
 
 /** Someone who lives in the village: a being with a home, work and things to do one after the other */
@@ -200,7 +202,8 @@ function go(
   const pace = (p.child ? 1.5 : 1) * (0.85 + hash(b.s, 3) * 0.35),
     look = p.self,
     walk = (route: Pt[]): Task => ({ route, pace, look, kit }),
-    home = [walk(back), inside(p.home)];
+    start = { ...from },
+    home = [...(lift(b, end, p.home, walk([])) ?? [walk(back)]), inside(p.home)];
   const [first, ...rest] = there,
     // the first thing to do may be right there, or a few steps further on
     begin = first?.route ? there : rest,
@@ -209,7 +212,8 @@ function go(
     p.horse && end === to && lengthOf(way) > 26 && clock > (tired.get(p.horse.b) ?? 0)
       ? trip(p, p.horse, from, to)
       : null;
-  if (!ride) return [{ ...walk(way), ...arrive, route: way }, ...begin, ...home];
+  if (!ride)
+    return [...(lift(b, start, to, walk([]), arrive) ?? [{ ...walk(way), ...arrive, route: way }]), ...begin, ...home];
   const saddle = { pace: raining() ? 2.6 : 1.7 + r() * 0.3, look: 'rider' as const, act: 'stand' as const, time: 0.5 };
   return [
     walk(ride.up),
@@ -876,11 +880,13 @@ function hire(farms: Map<House, Land[]>) {
     let best = REACH,
       who = -1;
     idle.forEach((q, i) => {
-      const d = Math.hypot(q.x - o.at.h.x, q.z - o.at.h.z);
+      const d = away(q, o.at.h) / BENDS;
       if (d < best) [best, who] = [d, i];
     });
     if (who >= 0) jobs.set(idle.splice(who, 1)[0]!.id, o);
   }
+  for (const h of all)
+    h.work = [...jobs].flatMap(([id, o]) => (id.startsWith('p' + h.s + '_') && o.at.h.s !== h.s ? [o.at.h] : []));
   for (const s of stores)
     if (s.jobs) s.staff = [...jobs.values()].filter((o) => o.at.h === s.h && o.at.use === s.use).length;
   for (const f of st.fun) {
