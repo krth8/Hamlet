@@ -34,8 +34,10 @@ vi.mock('../src/render/stage', () => ({ U: {} }));
 vi.mock('../src/input/camera', () => ({}));
 
 /** Everybody walks about */
-const live = (seconds: number, look?: () => void) => {
+const live = async (seconds: number, look?: () => void) => {
     for (let i = 0; i < seconds * 10; i++) {
+      // vitest wants to hear from it now and then, also on a slow machine
+      if (i % 1000 === 999) await new Promise((done) => setTimeout(done, 0));
       run.time += 0.1;
       stepDay(0.1);
       stepLife(0.1);
@@ -62,13 +64,13 @@ beforeEach(() => {
 });
 
 describe('a town', () => {
-  it('goes by itself: people work, shop, carry and play, and are in at night', () => {
+  it('goes by itself: people work, shop, carry and play, and are in at night', async () => {
     raiseTown(40);
     const day = { kids: 0, grown: 0, kinds: new Map<number, Set<boolean>>() },
       night = { out: 0, kids: 0, all: 0 },
       shown = new Set<number>(),
       kits = new Set<string>();
-    live(1500, () => {
+    await live(1500, () => {
       for (const t of trips) if (t.shown) shown.add(t.id);
       const about = new Map(residents().map((b) => [b.id, b]));
       for (const b of beings) if (b.kit && b.route.length) kits.add(b.kit);
@@ -131,7 +133,7 @@ describe('a town', () => {
     count(DAY);
     expect(met('food')).toBeGreaterThan(0.6);
   });
-  it('loses people when too much is asked of them, but never the last, and they come back', () => {
+  it('loses people when too much is asked of them, but never the last, and they come back', async () => {
     raiseTown(12);
     unpackGoods('life');
     st.houses[0]!.c = 1;
@@ -152,7 +154,7 @@ describe('a town', () => {
     expect(homes.filter((h) => !left(h.s)).length).toBeGreaterThanOrEqual(3);
     // nobody is seen in a house that they have left
     settle();
-    live(3);
+    await live(3);
     for (const b of residents()) expect(left(homeOf(b)!.h!.s)).toBe(false);
     const few = people();
     raiseTown(12);

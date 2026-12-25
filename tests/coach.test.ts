@@ -16,8 +16,10 @@ vi.mock('../src/render/lamps', () => ({ MAX: 24 }));
 vi.mock('../src/render/stage', () => ({ U: {} }));
 vi.mock('../src/input/camera', () => ({}));
 
-const live = (seconds: number, look?: () => void) => {
+const live = async (seconds: number, look?: () => void) => {
     for (let i = 0; i < seconds * 10; i++) {
+      // vitest wants to hear from it now and then, also on a slow machine
+      if (i % 1000 === 999) await new Promise((done) => setTimeout(done, 0));
       run.time += 0.1;
       stepDay(0.1);
       stepLife(0.1);
@@ -72,12 +74,12 @@ describe('having far to go', () => {
   });
 });
 describe('the coach', () => {
-  it('takes people along from stop to stop, and lets everybody off again', () => {
+  it('takes people along from stop to stop, and lets everybody off again', async () => {
     raiseTown(40, 7);
     const rode = new Map<string, number>(),
       left = new Set<string>();
     let most = 0;
-    live(900, () => {
+    await live(900, () => {
       const now = new Set(riders().map((b) => b.id));
       most = Math.max(most, now.size);
       for (const id of now) rode.set(id, (rode.get(id) ?? 0) + 0.5);
@@ -87,24 +89,24 @@ describe('the coach', () => {
     expect(rode.size).toBeGreaterThan(3);
     expect(left.size).toBeGreaterThan(2);
   });
-  it('is not out at night, and leaves nobody at a stop', () => {
+  it('is not out at night, and leaves nobody at a stop', async () => {
     raiseTown(28, 5);
-    live(300);
+    await live(300);
     expect(coaches().length).toBeGreaterThan(0);
     turnDay('night');
-    live(500);
+    await live(500);
     expect(coaches()).toHaveLength(0);
     expect(riders()).toHaveLength(0);
   });
-  it('is gone with the stops, and those who sat in it walk on', () => {
+  it('is gone with the stops, and those who sat in it walk on', async () => {
     raiseTown(40, 7);
     let n = 0;
-    for (let i = 0; i < 900 && !n; i++) live(1, () => (n = riders().length));
+    for (let i = 0; i < 900 && !n; i++) await live(1, () => (n = riders().length));
     expect(n).toBeGreaterThan(0);
     st.fun = st.fun.filter((f) => f.k !== STOP);
     buildParts();
     settle();
-    live(20);
+    await live(20);
     expect(coaches()).toHaveLength(0);
     expect(riders()).toHaveLength(0);
     for (const b of beings) expect(Number.isFinite(b.x + b.z), b.id).toBe(true);

@@ -26,5 +26,5 @@ export default defineConfig({
   plugins: [singleFile()],
   build: { target: 'es2022', chunkSizeWarningLimit: 900, assetsInlineLimit: 1_000_000 },
   // the builder on GitHub is many times slower than a computer of one's own
-  test: { setupFiles: './tests/luck.ts', testTimeout: 30_000 },
+  test: { setupFiles: './tests/luck.ts', testTimeout: 120_000 },
 });
