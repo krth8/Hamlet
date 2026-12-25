@@ -18,6 +18,7 @@ import {
 import * as D from './details';
 import { bells } from './fittings';
 import { P, RX, RY, RZ, T, any, faces, ground, mul, now, spot, type Face } from './kit';
+import { GLAZES, STRIPES, glazed, reel } from './looks';
 import { BIG, bracket, pretzel } from './marks';
 import { body, offSide, world, type Plan } from './plan';
 import { FH } from './style';
@@ -98,11 +99,10 @@ export function posts(h: House, p: Plan): Posts | null {
 }
 
 const CLOTHS: Record<number, string> = {
-  [SHOP]: '#d98474',
   [BAKERY]: '#e6b765',
   [FLORIST]: '#a3bf88',
   [WEAVER]: '#b79ac4',
-  [POTTER]: '#c98873',
+  [POTTER]: '#4f9a93',
 };
 
 /** A sign on a bracket, with a picture of what is made here on both sides */
@@ -151,6 +151,12 @@ function picture(g: Matrix4, use: number) {
   else if (use === FISHER) {
     icon('bud', 0, 0.03, 0.16, 0.36, '#7fa6bd', 0, 0.12);
     icon('cone', 0, -0.17, 0.16, 0.18, '#7fa6bd', Math.PI / 2);
+  } else if (use === WEAVER) {
+    icon('box', 0, 0, 0.24, 0.24, '#8d68a8', 0, 0.12);
+    for (const y of [-0.15, 0.15]) icon('box', y, 0, 0.06, 0.36, '#c39a68', 0, 0.13);
+  } else if (use === POTTER) {
+    icon('bud', -0.04, 0, 0.3, 0.32, GLAZES[0]!, 0, 0.13);
+    icon('box', 0.13, 0, 0.1, 0.16, GLAZES[0]!, 0, 0.12);
   } else {
     icon('bud', -0.04, 0, 0.28, 0.27, '#e2d3b0', 0, 0.13);
     icon('box', 0.12, 0, 0.1, 0.09, '#cdb98f');
@@ -219,6 +225,8 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
     const g = bracket(upper[ds]!, du, FH * 2 - 0.16);
     for (const z of [-0.24, 0.24]) P(g, 'box', 0, -0.12, z, 0.02, 0.24, 0.02, '#3a3029');
     if (p.use === BAKERY) pretzel(mul(g, T(0, -0.62, 0.05)));
+    else if (p.use === WEAVER) reel(mul(g, T(0, -0.55, 0.05)), p.seed);
+    else if (p.use === POTTER) glazed(mul(g, T(0, -0.95, 0.05)), 0.62, GLAZES[p.seed % GLAZES.length]!);
     else picture(mul(g, T(0, -0.62, 0.05), new Matrix4().makeScale(1.5, 1.5, 1.5)), p.use);
   } else sign(door.m, du + away * 0.98, p.use);
   if (lod < 2) D.wallLamp(door.m, du - away * 0.75, 1.45);
@@ -324,7 +332,7 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
     for (const x of [0.95, 1.25]) sack(g, x, 0.4, y(x, 0.4), r);
     return;
   }
-  const c = counter(g, h, CLOTHS[p.use] ?? '#86aec4');
+  const c = counter(g, h, p.use === SHOP ? STRIPES[p.seed % STRIPES.length]! : (CLOTHS[p.use] ?? '#86aec4'));
   if (lod) return;
   if (p.use === FLORIST) return florist(g, c, face.m, p);
   if (p.use === WEAVER) return weaver(g, c);

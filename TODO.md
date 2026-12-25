@@ -68,7 +68,10 @@ materials, crafts, shops and services, homes. Leisure and the castle have button
 - [ ] The post rider starts from the post office where there is one, and a fire is something that can happen
 - [ ] Goods still without a use: stone but for the castle
 - [ ] A ship that sails in and out of the harbour, and is the one from the boatyard
-- [ ] Shop, weaver and potter with a look of their own
+- [x] Shop, weaver and potter with a look of their own (`src/generators/looks.ts`)
+- [ ] Simpler panels with a few words: sketches are with the player, to be built once they are approved
+- [ ] Birds that gather in flocks, glide, and pass high over the land; gulls by the harbour (an idea, not decided)
+- [ ] Money and materials for building wait until the cosy mode is as it should be
 - [ ] Measure a full village with all of them on the tablet
 
 ## Goods, needs and taxes

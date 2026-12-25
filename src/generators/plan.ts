@@ -526,7 +526,8 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
   const dormers: Plan['dormers'] = [];
   if (
     !r &&
-    ![CHAPEL, PUB, BAKERY, SMITHY].includes(use) &&
+    // cloth hangs all down the roof of a weaver
+    ![CHAPEL, PUB, BAKERY, SMITHY, WEAVER].includes(use) &&
     kind !== 'shed' &&
     kind !== 'barn' &&
     rise > 1.35 &&

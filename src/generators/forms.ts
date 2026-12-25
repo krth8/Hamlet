@@ -2,6 +2,7 @@ import type { Matrix4 } from 'three/webgpu';
 import { clamp } from '../core/math';
 import { SMITHY } from '../core/uses';
 import * as D from './details';
+import { GLAZES } from './looks';
 import { P, RY, T, any, faces, ground, mul, now, spot, type Face } from './kit';
 import { bracket, stack } from './marks';
 import { EMBERS } from './parts';
@@ -47,7 +48,9 @@ function round(p: Plan, f: Face, R: number) {
     const h = 3.1 + R,
       wide = (y: number) => R * (1 - 0.72 * clamp((y / h - 0.28) / 0.55, 0, 1) ** 0.85),
       r = spot(762),
-      bricks = ['#b9694c', '#c67a58', '#a85c43', '#d08c68', '#bd7352'],
+      // washed with lime, and with a belt of glazed tiles, or it would be taken for the oven of a bakery
+      lime = ['#efe3c8', '#e6d7b8', '#f4ead3', '#dccba9'],
+      belt = (y: number) => y > 1.55 && y < 2.25,
       step = lod ? 0.72 : 0.19;
     drum(t, R + 0.05, -p.base, 0.35, []);
     for (let y = 0.3, i = 0; y < h; y += step, i++) {
@@ -62,7 +65,7 @@ function round(p: Plan, f: Face, R: number) {
         q * (lod ? 2 : 1.86),
         step + 0.01,
         q * (lod ? 2 : 1.86),
-        lod ? bricks[0]! : '#8d5a45',
+        lod ? (belt(y + step / 2) ? GLAZES[0]! : lime[0]!) : '#b59f80',
       );
       for (let k = 0; !lod && k < n; k++) {
         const a = ((k + (i % 2) / 2) / n) * 6.283;
@@ -77,7 +80,7 @@ function round(p: Plan, f: Face, R: number) {
           (6.283 * q) / n - 0.02,
           0.175,
           0.2,
-          any(bricks, r),
+          belt(y) ? (Math.floor(y / step + k) % 3 ? GLAZES[0]! : GLAZES[1]!) : any(lime, r),
           0,
           0,
           0,
@@ -85,10 +88,9 @@ function round(p: Plan, f: Face, R: number) {
         );
       }
     }
-    P(t, 'cyl', 0, h + 0.02, 0, wide(h) * 2.3, 0.12, wide(h) * 2.3, style.stone[2]!);
+    P(t, 'cyl', 0, h + 0.02, 0, wide(h) * 2.3, 0.16, wide(h) * 2.3, GLAZES[0]!);
     P(t, 'glass', 0, 0.78, R - 0.07, 0.62, 0.85, 0.14, 0, 0, 0, 0, EMBERS);
     P(t, 'block', 0, 1.32, R, 0.95, 0.2, 0.24, style.stone[2]!);
-    P(t, 'cyl', 0, 1.95, 0, wide(1.95) * 2.12, 0.1, wide(1.95) * 2.12, '#4b545b');
     return;
   }
   drum(t, R, -p.base, 2.1, [[0, 0.75, 0.8, 0.7]]);

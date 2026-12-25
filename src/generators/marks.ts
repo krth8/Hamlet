@@ -297,7 +297,7 @@ const GREENS = ['#6a9440', '#7fa64c', '#5b8438'],
   BLOOMS = ['#e8788a', '#f3c14e', '#f6efe2', '#d65a4a', '#e79ab0', '#b983c9'];
 
 /** The sign of these is large, and hangs from the floor above the door where it is seen down the whole street */
-export const BIG = new Set<number>([BAKERY, SMITHY, PUB, FLORIST, FISHER, INN]);
+export const BIG = new Set<number>([BAKERY, SMITHY, PUB, FLORIST, FISHER, INN, SHOP, WEAVER, POTTER]);
 /** A loop of baked dough as wide as a door */
 export function pretzel(g: Matrix4) {
   const n = now.lod ? 12 : 26;

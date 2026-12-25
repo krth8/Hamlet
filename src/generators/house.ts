@@ -24,6 +24,7 @@ import {
 import { annex, broken, floorAt, steps, tavern } from './forms';
 import { roofed } from './shape';
 import { FH, type Wall } from './style';
+import { look } from './looks';
 import { crown, stack } from './marks';
 import { trade } from './trade';
 import { PASS_TOP, storey, type Gaps } from './walls';
@@ -301,6 +302,12 @@ export function house(h: House, p: Plan, lod = 0) {
       }
   }
   crown(p, rf, along, top);
+  look(
+    p,
+    low,
+    surface && { rf, along, reach, high: surface },
+    lod ? 0 : style.sag * Math.min(1.4, along / 3.5) * (1 - p.hip * 0.7),
+  );
   const ends = faces(under.m, W, K);
   if (attic)
     for (const s of p.ridge ? [0, 2] : [1, 3])
