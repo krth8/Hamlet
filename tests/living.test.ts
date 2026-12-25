@@ -9,6 +9,9 @@ import { buildParts, forgetChunks, world } from '../src/generators/build';
 import { busyWith, kitOf, out, type Being } from '../src/life/being';
 import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
 import { venues } from '../src/life/leisure';
+import { rentersIn, roomsIn } from '../src/life/census';
+import { homeOf, isChild, residents } from '../src/life/people';
+import { DAY } from '../src/clock';
 import { lodgers } from '../src/life/visitors';
 import { INN } from '../src/core/uses';
 import { run } from '../src/state';
@@ -53,7 +56,7 @@ beforeEach(() => {
 });
 
 describe('those who come from elsewhere', () => {
-  it('stay the night at an inn, and walk on in the morning', () => {
+  it('stay at an inn for a day or two, see the village by day, and walk on', () => {
     village();
     st.houses.push(house(0, 5, { u: INN, w: 6, d: 4.8, a: Math.PI }));
     build();
@@ -62,11 +65,21 @@ describe('those who come from elsewhere', () => {
     pass(90, () => (most = Math.max(most, lodgers().filter((b) => b.inside).length)));
     expect(most).toBeGreaterThan(0);
     // nobody goes on in the dark
-    pass(60);
-    const asleep = lodgers().filter((b) => b.inside);
+    let asleep = lodgers().filter((b) => b.inside);
+    pass(400, () => {
+      const now = lodgers().filter((b) => b.inside);
+      if (now.length >= asleep.length) asleep = now;
+    });
     expect(asleep.length).toBeGreaterThan(0);
+    // they are here for the village, so they are out in it
     run.light = 0;
-    pass(150);
+    const been = new Set<string>();
+    pass(400, () => {
+      for (const b of asleep) if (out(b) && !b.route.length) been.add(b.id);
+    });
+    expect(been.size).toBeGreaterThan(0);
+    expect(asleep.some((b) => beings.includes(b))).toBe(true);
+    pass(DAY * 2);
     for (const b of asleep) expect(beings).not.toContain(b);
     // and one that is taken away leaves nobody behind in it
     run.light = 1;
@@ -241,4 +254,22 @@ it('has dogs that go with those they belong to', () => {
         near++;
   });
   expect(near).toBeGreaterThan(10);
+});
+
+it('has rooms at an inn for those who live there and work in the village, and the more the larger it is', () => {
+  village();
+  const small = house(0, 5, { u: INN, w: 4, d: 3.4, n: 1, a: Math.PI }),
+    large = house(0, 5, { u: INN, w: 8, d: 6, n: 3, a: Math.PI }),
+    count = (h: typeof small) => {
+      st.houses.push(h);
+      build();
+      const n = [rentersIn(h), roomsIn(h), residents().filter((b) => homeOf(b)?.h === h && !isChild(b)).length];
+      st.houses.pop();
+      return n;
+    },
+    [a, b] = [count(small), count(large)];
+  expect(a[1]).toBeGreaterThan(0);
+  expect(b[0]).toBeGreaterThan(a[0]!);
+  expect(b[1]).toBeGreaterThan(a[1]!);
+  expect(b[2]).toBeGreaterThanOrEqual(b[0]!);
 });

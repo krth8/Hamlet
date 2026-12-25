@@ -12,10 +12,10 @@ import { run } from '../state';
  */
 export type Work = 'counter' | 'land' | 'helper' | 'school' | 'watch';
 /**
- * Where there are more than one, they take turns: the first until the middle of the day, and the second from then on.
- * Whoever is off does what they like.
+ * Which one of how many somebody is. Two take turns: the first until the middle of the day, and the second from then on.
+ * More than that are there when it is busy, so a large place is open longer than one with nobody to take over.
  */
-export type Turn = 'first' | 'second';
+export type Turn = { n: number; of: number };
 export type Job = readonly [work: Work, use?: number, turn?: Turn];
 type Hours = readonly [from: number, to: number][];
 const COMMON: Hours = [
@@ -32,13 +32,54 @@ const COMMON: Hours = [
     [0, 5.4],
   ],
   LESSONS: Hours = [[8.3, 12.6]],
-  /** bread is made before anybody else is up, and those behind the bar are there for as long as there are guests */
-  OVEN: Hours = [[4.2, 12.4]],
-  BAR: Hours = [[11.4, 23.2]],
-  /** one is there a little before the other goes */
-  TURNS: Record<Turn, Hours> = { first: [[7.4, 12.6]], second: [[12, 17.2]] },
-  OVENS: Record<Turn, Hours> = { first: [[4.2, 9.6]], second: [[9, 14]] },
-  BARS: Record<Turn, Hours> = { first: [[11.4, 17.6]], second: [[17, 23.2]] };
+  /** one alone, two who take turns with one there a little before the other goes, and those who come on top of that */
+  COUNTER = {
+    alone: COMMON,
+    turns: [[[7.4, 12.6]], [[12, 17.2]]] as Hours[],
+    more: [COMMON, [[9.5, 17.8]]] as Hours[],
+  },
+  /** bread is made before anybody else is up */
+  OVEN: typeof COUNTER = {
+    alone: [[4.2, 12.4]],
+    turns: [[[4.2, 9.6]], [[9, 14.6]]],
+    more: [[[5.4, 12]], [[7, 14]]],
+  },
+  /** and the evening is what counts for a pub: with only one there, it opens for that */
+  BAR: typeof COUNTER = {
+    alone: [[15.6, 23.2]],
+    turns: [[[11.4, 17.6]], [[17, 23.2]]],
+    more: [
+      [[16.6, 22.6]],
+      [
+        [11.6, 14.2],
+        [17.2, 21],
+      ],
+      [[17, 23.4]],
+      [[16, 21.6]],
+    ],
+  };
+/** When each of those at a place of trade is there. While the light stands still at day, a pub is open by day too. */
+function shifts(use: number | undefined, { n, of }: Turn = { n: 0, of: 1 }): Hours {
+  const l =
+    use === undefined || (isPub(use) && dayMode() === 'day')
+      ? COUNTER
+      : isPub(use)
+        ? BAR
+        : use === BAKERY
+          ? OVEN
+          : COUNTER;
+  return of < 2 ? l.alone : n < 2 ? l.turns[n]! : l.more[(n - 2) % l.more.length]!;
+}
+/** Whether anybody is there to open the door, with so many who work there */
+export const isOpen = (use: number, of: number) =>
+  of > 0 &&
+  (dayMode() === 'day' ||
+    [...Array(of).keys()].some((n) => shifts(use, { n, of }).some(([a, b]) => sun.hour >= a && sun.hour < b)));
+/** The next hour that somebody comes to open */
+export function opensAt(use: number, of: number): number {
+  const all = [...Array(of).keys()].flatMap((n) => shifts(use, { n, of }).map(([a]) => a)).sort((a, b) => a - b);
+  return Math.round(all.find((a) => a > sun.hour) ?? all[0] ?? 0);
+}
 /** how much earlier or later one can be than another */
 const APART = 0.7,
   /** when the light stands still at day, everybody still has a day of their own, somewhere between these */
@@ -51,23 +92,7 @@ export function hourOf(s: number): number {
   return sun.hour + (dayMode() === 'auto' ? (hash(s, 41) - 0.5) * APART : 0);
 }
 const hoursOf = ([work, use, turn]: Job): Hours =>
-  work === 'school'
-    ? LESSONS
-    : work === 'watch'
-      ? WATCH
-      : work === 'land'
-        ? LAND
-        : use !== undefined && isPub(use)
-          ? turn
-            ? BARS[turn]
-            : BAR
-          : use === BAKERY
-            ? turn
-              ? OVENS[turn]
-              : OVEN
-            : turn
-              ? TURNS[turn]
-              : COMMON;
+  work === 'school' ? LESSONS : work === 'watch' ? WATCH : work === 'land' ? LAND : shifts(use, turn);
 /** Seconds until they are done for now, or zero when they are not at work */
 export function shiftLeft(s: number, ...job: Job): number {
   const h = hourOf(s),
@@ -78,7 +103,7 @@ export function shiftLeft(s: number, ...job: Job): number {
 export function atBreak(s: number, ...job: Job): boolean {
   const h = hourOf(s),
     [a, b] = hoursOf(job);
-  return !!a && h >= a[1] && h < (b ? b[0] : a[1] < 13.5 ? a[1] + 1 : 0);
+  return !!a && h >= a[1] && h < (b ? Math.min(b[0], a[1] + 1.4) : a[1] < 13.5 ? a[1] + 1 : 0);
 }
 /** Before work, for those who are not needed until later */
 export const before = (s: number, ...job: Job) => hourOf(s) < hoursOf(job)[0]![0];
@@ -214,7 +239,10 @@ export function busy(id: number): number {
   return mix(u, v, clamp((h - a) / (b - a), 0, 1));
 }
 /** How many of the seats somewhere are for now: a couple at a slow hour, and none when nobody comes */
-export const seatsNow = (id: number, all: number) => Math.ceil(Math.max(0, all * busy(id) - 0.05));
+export const seatsNow = (id: number, all: number, of = 1) =>
+  !hasPosts(id) || isOpen(id, of) ? Math.ceil(Math.max(0, all * busy(id) - 0.05)) : 0;
+/** The places of core/trades have hours of their own, and nobody behind a counter */
+const hasPosts = (id: number) => id < idOf(0);
 /** When somebody goes to bed. Most when it gets dark, and a few not until the pub empties. */
 export const upLate = (s: number) => dayMode() === 'auto' && sun.hour > 12 && sun.hour < 20.4 + 3 * hash(s, 47) ** 2;
 /** Up, but not yet about */

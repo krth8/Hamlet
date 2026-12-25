@@ -22,8 +22,9 @@ import {
   SMITHY,
   TRADES,
   WEAVER,
+  isPub,
 } from '../core/uses';
-import { gradeOfHouse, roofed, shapeOf, strip, turretSize, type Shape } from './shape';
+import { gradeOfHouse, guestsOf, roofed, shapeOf, strip, turretSize, type Shape } from './shape';
 import { FH, STYLES } from './style';
 
 /** Sides are numbered 0 +z, 1 +x, 2 -z, 3 -x. On a side, u runs to the right as seen from outside. */
@@ -68,7 +69,7 @@ export interface Plan {
   /** which part of a castle it is, see core/uses */
   form: number;
   /** where the things of the trade stand, beside a wall */
-  stall: { s: Side; u: number; wide: boolean } | null;
+  stall: { s: Side; u: number; wide: boolean; tables?: Pt[] } | null;
   /** the end of the ridge with the sails of a mill or the bell of a chapel */
   sail: 1 | -1;
   color: number;
@@ -128,6 +129,23 @@ export function body(h: House, p: Pick<Plan, 'at' | 'w' | 'd'>): House {
 /** From the middle of the house to where its ground ends on a side */
 export const edge = (p: Plan, s: Side) => p.r || (s % 2 ? p.w : p.d) / 2 + (p.beside?.s === s ? p.beside.within : 0);
 /** All that a roof covers, seen from the middle of the house */
+/** Where more tables can stand outside a pub, seen from the bar or the long table: beside it, and further out */
+const ROUND: Record<'wide' | 'small', Pt[]> = {
+  wide: [
+    [2.9, 2.7],
+    [-2.9, 2.7],
+    [0, 4.6],
+    [2.1, 4.7],
+    [-2.1, 4.7],
+  ],
+  small: [
+    [2.2, 1.7],
+    [-2.2, 1.7],
+    [0, 3.4],
+    [2.1, 3.7],
+    [-2.1, 3.7],
+  ],
+};
 export function covered(p: Pick<Plan, 'shape' | 'beside' | 'w' | 'd'>) {
   const b = roofed(p.shape) ? p.beside : null;
   if (!b) return { x: 0, z: 0, w: p.w, d: p.d };
@@ -599,6 +617,18 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
     if (use === PUB) find(3.2, 3.6, true);
     if (!stall && (use === SMITHY || use === JOINER)) find(3, 2.2, true);
     if (!stall) find(2, 2, false);
+    // a large pub has more tables outside, where there is room for them
+    const o = stall as Plan['stall'];
+    if (o && isPub(use)) {
+      const fits = ([x, z]: Pt) =>
+        Math.abs(o.u + x) < length(o.s) / 2 + 2 &&
+        !doors.some((d) => d[0] === o.s && Math.abs(d[1] - o.u - x) < 1.4) &&
+        clear(o.s, o.u + x, 1.7, z + 0.9) &&
+        clear(o.s, o.u + x, 1.7, z - 0.8);
+      o.tables = (o.wide ? ROUND.wide : ROUND.small)
+        .filter(fits)
+        .slice(0, Math.max(0, Math.floor((guestsOf(h, use) - 5) / 5)));
+    }
   }
   const end = (e: 1 | -1) => at(ridge ? (e > 0 ? 2 : 0) : e > 0 ? 1 : 3, 0, 1.2),
     room = (e: 1 | -1) => Math.min(9, ...others.map((o) => outside(o, ...end(e)))),

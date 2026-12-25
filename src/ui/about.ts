@@ -1,6 +1,6 @@
 import { DAIRY, FARM, FOLD, GROVE, HENS, PATCH, idOf, kindOf, type Good } from '../core/catalog';
 import { BASICS, NEED, NEEDED, SERVES, costOf, amuses, type Basic, type Need } from '../core/needs';
-import { BARN, HOME, KEEP } from '../core/uses';
+import { BARN, HOME, INN, KEEP } from '../core/uses';
 import { STOP, STOREHOUSE } from '../core/trades';
 import { crewOf } from '../core/fun';
 import type { House } from '../core/types';
@@ -27,7 +27,9 @@ import {
   wantsOf,
   type Store,
 } from '../life/goods';
-import { busy, hasHours } from '../life/routine';
+import { rentersIn, roomsIn } from '../life/census';
+import { lodgersAt } from '../life/visitors';
+import { busy, hasHours, isOpen, opensAt } from '../life/routine';
 import { season } from '../weather';
 import { HERDS, PARTS } from './builders';
 import { COIN, GOODS, LEAVING, PERSON, WANTS, face } from './goods';
@@ -132,6 +134,24 @@ function trade(s: Store) {
   return part(out ? 'Needs' : 'Uses', rows(into)) + (out ? part('Makes', rows([out])) : '');
 }
 
+/** Those passing through, and those who live there and work in the village */
+function lodging(h: House) {
+  const all = roomsIn(h),
+    now = lodgersAt(h.s);
+  return part(
+    `Rooms · ${all} for travellers, ${rentersIn(h)} to live in`,
+    bar(now ? `${now} staying now` : 'Nobody staying now', PERSON[1], now / Math.max(1, all), false),
+  );
+}
+/** How many come at this time of day, and when it opens if nobody is there */
+function guests(id: number, s?: Store) {
+  const shut = !!s?.jobs && !isOpen(id, s.staff ?? 0),
+    much = shut ? 0 : busy(id);
+  return part(
+    s?.seats ? `Guests · room for ${s.seats}` : 'Guests',
+    bar(shut ? (s.staff ? `Opens at ${opensAt(id, s.staff)}` : 'Closed') : filled(much), PERSON[1], much, false),
+  );
+}
 /** Those who live there, and how they are */
 const settled = (seed: number) => {
   const h = homes.find((o) => o.s === seed),
@@ -139,7 +159,7 @@ const settled = (seed: number) => {
   return h && l && !h.hut && h.adults + h.kids ? { h, l } : null;
 };
 /** What they have, and what they lack */
-function needs(seed: number, home: boolean) {
+function needs(seed: number, id: string | number, home: boolean) {
   const o = settled(seed);
   if (!o || left(seed)) return '';
   const { h, l } = o,
@@ -158,7 +178,9 @@ function needs(seed: number, home: boolean) {
     [least, rest] = [all.sort((a, b) => a.has * a.much - a.much - (b.has * b.much - b.much)), [] as typeof all];
   while (least.length > 3) rest.unshift(least.pop()!);
   return part(
-    home ? 'What they have' : `The family upstairs · ${crowd(h.adults, h.kids)}`,
+    home
+      ? 'What they have'
+      : `${id === INN ? 'Those who live here' : 'The family upstairs'} · ${crowd(h.adults, h.kids)}`,
     least
       .map(({ k, has, much }) => bar(NEEDS_ARE[k], WANTS[k][1], has, (l.met[k] ?? 1) < 0.4 && much > 0.25, much))
       .join('') +
@@ -256,7 +278,8 @@ export function about(seed: number): Told | null {
       // who it is about, when what is wrong was more important
       (wrong && home && theirs.now ? `<section><div class="say">${says(theirs.now)}</div></section>` : '') +
       // how many come at this time of day
-      (hasHours(id) ? part('Guests', bar(filled(busy(id)), PERSON[1], busy(id), false)) : '') +
+      (hasHours(id) ? guests(id, mine) : '') +
+      (h && id === INN ? lodging(h) : '') +
       (mine ? trade(mine) : '') +
       // the fields and animals that belong to it
       part(
@@ -272,6 +295,6 @@ export function about(seed: number): Told | null {
       (cost
         ? `<section><div class="say">${svg(COIN[1], 27)}<span>Costs ${coins(cost)} a day</span></div></section>`
         : '') +
-      (h ? needs(h.s, home) : ''),
+      (h ? needs(h.s, id, home) : ''),
   };
 }

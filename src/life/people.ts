@@ -19,7 +19,7 @@ import { farming, housework, rounds, type Chore, type Land } from './chores';
 import { CLOTH, HEADS, SKIN } from './dress';
 import { shade } from '../world/nature';
 import { PRODUCE, drop, lead, takeOut, tending, type Drive } from './herds';
-import { bedsIn, fields } from './census';
+import { bedsIn, fields, rentersIn } from './census';
 import { called, mourning } from './church';
 import { comeTo } from './sill';
 import { mustTakeIn, wetClothes } from './washing';
@@ -140,9 +140,8 @@ function relieve(b: Being, p: Person) {
 const atWork = (b: Being, p: Person) => p.duty !== undefined && (lends(p.duty, b) || clocked(b));
 /** The fire up there is lit when it is dark */
 const watches = (p: Person) => !ownCrews() && st.fun.find((f) => f.s === p.helps)?.k === LOOKOUT;
-/** Two behind a counter share the day between them, and any more are there for all of it */
-const turnOf = (p: Person): Turn | undefined =>
-  p.hand < 2 && (manned.get(p.works!.h.s) ?? 0) > 1 ? (p.hand ? 'second' : 'first') : undefined;
+/** Which one of those who work there they are: that is what their hours follow from */
+const turnOf = (p: Person): Turn => ({ n: p.hand, of: manned.get(p.works!.h.s) ?? 1 });
 /** What each of them has to do by day, if anything */
 const workOf = (p: Person): Job | null =>
   p.child
@@ -232,6 +231,29 @@ const timeLeft = (b: Being, p: Person) => {
   const w = workOf(p);
   return w ? shiftLeft(b.s, ...w) : 0;
 };
+/** A place for a guest somewhere not far away, as long as it is open and not as full as it is at this hour */
+export function tableAt(from: Spot, pub: boolean, not?: House): { to: Spot; tasks: Task[]; keep(): void } | null {
+  const all = trades.filter((t) => isPub(t.use) === pub && t.h !== not);
+  if (!all.length) return null;
+  const t = r() < 0.08 ? pick(all, r) : closest(all, (o) => o.way, from, 3),
+    room = t.guests.length + t.inside,
+    open = [...Array(room).keys()].filter((k) => (t.taken[k] ?? 0) < clock),
+    outside = open.filter((k) => k < t.guests.length);
+  if (!open.length || room - open.length >= seatsNow(t.use, room, manned.get(t.h.s) ?? 0)) return null;
+  // rather outside, as long as it is warm and light
+  const i = pick(outside.length && r() < (run.winter || run.rain || night() ? 0.2 : 0.7) ? outside : open, r),
+    g = t.guests[i],
+    door = g ? null : doors.find((d) => d.into && d.h === t.h),
+    time = pub ? (evening() ? 80 + r() * 80 : 45 + r() * 50) : 10 + r() * 12;
+  if (!g && !door) return null;
+  return {
+    to: door ?? t.way,
+    tasks: g
+      ? [{ route: [g.at], pace: 0.7, act: g.sit ? 'sit' : 'talk', time, face: g.face }, { route: [[t.way.x, t.way.z]] }]
+      : [inside(door!, time), { route: [[door!.x, door!.z]] }],
+    keep: () => void (t.taken[i] = clock + time + 40),
+  };
+}
 /** Walking there and back, with something to do in between. Every errand is a list of tasks like this. */
 /** When each horse has rested enough to go out again */
 const tired = new WeakMap<Being, number>();
@@ -586,8 +608,10 @@ const visit: Errand = (b, p, from) => {
       long = (time: number) => (stay ? Math.min(time, left + r() * 15) : time),
       // whoever takes over takes the place behind the counter too, once the first has gone
       [x, z] = w.keeper.at,
-      over = turnOf(p) === 'second' && !residents().some((o) => o !== b && Math.hypot(o.x - x, o.z - z) < 0.9),
+      over = p.hand > 0 && !residents().some((o) => o !== b && Math.hypot(o.x - x, o.z - z) < 0.9),
       help = p.hand && !over ? w.hands[p.hand - 1] : null;
+    const door = help?.in && doors.find((d) => d.into && d.h === w.h);
+    if (door) return go(b, p, door, [inside(door, long(70 + r() * 70)), { route: [[door.x, door.z]] }], from, { stay });
     if (help) {
       const [act, kit] = pick(HELP, r);
       return go(
@@ -630,25 +654,9 @@ const visit: Errand = (b, p, from) => {
   /** have a look at what there is, or sit down with a drink when it is a pub */
   call = (pub: boolean): Errand => {
     return (b, p, from) => {
-      const all = trades.filter((t) => isPub(t.use) === pub && t.h !== p.home.h);
-      if (!all.length) return null;
-      const t = r() < 0.08 ? pick(all, r) : closest(all, (o) => o.way, from, 3),
-        i = t.guests.findIndex((_, k) => (t.taken[k] ?? 0) < clock);
-      if (i < 0 || t.taken.filter((o) => o > clock).length >= seatsNow(t.use, t.guests.length)) return null;
-      const g = t.guests[i]!,
-        time = pub ? (evening() ? 80 + r() * 80 : 45 + r() * 50) : 10 + r() * 12,
-        tasks = go(
-          b,
-          p,
-          t.way,
-          [
-            { route: [g.at], pace: 0.7, act: g.sit ? 'sit' : 'talk', time, face: g.face },
-            { route: [[t.way.x, t.way.z]] },
-          ],
-          from,
-          { on: true },
-        );
-      if (tasks) t.taken[i] = clock + time + 40;
+      const t = tableAt(from, pub, p.home.h),
+        tasks = t && go(b, p, t.to, t.tasks, from, { on: true });
+      if (tasks) t.keep();
       return tasks;
     };
   },
@@ -978,7 +986,7 @@ function next(b: Being): Task {
                                   : play
                               : day && p.land.length && wish < 0.6
                                 ? toil
-                                : p.works && !turnOf(p) && wish < 0.12
+                                : p.works && turnOf(p).of < 2 && wish < 0.12
                                   ? tend
                                   : !p.child && r() < busy(PUB) * 0.6
                                     ? call(true)
@@ -1014,16 +1022,25 @@ function next(b: Being): Task {
 }
 
 const grownOn = (l: Land[]) => ({ much: l.length, lands: l.map((o) => o.s!) });
+/** how many of a family there is work for at home */
+const FAMILY = 3;
 /** How many live in a house. The priest has a life of their own, see church.ts, and some have moved out. */
 const living = (h: House) => (plans.get(h.s)!.use === CHAPEL || left(h.s) ? 0 : bedsIn(h)),
   /** whether the next one in a house is a child */
-  young = (q: () => number, i: number, staff: number) => i >= Math.max(1, staff) && q() < (i > 1 ? 0.75 : 0.35);
+  young = (q: () => number, i: number, staff: number, h: House) =>
+    // those who rent a room are grown up, and come after the family
+    i >= Math.max(1, staff) && q() < (i > 1 ? 0.75 : 0.35) && i < bedsIn(h) - rentersIn(h);
 /** Where those without work of their own lend a hand */
 const helping = new Map<string, { place: number; n: number }>(),
   /** and how many there are at each place of trade */
   manned = new Map<number, number>();
 /** Which place everybody works at, and as which of those who do: the first one keeps it */
 const jobs = new Map<string, { at: Post; n: number }>();
+/** For so many guests, when anybody is there to serve them */
+const seatsAt = (s: number) => {
+  const t = trades.find((o) => o.h.s === s);
+  return t && isPub(t.use) && (ownCrews() || manned.get(s)) ? t.guests.length + t.inside : 0;
+};
 const placeAt = (s: number) => st.fun.find((f) => f.s === s);
 /** Everybody gets a place to work: first those who live there, and then whoever lives closest and has nothing to do */
 function hire(farms: Map<House, Land[]>) {
@@ -1040,11 +1057,13 @@ function hire(farms: Map<House, Land[]>) {
     const h = d.h!,
       n = living(h),
       at = trades.find((t) => t.h === h),
-      staff = at ? 1 + at.hands.length : 0;
+      total = at ? 1 + at.hands.length : 0,
+      // the family does what it can, and the rest are from other houses
+      staff = Math.min(FAMILY, total);
     let kids = 0;
     for (let i = 0; i < n; i++) {
       const id = 'p' + h.s + '_' + i;
-      if (young(rng(h.s * 31 + i * 7), i, staff)) kids++;
+      if (young(rng(h.s * 31 + i * 7), i, staff, h)) kids++;
       else if (at && i < staff) jobs.set(id, { at, n: i });
       // the first two look after the land
       else if (i > 1 || !farms.get(h)?.length) idle.push({ id, x: h.x, z: h.z });
@@ -1052,7 +1071,7 @@ function hire(farms: Map<House, Land[]>) {
     // an empty house is still a home, for those who may come
     if (plans.get(h.s)!.use !== CHAPEL && bedsIn(h))
       all.push({ s: h.s, x: h.x, z: h.z, way: d, adults: n - kids, kids });
-    if (at) for (let i = n; i < staff; i++) open.push({ h: at.h, at, n: i });
+    if (at) for (let i = Math.min(n, staff); i < total; i++) open.push({ h: at.h, at, n: i });
   }
   // somebody behind every counter before there are two behind any
   for (const o of open.sort((a, b) => a.n - b.n)) {
@@ -1099,7 +1118,7 @@ function hire(farms: Map<House, Land[]>) {
         much: tradeOf(f)?.much ?? 1 + gradeOf(f) / 2,
         ...(own ? {} : { s: f.s, jobs: crewOf(f), staff: crews.get(f.s) ?? 0 }),
       })),
-      ...st.houses.map((h) => ({ id: plans.get(h.s)?.use ?? 0, x: h.x, z: h.z, much: 1 })),
+      ...st.houses.map((h) => ({ id: plans.get(h.s)?.use ?? 0, x: h.x, z: h.z, much: 1, seats: seatsAt(h.s) })),
     ],
     own ? 0 : idle.length,
   );
@@ -1244,6 +1263,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
       keeper: t.keeper.at,
       much: 1 + t.hands.length / 2,
       jobs: 1 + t.hands.length,
+      seats: isPub(t.use) ? t.guests.length + t.inside : 0,
     })),
     ...[...farms].flatMap(([h, l]): Store[] => {
       const way = door(h);
@@ -1269,12 +1289,12 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
       n = living(h),
       place = trades.find((t) => t.h === h) ?? null,
       // a large one has more hands than one
-      staff = place ? 1 + place.hands.length : 0;
+      staff = place ? Math.min(FAMILY, 1 + place.hands.length) : 0;
     for (let i = 0; i < n && many < MOST; i++) {
       many++;
       const id = 'p' + h.s + '_' + i,
         q = rng(h.s * 31 + i * 7),
-        child = young(q, i, staff),
+        child = young(q, i, staff, h),
         job = jobs.get(id),
         trade = i < staff ? place!.use : undefined,
         self: Look = child

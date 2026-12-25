@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clock, turnDay, stepDay, unpackDay } from '../src/clock';
 import { BAKERY, PUB, SHOP, SMITHY } from '../src/core/uses';
-import { st } from '../src/core/village';
-import { buildParts } from '../src/generators/build';
+import { startLand } from '../src/core/scenes';
+import type { House } from '../src/core/types';
+import { clearVillage, st } from '../src/core/village';
+import { buildParts, plans } from '../src/generators/build';
+import { guestsOf, staffOf } from '../src/generators/shape';
+import { posts } from '../src/generators/trade';
 import { unpackGoods } from '../src/life/goods';
 import { settle, stepLife } from '../src/life/life';
 import { homeOf, isChild, residents } from '../src/life/people';
 import { idOf } from '../src/core/catalog';
 import { LIBRARY, MARKET } from '../src/core/trades';
-import { atBreak, before, busy, early, hourOf, seatsNow, shiftLeft } from '../src/life/routine';
+import { atBreak, before, busy, early, hourOf, isOpen, opensAt, seatsNow, shiftLeft } from '../src/life/routine';
 import { lends } from '../src/life/trades';
 import { run } from '../src/state';
 import { turnSky, turnYear } from '../src/weather';
@@ -86,7 +90,20 @@ describe('how busy it is', () => {
     expect(share(PUB, 22.5)).toBeLessThan(share(PUB, 21));
     expect(share(PUB, 3)).toBe(0);
     at(12.5);
-    expect(seatsNow(PUB, 6)).toBe(3);
+    expect(seatsNow(PUB, 6, 2)).toBe(3);
+    expect(seatsNow(PUB, 20, 5)).toBe(7);
+    // one alone does not open until the afternoon, and nobody at all never does
+    expect(seatsNow(PUB, 6, 1)).toBe(0);
+    expect(opensAt(PUB, 1)).toBe(16);
+    expect([10, 12, 15, 19, 23, 3].map((h) => (at(h), [0, 1, 2, 6].map((n) => +isOpen(PUB, n)).join('')))).toEqual([
+      '0000',
+      '0011',
+      '0011',
+      '0111',
+      '0111',
+      '0000',
+    ]);
+    at(12.5);
     at(3);
     expect(seatsNow(PUB, 6)).toBe(0);
   });
@@ -97,6 +114,40 @@ describe('how busy it is', () => {
     expect(share(SMITHY, 3)).toBe(1);
     // midnight is the same from both sides
     expect(share(PUB, 23.999)).toBeCloseTo(share(PUB, 0), 2);
+  });
+});
+
+describe('a pub', () => {
+  const pub = (w: number, d: number, n: number) =>
+    ({ x: 0, z: 0, w, d, n, a: 0, s: 7, c: 0, k: 0, y: 0, u: PUB }) as House;
+  it('has more guests and more at work the larger it is, and most of them when it is full', () => {
+    const sizes = [pub(3.6, 3, 1), pub(5, 4, 2), pub(7, 5, 2), pub(9, 6, 3), pub(12, 8, 3)],
+      staff = sizes.map((h) => staffOf(h, PUB)),
+      room = sizes.map((h) => guestsOf(h, PUB));
+    expect(staff).toEqual([1, 2, 3, 5, 6]);
+    expect(room[0]).toBe(4);
+    expect(room[4]).toBe(20);
+    expect([...room].sort((a, b) => a - b)).toEqual(room);
+    const there = (hour: number) => (
+      at(hour),
+      [0, 1, 2, 3, 4, 5].filter((n) => shiftLeft(7, 'counter', PUB, { n, of: 6 })).length
+    );
+    expect(there(19)).toBeGreaterThan(there(15));
+    expect(there(15)).toBeGreaterThan(0);
+  });
+  it('has a place for each of them, outside and in', () => {
+    clearVillage();
+    startLand(false);
+    st.houses = [pub(12, 8, 3)];
+    buildParts();
+    const h = st.houses[0]!,
+      o = posts(h, plans.get(h.s)!)!;
+    expect(o.guests.length + o.inside).toBe(20);
+    expect(o.guests.length).toBeGreaterThan(8);
+    expect(o.hands).toHaveLength(5);
+    for (const [i, a] of o.guests.entries())
+      for (const b of o.guests.slice(i + 1))
+        expect(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1])).toBeGreaterThan(0.5);
   });
 });
 
@@ -114,7 +165,7 @@ describe('two behind a counter', () => {
           h += 0.1
         ) {
           at(h);
-          const n = +!!shiftLeft(s, 'counter', use, 'first') + +!!shiftLeft(s, 'counter', use, 'second');
+          const n = +!!shiftLeft(s, 'counter', use, { n: 0, of: 2 }) + +!!shiftLeft(s, 'counter', use, { n: 1, of: 2 });
           if (n > 1) both++;
           else if (n) one++;
           else none++;
@@ -124,8 +175,8 @@ describe('two behind a counter', () => {
         expect(one).toBeGreaterThan(both * 5);
       }
     at(9);
-    expect(before(1, 'counter', SHOP, 'second')).toBe(true);
-    expect(before(1, 'counter', SHOP, 'first')).toBe(false);
+    expect(before(1, 'counter', SHOP, { n: 1, of: 2 })).toBe(true);
+    expect(before(1, 'counter', SHOP, { n: 0, of: 2 })).toBe(false);
   });
 });
 

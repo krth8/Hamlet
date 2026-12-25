@@ -20,13 +20,16 @@ export function bedsIn(h: House): number {
   // hands on a farm sleep in the loft
   if (p.kind === 'barn') return Math.min(3, fields.get(h.s) ?? 0);
   if (p.use === CHAPEL) return 1;
-  return clamp(Math.round((h.n * (h.r ? 8 : h.w * h.d)) / 16), 1, 4 + p.grade);
+  return clamp(Math.round((h.n * (h.r ? 8 : h.w * h.d)) / 16), 1, 4 + p.grade) + rentersIn(h);
 }
-/** Rooms for travellers */
-export function roomsIn(h: House): number {
+const rooms = (h: House) => {
   const p = plans.get(h.s);
-  return p?.use === INN ? Math.min(9, 2 + Math.round((p.w * p.d * p.n) / 9)) : 0;
-}
+  return p?.use === INN ? Math.min(16, 2 + Math.round((p.w * p.d * p.n) / 9)) : 0;
+};
+/** Those who live at an inn for good, one in each of some of its rooms, and go to work from there */
+export const rentersIn = (h: House) => Math.floor(rooms(h) * 0.35);
+/** Rooms for travellers: all the others */
+export const roomsIn = (h: House) => rooms(h) - rentersIn(h);
 export interface Census {
   /** for those who live here, and for those who do not */
   beds: number;

@@ -90,7 +90,10 @@ Those who are seen with a basket or a cart only show what is written there. `tes
 - [x] A rhythm to the day (`src/life/routine.ts`): work, a break, shopping on the way home and an evening out. Two behind
       a counter take turns, those without work of their own lend a hand nearby, and each place has its busy hours
 - [x] In life: a pool of those without work that every new place draws its people from, and more homes when it is empty
+- [x] Pubs, shops and inns have staff, guests and opening hours by how large they are, and a large one uses more
+- [x] Inns have rooms to live in and rooms for travellers, who stay for a day or two and use the village
 - [ ] Choose which places get people first, when there are too few
+- [ ] New families come walking along the road with what they own, rather than being in the house when it is finished
 - [x] Getting about as a need of its own: it counts more the further beyond 100 m people have to walk, and stops with a
       horse and coach are what helps
 - [x] A village built as its panel advises, run for four hours at a time (cosy, life, all seasons, and a player who only

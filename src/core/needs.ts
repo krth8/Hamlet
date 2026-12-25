@@ -45,6 +45,9 @@ export const SERVES: Partial<Record<Need, Record<number, number>>> = {
 /** How far people go for these, and how many sorts of amusement are plenty */
 export const NEAR = 95,
   SORTS = 3;
+/** How many there is company for in a pub, for each of its seats, and what is drunk there in a day by whoever has one */
+export const EACH = 8,
+  DRUNK = 0.5;
 export const amuses = (id: number) => kindOf(id)?.branch === 'fun' || id === idOf(T.MARKET) || id === PUB || id === INN;
 
 /** What is used up in a day where nothing is made of it and nobody takes it home */

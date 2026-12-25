@@ -1,6 +1,6 @@
 import { clamp, rng } from '../core/math';
 import type { House } from '../core/types';
-import { BAKERY, BARN, CHAPEL, FISHER, FLORIST, INN, JOINER, POTTER, SHOP, SMITHY, WEAVER } from '../core/uses';
+import { BAKERY, BARN, CHAPEL, FISHER, FLORIST, INN, JOINER, POTTER, SHOP, SMITHY, WEAVER, isPub } from '../core/uses';
 
 /** How a house is put together, apart from what it is made of. The first six are for homes, in the order of House.f. */
 export const SHAPES = ['plain', 'catslide', 'stepped', 'turret', 'gambrel', 'arcade'] as const;
@@ -73,11 +73,19 @@ export const roomy = (s?: Shape) => s === 'arcade' || s === 'forge';
 /** The roof covers that as well */
 export const roofed = (s?: Shape) => roomy(s) || s === 'loft' || s === 'gallery';
 
-/** How large the business is, from the floor there is for it: 0, 1 or 2. As many more work there. */
-export const gradeOfHouse = (h: House) => {
-  const floor = (h.r ? 8 : h.w * h.d) * Math.min(3, h.n);
-  return floor > 62 ? 2 : floor > 34 ? 1 : 0;
-};
+const floorOf = (h: House) => (h.r ? 8 : h.w * h.d) * Math.min(3, h.n),
+  /** each of these is as much floor as calls for one more to work there */
+  MORE = [34, 62, 95, 135, 190];
+/** How large the business is, from the floor there is for it: 0, 1 or 2 */
+export const gradeOfHouse = (h: House) => Math.min(2, MORE.filter((o) => floorOf(h) > o).length);
+/** How many there is work for: more in a pub than behind a counter, and fewest where things are made by hand */
+export const staffOf = (h: House, use: number) =>
+  1 + Math.min(isPub(use) ? 5 : use === SHOP || use === BAKERY ? 3 : 2, MORE.filter((o) => floorOf(h) > o).length);
+/** How many guests there is room for at once, inside and out */
+export const guestsOf = (h: House, use: number) =>
+  isPub(use)
+    ? Math.round(clamp(4 + (floorOf(h) - 20) / 7, 4, 20))
+    : Math.round(clamp(floorOf(h) / (use === SHOP || use === BAKERY ? 14 : 30), 2, 8));
 
 /** Roofs that go well with each trade, in every building style. For homes it is left to chance. */
 const ROOF: Partial<Record<number, [tale: number, stone: number, norse: number]>> = {

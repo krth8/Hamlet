@@ -3,6 +3,8 @@ import {
   BASICS,
   CHEAP,
   DEAR,
+  DRUNK,
+  EACH,
   NEAR,
   NEED,
   NEEDED,
@@ -73,6 +75,8 @@ export interface Store {
   /** how many are needed there, and how many there are */
   jobs?: number;
   staff?: number;
+  /** guests who are served there */
+  seats?: number;
 }
 /** Those who live in one house, or in the hut where they work */
 export interface Home {
@@ -134,6 +138,8 @@ interface Service {
   s?: number;
   jobs?: number;
   staff?: number;
+  /** for a pub: how many guests there is room for */
+  seats?: number;
 }
 let services: Service[] = [],
   clock = 0,
@@ -333,6 +339,8 @@ function make() {
       uses = o.uses ?? [];
     for (const g of wants(s)) dry.set(key(s, g), has(s, g) < 0.2 ? (dry.get(key(s, g)) ?? 0) + 1 : 0);
     if (!o.good) {
+      // those who sit down drink something, the more of them there is room for
+      if (s.seats && s.staff && all > 0) for (const g of BASICS.drink.of) add(s, g, -(s.seats * DRUNK) / 2 / DAY);
       const n = (((UPKEEP[s.use] ?? 0) * (s.much ?? 1)) / DAY) * +(all > 0);
       if (n) for (const g of uses) add(s, g, -n);
       continue;
@@ -497,7 +505,15 @@ function provide(n: number) {
   for (const h of homes) {
     const l = lives.get(h.s)!,
       near = within(h);
-    l.met.fun = Math.min(1, new Set(near.filter((o) => amuses(o.id)).map((o) => o.id)).size / SORTS);
+    const sorts = new Map<number, number>();
+    // a pub is only company for as many as there is room for
+    for (const o of near)
+      if (amuses(o.id))
+        sorts.set(
+          o.id,
+          Math.min(1, (sorts.get(o.id) ?? 0) + (o.seats === undefined ? 1 : (o.seats * EACH) / Math.max(1, n))),
+        );
+    l.met.fun = Math.min(1, [...sorts.values()].reduce((sum, k) => sum + k, 0) / SORTS);
     for (const [need, by] of Object.entries(SERVES) as [Need, Record<number, number>][]) {
       const all = near.reduce((sum, o) => {
         const does = by[o.id];

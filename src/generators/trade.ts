@@ -20,9 +20,10 @@ import { bells } from './fittings';
 import { P, RX, RY, RZ, T, any, faces, ground, mul, now, spot, type Face } from './kit';
 import { GLAZES, STRIPES, glazed, reel } from './looks';
 import { BIG, bracket, pretzel } from './marks';
+import { guestsOf, staffOf } from './shape';
 import { body, offSide, world, type Plan } from './plan';
 import { FH } from './style';
-import { chapel, florist, joiner, loaves, potter, taproom, weaver, workshop } from './workshops';
+import { chapel, florist, joiner, loaves, mug, potter, stool, taproom, weaver, workshop } from './workshops';
 
 export const PALE = '#f3e8cf',
   WOOD = '#94785c',
@@ -38,8 +39,12 @@ export interface Posts {
   /** where one comes to first */
   front: Pt;
   /** where others stand who work there, in a large house */
-  hands: { at: Pt; face: Pt }[];
+  hands: { at: Pt; face: Pt; in?: boolean }[];
+  /** how many more guests there is room for indoors */
+  inside: number;
 }
+/** how far from the middle of a table its stools stand */
+const AROUND = 0.66;
 export function posts(h: House, p: Plan): Posts | null {
   if (!p.stall) return null;
   const { s, u } = p.stall,
@@ -52,31 +57,50 @@ export function posts(h: House, p: Plan): Posts | null {
       [1.75, 1.95],
       [-1.75, 1.95],
     ]
-      .slice(0, p.grade)
-      .map(([x, z]) => ({ at: at(x!, z!), face: at(x! * 0.6, 0.4) }));
+      .slice(0, staffOf(h, p.use) - 1)
+      .map(([x, z]): Posts['hands'][number] => ({ at: at(x!, z!), face: at(x! * 0.6, 0.4) })),
+    room = guestsOf(h, p.use),
+    // around each of the other tables
+    round = (p.stall.tables ?? []).flatMap(([x, z]) =>
+      [0, 1, 2, 3].map((k) => {
+        const a = k * 1.571 + 0.785;
+        return { at: at(x + Math.sin(a) * AROUND, z + Math.cos(a) * AROUND), face: at(x, z), sit: true };
+      }),
+    ),
+    /** as many as there is room for, the rest of them indoors */
+    seated = (l: Posts['guests']) => {
+      const guests = [...l, ...round].slice(0, room);
+      return { guests, inside: room - guests.length };
+    };
+  // there is only so much to do outside
+  while (hands.length < staffOf(h, p.use) - 1) hands.push({ ...hands[0]!, in: true });
   if (isPub(p.use) && p.stall.wide)
     return {
       keeper: { at: at(0, 0.5), face: at(0, 2) },
-      guests: [
-        [-0.45, 1.5, -0.45, 0.5],
-        [-1.6, 2.8, -1, 2.8],
-        [0.45, 1.5, 0.45, 0.5],
-        [1.6, 2.8, 1, 2.8],
-        [-0.42, 2.8, -1, 2.8],
-        [0.42, 2.8, 1, 2.8],
-      ].map(([x, z, a, b]) => ({ at: at(x!, z!), face: at(a!, b!), sit: true })),
+      ...seated(
+        [
+          [-0.45, 1.5, -0.45, 0.5],
+          [-1.6, 2.8, -1, 2.8],
+          [0.45, 1.5, 0.45, 0.5],
+          [1.6, 2.8, 1, 2.8],
+          [-0.42, 2.8, -1, 2.8],
+          [0.42, 2.8, 1, 2.8],
+        ].map(([x, z, a, b]) => ({ at: at(x!, z!), face: at(a!, b!), sit: true })),
+      ),
       front: at(0, way(2.1)),
       hands,
     };
   if (isPub(p.use))
     return {
       keeper: { at: at(-0.95, 1.2), face: at(0, 1.2) },
-      guests: [
-        [-0.34, 0.72, 1.2],
-        [0.34, 1.72, 1.2],
-        [0.34, 0.72, 1.2],
-        [-0.34, 1.72, 1.2],
-      ].map(([x, z, f]) => ({ at: at(x!, z!), face: at(x!, f!), sit: true })),
+      ...seated(
+        [
+          [-0.34, 0.72, 1.2],
+          [0.34, 1.72, 1.2],
+          [0.34, 0.72, 1.2],
+          [-0.34, 1.72, 1.2],
+        ].map(([x, z, f]) => ({ at: at(x!, z!), face: at(x!, f!), sit: true })),
+      ),
       front: at(0, way(2.3)),
       hands,
     };
@@ -92,7 +116,7 @@ export function posts(h: House, p: Plan): Posts | null {
         ];
   return {
     keeper: { at: at(0, 0.5), face: at(0, 2) },
-    guests: stands.map(([x, z]) => ({ at: at(x, z), face: at(x * 0.5, 0.5), sit: false })),
+    ...seated(stands.map(([x, z]) => ({ at: at(x, z), face: at(x * 0.5, 0.5), sit: false }))),
     front: at(0, way(2.3)),
     hands,
   };
@@ -105,6 +129,21 @@ const CLOTHS: Record<number, string> = {
   [POTTER]: '#4f9a93',
 };
 
+/** Out in front of a large pub: a table with four stools, and something on it */
+function roundTable(g: Matrix4, [x, z]: Pt) {
+  const y = ground(g, x, z);
+  P(g, 'trunk', x, y + 0.24, z, 0.16, 0.5, 0.16, DARK);
+  P(g, 'cyl', x, y + 0.52, z, 0.9, 0.08, 0.9, WOOD);
+  if (now.lod) return;
+  for (let k = 0; k < 4; k++) {
+    const a = k * 1.571 + 0.785,
+      [u, v] = [x + Math.sin(a) * AROUND, z + Math.cos(a) * AROUND];
+    stool(g, u, ground(g, u, v), v);
+    if (k % 3) mug(g, x + Math.sin(a) * 0.27, y + 0.56, z + Math.cos(a) * 0.27);
+  }
+  P(g, 'cyl', x, y + 0.58, z, 0.26, 0.03, 0.26, PALE);
+  P(g, 'bud', x, y + 0.63, z, 0.18, 0.11, 0.14, '#d9a05a');
+}
 /** A sign on a bracket, with a picture of what is made here on both sides */
 function sign(m: Matrix4, u: number, use: number) {
   P(m, 'box', u, 2.04, 0.45, 0.07, 0.07, 0.95, now.style.wood);
@@ -234,6 +273,7 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
   const face = low[p.stall.s]!,
     g = mul(face.m, T(p.stall.u, 0, 0)),
     y = (x: number, z: number) => ground(g, x, z);
+  for (const t of p.stall.tables ?? []) roundTable(g, t);
   if (isPub(p.use) && p.stall.wide) return taproom(g, p.color);
   if (p.use === JOINER) return joiner(g, p.stall.wide && p.shape !== 'forge');
   if (isPub(p.use)) {

@@ -44,6 +44,9 @@ What is next is in `TODO.md`: keep it up to date.
   its curve there. `src/life/people.ts` says what they do then.
 - In cosy those who work at a place come with it and live there. In life they are residents without work who walk there
   and are seen as the crew while they are at it (`src/life/crews.ts`): whatever a crew does asks `leftAt` first.
+- How many work and sit in a pub, shop or inn follows from its size (`staffOf`, `guestsOf` in `src/generators/shape.ts`),
+  and so do its opening hours (`isOpen` in `routine.ts`). Who looks for a seat asks `tableAt` in `people.ts`.
+- An inn has rooms to live in (`rentersIn`, beds like any other) and rooms for travellers (`roomsIn`), who only visit.
 - In a `cosy` village nothing goes wrong and nothing warns. Whatever has consequences asks for `realm.mode === 'life'`.
 - Villages are plain data in `st` (`src/core/village.ts`). A seed `s` is what identifies a thing.
 - `src/core/catalog.ts` is the one list of all buildings: which shelf each is on, and what it makes out of what. Raw

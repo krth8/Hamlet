@@ -1,7 +1,7 @@
 import { doorsOf } from '../core/fun';
 import { outside } from '../core/terrain';
 import { rng } from '../core/math';
-import { INN, KEEP, PUB } from '../core/uses';
+import { KEEP } from '../core/uses';
 import { plans } from '../generators/build';
 import { seats, type Seat } from '../generators/inside';
 import { hasRooms } from '../generators/rooms';
@@ -98,8 +98,8 @@ export function stepIndoors(all: Being[], dt: number) {
     }
   // never quite empty
   const people = seats.filter((s) => !s.beast).length,
-    // in a castle or a tavern there is always someone. In a home it is those who live there, and they may well be out.
-    want = Math.min(Math.ceil(people * 0.6), p && [PUB, INN, KEEP].includes(p.use) ? 4 : 0),
+    // in a castle there is always someone. Elsewhere it is those who live there or came in, and they may well be out.
+    want = Math.min(Math.ceil(people * 0.6), p && p.use === KEEP ? 4 : 0),
     q = rng(s + indoors.length * 7),
     pick = (l: string[]) => l[Math.floor(q() * l.length)]!;
   const add = (o: Parameters<typeof enter>[0]) => {

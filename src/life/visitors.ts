@@ -7,10 +7,12 @@ import { pick } from '../core/math';
 import { outside } from '../core/terrain';
 import type { Pt } from '../core/types';
 import { clear, doors, fenced, housesBy, route, spot, toWall, wet, type Spot } from '../world/roads';
+import { DAY } from '../clock';
 import { run, touch } from '../state';
 import { being, give, out, type Being, type Kit, type Look, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
-import { guests, leave, stillThere, venues, type Venue } from './leisure';
+import { guests, leave, outing, stillThere, venues, type Venue } from './leisure';
+import { tableAt } from './people';
 import { CAST, lasts, newShow } from './shows';
 
 /** People from elsewhere who come to a place, stay for a while and leave again. They live nowhere in the village. */
@@ -20,6 +22,11 @@ interface Trip {
   homeward: boolean;
   /** where they have a bed, and where its door was */
   inn?: { s: number; into: Pt };
+  /** until when they stay, and whether they have taken a seat somewhere */
+  until?: number;
+  seated?: 'venue' | 'table' | false;
+  /** the way on from the inn, when they are done here */
+  on?: Task[];
 }
 const trips = new Map<string, Trip>();
 let here: Being[] = [],
@@ -56,11 +63,74 @@ function next(b: Being): Task {
   const t = trips.get(b.id),
     task = t?.todo.shift();
   if (task) return task;
+  if (t?.inn && !t.homeward && t.on) {
+    t.todo = stay(b, t);
+    return t.todo.shift()!;
+  }
   // out of sight again, where they came from
   leave(b);
   trips.delete(b.id);
   b.leaving = true;
   return { time: 9 };
+}
+/** What one can go on with for as long as one likes */
+const LINGER = new Set(['sit', 'talk', 'stand', 'lounge', 'read', 'fish', 'rest']);
+/** Whether those from elsewhere are better off in their room */
+const resting = () => run.light === 2 || run.rain;
+/**
+ * What somebody who stays at an inn does next: they came to see the village, so they do what there is to do here, sleep at
+ * the inn, and go on when they have been here for a day or two.
+ */
+function stay(b: Being, t: Trip): Task[] {
+  const d = doors.find((o) => o.into && o.h?.s === t.inn!.s);
+  if (t.seated) leave(b);
+  t.seated = false;
+  if (!d) return [{ time: 0.5 }];
+  const { into } = t.inn!,
+    home = Math.hypot(b.x - into[0], b.z - into[1]) < 0.8,
+    from = home ? d : spot(b.x, b.z, 26),
+    out: Task[] = home ? [{ from: into, inside: false, route: [[d.x, d.z]], pace: 0.8, time: 0.5 }] : [],
+    bed = (time: number): Task[] => {
+      const back = home ? [] : way(from, d);
+      return [{ route: back ? (home ? [] : [...back, into]) : [], inside: true, time, hold: resting }];
+    };
+  if (resting()) return bed(5 + r() * 25);
+  if (run.time > t.until!) {
+    const back = home ? null : way(from, d),
+      on = t.on!;
+    delete t.on;
+    // for what they left in the room, and away
+    return [
+      ...(back ? [{ route: [...back, into], inside: true, time: 6 + r() * 8 }] : []),
+      { from: into, route: [[d.x, d.z] as Pt], pace: 0.8, time: 1 + r() * 3, act: 'stand' },
+      ...on,
+    ];
+  }
+  // a rest now and then
+  if (!home && r() < 0.18) return bed(20 + r() * 40);
+  const k = r();
+  const fun = k < 0.4 ? null : outing(b, false, from),
+    o =
+      fun ??
+      tableAt(from, run.light === 1 || k < 0.2) ??
+      outing(b, false, from) ??
+      tableAt(from, true) ??
+      tableAt(from, false),
+    there = o && way(from, o.to);
+  if (!o || !there) {
+    // nothing much to do: a turn among the houses, to see how people live here
+    const near = doors.filter((q) => q !== d && Math.hypot(q.x - from.x, q.z - from.z) < 45),
+      q = near.length ? pick(near, r) : null,
+      on = q && way(from, q);
+    if (q?.h && on && on.length > 1 && r() < 0.8)
+      return [...out, { route: on.slice(0, -1), pace: 0.8, act: 'stand', time: 6 + r() * 10, face: [q.h.x, q.h.z] }];
+  }
+  if (!o || !there) return home ? bed(15 + r() * 25) : [{ act: 'stand', time: 4 + r() * 6 }, ...bed(20 + r() * 30)];
+  // they are in no hurry
+  for (const q of o.tasks) if (LINGER.has(q.act ?? 'stand') && q.time! > 5) q.time = Math.min(100, q.time! * 2.2);
+  o.keep();
+  t.seated = stillThere(b) ? 'venue' : 'table';
+  return [...out, { route: there, pace: 0.95 + r() * 0.15 }, ...o.tasks];
 }
 export const way = (a: Spot, b: Spot): Pt[] | null => route(a, b);
 /** Somewhere at a distance from which one can walk there */
@@ -166,6 +236,8 @@ const stillOpen = (t: Trip) =>
   );
 /** Travellers who want a bed for the night, or somewhere to be while it rains. They go on when it is day and dry again. */
 export const lodgers = () => here.filter((b) => trips.get(b.id)?.inn);
+/** How many rooms at an inn are taken by them */
+export const lodgersAt = (house: number) => here.filter((b) => trips.get(b.id)?.inn?.s === house).length;
 function lodge(): Being[] {
   const late = run.light !== 0 || run.rain;
   if (!late && r() < 0.6) return [];
@@ -180,6 +252,7 @@ function lodge(): Being[] {
     away = on && way(to.d, on);
   if (!there || !away) return [];
   const out: Being[] = [],
+    days = r() < 0.6 ? 0.6 + r() * 0.3 : 1.5 + r() * 0.4,
     pack = pick(PACKS, r),
     into = to.d.into!,
     n = Math.min(to.free, most() - here.length, 1 + Math.floor(r() * 3));
@@ -202,12 +275,13 @@ function lodge(): Being[] {
       from: on!,
       homeward: false,
       inn: { s: to.d.h!.s, into },
+      // a day or two, and those who travel together go on together
+      until: run.time + DAY * days,
+      on: [{ route: away, pace, kit }],
       todo: [
         { route: [...there, into], pace, kit },
-        // breakfast first, and then one after the other
-        { inside: true, time: (late ? 12 : 30) + r() * 25 + i * 2, hold: () => run.light !== 0 || run.rain },
-        { from: into, route: [[to.d.x, to.d.z]], pace: 0.8, time: 1 + r() * 3, act: 'stand' },
-        { route: away, pace, kit },
+        // first a rest, and then one after the other to see what there is
+        { inside: true, time: 8 + r() * 15 + i * 2, hold: resting },
       ],
     });
     give(b, { inside: true, time: 0.1 + i * 1.1 + r() * 0.5 });
@@ -226,7 +300,8 @@ export function visitors(): Being[] {
     const t = trips.get(b.id)!,
       walled = housesBy(b.x, b.z).some((h) => toWall(h, b.x, b.z) < 0);
     if (t.homeward) continue;
-    if (t.inn ? stillOpen(t) && !wet(b.x, b.z) : stillThere(b) && !walled) continue;
+    if (t.inn ? stillOpen(t) && !wet(b.x, b.z) && (t.seated !== 'venue' || stillThere(b)) : stillThere(b) && !walled)
+      continue;
     t.homeward = true;
     const back = b.pose || walled || wet(b.x, b.z) ? null : way(spot(b.x, b.z), spot(t.from.x, t.from.z));
     t.todo = [];
