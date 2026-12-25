@@ -1,13 +1,18 @@
-import { DAIRY, FARM, FOLD, GROVE, HENS, PATCH, idOf, type Good } from '../core/catalog';
+import { DAIRY, FARM, FOLD, GROVE, HENS, PATCH, idOf, kindOf, type Good } from '../core/catalog';
 import { BASICS, NEED, NEEDED, SERVES, costOf, amuses, type Basic, type Need } from '../core/needs';
 import { BARN, HOME, KEEP } from '../core/uses';
 import { STOP, STOREHOUSE } from '../core/trades';
 import { crewOf } from '../core/fun';
+import type { House } from '../core/types';
+import { FIELD } from '../core/yards';
 import { st } from '../core/village';
 import { plans } from '../generators/build';
+import { styleOf } from '../generators/plan';
+import { STYLES } from '../generators/style';
 import {
   has,
   homes,
+  leaves,
   left,
   lifeOf,
   makes,
@@ -17,28 +22,27 @@ import {
   stateOf,
   storesAt,
   wants,
+  wantsOf,
   type Store,
 } from '../life/goods';
-import { HERDS } from './builders';
-import { ARROW, CHILD, COIN, GOODS, PERSON, WANTS, face } from './goods';
-import { KINDS, NEEDS, SIGNS, svg, type Item } from './icons';
+import { season } from '../weather';
+import { HERDS, PARTS } from './builders';
+import { COIN, GOODS, LEAVING, PERSON, WANTS, face } from './goods';
+import { KINDS, SIGNS, svg, type Item } from './icons';
+import { DOES, NEEDS_ARE, coins, crowd, enough, listed } from './words';
 
-/** What a building is, what goes in and comes out of it, and how those who live there are, on a small sheet beside it */
-export const named = (name: string) => `role="img" aria-label="${name}" title="${name}"`;
+/** What a building is, how it goes, what goes in and comes out of it, and how those who live there are */
+export const named = (name: string) => `aria-label="${name}" title="${name}"`;
 export const percent = (n: number) => Math.round(Math.max(0, Math.min(1, n)) * 100);
-/** One thing with a bar for how much there is of it, or a red sign for what is missing */
-export function tile([name, icon]: Item, share?: number, wrong = false, size = 30, much = 1) {
-  const full = share === undefined ? '' : percent(share);
-  return (
-    `<span class="tile${wrong ? ' wrong' : ''}" ${named(name + (full === '' ? '' : `, ${full} %`) + (wrong ? ', missing' : ''))}>` +
-    svg(icon, size) +
-    (full === '' ? '' : `<i style="--n:${full}%;--much:${much.toFixed(2)}"></i>`) +
-    (wrong ? svg(NEEDS.no[1], 15, 'class="no"') : '') +
-    '</span>'
-  );
-}
-export const count = ([name, icon]: Item, n: number | string) =>
-  `<span class="count" ${named(`${name}: ${n}`)}>${svg(icon, 24)}<b>${n}</b></span>`;
+/** A picture, what it is, and a bar for how much there is of it */
+export const bar = (name: string, icon: string, share: number, low = share < 0.45, much = 1) =>
+  `<div class="need">${svg(icon, 27)}<span>${name}</span><i class="${low ? 'low' : ''}" role="img" aria-label="${percent(share)} %" ` +
+  `style="--n:${percent(share)}%;--much:${much.toFixed(2)}"></i></div>`;
+export const chip = ([name, icon]: Item, none = false) =>
+  `<span class="chip${none ? ' none' : ''}">${svg(icon, 22)}${name}</span>`;
+const part = (title: string, html: string) => (html ? `<section><h3>${title}</h3>${html}</section>` : ''),
+  chips = (html: string) => (html ? `<div class="chips">${html}</div>` : ''),
+  strong = (names: string[]) => listed(names.map((s) => `<b>${s.toLowerCase()}</b>`));
 
 const OF_LAND: Record<number, Item> = {
   [FARM]: KINDS.farm![4]!,
@@ -49,40 +53,85 @@ const OF_LAND: Record<number, Item> = {
   [HENS]: HERDS[3]!,
 };
 export const signOf = (use: number): Item => SIGNS[use] ?? OF_LAND[use] ?? SIGNS[HOME]!;
+export const useOf = (h: House) => {
+  const plan = plans.get(h.s);
+  return h.u ?? (plan?.kind === 'barn' ? BARN : plan?.use || HOME);
+};
+export const inCastle = (h: House) => !!h.r || h.u === KEEP;
 
+/** What is said about it: `now` is how it goes, `wrong` if that is not as it should be, and `more` is all the rest */
+export interface Told {
+  name: string;
+  icon: string;
+  does: string;
+  now: string;
+  wrong: boolean;
+  more: string;
+}
+type Line = [icon: string, text: string];
+
+/** The one thing that keeps it from working */
+function trouble(s: Store): Line | null {
+  const { lacks, hands, road } = stateOf(s),
+    into = wants(s),
+    names = lacks.slice(0, 3).map((g) => GOODS[g][0]);
+  if (lacks[0]) {
+    const icon = GOODS[lacks[0]][1];
+    if (makes(s)) return [icon, `It waits for ${strong(names)}.`];
+    if (into.length > 2 && into.every((g) => has(s, g) < room(s) * 0.12))
+      return [icon, `The shelves are empty. Most of all it needs ${strong(names)}.`];
+    return [icon, `It has run out of ${strong(names)}.`];
+  }
+  if (hands) return [PERSON[1], 'Nobody works here. More people have to move in.'];
+  if (road) return [KINDS.path![1]![1], 'There is no road to it.'];
+  return null;
+}
+/** How it goes when all is well */
+function doing(s: Store, use: number): Line | null {
+  const out = makes(s),
+    into = wants(s),
+    at = s.jobs ? `${s.staff ?? 0} at work` : '',
+    say = (icon: string, text: string): Line => [icon, [text, at].filter(Boolean).join(' · ')];
+  if (kindOf(use)?.grows && season() === 'winter') return say(signOf(use)[1], 'Nothing grows in the snow');
+  if (out) return say(GOODS[out][1], enough(out, GOODS[out][0], has(s, out) / room(s)));
+  if (use === idOf(STOREHOUSE)) {
+    const n = into.filter((g) => has(s, g) >= 1).length;
+    return say(signOf(use)[1], n ? `${n} sort${n > 1 ? 's' : ''} of goods in store` : 'Nothing in store yet');
+  }
+  if (into.length) {
+    const full = into.reduce((n, g) => n + has(s, g) / room(s), 0) / into.length;
+    return say(
+      GOODS[into[0]!][1],
+      into.length < 3
+        ? enough(into[0]!, GOODS[into[0]!][0], has(s, into[0]!) / room(s))
+        : full > 0.45
+          ? 'The shelves are full'
+          : 'Enough on the shelves',
+    );
+  }
+  return at ? [PERSON[1], at] : null;
+}
 /** What goes in, and what comes out */
-function trade(s: Store, whole: boolean) {
-  const { lacks, road } = stateOf(s),
+function trade(s: Store) {
+  const out = makes(s),
     share = (g: Good) => has(s, g) / room(s),
-    out = makes(s),
     // most of a storehouse is empty, so only what is in it is shown
     store = s.use === idOf(STOREHOUSE),
     into = wants(s).filter((g) => !store || has(s, g) >= 1),
-    small = into.length > 5 ? 24 : 30;
-  if (!into.length && !out && !road) return '';
-  return (
-    (whole ? '' : svg(signOf(s.use)[1], 30, 'class="of"')) +
-    into.map((g) => tile(GOODS[g], share(g), lacks.includes(g), small)).join('') +
-    (out && into.length ? `<span class="arrow" aria-hidden="true">${svg(ARROW[1], 20)}</span>` : '') +
-    (out ? tile(GOODS[out], share(out)) : '') +
-    (road ? tile(['No road to it', KINDS.path![1]![1]], undefined, true) : '')
-  );
+    rows = (l: Good[]) => l.map((g) => bar(GOODS[g][0], GOODS[g][1], share(g), share(g) < 0.12)).join('');
+  if (into.length > 3 || store)
+    return part(store ? 'In store' : 'Sells', chips(into.map((g) => chip(GOODS[g], share(g) < 0.05)).join('')));
+  return part(out ? 'Needs' : 'Uses', rows(into)) + (out ? part('Makes', rows([out])) : '');
 }
-const line = (html: string) => (html ? `<div class="line">${html}</div>` : '');
+
 /** Those who live there, and how they are */
 const settled = (seed: number) => {
   const h = homes.find((o) => o.s === seed),
     l = h && lifeOf(seed);
   return h && l && !h.hut && h.adults + h.kids ? { h, l } : null;
 };
-function household(seed: number) {
-  const o = settled(seed);
-  if (!o) return '';
-  if (left(seed)) return `<hr>${count(PERSON, 0)}`;
-  return `<hr>${count(PERSON, o.h.adults)}${o.h.kids ? count(CHILD, o.h.kids) : ''}${tile(face(o.l.well))}`;
-}
 /** What they have, and what they lack */
-function needs(seed: number) {
+function needs(seed: number, home: boolean) {
   const o = settled(seed);
   if (!o || left(seed)) return '';
   const { h, l } = o,
@@ -91,59 +140,117 @@ function needs(seed: number) {
       k in BASICS
         ? Math.min(l.met[k] ?? 1, l.pantry[k as Basic] / Math.max(1, BASICS[k as Basic].day * (h.adults + h.kids) * 2))
         : (l.met[k] ?? 1);
-  return (
-    '<div class="line many">' +
-    NEEDED.filter((k) => n >= NEED[k].from)
-      .map((k) => {
-        // the bar for getting about grows with how far they have to go
-        const much = k === 'travel' ? l.far : 1;
-        return tile(WANTS[k], have(k), (l.met[k] ?? 1) < 0.4 && much > 0.25, 24, much);
-      })
+  // the bar for getting about grows with how far they have to go
+  const all = NEEDED.filter((k) => n >= NEED[k].from).map((k) => ({
+      k,
+      has: have(k),
+      much: k === 'travel' ? l.far : 1,
+    })),
+    // the worst first, and the rest only by their pictures
+    [least, rest] = [all.sort((a, b) => a.has * a.much - a.much - (b.has * b.much - b.much)), [] as typeof all];
+  while (least.length > 3) rest.unshift(least.pop()!);
+  return part(
+    home ? 'What they have' : `The family upstairs · ${crowd(h.adults, h.kids)}`,
+    least
+      .map(({ k, has, much }) => bar(NEEDS_ARE[k], WANTS[k][1], has, (l.met[k] ?? 1) < 0.4 && much > 0.25, much))
       .join('') +
-    '</div>'
+      (rest.length
+        ? `<div class="say well">${rest
+            .slice(0, 5)
+            .map(({ k }) => `<span class="sign" role="img" ${named(NEEDS_ARE[k])}>${svg(WANTS[k][1], 24)}</span>`)
+            .join('')}<span>${rest[0]!.has > 0.45 ? 'All else is well' : 'And more'}</span></div>`
+        : ''),
   );
 }
-/** All there is to tell about a building, a place or a yard. Empty when there is nothing. */
-export function about(seed: number): string {
+function family(seed: number): { now: Line | null; wrong: Line | null } {
+  const o = settled(seed);
+  if (!o) return { now: null, wrong: null };
+  if (left(seed)) return { now: [LEAVING[1], 'Empty. The family has moved away.'], wrong: null };
+  const { h, l } = o,
+    [how, icon] = face(l.well),
+    lack = wantsOf(seed)
+      .slice(0, 2)
+      .map((k) => WANTS[k][0]);
+  return {
+    now: [icon, `${crowd(h.adults, h.kids)} · ${how}`],
+    wrong: leaves(seed)
+      ? [LEAVING[1], `They are packing to leave.${lack.length ? ` They miss ${strong(lack)}.` : ''}`]
+      : lack.length && l.well < 0.6
+        ? [icon, `They miss ${strong(lack)}.`]
+        : null,
+  };
+}
+const says = (l: Line | null) => (l ? `${svg(l[0], 28)}<span>${l[1]}</span>` : '');
+
+/** All there is to tell about a building, a place or a yard. Null when there is nothing by that seed. */
+export function about(seed: number): Told | null {
   const h = st.houses.find((o) => o.s === seed),
     f = st.fun.find((o) => o.s === seed),
     y = st.yards.find((o) => o.s === seed);
-  if (h?.r || (h && h.u === KEEP)) return '';
-  const all = storesAt(seed),
-    plan = h && plans.get(h.s),
-    use = h ? (h.u ?? (plan?.kind === 'barn' ? BARN : plan?.use || HOME)) : f ? idOf(f.k ?? 0) : (all[0]?.use ?? 0);
-  if (y && !all.length) {
-    // land that nobody looks after, or a yard with nothing to it
-    if (!(y.k! >= 4)) return '';
-    return `<div class="line">${svg(KINDS.farm![y.k!]![1], 44)}${tile(PERSON, undefined, true)}</div>`;
+  if (!h && !f && !y) return null;
+  if (h && inCastle(h)) {
+    const wood = STYLES.indexOf(styleOf(h)) === 2,
+      [name, icon] = h.r ? (['Tower', KINDS.tower![+wood]![1]] as Item) : PARTS(wood)[h.f ?? 0]!;
+    return { name, icon, does: DOES[KEEP]!, now: '', wrong: false, more: '' };
   }
-  if (!h && !f && !y) return '';
-  const gives = (Object.keys(SERVES) as Need[]).filter((k) => SERVES[k]![use]),
-    mine = all.find((s) => s.use === use),
-    jobs = mine?.jobs ?? 0,
+  const all = storesAt(seed),
+    use = h ? useOf(h) : f ? idOf(f.k ?? 0) : (all.find((s) => s.lands?.includes(seed)) ?? all[0])?.use;
+  if (y && (use === undefined || (y.k ?? 0) < FIELD)) {
+    // land that nobody looks after, or a pasture
+    const k = y.k ?? 0,
+      o = all[0],
+      [name, icon] = k >= FIELD ? KINDS.farm![k]! : o ? signOf(o.use) : KINDS.farm![k]!;
+    return {
+      name,
+      icon,
+      does: DOES[k >= FIELD ? FARM - (k - FIELD) : (o?.use ?? NaN)] ?? '',
+      now:
+        k >= FIELD
+          ? says([PERSON[1], 'Nobody looks after it. It needs a barn or a home close by.'])
+          : o
+            ? says(doing(o, o.use))
+            : '',
+      wrong: k >= FIELD,
+      more: '',
+    };
+  }
+  const id = use!,
+    gives = (Object.keys(SERVES) as Need[]).filter((k) => SERVES[k]![id]),
+    mine = all.find((s) => s.use === id),
     crew = f ? crewOf(f) : 0,
-    [name, icon] = signOf(use);
-  if (amuses(use)) gives.push('fun');
-  if (use === idOf(STOP)) gives.push('travel');
-  return (
-    `<div class="line head"><span ${named(name)}>${svg(icon, 44)}</span>` +
-    (jobs
-      ? `<span class="count" ${named(`At work: ${mine!.staff ?? 0} of ${jobs}`)}>${Array.from({ length: jobs }, (_, i) => svg(PERSON[1], 24, i < (mine!.staff ?? 0) ? '' : 'class="none"')).join('')}</span>`
-      : crew
-        ? count(PERSON, crew)
+    [name, icon] = signOf(id),
+    home = id === HOME,
+    theirs = h ? family(h.s) : { now: null, wrong: null },
+    others = all.filter((s) => s !== mine);
+  if (amuses(id)) gives.push('fun');
+  if (id === idOf(STOP)) gives.push('travel');
+  const wrong = (mine && trouble(mine)) ?? (home || leaves(seed) ? theirs.wrong : null),
+    fine = (mine && doing(mine, id)) ?? (home ? theirs.now : crew ? ([PERSON[1], `${crew} at work`] as Line) : null),
+    cost = realm.mode === 'life' ? costOf(id) : 0;
+  return {
+    name,
+    icon,
+    does: DOES[id] ?? '',
+    now: says(wrong ?? fine),
+    wrong: !!wrong,
+    more:
+      // who it is about, when what is wrong was more important
+      (wrong && home && theirs.now ? `<section><div class="say">${says(theirs.now)}</div></section>` : '') +
+      (mine ? trade(mine) : '') +
+      // the fields and animals that belong to it
+      part(
+        'The farm',
+        others
+          .map((s) => {
+            const g = makes(s);
+            return g ? bar(GOODS[g][0], signOf(s.use)[1], has(s, g) / room(s), false) : '';
+          })
+          .join(''),
+      ) +
+      part('Good for', chips(gives.map((k) => chip([NEEDS_ARE[k], WANTS[k][1]])).join(''))) +
+      (cost
+        ? `<section><div class="say">${svg(COIN[1], 27)}<span>Costs ${coins(cost)} a day</span></div></section>`
         : '') +
-    gives.map((k) => tile(WANTS[k])).join('') +
-    (realm.mode === 'life' && costOf(use) ? count(['What it costs in a day', COIN[1]], -costOf(use)) : '') +
-    (h ? household(h.s) : '') +
-    '</div>' +
-    line(mine ? trade(mine, true) : '') +
-    // the fields and animals that belong to it, side by side
-    line(
-      all
-        .filter((s) => s !== mine)
-        .map((s) => trade(s, false))
-        .join(''),
-    ) +
-    (h ? needs(h.s) : '')
-  );
+      (h ? needs(h.s, home) : ''),
+  };
 }

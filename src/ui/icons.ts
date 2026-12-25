@@ -22,10 +22,6 @@ export const disc = (x: number, y: number, r: number, fill: string, more = '') =
 export const svg = (body: string, size = 34, attributes = '') =>
   `<svg aria-hidden="true" viewBox="0 0 32 32" width="${size}" height="${size}" ${attributes}>${body}</svg>`;
 
-/** Points up or down */
-export const CARET =
-  '<svg class="caret" aria-hidden="true" viewBox="0 0 16 9"><path fill="none" d="m2 7 6-5 6 5"/></svg>';
-
 /** Icon and spoken name. What can be built is a picture of the thing, what can be done is a flat sign. */
 export type Item = [name: string, icon: string];
 export const TOOLS: Record<ToolName, Item> = {
@@ -367,6 +363,11 @@ export const SNOW = p(
     p('M18 12v11h8V12', PALE) +
     p('m16 13 6-9 6 9Z', '#6f8aa0') +
     p('M8.5 24v-4h2.5v4M21 23v-4h2.5v4', WOOD),
+  /** change it, away with it, and there is more of it below or it folds up again */
+  EDIT = p('M5 27l2-7L22 5l5 5L12 25Z', GOLD) + p('m19 8 5 5M7 20l5 5'),
+  CLOSE = p('M8 8l16 16M24 8 8 24'),
+  DOWN = p('m9 13 7 7 7-7'),
+  UP = p('m9 19 7-7 7 7'),
   YES = p('m6 17 7 7L26 8', 'none', 'stroke-width="3.5"'),
   NO = p('M8 8l16 16M24 8 8 24', 'none', 'stroke-width="3.5"'),
   HAND = p(

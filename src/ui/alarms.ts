@@ -10,8 +10,8 @@ import { mood, realm } from '../life/goods';
 import { troubles, type Trouble } from '../life/troubles';
 import { GOODS, LEAVING, PERSON, WANTS, face } from './goods';
 import { KINDS, NEEDS, svg, type Item } from './icons';
-import { reading } from './info';
 import { project, roofTop } from './knobs';
+import { openNow } from './panels';
 
 /** Small signs over the buildings where something is wrong. Only in a village that is played that way. */
 const MOST = 14,
@@ -87,7 +87,7 @@ function overview() {
   if (!off) all.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)`;
 }
 export function placeAlarms(dt: number) {
-  const off = realm.mode !== 'life' || filming() || reading();
+  const off = realm.mode !== 'life' || filming() || !!openNow();
   if (box().hidden !== off) box().hidden = off;
   if (off) return;
   if (cs.d > FAR) {

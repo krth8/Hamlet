@@ -7,8 +7,11 @@ What is next is in `TODO.md`: keep it up to date.
 ## Working together
 
 - Answer in Norwegian bokmål, briefly. No readme or how-to files unless asked for. Code, comments and commits are in English.
-- No visible text in the game, only icons with English `aria-label`/`title`, in the parchment style. The menu and the
-  loading screen are the exceptions, with short English texts.
+- The panels say things in a few plain English words, in the parchment style: names, one line on what a building does, and
+  what is missing. All of them are in `src/ui/words.ts`, and a new building needs its line there. Buttons with only an
+  icon have an English `aria-label`/`title`. Nothing is written in the landscape itself.
+- One panel at a time (`src/ui/panels.ts`): whatever opens calls `opened`, and the others fold away. Tapping a building
+  tells about it, and only the pencil gives handles and lets it be changed (`src/ui/sheet.ts`).
 - Every new building or detail ships with its own people and animations in the same round.
 - Every new building also has an inside to look into when it is cut open, furnished for its use and with those who are in
   there, wherever that makes sense (not a well, a pavilion or a mine).

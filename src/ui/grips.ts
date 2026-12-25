@@ -6,22 +6,25 @@ import { cs } from '../input/camera';
 import type { Action } from '../input/tools';
 import { run } from '../state';
 import { HANDLES, svg } from './icons';
-import { over, project } from './knobs';
+import { TOP, project } from './knobs';
 import { lay, release } from '../input/wraith';
 
-/** Handles on whatever is chosen that is not a house */
+/** Handles on whatever is being changed that is not a house */
 const box = () => document.getElementById('grips')!;
 let thing: Thing | null = null,
   grips: Grip[] = [],
   /** the one that is held, and where it is meanwhile */
   held: { grip: Grip; at: [number, number, number] } | null = null,
+  /** it can be changed, and is not only looked at */
+  loose = false,
   changed = () => {};
 
-export function holdThing(t: Thing | null) {
+export function holdThing(t: Thing | null, handles = true) {
   thing = t;
   held = null;
-  grips = t?.grips() ?? [];
-  box().hidden = !t;
+  loose = !!t && handles;
+  grips = (loose && t?.grips()) || [];
+  box().hidden = !loose;
   box().replaceChildren(...grips.map(button));
   showMark(t && t.mark);
 }
@@ -40,7 +43,7 @@ export function placeGrips() {
     e.style.visibility = p ? '' : 'hidden';
     if (!p) return;
     // the top of a tall tree may be above the screen
-    if (g.kind === 'top') p[1] = Math.max(over.y, p[1]);
+    if (g.kind === 'top') p[1] = Math.max(TOP, p[1]);
     e.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)`;
     if (g.kind === 'bend') {
       // the ends come first, and then whatever there is room for
@@ -62,7 +65,7 @@ export function placeGrips() {
 }
 /** The line that is chosen can be pulled at any place. Null when the finger is not on it. */
 export function pullLine(x: number, z: number): Action | null {
-  const t = thing,
+  const t = loose ? thing : null,
     g = t?.holdAt?.(x, z, 0.7 + cs.d * 0.016);
   if (!t || !g) return null;
   const go = g.pull();

@@ -5,7 +5,7 @@
     <title>Hamlet</title>
     <meta
       name="claude:search"
-      content="A cosy building sandbox in 3D that looks like an ink-and-watercolour storybook, similar in spirit to Tiny Glade and Townscaper. The player sculpts a wide pregenerated landscape of lakes, forests and mountains, draws streams, paths and stone bridges, and places houses, towers, trees and lanterns that assemble themselves piece by piece. Morning, sunset and moonlight. The interface is a medieval parchment tray of painted icons without words."
+      content="A cosy building sandbox in 3D that looks like an ink-and-watercolour storybook, similar in spirit to Tiny Glade and Townscaper. The player sculpts a wide pregenerated landscape of lakes, forests and mountains, draws streams, paths and stone bridges, and places houses, towers, trees and lanterns that assemble themselves piece by piece. Morning, sunset and moonlight. The interface is a medieval parchment tray of painted icons with a few plain words."
     />
     <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
     <meta name="theme-color" content="#efe3c8" />
@@ -22,7 +22,6 @@
     <div id="grips" role="group" aria-label="Shape" hidden></div>
     <div id="alarms" role="group" aria-label="What is wrong" hidden></div>
     <div id="need" role="img" hidden></div>
-    <div id="info" class="p" role="group" aria-label="About it" hidden></div>
     <div id="top">
       <div id="heaven">
         <button
@@ -53,11 +52,17 @@
         aria-expanded="false"
         aria-controls="stats"
       ></button>
-      <div id="stats" class="p" hidden>
+      <div id="stats" class="p tray" role="group" aria-label="The village" hidden>
+        <div id="how" class="head"></div>
         <div id="facts"></div>
-        <div id="tax"></div>
+        <div id="every" hidden>
+          <div id="needed"></div>
+          <div id="tax"></div>
+        </div>
+        <button id="rest" class="more" aria-expanded="false" aria-controls="every"></button>
       </div>
     </div>
+    <div id="sheet" class="p tray" role="group" aria-label="About it" hidden></div>
     <div id="look" class="p" hidden></div>
     <div id="menu" role="dialog" aria-modal="true" aria-label="Hamlets" hidden>
       <div class="p book">
@@ -76,9 +81,8 @@
     <div id="dock">
       <div id="pop" class="p" hidden>
         <div id="lesson" aria-hidden="true" hidden></div>
-        <div id="sel" role="group" aria-label="House" hidden></div>
-        <div id="thing" role="group" aria-label="What it is made as" hidden></div>
-        <div id="sub" role="group" aria-label="Brush" hidden></div>
+        <button id="held" aria-label="Choose something else" title="Choose something else" hidden></button>
+        <div id="sub" role="group" aria-label="What to build" hidden></div>
       </div>
       <div id="bar" class="p"><div id="tools" role="group" aria-label="Tools"></div></div>
     </div>

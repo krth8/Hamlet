@@ -51,7 +51,7 @@ import { stepDay, unpackDay } from './clock';
 import { stepWeather, unpackSky } from './weather';
 import { overlook } from './travel';
 import { placeSign } from './ui/sign';
-import { placeInfo } from './ui/info';
+import { stepSheet } from './ui/sheet';
 import { placeAlarms } from './ui/alarms';
 import { showRealm } from './ui/realm';
 import { placeGrips } from './ui/grips';
@@ -179,7 +179,7 @@ export function step(now: number) {
   placeKnobs();
   placeGrips();
   placeSign();
-  placeInfo(dt);
+  stepSheet(dt);
   placeAlarms(dt);
   showRealm(dt);
   if ((unsaved += dt) > 30) {

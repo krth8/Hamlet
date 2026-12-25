@@ -28,14 +28,14 @@ const LEAST = 2,
 const box = () => document.getElementById('knobs')!;
 let house: House | null = null;
 
-export function holdHouse(h: House | null) {
+export function holdHouse(h: House | null, handles = true) {
   house = h;
-  box().hidden = !h;
+  box().hidden = !h || !handles;
   showOutline(h);
 }
 
-/** Nothing is placed higher on the screen than this: there are buttons, and at times a sheet */
-export const over = { y: 92 };
+/** Nothing is placed higher on the screen than this: there are buttons */
+export const TOP = 92;
 const V = new Vector3();
 /** Where a point in the world is on the screen */
 export function project(x: number, y: number, z: number): [number, number] | null {
@@ -50,13 +50,14 @@ export function placeKnobs() {
   const h = house;
   if (!h) return;
   showOutline(h);
+  if (box().hidden) return;
   for (const b of box().children as unknown as HTMLElement[]) {
     const s = b.dataset.s!;
     let p: [number, number] | null;
     if (s === 'top') {
       p = project(h.x, h.y + roofTop(h), h.z);
       // a tall roof may reach past the top of the screen
-      if (p) p[1] = Math.max(over.y, p[1]);
+      if (p) p[1] = Math.max(TOP, p[1]);
     } else if (s === 'turn') {
       const [x, z] = world(h, size(h, 1) / 2 + 1.3, size(h, 0) / 2 + 1.3);
       p = project(x, h.y + 0.2, z);

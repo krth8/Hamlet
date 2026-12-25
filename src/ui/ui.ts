@@ -12,41 +12,21 @@ import {
   type YearMode,
 } from '../weather';
 import { view } from '../view';
-import { mark, canUndo, st, undo } from '../core/village';
-import type { House } from '../core/types';
-import { plot } from '../core/fun';
-import { BARN, HOME, KEEP } from '../core/uses';
-import { plans } from '../generators/build';
-import { styleOf } from '../generators/plan';
-import { SHAPES, shapeOf } from '../generators/shape';
-import { STYLES } from '../generators/style';
+import { canUndo, undo } from '../core/village';
 import { ring } from '../input/ring';
-import {
-  GROUPS,
-  TABS,
-  bench,
-  type Feedback,
-  type Tab,
-  type Group,
-  type ToolName,
-  groupOf,
-  tool,
-  roofFor,
-} from '../input/tools';
+import { GROUPS, TABS, bench, type Feedback, type Tab, type Group, type ToolName, groupOf, tool } from '../input/tools';
+import type { Thing } from '../input/things';
 import { FX } from '../render/post';
-import { U, setLight } from '../render/stage';
+import { setLight } from '../render/stage';
 import { save } from '../save';
-import { suit } from '../world/suit';
 import { levels, setLevel } from '../sound';
 import { calm, run } from '../state';
 import {
-  CARET,
   EFFECTS,
   FAMILIES,
   FILM,
   FILM_AUTO,
   FULL,
-  HOUSE,
   NO,
   SETTINGS,
   SKIES,
@@ -58,22 +38,23 @@ import {
   SNOW,
   FAIR,
   TURNS,
+  UP,
   RAIN,
   MUSIC,
   SMALL,
   UNDO,
   YES,
   svg,
-  KINDS,
   SHELVES,
 } from './icons';
-import type { Thing } from '../input/things';
-import { HERDS, MADE, OUTLINES, PARTS, WALLS, openTab, shelf, takeUp, uses, type Choice } from './builders';
-import { openHouse, openPlace, opened } from '../render/section';
-import { ct, lim } from '../input/camera';
-import { holdThing, pullLine, startGrips } from './grips';
-import { holdHouse, startKnobs } from './knobs';
-import { holdInfo } from './info';
+import { openTab, shelf, takeUp, type Choice } from './builders';
+import { openPlace, opened as inside } from '../render/section';
+import { ct } from '../input/camera';
+import { pullLine, startGrips } from './grips';
+import { startKnobs } from './knobs';
+import { closed, foldAll, folding, opened, openNow } from './panels';
+import { approach, back, hold, startSheet } from './sheet';
+import { short } from './words';
 import { startAlarms } from './alarms';
 import { openStats, startRealm } from './realm';
 import { endLesson, teach, teaching, watch } from './lesson';
@@ -91,56 +72,34 @@ const press = (b: Element, on: boolean) => b.setAttribute('aria-pressed', String
 /** Icons have no visible words, only a name for screen readers and the mouse pointer. */
 const named = (name: string) => `aria-label="${name}" title="${name}"`;
 
-let selected: House | null = null,
-  chosen: Thing | null = null,
-  expanded = false,
-  /** which choices are unfolded: what it is made of, or its shape */
-  unfolded = '';
+/** the shelf of the chosen builder is out */
+let expanded = false,
+  /** something is chosen from it, and it is only a card with that, so that there is land to be seen */
+  tucked = false;
 
 /** Groups with something to choose from */
 const hasPanel = (g: Group) => g !== 'look' && g !== 'erase',
   /** the tool each group had the last time */
   latest: Partial<Record<Group, ToolName>> = {};
 
-const choice = ({ item: [name, icon], on }: Choice, data: string, size = 48) =>
-  `<button ${data} aria-pressed="${on}" ${named(name)}>${svg(icon, size)}</button>`;
-/** What something is made of, on one button. The others unfold from it. */
-function material(list: Choice[], what = 'made', label = 'Made of') {
-  if (!list.length) return '';
-  const [name, icon] = (list.find((c) => c.on) ?? list[0]!).item;
-  return (
-    `<div class="made"><button data-fold="${what}" aria-expanded="${unfolded === what}" ${named(name)}>${svg(icon, 42)}${CARET}</button>` +
-    `<div class="fold p" role="group" aria-label="${label}" ${unfolded === what ? '' : 'hidden'}>` +
-    list.map((c, k) => choice(c, `data-${what}="${k}"`, 42)).join('') +
-    '</div></div>'
-  );
-}
-/** What a house or tower can be made of */
-function madeOf(h: House): Choice[] {
-  const now = STYLES.indexOf(styleOf(h)),
-    castle = !!h.r || h.u === KEEP;
-  return MADE.map((item, k) => ({
-    item,
-    on: castle ? (now === 2) === (k === 2) : now === k,
-    pick: () => void (h.k = k),
-  })).filter((_, k) => k || !castle);
-}
-
-/** How a home can be put together. Everything else has a shape that goes with its use. */
-function shapesOf(h: House): Choice[] {
-  if (h.u === KEEP && !h.r)
-    return PARTS(STYLES.indexOf(styleOf(h)) === 2).map((item, k) => ({
-      item,
-      on: (h.f ?? 0) === k,
-      pick: () => void (h.f = k),
-    }));
-  const p = plans.get(h.s),
-    now = p ? shapeOf(h, p.use, STYLES.indexOf(styleOf(h)), p.kind) : 'plain';
-  return !p || h.r || (h.u ?? p.use) || p.kind === 'shed' || p.kind === 'barn'
-    ? []
-    : OUTLINES.map((item, k) => ({ item, on: SHAPES[k] === now, pick: () => void (h.f = k) }));
-}
-
+const choice = ({ item: [name, icon], on }: Choice, data: string) =>
+    `<button ${data} aria-pressed="${on}" title="${name}">${svg(icon, 42)}<span>${short(name)}</span></button>`,
+  /** what it is made of has its pictures in one row */
+  small = ({ item: [name, icon], on }: Choice, k: number) =>
+    `<button class="key" data-made="${k}" aria-pressed="${on}" ${named(name)}>${svg(icon, 30)}</button>`,
+  MATTER: Partial<Record<ToolName, string>> = {
+    path: 'Made of',
+    lamp: 'Kind',
+    stream: 'Kind',
+    tree: 'Kind',
+    farm: 'Made of',
+  };
+/** How what is chosen comes to stand there */
+const HOW: Partial<Record<ToolName, string>> = {
+  house: 'Drag out how large it should be',
+  tower: 'Draw it on the ground',
+  farm: 'Draw around it on the ground',
+};
 /** The sheet above the toolbar, pointing at the tool it belongs to */
 function placePopup() {
   const pop = $('pop'),
@@ -155,65 +114,25 @@ function placePopup() {
   pop.style.setProperty('--tip', Math.max(20, Math.min(w - 20, x - left)) - 2 + 'px');
 }
 function showPopup() {
-  const h = selected;
-  if (h || chosen) openStats(false);
-  $('sel').hidden = !h;
-  $('thing').hidden = !chosen;
-  $('sub').hidden = !!h || !!chosen || !expanded || !hasPanel(groupOf(tool.name));
-  $('pop').hidden = $('sel').hidden && $('thing').hidden && $('sub').hidden && !teaching();
+  const out = expanded && hasPanel(groupOf(tool.name));
+  $('sub').hidden = !out || tucked;
+  $('held').hidden = !out || !tucked;
+  if (out && tucked) {
+    const [name, icon] = (shelf(groupOf(tool.name)).things.find((c) => c.on) ?? shelf('build').things[0]!).item;
+    $('held').innerHTML =
+      `${svg(icon, 42)}<span><b>${name}</b>${HOW[tool.name] ?? 'Tap where it should stand'}</span>${svg(UP, 20)}`;
+  }
+  $('pop').hidden = !out && !teaching();
+  if (out) opened('shelf');
+  else closed('shelf');
   document
     .querySelectorAll<HTMLElement>('[data-g]')
     .forEach(
       (b) =>
         hasPanel(b.dataset.g as Group) &&
-        b.setAttribute('aria-expanded', String(b.dataset.g === groupOf(tool.name) && !$('sub').hidden)),
+        b.setAttribute('aria-expanded', String(b.dataset.g === groupOf(tool.name) && out)),
     );
-  if (chosen) {
-    const { tool: t, kinds: list, now, herd, made } = chosen,
-      kinds = list.map((k): Choice => ({ item: KINDS[t]![k]!, on: k === now(), pick() {} }));
-    $('thing').innerHTML =
-      // who lives there comes first, and what the fence is made of unfolds
-      (herd
-        ? HERDS.map((item, f) => choice({ item, on: f === herd.now(), pick() {} }, `data-herd="${f}"`, 44)).join('') +
-          material(kinds, 'kind', 'Fence')
-        : kinds.map((c, i) => choice(c, `data-kind="${list[i]}"`, 44)).join('')) +
-      material(made ? WALLS.map((item, k) => ({ item, on: k === made.now(), pick() {} })) : []) +
-      (chosen.remove ? `<hr><button data-kind="del" ${named(HOUSE.del[0])}>${svg(HOUSE.del[1])}</button>` : '');
-  }
-  if (h) {
-    const style = styleOf(h);
-    $('sel')
-      .querySelectorAll<HTMLElement>('[data-c]')
-      .forEach((b) => {
-        press(b, +b.dataset.c! === h.c % 4);
-        b.querySelector('i')!.style.background = style.roofs[+b.dataset.c!]![0]!;
-      });
-    $('of').innerHTML = material(shapesOf(h), 'shape', 'Shape') + material(madeOf(h));
-    const use = h.u ?? (plans.get(h.s)?.kind === 'barn' ? BARN : plans.get(h.s)?.use || HOME);
-    $('uses').hidden = !!h.r || use === KEEP;
-    $('uses').innerHTML = uses(STYLES.indexOf(style), use)
-      .map(([u, item]) => choice({ item, on: u === use, pick() {} }, `data-u="${u}"`, 40))
-      .join('');
-  }
   placePopup();
-}
-/** The chosen house has its front taken off, so that one sees who is home, and handles to change its size */
-function pick(h: House | null) {
-  unfolded = '';
-  selected = h;
-  chosen = null;
-  openHouse(h, ct.yaw);
-  holdThing(null);
-  holdHouse(h);
-  holdInfo(h);
-  showPopup();
-  settle($('uses'));
-}
-/** Pan a row to what is chosen in it */
-function settle(row: HTMLElement) {
-  const on = row.querySelector<HTMLElement>('[aria-pressed=true]');
-  if (on) row.scrollLeft = on.offsetLeft + on.offsetWidth / 2 - row.clientWidth / 2;
-  fade(row);
 }
 /** Fade the ends of a row where there is more to see */
 function fade(t: HTMLElement) {
@@ -227,49 +146,27 @@ function fadeBar() {
 }
 
 export const ui: Feedback = {
-  // also called when something is begun in the landscape, so the brush folds away
+  // also called when something is begun in the landscape, so whatever is open folds away
   select(h) {
-    expanded = false;
-    pick(h);
+    if (h) hold({ house: h });
+    else foldAll();
   },
   peek(h) {
-    if (h && h === opened()) h = null;
-    pick(h);
-    if (!h) return;
+    if (!h || h === inside()) return void foldAll();
+    hold({ house: h });
     endLesson();
     // step up to the window
-    ct.x = h.x;
-    ct.z = h.z;
-    ct.d = Math.min(ct.d, 13 + h.n * 2.2 + Math.max(h.w, h.d, h.r ?? 0));
-    ct.pit = Math.min(ct.pit, 0.48);
-    lim();
+    approach(13 + h.n * 2.2);
   },
   choose(t) {
     // a second tap closes it again, like that of a house
-    const f = t.place && t.place !== opened() ? t.place : null;
-    if (t.place && !f) return pick(null);
-    if (!f) pick(null);
-    else {
-      selected = null;
-      holdHouse(null);
-      openHouse(null);
-      openPlace(f, ct.yaw);
-      if (opened()) {
-        const { x, z, w, d, r = 0 } = plot(f);
-        ct.x = x;
-        ct.z = z;
-        ct.d = Math.min(ct.d, 15 + Math.max(w, d, r * 2));
-        ct.pit = Math.min(ct.pit, 0.55);
-        lim();
-      }
-    }
-    unfolded = '';
-    expanded = false;
-    chosen = t;
-    holdThing(t);
-    holdInfo(t.seed === undefined ? null : (t as Thing & { seed: number }));
+    if (t.place && t.place === inside()) return void foldAll();
+    hold({ thing: t });
     // teaching is over once something is held
     endLesson();
+    if (!t.place) return;
+    openPlace(t.place, ct.yaw);
+    if (inside()) approach(15);
   },
   pull: pullLine,
   no(reason) {
@@ -364,6 +261,7 @@ export function showSky() {
 export function openDials(open: boolean) {
   $('dials').hidden = !open;
   $('now').setAttribute('aria-expanded', String(open));
+  (open ? opened : closed)('dials');
 }
 function refresh() {
   const t = tool.name,
@@ -373,27 +271,28 @@ function refresh() {
   document.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => press(b, b.dataset.g === group));
   showSky();
   $('pop').dataset.of = group;
-  $('pop').dataset.tab = bench.tab;
+  $('pop').dataset.tab = group === 'build' ? bench.tab : '';
   $('tabs').hidden = group !== 'build';
   $('tabs')
     .querySelectorAll<HTMLElement>('button')
     .forEach((b) => press(b, b.dataset.tab === bench.tab));
-  $('things').style.setProperty('--n', String(Math.min(things.length, 7)));
-  $('things').style.setProperty('--few', String(things.length > 7 ? 5 : Math.min(things.length, 4)));
+  $('things').style.setProperty('--n', String(Math.min(things.length, 8)));
   $('things').innerHTML = things.map((c, k) => choice(c, `data-thing="${k}"`)).join('');
-  $('made').innerHTML = material(made);
+  $('made').hidden = !made.length;
+  $('made').innerHTML = `<h3>${MATTER[t] ?? 'Built of'}</h3><div class="keys-of">${made.map(small).join('')}</div>`;
   $('brush').hidden = t !== 'land';
   showPopup();
 }
 function stepBack() {
   if (!undo()) return;
   run.dirty = true;
-  pick(null);
+  hold(null);
   changed();
 }
 function openPanel(open: boolean) {
   $('look').hidden = !open;
   $('fx').setAttribute('aria-expanded', String(open));
+  (open ? opened : closed)('settings');
 }
 
 export function startUi() {
@@ -422,16 +321,9 @@ export function startUi() {
     .join('');
   const dot = (d: number) => `<i class="dot" style="width:${d}px;height:${d}px"></i>`;
   $('sub').innerHTML =
-    `<div id="tabs" role="group" aria-label="What it is for">${TABS.map((k) => `<button data-tab="${k}" ${named(SHELVES[k][0])}>${svg(SHELVES[k][1], 38)}</button>`).join('')}</div>` +
-    '<div class="shelf"><div id="things" role="group" aria-label="What to build"></div><div id="made"></div></div>' +
+    `<div id="tabs" role="group" aria-label="What it is for">${TABS.map((k) => `<button data-tab="${k}" title="${SHELVES[k][0]}">${svg(SHELVES[k][1], 34)}<span>${short(SHELVES[k][0])}</span></button>`).join('')}</div>` +
+    '<div class="shelf"><div id="things" role="group" aria-label="What to build"></div><div id="made" class="set"></div></div>' +
     `<div id="brush"><label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label></div>`;
-  $('sel').innerHTML =
-    '<div id="uses" class="row" role="group" aria-label="Used for"></div><div id="of"></div>' +
-    '<hr>' +
-    Object.entries(HOUSE)
-      .map(([k, [n, i]]) => `<button data-a="${k}" ${named(n)}>${svg(i)}</button>`)
-      .join('') +
-    `<div id="roofs">${[0, 1, 2, 3].map((k) => `<button data-c="${k}" ${named('Roof ' + (k + 1))}><i></i></button>`).join('')}</div>`;
   const effects = Object.entries(EFFECTS) as [keyof typeof EFFECTS, [string, string]][];
   $('look').innerHTML =
     LEVELS.map(
@@ -453,8 +345,9 @@ export function startUi() {
     if (!name) return;
     const again = name === groupOf(tool.name);
     expanded = hasPanel(name) && !(again && expanded);
+    tucked = false;
     if (!again) tool.name = latest[name] ?? GROUPS[name][0]!;
-    pick(null);
+    hold(null);
     ring.visible = false;
     refresh();
     $('tools')
@@ -462,7 +355,6 @@ export function startUi() {
       .scrollIntoView({ behavior: calm ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
     teach(tool.name, again && !hasPanel(name));
   };
-  $('uses').onscroll = () => fade($('uses'));
   const bar = $('tools');
   bar.onscroll = fadeBar;
   // a mouse wheel pans the row too
@@ -476,12 +368,19 @@ export function startUi() {
       now = shelf(groupOf(tool.name)),
       before = tool.name;
     if (!b) return;
-    unfolded = b.dataset.fold === unfolded ? '' : (b.dataset.fold ?? '');
     if (tab) openTab(tab as Tab);
-    if (thing) now.things[+thing]!.pick();
+    if (thing) {
+      now.things[+thing]!.pick();
+      // the shelves of buildings are large, and a phone is not
+      tucked = view.w <= 480 && ['build', 'castle', 'fun'].includes(groupOf(tool.name));
+    }
     if (made) now.made[+made]!.pick();
     refresh();
     if (tool.name !== before) teach(tool.name);
+  };
+  $('held').onclick = () => {
+    tucked = false;
+    showPopup();
   };
   const size = $<HTMLInputElement>('size');
   size.oninput = () => (tool.size = +size.value);
@@ -510,19 +409,17 @@ export function startUi() {
   };
   listenFilm({
     before() {
-      openPanel(false);
-      openDials(false);
-      ui.select(null);
+      foldAll();
       ring.visible = false;
       (document.activeElement as HTMLElement | null)?.blur();
     },
-    ready: () => !panelOpen() && !menuOpen() && $('dials').hidden && $('load').hidden,
+    ready: () => !openNow() && !menuOpen() && $('load').hidden,
   });
   $('fx').onclick = () => openPanel(!panelOpen());
   // held down, it also shows the speed in numbers
-  let hold: ReturnType<typeof setTimeout> | undefined;
-  $('fx').onpointerdown = () => (hold = setTimeout(() => ($('fps').hidden = !$('fps').hidden), 700));
-  $('fx').onpointerup = $('fx').onpointerleave = () => clearTimeout(hold);
+  let held: ReturnType<typeof setTimeout> | undefined;
+  $('fx').onpointerdown = () => (held = setTimeout(() => ($('fps').hidden = !$('fps').hidden), 700));
+  $('fx').onpointerup = $('fx').onpointerleave = () => clearTimeout(held);
   $('fx').oncontextmenu = (e) => e.preventDefault();
   for (const d of DIALS) {
     $(d.id).innerHTML = d.modes.map((k) => `<button data-k="${k}"></button>`).join('');
@@ -546,112 +443,46 @@ export function startUi() {
     { capture: true },
   );
 
+  folding('sheet', () => hold(null));
+  folding('shelf', () => {
+    expanded = false;
+    showPopup();
+  });
+  folding('village', () => openStats(false));
+  folding('dials', () => openDials(false));
+  folding('settings', () => openPanel(false));
+  startSheet(changed);
   startKnobs(changed);
   startGrips(changed);
   startRealm((id) => {
     takeUp(id);
-    pick(null);
-    expanded = true;
+    // it is chosen already
+    expanded = tucked = true;
     refresh();
     teach(tool.name);
   });
   startAlarms(
     (o) => ('w' in o && 'n' in o ? ui.peek(o) : ui.choose(o as Thing)),
-    () => {
-      ui.select(null);
-      openStats(true);
-    },
+    () => openStats(true),
   );
   $('undo').onclick = stepBack;
   startMenu(
     () => {
-      openPanel(false);
+      foldAll();
       endLesson();
-      ui.select(null);
     },
     () => {
       changed();
       refresh();
     },
   );
-  $('thing').onclick = (e) => {
-    const { kind: k, herd, fold, made } = button(e)?.dataset ?? {},
-      t = chosen;
-    if (fold) {
-      unfolded = unfolded === fold ? '' : fold;
-      return showPopup();
-    }
-    unfolded = '';
-    if (herd && t?.herd) {
-      if (+herd === t.herd.now()) return showPopup();
-      mark();
-      t.herd.set(+herd);
-      showPopup();
-      run.dirty = true;
-      return changed();
-    }
-    if (made && t?.made) {
-      if (+made === t.made.now()) return showPopup();
-      mark();
-      t.made.set(+made);
-      showPopup();
-      run.dirty = true;
-      run.shadow = 2;
-      return changed();
-    }
-    if (!k || !t || +k === t.now()) return;
-    mark();
-    if (k === 'del') {
-      t.remove?.();
-      pick(null);
-    } else {
-      t.set(+k, U.t.value);
-      holdThing(t);
-    }
-    showPopup();
-    run.dirty = true;
-    run.shadow = 2;
-    changed();
-  };
-  $('sel').onclick = (e) => {
-    const b = button(e),
-      { a, c, made, shape, u } = b?.dataset ?? {},
-      h = selected;
-    if (!b || !h) return;
-    unfolded = b.dataset.fold === unfolded ? '' : (b.dataset.fold ?? '');
-    if (!a && !c && !made && !shape && u === undefined) return showPopup();
-    mark();
-    if (a === 'luck') {
-      h.s = Math.floor(Math.random() * 1e6);
-      h.t = suit(h);
-      if (h.u !== KEEP) delete h.f;
-      h.c = roofFor(h) ?? h.c;
-      h.born = U.t.value;
-    } else if (a === 'del') {
-      st.houses = st.houses.filter((x) => x !== h);
-      pick(null);
-    } else if (shape) {
-      shapesOf(h)[+shape]?.pick();
-      h.born = U.t.value;
-    } else if (made) {
-      madeOf(h)[+made]!.pick();
-      h.born = U.t.value;
-    } else if (u !== undefined) {
-      // the one it already was told to be: back to what suits it
-      if (h.u === +u) delete h.u;
-      else h.u = +u;
-      h.c = roofFor(h) ?? h.c;
-      h.born = U.t.value;
-    } else if (c) h.c = +c;
-    showPopup();
-    run.dirty = true;
-    run.shadow = 2;
-    changed();
-  };
   addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
       e.preventDefault();
       stepBack();
+    } else if (e.key === 'Escape' && !menuOpen()) {
+      if (openNow() === 'sheet') back();
+      else foldAll();
     } else if (/^[0-9]$/.test(e.key)) document.querySelectorAll<HTMLElement>('[data-g]')[(+e.key + 9) % 10]?.click();
   });
   expanded = true;

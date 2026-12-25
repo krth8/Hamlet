@@ -709,143 +709,83 @@ input::-moz-range-thumb {
   flex-direction: column;
   align-items: center;
 }
-#brush,
-#thing,
-#sel,
-.shelf {
+#brush {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: center;
 }
-#thing button,
-#sel button {
-  width: 46px;
-  height: 44px;
-}
-.shelf {
-  flex-wrap: nowrap;
-  gap: 7px;
-}
-/* everything a builder makes is seen at once */
-#things {
+/* everything a builder makes is seen at once, with its name */
+#things,
+.grid {
   display: grid;
-  grid-template-columns: repeat(var(--n), 62px);
-  gap: 3px;
+  grid-template-columns: repeat(var(--n, 4), 80px);
+  gap: 4px;
 }
-#things button {
+.grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+#things button,
+.grid button {
   width: 100%;
-  height: 56px;
-}
-#things svg {
-  width: min(50px, 100%);
-  height: auto;
+  height: 70px;
+  align-content: center;
+  gap: 3px;
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1;
+  white-space: nowrap;
 }
 .slim #things {
-  grid-template-columns: repeat(var(--few), minmax(0, 54px));
+  grid-template-columns: repeat(4, 1fr);
   gap: 2px;
 }
 .slim #things button {
-  height: 50px;
+  height: 64px;
 }
-/* and beside it its shape, and what it is made of */
-#of {
-  display: flex;
-  gap: 6px;
+.slim #things svg {
+  width: 38px;
+  height: 38px;
 }
-.made {
-  position: relative;
-  display: flex;
-}
-#made .made {
-  padding-left: 9px;
-  border-left: 1px solid var(--hair);
-}
-#pop [data-fold] {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 58px;
-  height: 62px;
-  background: #d9c598;
+#things [aria-pressed='true'],
+.grid [aria-pressed='true'] {
+  background: var(--gold);
   box-shadow: inset 0 0 0 2px var(--ink);
 }
-#pop #sel [data-fold] {
-  flex-direction: row;
-  height: 44px;
-  margin-right: 3px;
+/* what is chosen, while it is being placed */
+#held {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 54px;
+  padding: 0 8px;
+  font:
+    500 16px/1.15 Alegreya,
+    Georgia,
+    serif;
+  color: #5d4c3b;
+  text-align: left;
 }
-#sel [data-fold] svg:first-child {
-  width: 34px;
+#held svg {
+  color: var(--ink);
 }
-.caret {
-  flex: none;
-  width: 14px;
-  height: 8px;
-  stroke-width: 2.4;
-  transition: rotate 0.2s;
+#held b {
+  display: block;
+  color: var(--ink);
+  font:
+    700 19px/1.1 Almendra,
+    Georgia,
+    serif;
 }
-[aria-expanded='true'] > .caret {
-  rotate: 180deg;
-}
-.fold {
-  position: absolute;
-  z-index: 3;
-  right: -4px;
-  bottom: calc(100% + 5px);
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(4, auto);
-  gap: 3px;
-  padding: 6px;
-  animation: rise 0.18s;
-}
-#sel .fold,
-#thing .fold {
-  right: auto;
-  left: -4px;
-}
-.fold button,
-#sel .fold button {
-  width: 54px;
-  height: 50px;
-}
-@media (max-height: 480px) {
-  .fold {
-    grid-template-rows: repeat(2, auto);
-  }
+/* and below it what it is made of */
+#made {
+  margin-top: 7px;
+  padding: 7px 4px 1px;
+  border-top: 1px solid var(--hair);
 }
 @keyframes rise {
   from {
     opacity: 0;
     transform: translateY(10px);
   }
-}
-/* pictures are given as much room as there is */
-#thing {
-  flex-wrap: nowrap;
-}
-/* as large on a phone, in as many rows as that takes */
-.slim #thing {
-  flex-wrap: wrap;
-}
-.slim #thing > button {
-  flex: none;
-}
-#thing button {
-  flex: 0 1 52px;
-  height: 50px;
-}
-#thing .made {
-  flex: none;
-  margin-left: 5px;
-  padding-left: 8px;
-  border-left: 1px solid var(--hair);
-}
-#thing button > svg:first-child {
-  width: min(44px, 100%);
-  height: auto;
 }
 
 /* details unfold from the chosen tool */
@@ -896,14 +836,6 @@ input::-moz-range-thumb {
   border-radius: 50%;
   background: #7d9a45;
 }
-#sel hr,
-#thing hr {
-  width: 0;
-  height: 30px;
-  margin: 0 5px;
-  border: 0;
-  border-left: 1px solid var(--hair);
-}
 /* each builder has a colour of its own, here and in the toolbar */
 [data-g='land'],
 [data-of='land'] {
@@ -951,18 +883,27 @@ input::-moz-range-thumb {
   padding: 5px 7px 0;
   border-bottom: 5px solid var(--own);
 }
-/* it is as large on every shelf, so that the tabs stay where they are */
-#pop[data-of='build'] #sub {
-  min-width: min(530px, calc(var(--w, 100vw) - 34px));
+/* it is as wide on every shelf, so that the tabs stay where they are */
+#sub {
+  width: 100%;
+}
+.shelf {
+  width: 100%;
+}
+.slim #dock #pop:has(#sub:not([hidden])) {
+  width: 100%;
 }
 #pop[data-of='build'] .shelf {
-  align-self: stretch;
-  align-items: flex-start;
-  justify-content: space-between;
-  min-height: 174px;
+  width: 668px;
+  max-width: 100%;
 }
-.slim #pop[data-of='build'] .shelf {
-  min-height: 206px;
+/* and as tall, but for the few homes there are */
+#pop[data-of='build']:not([data-tab='home']) #things {
+  min-height: 144px;
+  align-content: start;
+}
+.slim #pop[data-of='build']:not([data-tab='home']) #things {
+  min-height: 262px;
 }
 #tabs[hidden] {
   display: none;
@@ -971,61 +912,23 @@ input::-moz-range-thumb {
   position: relative;
   flex: 1 1 0;
   min-width: 52px;
-  height: 46px;
+  height: 58px;
+  align-content: center;
+  gap: 1px;
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1;
   border-radius: 9px 9px 0 0;
   box-shadow: inset 0 -4px 0 var(--own);
 }
+#tabs [aria-pressed='true'] svg {
+  color: var(--ink);
+}
 #tabs [aria-pressed='true'] {
-  color: inherit;
+  color: #fff8e6;
   background: var(--own);
   box-shadow: none;
 }
-.shelf [aria-pressed='true'],
-#uses [aria-pressed='true'],
-.fold [aria-pressed='true'],
-#thing [aria-pressed='true'] {
-  color: inherit;
-  background: #dda63f99;
-  box-shadow: inset 0 0 0 2px var(--ink);
-}
-#sel .row button {
-  flex: none;
-  width: 46px;
-}
-#roofs {
-  display: flex;
-  justify-content: center;
-}
-.row {
-  display: flex;
-  --before: 0px;
-  --after: 0px;
-  position: relative;
-  flex: 0 0 100%;
-  justify-content: flex-start;
-  overflow: auto hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  mask-image: linear-gradient(90deg, #0000, #000 var(--before), #000 calc(100% - var(--after)), #0000);
-}
-.row::-webkit-scrollbar {
-  display: none;
-}
-#sel {
-  max-width: min(546px, calc(var(--w, 100vw) - 34px));
-}
-/* the house itself needs the room on a small screen */
-.slim #sel button {
-  width: 40px;
-  height: 42px;
-}
-.slim #sel hr {
-  margin: 0 1px;
-}
-.slim #sel #roofs button {
-  width: 30px;
-}
-
 /* handles around the chosen house */
 #knobs,
 #grips {
@@ -1077,102 +980,305 @@ input::-moz-range-thumb {
   background: var(--red);
   scale: 1.25;
 }
-#sel #roofs button {
-  width: 38px;
+/* sheets one reads: in the same place whatever they are about, over the toolbar and never over the middle */
+.tray,
+#sub {
+  font:
+    500 17px/1.25 Alegreya,
+    Georgia,
+    serif;
 }
-#roofs i {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-}
-#roofs [aria-pressed='true'] i {
-  box-shadow:
-    0 0 0 3px var(--paper),
-    0 0 0 5px var(--ink);
-}
-
-/* what a building is about, beside it */
-#info {
+.tray {
   position: fixed;
   z-index: 1;
-  left: 0;
-  top: 0;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
   display: grid;
-  gap: 5px;
-  max-width: min(360px, calc(var(--w, 100vw) - 16px));
-  padding: 9px 11px;
-  pointer-events: none;
-  /* a layer of its own, or the ink is lost while it moves */
-  will-change: transform;
+  gap: 10px;
+  width: min(380px, calc(var(--w, 100vw) - 16px));
+  max-height: calc(var(--h, 100vh) - 90px);
+  padding: 13px 15px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
 }
-@media (hover: hover) {
-  #info {
-    pointer-events: auto;
+.slim .tray {
+  left: 8px;
+  right: 8px;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  max-height: calc(var(--h, 100vh) * 0.62);
+}
+/* they come up softly, and go the same way */
+.tray,
+#dials,
+#look {
+  transition:
+    opacity 0.22s,
+    translate 0.28s cubic-bezier(0.2, 0.9, 0.3, 1),
+    display 0.28s allow-discrete;
+}
+.tray[hidden],
+#dials[hidden],
+#look[hidden] {
+  opacity: 0;
+  translate: 0 14px;
+  pointer-events: none;
+}
+#dials[hidden],
+#look[hidden],
+#stats[hidden] {
+  translate: 0 -10px;
+}
+.slim #stats[hidden] {
+  translate: 0 14px;
+}
+@starting-style {
+  .tray,
+  .slim #stats {
+    opacity: 0;
+    translate: 0 14px;
+  }
+  #dials,
+  #look,
+  #stats {
+    opacity: 0;
+    translate: 0 -10px;
   }
 }
-#info .line {
+.tray h2,
+.tray h3,
+.tray p,
+#made h3 {
+  margin: 0;
+}
+.tray h2 {
+  font:
+    700 23px/1.05 Almendra,
+    Georgia,
+    serif;
+}
+.tray h3,
+#made h3 {
+  color: #5d4c3b;
+  font:
+    700 16.5px/1.1 Almendra,
+    Georgia,
+    serif;
+}
+.tray p {
+  margin-top: 3px;
+  color: #5d4c3b;
+  font-size: 16px;
+  line-height: 1.12;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.head > div:not(.keys-of) {
+  flex: 1;
+}
+.head > svg,
+.head .say > svg {
+  flex: none;
+}
+.keys-of {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 5px 9px;
+  gap: 7px;
 }
-#info .line + .line {
-  padding-top: 6px;
+.head .keys-of {
+  flex: none;
+  flex-wrap: nowrap;
+}
+.key {
+  width: 44px;
+  height: 44px;
+  background: #e6d6ae;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  font: inherit;
+}
+.key.say {
+  width: auto;
+  min-height: 40px;
+  height: auto;
+  padding: 7px 13px 7px 10px;
+}
+.key.wide {
+  flex: 1;
+  white-space: nowrap;
+  justify-content: center;
+}
+.key.gold,
+.key[aria-pressed='true'] {
+  background: var(--gold);
+}
+.key[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+@media (hover: hover) {
+  .key:hover,
+  .grid button:hover,
+  #things button:hover {
+    filter: brightness(1.05);
+  }
+  .grid button:not([aria-pressed='true']):hover,
+  #things button:not([aria-pressed='true']):hover {
+    background: #e6d6ae99;
+  }
+}
+.say {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.say > svg {
+  flex: none;
+}
+.now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
   border-top: 1px solid var(--hair);
 }
-#info .many {
-  gap: 5px 8px;
+.now > svg {
+  flex: none;
 }
-#info hr {
-  height: 30px;
-  margin: 0;
+/* there is only one weight of these letters, and a made-up bold one comes out blotchy */
+.now b {
+  font-weight: 500;
+}
+.now.bad b {
+  color: var(--red);
+}
+.now.bad {
+  padding: 9px 12px;
   border: 0;
-  border-left: 1px solid var(--hair);
+  border-radius: 8px;
+  background: #eccdb4;
 }
-.slim #info {
-  padding: 7px 9px;
-}
-.slim #info .many {
-  gap: 4px 6px;
-}
-.tile {
-  position: relative;
+.tray section {
   display: grid;
-  justify-items: center;
-  gap: 3px;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hair);
 }
-/* how much there is of it */
-.tile i {
+.all,
+#facts,
+#every,
+#needed {
+  display: grid;
+  gap: 10px;
+}
+.all,
+#every,
+.turned {
+  animation: rise 0.22s;
+}
+.need {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+}
+.need > svg {
+  flex: none;
+}
+.need > span {
+  flex: 1;
+}
+/* as long as it matters, and as full as it is met */
+.need i {
   --much: 1;
-  width: calc(9px + 19px * var(--much));
-  height: 6px;
-  border: 1.5px solid var(--ink);
-  border-radius: 3px;
+  flex: none;
+  width: calc(16px + 76px * var(--much));
+  height: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 5px;
   background: linear-gradient(90deg, #7d9a45 var(--n), #fbf4df var(--n));
 }
-.tile.wrong i {
+.need .low {
   background: linear-gradient(90deg, var(--red) var(--n), #e9b9a4 var(--n));
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+}
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px 2px 6px;
+  border-radius: 15px;
+  background: #e6d6ae;
+  font-size: 16px;
+}
+/* there is none of it left */
+.chip.none {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--hair);
+  color: #5d4c3bcc;
+}
+.chip.none svg {
+  opacity: 0.45;
+}
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  margin: -4px 0 -6px;
+  color: #5d4c3b;
+  font: inherit;
+  font-size: 16px;
+}
+/* where it is changed: what, and beside it the choices */
+.set {
+  display: grid;
+  grid-template-columns: 66px 1fr;
+  align-items: center;
+  gap: 9px 8px;
+}
+.turned > .set {
+  padding: 11px 0;
+  border: solid var(--hair);
+  border-width: 1px 0;
+}
+.turned > .set:empty {
+  padding: 0;
+  border-width: 1px 0 0;
+}
+.foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 7px;
+  padding-top: 11px;
+}
+.dab {
+  width: 44px;
+  height: 40px;
+}
+.dab i {
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+.dab[aria-pressed='true'] i {
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 0 0 5px var(--gold);
 }
 .no {
   position: absolute;
   top: -4px;
   right: -5px;
-}
-.count {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-#info b,
-#realm b,
-#stats b {
-  font:
-    700 19px/1 Almendra,
-    Georgia,
-    serif;
-}
-#info .none {
-  opacity: 0.28;
 }
 
 /* signs over what is not as it should be */
@@ -1240,6 +1346,10 @@ input::-moz-range-thumb {
 }
 #state b {
   margin-right: 5px;
+  font:
+    700 19px/1 Almendra,
+    Georgia,
+    serif;
 }
 #state hr {
   height: 26px;
@@ -1247,75 +1357,25 @@ input::-moz-range-thumb {
   border: 0;
   border-left: 1px solid var(--hair);
 }
-#stats {
-  display: grid;
-  gap: 8px;
-  width: min(330px, calc(var(--w, 100vw) - 16px));
+/* under its button where there is room for that */
+:root:not(.slim) #stats {
+  top: calc(124px + env(safe-area-inset-top));
+  bottom: auto;
+  left: 12px;
+  right: auto;
   max-height: calc(var(--h, 100vh) - 220px);
-  padding: 11px 13px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-  scrollbar-width: thin;
 }
-#facts {
-  display: grid;
-  gap: 8px;
+#how .say {
+  gap: 12px;
 }
-#stats .line {
-  display: flex;
+#how .say > div {
+  flex: 1;
+}
+.well {
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-}
-.needs {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 2px 10px;
-  padding: 7px 0;
-  border: solid var(--hair);
-  border-width: 1px 0;
-}
-.needs:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-.needs > div {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 34px;
-}
-/* as long as it matters, and as full as it is met */
-.needs i {
-  --much: 1;
-  width: calc(16px + 74px * var(--much));
-  height: 10px;
-  margin-right: calc(74px * (1 - var(--much)));
-  border: 2px solid var(--ink);
-  border-radius: 5px;
-  background: linear-gradient(90deg, #7d9a45 var(--n), #fbf4df var(--n));
-}
-.needs .low {
-  background: linear-gradient(90deg, var(--red) var(--n), #e9b9a4 var(--n));
-}
-#stats button {
-  width: 38px;
-  height: 36px;
-  background: #e6d6ae;
-  box-shadow: inset 0 0 0 1.5px var(--ink);
-}
-.needs .for {
-  gap: 4px;
-  justify-content: end;
-}
-.lacks span {
-  display: flex;
-  align-items: center;
-  gap: 7px;
 }
 #tax {
+  padding-top: 10px;
   border-top: 1px solid var(--hair);
 }
 #tax label {
@@ -1833,13 +1893,12 @@ input::-moz-range-thumb {
   touch-action: none;
 }
 #top,
-#dock,
-#look {
+#dock {
   transition:
     opacity 0.6s,
     visibility 0.6s;
 }
-.filming :is(#top, #dock, #look, #knobs, #grips, #need) {
+.filming :is(#top, #dock, #look, #sheet, #knobs, #grips, #need) {
   visibility: hidden;
   opacity: 0;
 }
