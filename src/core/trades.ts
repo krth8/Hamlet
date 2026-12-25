@@ -336,7 +336,7 @@ export const TRADES: Record<number, Trade> = {
     tall: [3.2, 1.2, 0, -3.6],
     lure: [1, 1.6, 0],
     places: [
-      { what: 'bowl', at: BOWL, by: [-0.9, 5.2], face: [0, -4], who: 'grown' },
+      { what: 'bowl', at: BOWL, by: [-0.9, 5.2], face: [0, -4] },
       ...[0.35, 0.95, 2.35, 2.95].map((v): Place => ({
         what: 'sit',
         at: [-2.3, v],
@@ -590,7 +590,7 @@ export const TRADES: Record<number, Trade> = {
     lure: [1.6, 0, 0],
     young: 4,
     places: [
-      ...calls([0, 2.75], 6, 38, 'child'),
+      ...calls([0, 2.75], 8, 75, 'child'),
       busy('play', [2.4, 3], [2.4, 6], { who: 'child', time: 9 }),
       busy('read', [-1.5, 3.7], [-2.6, 3.3], { who: 'child', time: 12, kit: 'book' }),
       busy('cheer', [1.4, 3.9], [2.4, 3], { who: 'child', time: 5 }),

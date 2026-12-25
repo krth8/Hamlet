@@ -113,8 +113,8 @@ it('shows different things, never from inside a house or under the ground, and m
         inside++;
       if (Math.hypot(cs.x - was.x, cs.z - was.z) > 0.05 * 14) fast++;
     }
-    // it never stands still, also while one take gives way to the next
-    if (shot && Object.keys(cs).every((k) => Math.abs(cs[k as 'x'] - was[k as 'x']) < 1e-5)) still++;
+    // it never stands still once it has set off, also while one take gives way to the next
+    if (i > 40 && shot && Object.keys(cs).every((k) => Math.abs(cs[k as 'x'] - was[k as 'x']) < 1e-5)) still++;
     // houses are not shown from behind
     if (shot?.kind === 'orbit' && dark < 0) {
       const h = shot.but!,

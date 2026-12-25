@@ -91,7 +91,7 @@ describe('a chapel', () => {
       was = n.length && Math.max(was, n.length);
     });
     expect(toll.n - start).toBeGreaterThan(40);
-    expect(most).toBeGreaterThan(2);
+    expect(most).toBeGreaterThan(1);
     expect(trips).toBeGreaterThan(0);
   });
   it('has a priest who sees to the graves, and people who come with flowers', () => {

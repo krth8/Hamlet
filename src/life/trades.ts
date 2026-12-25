@@ -41,6 +41,8 @@ import { outside } from '../core/terrain';
 import { being, give, type Act, type Being, type Kit, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
 import { JOBS_IN, LOOKS, scenery, stir } from './holdings';
+import type { Trip } from './goods';
+import { hands, kitFor } from './porters';
 import { act, bring, fetch, into, job, later, moved, type Job, type P3, type Step } from './jobs';
 import { way } from './visitors';
 import { around } from './work';
@@ -484,6 +486,8 @@ const ready = (y: Yard, h: Hand) => y.jobs.some((j) => free(y, h, j));
 
 /* ---- away from the yard ---- */
 function beyond(y: Yard, h: Hand): Task[] | null {
+  const t = hands((s) => s.h.s === y.f.s);
+  if (t) return carry(y, h, t);
   if (y.f.k === HUNTER && h.n === 0) return hunt(y, h);
   if (y.f.k === DOCTOR || (y.f.k === HERBS && r() < 0.4)) return visit(y, h, y.f.k === DOCTOR ? 'bag' : 'basket');
   // letters to every door, clean linen home again, and an eye on all the chimneys
@@ -492,6 +496,20 @@ function beyond(y: Yard, h: Hand): Task[] | null {
   if (y.f.k === FIREHOUSE && h.n === 0 && r() < 0.4) return patrol(y, h);
   if (y.f.k === BARRACKS && (h.n % 4 === 0 || h.n % 4 === 3) && r() < 0.6) return patrol(y, h);
   return null;
+}
+/** What is made here, to those who need it */
+function carry(y: Yard, h: Hand, t: Trip): Task[] | null {
+  const from = t.from!.way,
+    to = t.to!.way,
+    there = way(from, to),
+    kit = kitFor(t.g);
+  if (!there) return null;
+  t.shown = true;
+  return [
+    { route: walk(here(h), [from.x, from.z]), pace: 1.05, act: 'pick', time: 2.5, face: [y.f.x, y.f.z] },
+    { route: there, pace: kit === 'barrow' ? 0.9 : 1.1, kit, act: 'pick', time: 2.5, face: [t.to!.h.x, t.to!.h.z] },
+    { route: walk([to.x, to.z], own(y, h)), pace: 1.1, inside: true, time: 3 },
+  ];
 }
 /** Out into the wood, a shot, and home with something for the pot */
 function hunt(y: Yard, h: Hand): Task[] | null {

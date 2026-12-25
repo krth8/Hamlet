@@ -40,7 +40,7 @@ import { being, give, type Being, type Kit, type Look, type Pose, type Task } fr
 import { CLOTH, HEADS, SKIN } from './dress';
 import { idOf, kindOf } from '../core/catalog';
 import { MARKET, tradeOf } from '../core/trades';
-import { add, has, makes, stores, type Store } from './goods';
+import { has, makes, room, stores, type Store } from './goods';
 import { onIce } from './leisure';
 import { way } from './visitors';
 
@@ -157,13 +157,10 @@ export const workStores = (): Store[] =>
       }
     return [{ h: f, use, much, way }];
   });
-function deliver(s: Site, n = 1) {
-  const o = storeOf(s.f);
-  if (o) add(o, makes(o)!, n);
-}
+/** From 0 to 1, how full it is of what is made there */
 const stocked = (s: Site) => {
   const o = storeOf(s.f);
-  return o ? has(o, makes(o)!) : 0;
+  return o ? has(o, makes(o)!) / room(o) : 0;
 };
 /** Nothing to do but this: a task that is over at once */
 const then = (fn: () => void): Task => ({ hold: () => (fn(), false) });
@@ -435,8 +432,6 @@ function logger(s: Site, h: Hand): Task[] {
         at(s, h, u, v, [u, b], { act: 'saw', kit: 'saw', time: 13 + r() * 5 }),
         then(() => {
           if (s.raw > 0) s.raw--;
-          else return;
-          deliver(s);
         }),
         at(s, yard(s, u, v), 1.35, -0.6, [2, -1], { act: 'pick', kit: 'timber', time: 1.6 }),
       ];
@@ -465,9 +460,7 @@ function mason(s: Site, h: Hand): Task[] {
       return [
         at(s, h, u, v + 0.62, [u, v], { act: 'craft', kit: 'hammer', time: 12 + r() * 6 }),
         then(() => {
-          if (s.raw < 1) return;
-          s.raw--;
-          deliver(s);
+          if (s.raw > 0) s.raw--;
         }),
       ];
     }
@@ -483,7 +476,6 @@ function mason(s: Site, h: Hand): Task[] {
       { act: 'scoop', kit: 'shovel', time: 4, face: yard(s, u, FACE.v - 1) },
       at(s, yard(s, u, v), ...to, [2.2, 2.2], { kit: 'barrow', pace: 0.8, time: 0.4 }),
       { act: 'pick', time: 2, face: yard(s, 2.2, 2.2) },
-      then(() => deliver(s, 0.7)),
     );
   return tasks;
 }
@@ -526,7 +518,6 @@ function fisher(s: Site, h: Hand): Task[] {
 /** The catch goes up on the rack */
 const hang = (s: Site, from: Pt): Task[] => [
   at(s, from, RACK.u + 0.75, RACK.v + r() - 0.5, [RACK.u, RACK.v], { act: 'pick', kit: 'fish', time: 5 + r() * 2 }),
-  then(() => deliver(s, 1.5)),
 ];
 
 /* ---- boats ---- */
@@ -918,7 +909,7 @@ export function stepWork(all: Being[], dt: number) {
   stepTrees(dt);
   for (const s of sites) {
     const much = stocked(s);
-    s.piles.forEach((p, i) => (p.inside = much < Math.min(7.5, 1 + i * 2)));
+    s.piles.forEach((p, i) => (p.inside = much < Math.min(0.94, 0.12 + i * 0.25)));
     for (const o of s.boats) stepBoat(s, o, dt);
     if (s.f.k === QUARRY) stepCrane(s, dt);
   }

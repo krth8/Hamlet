@@ -393,7 +393,7 @@ const PLACES: Record<number, (g: number, f: Fun) => Place[]> = {
     const { all, line, far } = rangeOf(f),
       last = all[all.length - 1]!;
     return [
-      ...all.map((u): Place => ({ what: 'shoot', at: [u, line], by: [u, line - 0.6], face: [u, far], who: 'grown' })),
+      ...all.map((u): Place => ({ what: 'shoot', at: [u, line], by: [u, line - 0.6], face: [u, far] })),
       // and those who look on
       ...(all.length > 2
         ? [-1, 1].map((q, i) => doing(i ? 'cheer' : 'talk', [q * (last - 0.85), line - 0.6], [q * 0.8, 0], { time: 9 }))

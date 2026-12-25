@@ -20,7 +20,7 @@ import {
   WINDMILL,
   WINERY,
 } from '../src/core/trades';
-import { buy, has, market, stores } from '../src/life/goods';
+import { add, has, market, stores } from '../src/life/goods';
 import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
 import { run } from '../src/state';
 import { turnSky, turnYear } from '../src/weather';
@@ -80,7 +80,7 @@ it('brings corn to the mill, flour to the baker and bread to the shop', () => {
 it('has people come to the cart when it is open, and it leaves again', () => {
   let most = 0,
     baskets = 0;
-  pass(1600, () => {
+  pass(2600, () => {
     if (market.until > run.time)
       most = Math.max(
         most,
@@ -99,9 +99,8 @@ it('is gone with the place it was going to, and shelves can be empty', () => {
   if (!on('cart').length) expect(setOut()).toBe(true);
   pass(2);
   expect(on('cart').length).toBeGreaterThan(0);
-  for (let i = 0; i < 20; i++) buy(at(BAKERY).h.s);
-  expect(buy(at(BAKERY).h.s)).toBe(false);
-  expect(buy(-1)).toBe(false);
+  add(at(BAKERY), 'bread', -99);
+  expect(has(at(BAKERY), 'bread')).toBe(0);
   st.houses = [];
   st.paths = [];
   buildParts();

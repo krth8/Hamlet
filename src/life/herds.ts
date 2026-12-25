@@ -12,7 +12,6 @@ import type { Herd, Thing } from '../world/rules';
 import { run, touch } from '../state';
 import type { Chore } from './chores';
 import { DAIRY, FOLD, HENS } from '../core/catalog';
-import { add, makes, stores } from './goods';
 import { being, give, type Being, type Look, type Task } from './being';
 
 /** What everybody in a pasture knows, by yard */
@@ -271,12 +270,21 @@ export function lead(d: Drive, b: Being): Task | null {
       d.phase = 'gather';
       return { route: d.there, pace: 1.05, kit, act: 'wave', time: 2.2 };
     case 'gather':
+      // it got late while they were on their way there
+      if (dark()) {
+        drop(d);
+        return null;
+      }
       d.phase = 'out';
       d.out = true;
       b.say = { what: 'tune', time: 2 };
       rouse(f, d);
       return { act: 'stand', kit, time: 3, hold: wait(18) };
     case 'out':
+      if (dark()) {
+        drop(d);
+        return null;
+      }
       d.phase = 'graze';
       return { route: d.way, pace: 0.66, kit, act: 'lean', time: 5 };
     case 'graze':
@@ -308,7 +316,6 @@ export function lead(d: Drive, b: Being): Task | null {
       d.arrived = true;
       return { act: 'stand', kit, time: 1, hold: () => f.all.some((s) => !d.free.has(s)) && clock < began + 30 };
     case 'over':
-      produce(f, 1);
       drop(d);
       return null;
   }
@@ -435,11 +442,6 @@ export function stepHerds(dt: number) {
 }
 
 /* ---- at work among them ---- */
-function produce(f: Flock, n: number) {
-  const s = stores.find((o) => o.herd === f.herd.area.yard.s),
-    g = s && makes(s);
-  if (g) add(s, g, n);
-}
 /** Something to do in a pasture: milk a cow, shear a sheep, brush a horse, or feed them all */
 export function tending(yard: number): Chore | null {
   const f = flocks.get(yard);
@@ -457,10 +459,7 @@ export function tending(yard: number): Chore | null {
       // the village may have been built on in the meantime
       waits = () => flocks.get(yard)?.call === call,
       done = () => {
-        if (waits()) {
-          delete flocks.get(yard)!.call;
-          if (here()) produce(f, 1.5);
-        }
+        if (waits()) delete flocks.get(yard)!.call;
         return false;
       };
     give(b, next(b));
@@ -528,7 +527,7 @@ export function tending(yard: number): Chore | null {
           return false;
         },
       },
-      { act: 'sow', kit: 'basket', time: 10 + r() * 6, face: front, hold: () => (produce(f, 1), false) },
+      { act: 'sow', kit: 'basket', time: 10 + r() * 6, face: front },
     ],
   };
 }

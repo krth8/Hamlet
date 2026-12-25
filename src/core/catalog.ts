@@ -64,8 +64,6 @@ export interface Kind {
   /** what it makes, and what that takes */
   good?: Good;
   of?: Good[];
-  /** it is there only when somebody has brought it in, see life/work */
-  byHand?: boolean;
   /** what is sold or used up there */
   uses?: Good[];
   /** nothing comes of it in the snow */
@@ -93,9 +91,9 @@ export const CATALOG: Kind[] = [
     { id: idOf(T.APIARY), good: 'honey', grows: true },
     { id: idOf(T.HERBS), good: 'herbs', grows: true },
     { id: idOf(T.HUNTER), good: 'meat' },
-    { id: idOf(FISHERY), good: 'fish', byHand: true },
-    { id: idOf(LOGGING), good: 'wood', byHand: true },
-    { id: idOf(QUARRY), good: 'stone', byHand: true },
+    { id: idOf(FISHERY), good: 'fish' },
+    { id: idOf(LOGGING), good: 'wood' },
+    { id: idOf(QUARRY), good: 'stone' },
     { id: idOf(T.CLAYPIT), good: 'clay' },
     { id: idOf(T.MINE), good: 'ore' },
   ]),

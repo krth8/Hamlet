@@ -11,6 +11,8 @@ export interface Land {
   places: Pt[];
   /** a pasture, and not land that is grown on: the yard it is */
   herd?: number;
+  /** land that is grown on: the yard it is */
+  s?: number;
 }
 /** Something to go and do, with what is brought along for it and where it ends */
 export interface Chore {

@@ -8,7 +8,7 @@ import { run, touch } from '../state';
 import { being, give, type Being, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
 import type { Good } from '../core/catalog';
-import { add, forgetGoods, has, makes, market, spare, stepGoods, stores, wants, type Store } from './goods';
+import { market, stores, trips, type Store } from './goods';
 import { corners, hitch } from './people';
 import { origin, way } from './visitors';
 
@@ -98,49 +98,42 @@ export function edge(to: Spot): Spot | null {
   }
   return null;
 }
-/** What needs doing now: something to bring, then things to take from one to another */
+/** What needs doing now, out of what is on its way in life/goods: something to bring, then things to take around */
 function plan(): Stop[] {
-  const busy = new Set(carts.flatMap((c) => c.stops.map((s) => s.at))),
-    stops: Stop[] = [],
+  const stops: Stop[] = [],
     at = new Map<Store, Spot | null>(),
-    by = (s: Store) => {
+    by = (s?: Store) => {
+      if (!s) return null;
       if (!at.has(s)) at.set(s, hitch(s.way));
-      return at.get(s);
+      return at.get(s) ?? null;
     },
-    short = stores
-      .flatMap((s) => wants(s).map((g) => ({ s, g, much: has(s, g) })))
-      .filter((o) => o.much < 1.5 && !busy.has(o.s))
-      // what somebody here has made goes before what has to come from far away
-      .map((o) => ({ ...o, late: o.much - +stores.some((q) => q !== o.s && makes(q) === o.g && has(q, o.g) >= 1) }))
-      .sort((a, b) => a.late - b.late + (r() - 0.5));
+    waits = trips.filter((t) => !t.shown && t.left > t.long * 0.3);
   let brought: Good | null = null;
-  for (const { s, g } of short) {
-    if (stops.length > 3) break;
-    if (stops.some((o) => o.at === s && o.leave === g)) continue;
-    const to = by(s);
+  for (const t of waits) {
+    if (stops.length > 2) break;
+    // only one kind at a time from far away
+    const to = t.kind === 'import' && (!brought || brought === t.g) && by(t.to);
     if (!to) continue;
-    const made = stores.filter((o) => makes(o) === g && o !== s);
-    if (!made.length) {
-      // from far away, and only one kind at a time
-      if (brought && brought !== g) continue;
-      brought = g;
-      stops.unshift({ by: to, at: s, leave: g });
-      continue;
-    }
-    const from = made
-        .filter((o) => has(o, g) >= 1 && net(o.way) === net(s.way))
-        .sort(
-          (a, b) => Math.hypot(a.way.x - s.way.x, a.way.z - s.way.z) - Math.hypot(b.way.x - s.way.x, b.way.z - s.way.z),
-        )[0],
-      get = from && by(from);
-    if (get) stops.push({ by: get, at: from, take: g }, { by: to, at: s, leave: g });
+    brought = t.g;
+    t.shown = true;
+    stops.push({ by: to, at: t.to, leave: t.g });
   }
-  // what is piled up at a quarry, say, is taken far away. It stays on the cart, so there is nothing after that.
-  const full = stores
-      .filter((s) => spare(s) && !busy.has(s) && !stops.some((o) => o.at === s))
-      .sort(() => r() - 0.5)[0],
-    pile = full && r() < 0.7 && by(full);
-  if (pile) return [...stops, { by: pile, at: full, take: spare(full)! }];
+  for (const t of waits) {
+    if (stops.length > 4) break;
+    // what is close by is carried
+    if (t.kind !== 'haul' || Math.hypot(t.from!.h.x - t.to!.h.x, t.from!.h.z - t.to!.h.z) < 35) continue;
+    const [get, to] = [by(t.from), by(t.to)];
+    if (!get || !to || net(get) !== net(to)) continue;
+    t.shown = true;
+    stops.push({ by: get, at: t.from, take: t.g }, { by: to, at: t.to, leave: t.g });
+  }
+  // what is sold elsewhere stays on the cart, so there is nothing after that
+  const away = waits.find((t) => t.kind === 'export'),
+    pile = by(away?.from);
+  if (away && pile) {
+    away.shown = true;
+    return [...stops, { by: pile, at: away.from, take: away.g }];
+  }
   // the first ones are where the road comes in; then something for everybody
   if (market.until < run.time && !run.rain) {
     const c = corners.length ? pick(corners, r) : pick(doors, r),
@@ -288,22 +281,18 @@ function serve(c: Cart, seat: Pose): Task {
   ];
   return { from: beside, act: 'pick', kit: s.leave && full, time: 2, face: [x, z] };
 }
+/** Only what is seen of it: how much there is where is in life/goods */
 function trade(c: Cart, s: Stop) {
-  if (s.leave) {
-    add(s.at!, s.leave, 3);
-    const more = c.stops[1]?.leave === s.leave;
-    carry(c, more ? s.leave : null);
-  } else if (s.take) {
-    add(s.at!, s.take, -3);
-    carry(c, s.take);
-  }
+  if (s.leave) carry(c, c.stops[1]?.leave === s.leave ? s.leave : null);
+  else if (s.take) carry(c, s.take);
 }
 
 /** Those on the road now. Where something was built in their way, they are gone. */
 export function keepCarts(): Being[] {
   fresh = [];
   carts = carts.filter((c) => {
-    if (c.horse.leaving) return false;
+    // nobody is left to come to
+    if (c.horse.leaving || !doors.length) return false;
     for (const s of c.stops) if (s.at) s.at = stores.find((o) => o.h.s === s.at!.h.s && o.use === s.at!.use);
     const blocked = [[c.horse.x, c.horse.z] as Pt, ...c.horse.route].some(
       ([x, z]) => wet(x, z) || housesBy(x, z).some((h) => !plans.get(h.s)?.pass && outside(h, x, z) < -0.35),
@@ -320,10 +309,8 @@ export function forgetCarts() {
   carts = [];
   fresh = [];
   due = 25;
-  forgetGoods();
 }
 export function stepCarts(all: Being[], dt: number) {
-  stepGoods(dt);
   carts = carts.filter((c) => !c.horse.leaving);
   for (const c of carts) {
     // the cart follows where it is pulled, and is never folded up against the horse

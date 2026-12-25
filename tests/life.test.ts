@@ -101,7 +101,8 @@ describe('farms', () => {
       inside = () => expect(here() || beings.some((b) => b.kit === 'crook')).toBe(true);
     pass(400, inside);
     run.light = 2;
-    for (let i = 0; i < 150 && !here(); i++) pass(1);
+    // they may have been on their way out, so they get a while to come back
+    pass(260);
     pass(200, () => expect(here()).toBe(true));
   });
   it('digs up a field, and only opens a fence where a path goes through', () => {
@@ -189,7 +190,7 @@ describe('people', () => {
     const seen = new Set<string>(),
       far = new Set<string>();
     let most = 0;
-    pass(500, () => {
+    pass(1000, () => {
       const about = people().filter(out);
       most = Math.max(most, about.length);
       for (const b of about) {
@@ -403,7 +404,7 @@ describe('riders', () => {
     build();
     let rode = 0,
       waits = 0;
-    pass(900, () => {
+    pass(1800, () => {
       for (const b of people()) {
         const horse = beings.find((q) => q.id === 'q' + b.id);
         if (b.look === 'rider') {

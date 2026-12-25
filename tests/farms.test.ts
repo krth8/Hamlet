@@ -153,9 +153,11 @@ describe('a pasture', () => {
     expect(stores.some((s) => s.use === DAIRY)).toBe(true);
     let most = 0,
       carts = 0;
-    pass(500, () => {
+    pass(900, () => {
       most = Math.max(most, has(shop(), 'milk'));
-      if (beings.some((b) => b.look === 'kegs')) carts++;
+      // on a cart, or by hand when it is not far
+      if (beings.some((b) => b.look === 'kegs' || (['barrow', 'basket'].includes(b.kit!) && b.route.length > 0)))
+        carts++;
     });
     expect(most).toBeGreaterThan(1);
     expect(carts).toBeGreaterThan(0);

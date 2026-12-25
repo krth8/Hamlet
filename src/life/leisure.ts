@@ -490,13 +490,13 @@ export function guests(v: Venue, b: Being, child: boolean, cast?: 0 | 1): Outing
   return free.length ? take(v, free[Math.floor(r() * free.length)]!, b, child) : null;
 }
 /** Somewhere to go for fun: what there is time for, close to home, and rather where there are others */
-export function outing(b: Being, child: boolean, home: Spot): Outing | null {
+export function outing(b: Being, child: boolean, home: Spot, only?: (k: number) => boolean): Outing | null {
   let best = 0,
     v: Venue | null = null,
     i = 0;
   for (const o of venues) {
     const d = Math.hypot(o.f.x - home.x, o.f.z - home.z);
-    if (d > 60 || !open(o)) continue;
+    if (d > (only ? 95 : 60) || !open(o) || (only && !only(o.k))) continue;
     const free = vacant(o, child);
     if (!free.length) continue;
     const taken = o.seats.length - free.length,

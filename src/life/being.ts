@@ -324,7 +324,8 @@ export function live(all: Being[], dt: number): Being[] {
     } else if (to) {
       const far = Math.hypot(to[0] - b.x, to[1] - b.z),
         last = b.route.length === 1;
-      if (far < b.jam[0] - 0.02) b.jam = [far, 0];
+      // whoever had to push their way out goes on doing so for a few steps, see `apart`
+      if (far < b.jam[0] - 0.02) b.jam = [far, stuck(b) ? Math.min(b.jam[1], STUCK + 2) - dt : 0];
       else b.jam[1] += dt;
       // close enough, when somebody else is in the way and no corner is cut
       if (far < (last ? 0.12 : 0.45) || (b.jam[1] > 1.5 && far < 1.2 && (last || clear([b.x, b.z], b.route[1]!)))) {
@@ -355,6 +356,8 @@ export function live(all: Being[], dt: number): Being[] {
   apart(all, dt);
   return all.filter((b) => b.here > 0 || !b.leaving);
 }
+const STUCK = 3,
+  stuck = (b: Being) => b.route.length > 0 && b.jam[1] > STUCK;
 /** Nobody stands inside anybody else. Whoever is walking gives way. */
 function apart(all: Being[], dt: number) {
   const cells = new Map<number, Being[]>();
@@ -371,7 +374,11 @@ function apart(all: Being[], dt: number) {
             room = 0.3 * (girth(b) + girth(o));
           if (d >= room) continue;
           const push = ((room - d) / d) * Math.min(1, dt * 5) * 0.5,
-            [p1, p2] = [b.v > 0.1 || o.v < 0.1 ? 1 : 0, o.v > 0.1 || b.v < 0.1 ? 1 : 0];
+            // unless they are stuck between those who stand there: then it is the others who have to move
+            [p1, p2] =
+              stuck(b) !== stuck(o)
+                ? [+!stuck(b), +!stuck(o)]
+                : [b.v > 0.1 || o.v < 0.1 ? 1 : 0, o.v > 0.1 || b.v < 0.1 ? 1 : 0];
           shove(b, x * push * p1, z * push * p1);
           shove(o, -x * push * p2, -z * push * p2);
         }

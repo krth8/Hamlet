@@ -16,6 +16,7 @@ import { forgetSites, keepSites, stepSites } from './sites';
 import { forgetTrades, keepTrades, stepTrades } from './trades';
 import { forgetWork, keepWork, stepWork } from './work';
 import { forgetCarts, keepCarts, stepCarts } from './carts';
+import { forgetGoods, moved, stepGoods } from './goods';
 import { forgetTeams, keepTeams, stepTeams } from './plough';
 import { pets } from './pets';
 import { chapels, forgetChurch, keepChurch, stepChurch } from './church';
@@ -38,7 +39,8 @@ let wait = Infinity,
 /** The village may have changed. While something is being drawn it does so all the time, so wait until it is quiet. */
 export const unsettle = () => void (wait = 0.3);
 /** All that matters to those who live there */
-const sign = () => JSON.stringify({ ...st, trees: st.trees.length, cut: st.cut.length }) + version.join() + run.winter;
+const sign = () =>
+  JSON.stringify({ ...st, trees: st.trees.length, cut: st.cut.length }) + version.join() + run.winter + ',' + moved;
 /** Some may move in and others leave */
 export function settle() {
   wait = Infinity;
@@ -87,6 +89,7 @@ export function forgetBeings() {
   forgetToys();
   forgetSites();
   forgetCarts();
+  forgetGoods();
   forgetWork();
   forgetTrades();
   forgetHerds();
@@ -101,6 +104,9 @@ export function forgetBeings() {
   forgetPost();
 }
 export function stepLife(dt: number) {
+  const was = moved;
+  stepGoods(dt);
+  if (was !== moved) unsettle();
   if ((wait -= dt) <= 0) settle();
   arrive(dt, beings);
   stepPassers(beings, dt);
