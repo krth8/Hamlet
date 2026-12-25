@@ -1,6 +1,25 @@
 import type { Act, Kit, Look } from '../life/being';
 import type { Box, Place } from './fun';
-import { SQUARE, marketIn } from './plots';
+import {
+  ALLEYS,
+  BREW,
+  DRILL,
+  FIELD,
+  GARDEN,
+  MILLS,
+  SQUARE,
+  STORES,
+  YARD,
+  brewIn,
+  drillIn,
+  gardenIn,
+  gridIn,
+  longer,
+  marketIn,
+  schoolIn,
+  type Grid,
+  type Rows,
+} from './plots';
 import { sizeIn, type Span } from './size';
 import type { Pt } from './types';
 
@@ -58,6 +77,8 @@ export interface Trade {
   bare: (Box | Disc)[];
   /** how many live and work there */
   crew?: number;
+  /** how much they make and need, next to one that was just put down */
+  much?: number;
   /** what it has to have close by */
   needs?: 'trees' | 'cliff' | 'lake' | 'brook';
   /** how high it is where it is highest, and where that is */
@@ -152,10 +173,6 @@ export const PONIES = [
   PERCH = 5.5,
   /** a fountain: how wide its water is, and how far out the benches stand */
   BASIN = { r: (g: number) => 1.75 + 0.5 * g, bench: (g: number) => 3.1 + 0.65 * g },
-  /** the walls of the yard of a barracks, but where a building stands in their place */
-  STOCKADE = 4.4,
-  /** how far out the fence of a school goes on each side */
-  FENCED = (g: number, side: number) => (g > (side < 0 ? 0 : 1) ? 6.6 : 4),
   /** more stacks of charcoal, and more furnaces, to the sides of the first */
   KILNS = [0, 8.3, -7.6],
   FURNACES = [0, -6.2, 7.2],
@@ -191,44 +208,30 @@ const spin = (a: number, [u, v]: Pt): Pt => {
         busy(i % 2 ? 'cheer' : 'scoop', p, [0, 0], { time: 6, who: i % 2 ? 'child' : undefined }),
       ),
     ];
-  },
-  /** along the fence of a school, and along the stakes around the yard of a barracks with what stands in it */
-  fenceOf = (g: number): Pt[] =>
-    [-1, 1].flatMap((e) => {
-      const out = FENCED(g, e),
-        n = Math.round((out - 1) / 0.6);
-      return [
-        ...[1, 1.6, 2.2, 2.8, 3.4, 4, 4.6].map((v): Pt => [e * out, v]),
-        ...Array.from({ length: n }, (_, i): Pt => [e * (1 + i * 0.6), 4.6]),
-      ];
-    }),
-  yardOf = (g: number): Pt[] => [
-    ...Array.from({ length: 30 }, (_, i): Pt => [-STOCKADE + i * 0.303, 3.8]).filter(([u]) => Math.abs(u) > 0.9),
-    ...[-1, 1]
-      .filter((e) => g <= (e < 0 ? 0 : 1))
-      .flatMap((e) => [0.6, 1.2, 1.8, 2.4, 3, 3.6].map((v): Pt => [e * STOCKADE, v])),
-    [-2.4, 2],
-    [2.5, 2],
-    [-0.5, 1.1],
-    [0.5, 1.1],
-    [0, 1.1],
-  ];
+  };
+/** Points from one to another, close enough that nobody slips through */
+const along = ([a, b]: Pt, [c, d]: Pt, by = 0.5): Pt[] => {
+  const n = Math.max(1, Math.ceil(Math.hypot(c - a, d - b) / by));
+  return Array.from({ length: n + 1 }, (_, i): Pt => [a + ((c - a) * i) / n, b + ((d - b) * i) / n]);
+};
+type Sizes = (w: number, d: number, t: Trade) => Partial<Trade>;
 /** All there is to know of a market so wide and deep */
-function market(w: number, d: number): Pick<Trade, 'land' | 'posts' | 'bare' | 'tall' | 'places'> {
+function market(w: number, d: number) {
   const { stalls, hall, posts, poles } = marketIn(w, d),
     all = stalls.map(({ u, v, a }) => (e: number, ahead: number): Pt => {
       const [x, z] = spin(a, [e, ahead]);
       return [u + x, v + z];
     });
   return {
-    land: [w, d, SQUARE.ahead!],
+    // one with twice as many stalls takes half as much again
+    much: 0.5 + stalls.length / 8,
     posts: [
       ...posts.flatMap((u) => [-1.7, 1.7].map((v): Pt => [u, hall + v])),
       ...all.flatMap((p) => [-0.5, 0, 0.5].map((e) => p(e, 0))),
       ...poles,
     ],
     bare: [box(0, SQUARE.ahead! + 0.2, w - 0.4, d - 1)],
-    tall: [6.8, 1.6, 0, hall],
+    tall: [6.8, 1.6, 0, hall] as Trade['tall'],
     places: [
       ...all.map((p): Place => busy('talk', p(0, -0.65), p(0, 2.2), { who: 'grown', time: 24, by: p(0, -1.9) })),
       ...all.flatMap((p) => [
@@ -236,6 +239,123 @@ function market(w: number, d: number): Pick<Trade, 'land' | 'posts' | 'bare' | '
         busy('talk', p(0.3, 0.95), p(0, -0.6), { time: 9 }),
       ]),
     ],
+  };
+}
+
+/** A brewery: everything is drawn around its first house, wherever that is */
+const brewery: Sizes = (w, d, t) => {
+  const { at, tap, pairs, hops, crew } = brewIn(w, d),
+    kilns = Array.from({ length: pairs }, (_, i) => i * 4.9);
+  return moved(at, {
+    walls: [...t.walls!, ...(tap ? [box(-5.7, -0.2, 3.3, 4.3)] : [])],
+    discs: kilns.flatMap((o) => t.discs!.map(([u, v, r]): Disc => [u + o, v, r])),
+    posts: [...t.posts!, ...(tap ? [[-7, 2.7] as Pt] : []), ...hops],
+    door: t.door,
+    doors: [t.door!, ...(tap ? [[-5.7, 2.4] as Pt] : [])],
+    bare: [
+      ...t.bare,
+      ...(tap ? [box(-5.7, 2.6, 2.8, 1)] : []),
+      ...kilns.slice(1).map((o) => box(1.5 + o, 2.6, 2.6, 0.9)),
+    ],
+    crew,
+    much: 1 + (crew - 3) / 2,
+    tall: t.tall,
+    smoke: kilns.flatMap((o) => t.smoke!.map(([u, y, v]): [number, number, number] => [u + o, y, v])),
+  });
+};
+const herbs: Sizes = (w, d, t) => {
+  const { hut, beds, hives, crew } = gardenIn(w, d);
+  return {
+    ...moved(hut, { discs: t.discs, posts: t.posts, door: t.door, places: t.places, tall: t.tall, smoke: t.smoke }),
+    posts: [
+      ...t.posts!.map(([u, v]): Pt => [u + hut[0], v + hut[1]]),
+      ...hives.flatMap((b) => along([b.u - b.w / 2 + 0.1, b.v], [b.u + b.w / 2 - 0.1, b.v])),
+    ],
+    // the paths between the beds
+    bare: [
+      box(hut[0] - 0.9, hut[1] + 1.6, 2.4, 1.2),
+      ...[...beds, ...hives].map((b) => box(b.u, b.v + b.d / 2 + 0.35, b.w + 0.7, 0.3)),
+    ],
+    crew,
+    much: 1 + (crew - 1) / 2,
+  };
+};
+const school: Sizes = (w, d, t) => {
+  const { main, back, front, out, wings, toys } = schoolIn(w, d),
+    doors = wings.map(({ u }): Pt => [u, 2 + back]),
+    first = moved([main, back], { walls: t.walls, door: t.door, bare: t.bare, places: t.places, tall: t.tall });
+  return {
+    ...first,
+    walls: [...first.walls!, ...wings.map(({ u }) => box(u, back, 3.3, 3))],
+    posts: [
+      [main - 2.9, 3.3 + back],
+      [main - 2.3, 3.3 + back],
+      ...[-1, 1].flatMap((e) => [
+        ...along([e * out, 1 + back], [e * out, front], 0.6),
+        ...along([main + e, front], [e * out, front], 0.6),
+      ]),
+      ...toys.filter((o) => o.tree).map((o): Pt => [o.u, o.v]),
+    ],
+    doors: [first.door!, ...doors],
+    bare: [
+      ...first.bare!,
+      ...doors.map(([u, v]) => box(u, v + 0.2, 1.4, 1.2)),
+      box(main, (back + front) / 2 + 1.7, 1.6, front - back - 3.4),
+      ...toys.map((o) => box(o.u, o.v, 1.6, 1.8)),
+    ],
+    crew: 1 + wings.length,
+    places: [
+      ...first.places!,
+      ...doors.flatMap((p) => calls(p, 4, 38, 'child')),
+      ...toys.flatMap(({ u, v, tree }) =>
+        tree
+          ? [-1, 1].map((e) =>
+              busy('read', [u + e * 0.6, v + 0.35], [u + e * 3, v + 2], { who: 'child', time: 14, kit: 'book' }),
+            )
+          : [
+              busy('play', [u, v - 0.4], [u, v + 3], { who: 'child', time: 9 }),
+              busy('cheer', [u - 0.9, v + 0.4], [u, v], { who: 'child', time: 5 }),
+            ],
+      ),
+    ],
+  };
+};
+const barracks: Sizes = (w, d) => {
+  const { main, back, front, long, left, right, wings, rows, straw, crew } = drillIn(w, d);
+  return {
+    walls: [box(main, back - 1.6, long + 0.1, 2.7), ...wings.map(({ u }) => box(u, 1.1, 2.7, d - 1.8))],
+    posts: [
+      ...along([left, front], [main - 0.95, front], 0.303),
+      ...along([main + 0.95, front], [right, front], 0.303),
+      ...(wings[0] ? [] : along([left, 0.6 + back], [left, front], 0.6)),
+      ...(wings[1] ? [] : along([right, 0.6 + back], [right, front], 0.6)),
+      ...straw,
+      ...[-0.5, 0, 0.5].map((e): Pt => [main + e, 1.1 + back]),
+    ],
+    door: [main, 0.2 + back],
+    doors: [[main, 0.2 + back], ...wings.map(({ u, e }): Pt => [u - e * 1.7, 1.1])],
+    bare: rows.map((v) => box((left + right) / 2, v + 0.1, right - left - 0.8, 3)),
+    crew,
+    much: 1 + (crew - 4) / 4,
+    tall: [3.3, 1.4, main, back - 1.6],
+  };
+};
+/** The same so much further to the side and ahead */
+function moved([a, b]: Pt, t: Partial<Trade>): Partial<Trade> {
+  const to = ([u, v]: Pt): Pt => [u + a, v + b],
+    boxes = (l?: Box[]) => l?.map((q) => ({ ...q, u: q.u + a, v: q.v + b })),
+    [high, r, u = 0, v = 0] = t.tall ?? [0, 0];
+  return {
+    ...t,
+    walls: boxes(t.walls),
+    discs: t.discs?.map(([u, v, r]): Disc => [u + a, v + b, r]),
+    posts: t.posts?.map(to),
+    door: t.door && to(t.door),
+    doors: t.doors?.map(to),
+    bare: t.bare?.map((q) => ('w' in q ? { ...q, u: q.u + a, v: q.v + b } : ([q[0] + a, q[1] + b, q[2]] as Disc))),
+    tall: [high, r, u + a, v + b],
+    places: t.places?.map((p) => ({ ...p, at: to(p.at), by: to(p.by), face: to(p.face) })),
+    smoke: t.smoke?.map(([u, y, v]): [number, number, number] => [u + a, y, v + b]),
   };
 }
 
@@ -287,6 +407,7 @@ export const TRADES: Record<number, Trade> = {
     ],
   },
   [SKITTLES]: {
+    span: ALLEYS,
     land: [5.4, 10.6, 0.3],
     walls: [box(0, 0, 2.3, 9)],
     posts: [
@@ -311,7 +432,8 @@ export const TRADES: Record<number, Trade> = {
     ],
   },
   [BALLOON]: {
-    land: [4.3],
+    span: FIELD,
+    land: [8.6, 8.6, 0],
     discs: [[0, 0, 0.75]],
     posts: [
       [-3, 2],
@@ -378,7 +500,8 @@ export const TRADES: Record<number, Trade> = {
     ],
   },
   [WINDMILL]: {
-    land: [3.1],
+    span: MILLS,
+    land: [6.2, 6.2, 0],
     discs: [[0, 0, 1.95]],
     door: [0, 2.35],
     bare: [box(0, 2.6, 2.2, 1.4)],
@@ -396,6 +519,7 @@ export const TRADES: Record<number, Trade> = {
     tall: [3.9, 2],
   },
   [STOREHOUSE]: {
+    span: STORES,
     land: [6.4, 6.4, 0.3],
     walls: [box(0, 0, 3, 2.6)],
     posts: [
@@ -432,6 +556,7 @@ export const TRADES: Record<number, Trade> = {
     smoke: [[-1.1, 4.2, -0.9]],
   },
   [BREWERY]: {
+    span: BREW,
     land: [9.4, 7.4, 0.2],
     walls: [box(-1.6, 0, 3.9, 3.5)],
     discs: [
@@ -448,8 +573,9 @@ export const TRADES: Record<number, Trade> = {
       [2.2, 6.3, -1.5],
     ],
   },
-  [MARKET]: { span: SQUARE, ...market(SQUARE.w[0], SQUARE.d[0]), lure: [2.2, 0.8, 0] },
+  [MARKET]: { span: SQUARE, land: [8.4, 8, 1], ...market(SQUARE.w[0], SQUARE.d[0]), lure: [2.2, 0.8, 0] },
   [HERBS]: {
+    span: GARDEN,
     land: [9, 7.4, 0.3],
     discs: [[-0.8, -1, 1.8]],
     posts: [
@@ -538,9 +664,9 @@ export const TRADES: Record<number, Trade> = {
     smoke: [[-0.4, 5.7, 0]],
   },
   [SCHOOL]: {
+    span: YARD,
     land: [8.6, 7.4, 1.2],
     walls: [box(0, 0, 5.6, 3.4), box(0, 1.9, 1.4, 1)],
-    posts: [[-2.9, 3.3], [-2.3, 3.3], ...fenceOf(0)],
     door: [0, 2.75],
     bare: [box(0, 3.5, 2, 2.4), box(2.4, 3.2, 1, 2.2)],
     crew: 1,
@@ -573,9 +699,9 @@ export const TRADES: Record<number, Trade> = {
     ],
   },
   [BARRACKS]: {
+    span: DRILL,
     land: [9.2, 7.2, 0.5],
     walls: [box(0, -1.6, 7.1, 2.7)],
-    posts: [...yardOf(0)],
     door: [0, 0.2],
     bare: [box(0, 2.1, 8, 3)],
     crew: 4,
@@ -639,11 +765,57 @@ export const TRADES: Record<number, Trade> = {
   },
 };
 
-/** Those of which there are simply more, side by side, and how far it is from one to the next */
-const ROWS: Record<number, number> = { [SKITTLES]: 4.9, [BALLOON]: 8.4, [WINDMILL]: 7.4, [STOREHOUSE]: 5.7 };
-/** How far to the side each of them stands. Only one, for all others. */
-export const rowOf = ({ k = 0, g = 0 }: { k?: number; g?: number }) =>
-  ROWS[k] ? [0, ROWS[k]!, -ROWS[k]!].slice(0, 1 + g) : [0];
+/** Those of which there are simply more, side by side and behind each other */
+const ROWS: Record<number, Rows> = { [SKITTLES]: ALLEYS, [BALLOON]: FIELD, [WINDMILL]: MILLS, [STOREHOUSE]: STORES };
+type Sized = { k?: number; g?: number; w?: number; d?: number };
+/** All that is known of how they stand, or nothing for all others */
+export const gridOf = (f: Sized): Grid | undefined => {
+  const s = ROWS[f.k ?? 0];
+  return s && gridIn(s, ...sizeIn(s, f));
+};
+/** Where each of them stands. Only one, for all others. */
+export const cellsOf = (f: Sized): Pt[] => gridOf(f)?.cells ?? [[0, 0]];
+/** So many of the same, on a piece of land */
+const inRows =
+  (k: number): Sizes =>
+  (w, d, t) => {
+    const { cells, spare } = gridOf({ k, w, d })!,
+      s = k === SKITTLES ? longer(d) : 0,
+      // both ends of an alley are further away when it is long
+      end = ([u, v]: Pt): Pt => [u, v > 0 ? v + s : v - s],
+      each: Partial<Trade> = s
+        ? {
+            ...t,
+            walls: [box(0, 0, 2.3, 9 + 2 * s)],
+            posts: t.posts!.map(end),
+            bare: [box(0, 4.9 + s, 2.6, 1), box(-1.8, 1.6 + s, 0.8, 4)],
+            places: t.places!.map((p) => ({ ...p, at: end(p.at), by: end(p.by), face: end(p.face) })),
+          }
+        : t,
+      all = cells.map((c) => moved(c, each)),
+      [high, r, u = 0, v = 0] = t.tall;
+    return {
+      walls: all.flatMap((o) => o.walls ?? []),
+      discs: all.flatMap((o) => o.discs ?? []),
+      posts: [...all.flatMap((o) => o.posts ?? []), ...spare],
+      door: all[0]!.door,
+      doors: t.door && all.map((o) => o.door!),
+      bare: all.flatMap((o) => o.bare!),
+      crew: t.crew && t.crew * cells.length,
+      much: (1 + cells.length) / 2,
+      tall: [high, r, u + cells[0]![0], v + cells[0]![1]],
+      places: t.places && all.flatMap((o) => o.places!),
+      smoke: t.smoke && all.flatMap((o) => o.smoke!),
+    };
+  };
+const FITS: Record<number, Sizes> = {
+  ...Object.fromEntries(Object.keys(ROWS).map((k) => [k, inRows(+k)])),
+  [MARKET]: market,
+  [BREWERY]: brewery,
+  [HERBS]: herbs,
+  [SCHOOL]: school,
+  [BARRACKS]: barracks,
+};
 
 /** What else changes with each step */
 const GROWN: Record<number, (g: number, t: Trade) => Partial<Trade>> = {
@@ -661,38 +833,6 @@ const GROWN: Record<number, (g: number, t: Trade) => Partial<Trade>> = {
     tall: [3.7 + g * 0.6, 0.9],
     places: bathers(g),
   }),
-  [BREWERY]: (g, t) => ({
-    land: g > 1 ? [16.4, 7.4, 0.2, 0.7] : [12.2, 7.4, 0.2, -1.4],
-    walls: [...t.walls!, box(-5.7, -0.2, 3.3, 4.3)],
-    discs: [
-      ...t.discs!,
-      ...(g > 1
-        ? ([
-            [6.5, 0.9, 1.25],
-            [7.1, -1.5, 1.25],
-          ] as Disc[])
-        : []),
-    ],
-    posts: [...t.posts!, [-7, 2.7]],
-    doors: [t.door!, [-5.7, 2.4]],
-    bare: [...t.bare, box(-5.7, 2.6, 2.8, 1), ...(g > 1 ? [box(6.4, 2.6, 2.6, 0.9)] : [])],
-    crew: 3 + g,
-    smoke: [
-      ...t.smoke!,
-      ...(g > 1
-        ? ([
-            [6.5, 6.3, 0.9],
-            [7.1, 6.3, -1.5],
-          ] as [number, number, number][])
-        : []),
-    ],
-  }),
-  [HERBS]: (g, t) => ({
-    land: g > 1 ? [14.2, 7.4, 0.3, 0.1] : [11.7, 7.4, 0.3, 1.35],
-    posts: [...t.posts!, ...(g > 1 ? [-1.2, -0.2, 0.8, 1.8].map((v): Pt => [-6.1, v]) : [])],
-    bare: [...t.bare, box(4.9, 1.2, 0.6, 5), ...(g > 1 ? [box(-5.2, 0.3, 0.7, 4)] : [])],
-    crew: 1 + g,
-  }),
   [CHARCOAL]: (g, t) => ({
     land: g > 1 ? [21.6, 7.6, -0.1, 0.35] : [16.2, 7.6, -0.1, 3.1],
     discs: KILNS.slice(0, 1 + g).map((u): Disc => [u, 0, 2.25]),
@@ -707,58 +847,10 @@ const GROWN: Record<number, (g: number, t: Trade) => Partial<Trade>> = {
     crew: 3 + g,
     smoke: FURNACES.slice(0, 1 + g).map((u) => [u - 0.4, 5.7, 0]),
   }),
-  [SCHOOL]: (g, t) => {
-    const wings = [-1, 1].slice(0, g).map((e) => e * 4.45),
-      doors = wings.map((u): Pt => [u, 2]);
-    return {
-      land: g > 1 ? [14, 7.4, 1.2] : [11.3, 7.4, 1.2, -1.35],
-      walls: [...t.walls!, ...wings.map((u) => box(u, 0, 3.3, 3))],
-      posts: [[-2.9, 3.3], [-2.3, 3.3], ...fenceOf(g)],
-      doors: [t.door!, ...doors],
-      bare: [...t.bare, ...doors.map(([u]) => box(u, 2.2, 1.4, 1.2))],
-      crew: 1 + g,
-      places: [...t.places!, ...doors.flatMap((d) => calls(d, 4, 38, 'child'))],
-    };
-  },
-  [BARRACKS]: (g, t) => {
-    const wings = [-1, 1].slice(0, g);
-    return {
-      land: g > 1 ? [14.8, 7.2, 0.5] : [12, 7.2, 0.5, -1.4],
-      walls: [...t.walls!, ...wings.map((e) => box(e * 5.75, 1.1, 2.7, 5.4))],
-      posts: yardOf(g),
-      doors: [t.door!, ...wings.map((e): Pt => [e * 4.05, 1.1])],
-      crew: 4 + 2 * g,
-    };
-  },
 };
-/** Side by side: everything there is again, so much further to the side */
-function inRow(k: number, g: number): Partial<Trade> {
-  const t = TRADES[k]!,
-    off = rowOf({ k, g }),
-    step = ROWS[k]!,
-    [a, b = a * 2, ahead = 0] = t.land,
-    pts = (l?: Pt[]) => l && off.flatMap((o) => l.map(([u, v]): Pt => [u + o, v])),
-    boxes = (l?: Box[]) => l && off.flatMap((o) => l.map((q) => ({ ...q, u: q.u + o })));
-  return {
-    land: [(t.land.length === 1 ? a * 2 : a) + step * g, b, ahead, g === 1 ? step / 2 : 0],
-    walls: boxes(t.walls),
-    discs: off.flatMap((o) => (t.discs ?? []).map(([u, v, r]): Disc => [u + o, v, r])),
-    posts: pts(t.posts),
-    doors: t.door && pts([t.door]),
-    bare: off.flatMap((o) => t.bare.map((q) => ('w' in q ? { ...q, u: q.u + o } : ([q[0] + o, q[1], q[2]] as Disc)))),
-    crew: t.crew && t.crew * (1 + g),
-    places:
-      t.places &&
-      off.flatMap((o) => {
-        const to = ([u, v]: Pt): Pt => [u + o, v];
-        return t.places!.map((p) => ({ ...p, at: to(p.at), by: to(p.by), face: to(p.face) }));
-      }),
-    smoke: t.smoke && off.flatMap((o) => t.smoke!.map(([u, y, v]): [number, number, number] => [u + o, y, v])),
-  };
-}
 const known = new Map<number, Trade>();
 /** All there is to know of a place as large as it has become */
-export function tradeOf(f: { k?: number; g?: number; w?: number; d?: number }): Trade | undefined {
+export function tradeOf(f: Sized): Trade | undefined {
   const { k = 0, g = 0 } = f,
     t = TRADES[k];
   if (!t) return;
@@ -767,12 +859,12 @@ export function tradeOf(f: { k?: number; g?: number; w?: number; d?: number }): 
       id = -(Math.round(w * 10) * 1000 + Math.round(d * 10)) * 100 - k;
     // it goes through many sizes while it is pulled
     if (known.size > 300) known.clear();
-    if (!known.has(id)) known.set(id, { ...t, ...market(w, d) });
+    if (!known.has(id)) known.set(id, { ...t, ...FITS[k]!(w, d, t), land: [w, d, t.span.ahead ?? 0] });
     return known.get(id);
   }
   if (!g || !expands(k)) return t;
   const id = k * 3 + g;
-  if (!known.has(id)) known.set(id, { ...t, ...(ROWS[k] ? inRow(k, g) : GROWN[k]!(g, t)) });
+  if (!known.has(id)) known.set(id, { ...t, ...GROWN[k]!(g, t) });
   return known.get(id);
 }
-export const expands = (k: number) => !!ROWS[k] || !!GROWN[k];
+export const expands = (k: number) => !!GROWN[k];

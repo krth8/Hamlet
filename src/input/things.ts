@@ -9,7 +9,7 @@ import { B, EDGE, samp, H, W, tilesNear } from '../core/grid';
 import type { Fun, Pt, Stroke, Tree, Yard } from '../core/types';
 import { st } from '../core/village';
 import { MENU, menuOf } from '../core/catalog';
-import { TRADES, WATERMILL } from '../core/trades';
+import { TRADES, WATERMILL, cellsOf, tradeOf } from '../core/trades';
 import {
   CAMP,
   JETTY,
@@ -699,10 +699,15 @@ export function thingAt(q: Hit): Thing | null {
   for (const f of st.fun) {
     const k = f.k ?? 0,
       tall = k === MAYPOLE ? 4.4 : k === STAGE ? 2.4 : k === CAMP ? 1.2 : k === QUARRY ? 1.6 : 0;
-    const high = TRADES[k]?.tall;
+    const high = tradeOf(f)?.tall;
     if (high) {
-      const [y, r, u = 0, v = 0] = high;
-      add(meets(sight, ...from(f, u, v), samp(H, f.x, f.z), y, r, 0.6), 0, () => leisure(f));
+      const [y, r, u = 0, v = 0] = high,
+        all = cellsOf(f);
+      // the others stand as the first does
+      for (const [a, b] of all)
+        add(meets(sight, ...from(f, u + a - all[0]![0], v + b - all[0]![1]), samp(H, f.x, f.z), y, r, 0.6), 0, () =>
+          leisure(f),
+        );
     }
     if (tall)
       add(meets(sight, ...(k === STAGE ? from(f, 0, -1.4) : ([f.x, f.z] as Pt)), samp(H, f.x, f.z), tall, 0.5), 0, () =>

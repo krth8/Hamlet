@@ -1,5 +1,6 @@
 import { crewOf, doorsOf, from, gradeOf, isWork, slipAt } from '../core/fun';
-import { formOf } from '../core/size';
+import { formOf, sizeIn } from '../core/size';
+import { BREW, DRILL, GARDEN, YARD, brewIn, drillIn, gardenIn, schoolIn } from '../core/plots';
 import { W, groundAt, samp } from '../core/grid';
 import { clamp, mix, pick } from '../core/math';
 import {
@@ -26,7 +27,7 @@ import {
   TRADES,
   WATERMILL,
   WINDMILL,
-  rowOf,
+  cellsOf,
 } from '../core/trades';
 import type { Fun, Pt } from '../core/types';
 import { st } from '../core/village';
@@ -90,18 +91,19 @@ const act = (a: Act, at: Pt, face: Pt, time: number, kit?: Kit, more: Partial<St
     { inside: true, time: inside, kit },
   ],
   job = (steps: Step[], much = 1, who?: number[], always?: boolean): Job => ({ steps, much, who, always }),
-  /** the same further to the side, for when there is more there */
-  later = (g: number, jobs: Job[], off = 0): Job[] =>
+  /** the same further to the side and ahead */
+  moved = (jobs: Job[], off: number, on = 0): Job[] =>
     jobs.map((j) => ({
       ...j,
-      g,
       steps: j.steps.map((s) => ({
         ...s,
-        at: s.at && [s.at[0] + off, s.at[1]],
-        face: s.face && [s.face[0] + off, s.face[1]],
-        climb: s.climb && (s.climb.map(([u, y, v]) => [u + off, y, v]) as [P3, P3]),
+        at: s.at && [s.at[0] + off, s.at[1] + on],
+        face: s.face && [s.face[0] + off, s.face[1] + on],
+        climb: s.climb && (s.climb.map(([u, y, v]) => [u + off, y, v + on]) as [P3, P3]),
       })),
-    }));
+    })),
+  /** and only when there is more there */
+  later = (g: number, jobs: Job[], off = 0): Job[] => moved(jobs, off).map((j) => ({ ...j, g }));
 
 /** the way up to the lookout and to the top of the kiln */
 const RUNGS: [P3, P3] = [
@@ -174,31 +176,13 @@ const JOBS: Record<number, Job[]> = {
     job([act('scrub', [0.4, 3.3], [0.4, 2.8], 10, 'brush')], 1.5),
     job([into(3), act('scoop', [-0.4, 2.7], [0.4, 2.8], 3, 'bucket'), { inside: true, time: 6, kit: 'bucket' }]),
     job([act('sweep', [-1, 2.9], [0.2, 2.6], 9, 'broom')]),
-    ...later(1, [
-      job(bring('sack', [-6.4, 3], [-7, 2.7]), 1.5),
-      job([act('scrub', [-6.5, 3.1], [-7, 2.7], 10, 'brush')], 1.5),
-      job([act('sweep', [-5, 3], [-4, 2.8], 9, 'broom')]),
-    ]),
-    ...later(2, [
-      job([act('scoop', [6.1, 2.7], [6.5, 1.8], 4, 'shovel'), act('throw', [6.6, 2.6], [6.5, 0.9], 3, 'shovel')], 2),
-    ]),
   ],
   [HERBS]: [
-    job([act('weed', [0.8, 1.9], [2, 1.2], 11)], 1.5),
-    job([act('water', [1.6, 1.9], [2.2, 2.8], 7, 'can')], 1.5),
-    job([act('pick', [3, 1.95], [3.8, 1.9], 9, 'basket'), act('pick', [-3.3, 0.6], [-3.9, 0.6], 7, 'flowers')], 2),
+    job([act('pick', [-3.3, 0.6], [-3.9, 0.6], 7, 'flowers'), into(6)]),
     job([act('pick', [-3.3, -0.2], [-3.9, -0.2], 6), into(12)]),
     // round and round in the pot
     job([act('sweep', [-1.75, 2.6], [-2.3, 2.2], 13, 'stick')], 2),
     job([into(14)]),
-    ...later(1, [
-      job([act('weed', [4.9, 2.4], [5.9, 2.4], 11)], 1.5),
-      job([act('water', [4.9, -0.6], [5.9, -0.8], 7, 'can')], 1.5),
-    ]),
-    // honey is medicine too
-    ...later(2, [
-      job([act('work', [-5.35, 0.8], [-6.1, 0.8], 9), act('pick', [-5.35, -0.2], [-6.1, -0.2], 6, 'basket')], 2),
-    ]),
   ],
   [DOCTOR]: [
     job([into(20)], 2),
@@ -247,32 +231,13 @@ const JOBS: Record<number, Job[]> = {
     job([act('talk', [-1.9, 3.7], [-1.2, 4.1], 14, 'stick')], 2),
     job([act('read', [0.9, 3.4], [1.4, 5], 10, 'book')]),
     job([act('sweep', [-0.8, 3.1], [0.6, 3.2], 7, 'broom')]),
-    ...later(1, [job([act('read', [-5.4, 2.4], [-4.4, 4], 12, 'book')])]),
-    ...later(2, [job([act('talk', [5.2, 2.5], [4, 3.4], 12, 'stick')])]),
   ],
   [LIBRARY]: [
     job([into(24)], 2),
     job([act('sweep', [-0.8, 3.75], [0.6, 3.7], 9, 'broom')]),
     job([act('read', [0.9, 3.7], [0.2, 6], 16, 'book')], 1.5),
   ],
-  [BARRACKS]: [
-    job([act('duel', [-2.4, 2.75], [-2.4, 2], 11, 'sword')], 2, [1, 2]),
-    job([act('duel', [2.5, 2.75], [2.5, 2], 11, 'sword')], 2, [1, 2]),
-    // two who train together
-    job([act('duel', [-0.6, 2.6], [0.6, 2.6], 13, 'sword')], 2, [1]),
-    job([act('duel', [0.6, 2.6], [-0.6, 2.6], 13, 'sword')], 2, [2]),
-    job([act('stand', [-0.9, 4.2], [-0.9, 9], 22)], 2, [0, 3], true),
-    job([act('stand', [0.9, 4.2], [0.9, 9], 22)], 2, [0, 3], true),
-    job([act('scrub', [-1.5, 1.2], [-0.6, 1.1], 9, 'brush')], 1, [0, 3]),
-    ...later(1, [
-      job([act('duel', [-3.3, 1], [-3.3, 2.4], 12, 'sword')], 2, [0, 1]),
-      job([act('duel', [-3.3, 2.4], [-3.3, 1], 12, 'sword')], 2, [0, 1]),
-    ]),
-    ...later(2, [
-      job([act('duel', [3.4, 1], [3.4, 2.4], 12, 'sword')], 2, [2, 3]),
-      job([act('duel', [3.4, 2.4], [3.4, 1], 12, 'sword')], 2, [2, 3]),
-    ]),
-  ],
+  [BARRACKS]: [job([act('scrub', [-1.5, 1.2], [-0.6, 1.1], 9, 'brush')], 1, [0, 3])],
   [LOOKOUT]: [
     job(
       [
@@ -325,6 +290,94 @@ const JOBS: Record<number, Job[]> = {
     job([act('sweep', [-0.8, 1.7], [0.4, 1.6], 8, 'broom')]),
   ],
 };
+/** What more there is to do where there is more of everything, and where it all is */
+const LAID: Record<number, (f: Fun, all: Job[]) => Job[]> = {
+  [BREWERY](f, all) {
+    const { at, tap, pairs, hops } = brewIn(...sizeIn(BREW, f)),
+      // some of the poles, spread over them all
+      some = hops.filter((_, i) => i % Math.max(1, Math.ceil(hops.length / 6)) === 0);
+    return moved(
+      [
+        ...all,
+        ...(tap
+          ? [
+              job(bring('sack', [-6.4, 3], [-7, 2.7]), 1.5),
+              job([act('scrub', [-6.5, 3.1], [-7, 2.7], 10, 'brush')], 1.5),
+              job([act('sweep', [-5, 3], [-4, 2.8], 9, 'broom')]),
+            ]
+          : []),
+        ...Array.from({ length: pairs - 1 }, (_, i) =>
+          moved(
+            [
+              job(
+                [act('scoop', [1.2, 2.7], [1.6, 1.8], 4, 'shovel'), act('throw', [1.7, 2.6], [1.6, 0.9], 3, 'shovel')],
+                2,
+              ),
+            ],
+            (i + 1) * 4.9,
+          ),
+        ).flat(),
+        ...some.map(([u, v]) => job([act('pick', [u + 0.62, v], [u, v], 11, 'basket')], 0.8)),
+      ],
+      ...at,
+    );
+  },
+  [HERBS](f, all) {
+    const { hut, beds, hives } = gardenIn(...sizeIn(GARDEN, f)),
+      // about as often as before, however many they are
+      much = 5 / beds.length;
+    return [
+      ...moved(all, ...hut),
+      ...beds.map(({ u, v, d }, i) => {
+        const at: Pt = [u, v + d / 2 + 0.35];
+        return job(
+          [
+            i % 3 ? act('pick', at, [u, v], 9, 'basket') : act('weed', at, [u, v], 11),
+            act('water', at, [u, v], 6, 'can'),
+          ],
+          much,
+        );
+      }),
+      // honey is medicine too
+      ...hives.map(({ u, v, d }) => job([act('work', [u, v + d / 2 + 0.35], [u, v], 10)], 1.5)),
+    ];
+  },
+  [SCHOOL](f, all) {
+    const { main, back, wings, toys } = schoolIn(...sizeIn(YARD, f));
+    return [
+      ...moved(all, main, back),
+      ...wings.map(({ u, e }) =>
+        job([act(e < 0 ? 'read' : 'talk', [u + e * 0.9, 2.45 + back], [u, 4.5 + back], 12, e < 0 ? 'book' : 'stick')]),
+      ),
+      // an eye on those who play furthest out
+      ...toys.filter((o) => !o.tree).map(({ u, v }) => job([act('stand', [u + 1.1, v], [u, v], 12)])),
+    ];
+  },
+  [BARRACKS](f, all) {
+    const { main, back, front, wings, rows, straw } = drillIn(...sizeIn(DRILL, f)),
+      duel = (at: Pt, face: Pt, much: number, who?: number[]) => job([act('duel', at, face, 12, 'sword')], much, who);
+    return [
+      ...moved(all, main, back),
+      ...[-0.9, 0.9].map((e) =>
+        job([act('stand', [main + e, front + 0.4], [main + e, front + 5], 22)], 2, [0, 3], true),
+      ),
+      ...straw.map(([u, v]) => duel([u, v + 0.75], [u, v], 4 / straw.length, [1, 2])),
+      // two who train together
+      ...rows.flatMap((v) => [
+        duel([main - 0.6, v + 0.6], [main + 0.6, v + 0.6], 2 / rows.length, [1]),
+        duel([main + 0.6, v + 0.6], [main - 0.6, v + 0.6], 2 / rows.length, [2]),
+      ]),
+      ...wings.flatMap(({ u, e }) => [
+        duel([u - e * 2.35, 1], [u - e * 2.35, 2.4], 1.5),
+        duel([u - e * 2.35, 2.4], [u - e * 2.35, 1], 1.5),
+      ]),
+    ];
+  },
+};
+const jobsOf = (f: Fun): Job[] => {
+  const all = JOBS[f.k ?? 0] ?? [];
+  return LAID[f.k ?? 0]?.(f, all) ?? all;
+};
 /** What they look like, the first of them first */
 const DRESS: Record<number, Look[]> = {
   [WINDMILL]: ['cap', 'dress'],
@@ -371,6 +424,9 @@ interface Hand {
 interface Yard {
   f: Fun;
   sig: string;
+  jobs: Job[];
+  /** where each of them stands, when there are more than one */
+  cells: Pt[];
   hands: Hand[];
   props: Being[];
   /** the hull on the slip: how far it has come, and when it went into the water */
@@ -385,11 +441,14 @@ const never = (): Task => ({ time: Infinity }),
   /** nobody has to be in bed there while it is dark */
   awake = (y: Yard, j: Job) => fair() || !!j.always || (y.f.k === LOOKOUT && run.light === 2);
 
-const place = (y: Yard, p: Pt, h?: Hand): Pt => from(y.f, p[0] + (h ? rowOf(y.f)[h.row]! : 0), p[1]),
+const place = (y: Yard, p: Pt, h?: Hand): Pt => {
+    const [u, v] = (h && y.cells[h.row]) || [0, 0];
+    return from(y.f, p[0] + u, p[1] + v);
+  },
   /** the door that is theirs */
   own = (y: Yard, h: Hand): Pt => {
     const all = doorsOf(y.f);
-    return all[rowOf(y.f).length > 1 ? h.row : h.n % all.length]!;
+    return all[y.cells.length > 1 ? h.row : h.n % all.length]!;
   },
   whole = (k: number) => TRADES[k]!.crew ?? 1,
   walk = (a: Pt, b: Pt): Pt[] => way(spot(...a, 30), spot(...b, 30)) ?? [b],
@@ -464,7 +523,7 @@ function next(y: Yard, h: Hand): Task {
       return h.todo.shift()!;
     }
   }
-  const list = (JOBS[y.f.k!] ?? []).filter((j) => free(y, h, j));
+  const list = y.jobs.filter((j) => free(y, h, j));
   let k = r() * list.reduce((n, j) => n + (j.much ?? 1), 0);
   const j = list.find((o) => (k -= o.much ?? 1) < 0);
   if (!j) return { ...indoors(y, h, 3 + r() * 5), hold: () => !ready(y, h) };
@@ -475,7 +534,7 @@ function next(y: Yard, h: Hand): Task {
   // nobody takes quite as long as anybody else
   return doing(y, h, { ...first, time: first.climb ? first.time : first.time * (0.8 + r() * 0.5) });
 }
-const ready = (y: Yard, h: Hand) => (JOBS[y.f.k!] ?? []).some((j) => free(y, h, j));
+const ready = (y: Yard, h: Hand) => y.jobs.some((j) => free(y, h, j));
 
 /* ---- away from the yard ---- */
 function beyond(y: Yard, h: Hand): Task[] | null {
@@ -536,7 +595,7 @@ function patrol(y: Yard, h: Hand): Task[] | null {
     out.push({ route, pace: 0.95, act: 'stand', time: 5 + r() * 5 });
   }
   if (!out.length) return null;
-  return [...out, { route: walk(at, place(y, [0, 4.4])), pace: 0.95, time: 2 }];
+  return [...out, { route: walk(at, own(y, h)), pace: 0.95, time: 2 }];
 }
 
 /** Somebody looks in, and nobody is there: whoever is closest to the door goes to see what it is */
@@ -621,12 +680,21 @@ function props(y: Yard) {
   return [];
 }
 function found(f: Fun, sig: string): Yard {
-  const y: Yard = { f, sig, hands: [], props: [], done: 0.15 + (f.s % 5) * 0.1, off: -1 };
+  const y: Yard = {
+    f,
+    sig,
+    jobs: jobsOf(f),
+    cells: cellsOf(f),
+    hands: [],
+    props: [],
+    done: 0.15 + (f.s % 5) * 0.1,
+    off: -1,
+  };
   y.props = props(y);
   const dress = DRESS[f.k!] ?? ['cap'];
   for (let i = 0; i < crewOf(f); i++) {
     const h = { n: i, row: 0, todo: [], at: null, steps: [] } as unknown as Hand;
-    if (rowOf(f).length > 1) h.row = Math.floor(i / whole(f.k!));
+    if (y.cells.length > 1) h.row = Math.floor(i / whole(f.k!));
     const [x, z] = own(y, h);
     h.b = being({
       id: 'jt' + ++count,
@@ -688,10 +756,10 @@ export function forgetTrades() {
 }
 /** Where in the village somebody has to stand in all these jobs, for a test to see that it can be reached */
 export const stands = (f: Fun): Pt[] =>
-  rowOf(f).flatMap((u) =>
-    (JOBS[f.k ?? 0] ?? []).flatMap((j) =>
+  cellsOf(f).flatMap(([u, v]) =>
+    jobsOf(f).flatMap((j) =>
       (j.g ?? 0) > gradeOf(f)
         ? []
-        : j.steps.flatMap((s) => (s.at && s.high === undefined ? [from(f, s.at[0] + u, s.at[1])] : [])),
+        : j.steps.flatMap((s) => (s.at && s.high === undefined ? [from(f, s.at[0] + u, s.at[1] + v)] : [])),
     ),
   );

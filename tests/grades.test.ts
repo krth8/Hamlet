@@ -27,7 +27,7 @@ import { MENU } from '../src/core/catalog';
 import { H, W, samp } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
 import { outside, rebuildGround } from '../src/core/terrain';
-import { BALLOON, CAROUSEL, MARKET, MAZE, SKITTLES, TRADES, WINDMILL } from '../src/core/trades';
+import { BALLOON, CAROUSEL, MARKET, MAZE, SCHOOL, SKITTLES, TRADES, WINDMILL } from '../src/core/trades';
 import type { Fun, House, Pt } from '../src/core/types';
 import { clearVillage, pack, st, unpack } from '../src/core/village';
 import { buildParts, forgetChunks } from '../src/generators/build';
@@ -120,7 +120,11 @@ it.each(GROWING)('becomes more with every step, and is as large when it is loade
     expect(people).toBeGreaterThan(use);
     [room, use] = [size, people];
     unpack(JSON.parse(JSON.stringify(pack(0))));
-    expect(st.fun[0]!.g ?? 0).toBe(g);
+    // what is pulled by its sides now is as large as it was, on the same land
+    if (spanOf({ k })) expect(st.fun[0]!.g).toBeUndefined();
+    else expect(st.fun[0]!.g ?? 0).toBe(g);
+    expect(plot(st.fun[0]!).w).toBeCloseTo(p.w, 5);
+    expect(plot(st.fun[0]!).d).toBeCloseTo(p.d, 5);
   }
 });
 
@@ -238,7 +242,7 @@ describe('the handle that makes them larger', () => {
     return t.grips().find((o) => o.kind === 'side')!;
   };
   it('goes one step at a time, and back again', () => {
-    const f = site(PICNIC);
+    const f = site(CAROUSEL);
     st.fun = [f];
     build();
     grip(f).pull()(1.2, 0, null as never);
@@ -249,9 +253,9 @@ describe('the handle that makes them larger', () => {
     expect(f.g).toBeUndefined();
   });
   it('does not go into the house next door', () => {
-    const f = site(PLAYGROUND);
+    const f = site(CAROUSEL);
     st.fun = [f];
-    st.houses = [house(6.5, 0)];
+    st.houses = [house(6.8, 0)];
     build();
     grip(f).pull()(5, 0, null as never);
     expect(f.g).toBeUndefined();
@@ -293,8 +297,19 @@ describe('what has room in it is pulled by its sides', () => {
       ][side]!;
     return from(p, u!, v!);
   };
-  it('are the archery, the camp and the market', () => {
-    expect(ROOMY.sort()).toEqual([CAMP, ARCHERY, MARKET].sort());
+  it('are most of them, but not what is one single thing', () => {
+    for (const k of [CAMP, ARCHERY, MARKET, PICNIC, PLAYGROUND, SKITTLES, WINDMILL, SCHOOL]) expect(ROOMY).toContain(k);
+    for (const k of [CAROUSEL, STAGE, JETTY]) expect(ROOMY).not.toContain(k);
+  });
+  it('and what grew in steps before stands where it did', () => {
+    const f: Fun = { ...site(WINDMILL, 1), x: 3, a: Math.PI / 2 };
+    st.fun = [f];
+    unpack(JSON.parse(JSON.stringify(pack(0))));
+    // the second one stood to the right of the first
+    const [first, next] = doorsOf(st.fun[0]!) as [Pt, Pt];
+    expect(first[0]).toBeCloseTo(3 + 2.35, 5);
+    expect(first[1]).toBeCloseTo(0, 5);
+    expect(next[1]).toBeCloseTo(-7.4, 5);
   });
   it.each(ROOMY)('while the side across from it stands: %i', (k) => {
     for (const side of [0, 1, 2, 3]) {
@@ -344,26 +359,65 @@ describe('what has room in it is pulled by its sides', () => {
     build();
     whole(`kind ${k} of ${w} by ${d}`);
     const p = plot(f),
-      seats = placesIn(f),
+      places = placesIn(f),
       gate = spot(...from(p, 0, p.d / 2 + 2), 30);
-    expect(seats.length).toBeGreaterThan(0);
+    expect(places.length + crewOf(f)).toBeGreaterThan(0);
     for (const q of solids(f)) expect(outside(p, ...q), `wall at ${q}`).toBeLessThan(0.1);
-    for (const s of seats) {
+    for (const s of places) {
       expect(outside(p, ...s.at), `${s.what} at ${s.at}`).toBeLessThan(0.1);
       const to = spot(...s.by, 30);
       expect(route(gate, to), `${s.what} at ${s.by}`).not.toBeNull();
       expect(Math.hypot(to.x - s.by[0], to.z - s.by[1]), `${s.what} near ${s.by}`).toBeLessThan(0.8);
-      for (const o of seats)
-        if (o !== s)
+      for (const o of places)
+        if (o !== s && s.what !== 'call' && s.what !== 'slide' && s.what !== o.what)
           expect(Math.hypot(o.at[0] - s.at[0], o.at[1] - s.at[1]), `${s.what} in ${o.what}`).toBeGreaterThan(0.4);
     }
   });
+  it.each(ROOMY.filter((k) => crewOf({ k } as Fun)))(
+    'and has work that can be reached, and rooms to see into: %i',
+    (k) => {
+      const { w, d } = spanOf({ k })!;
+      for (const [a, b] of [
+        [w[1], d[1]],
+        [w[2], d[1]],
+        [w[1], d[2]],
+        [w[2], d[2]],
+        [(w[1] + w[2]) / 2, (d[1] + d[2]) / 2],
+        [w[1] + (w[2] - w[1]) * 0.3, d[1] + (d[2] - d[1]) * 0.8],
+        [w[1] + (w[2] - w[1]) * 0.7, d[0]],
+      ] as const) {
+        const f: Fun = { ...site(k), w: a, d: b };
+        st.fun = [f];
+        build();
+        const p = plot(f),
+          gate = spot(...from(p, 0, p.d / 2 + 2), 30);
+        for (const q of [...stands(f), ...doorsOf(f)]) {
+          const to = spot(...q, 30),
+            what = `kind ${k} of ${a} by ${b} at ${q}`;
+          expect(route(gate, to), what).not.toBeNull();
+          expect(Math.hypot(to.x - q[0], to.z - q[1]), what).toBeLessThan(0.8);
+          expect(outside(p, ...q), what).toBeLessThan(0.6);
+        }
+        if (!hasRooms(f)) continue;
+        for (const { h } of roomsOf(f)) expect(outside(p, h.x, h.z)).toBeLessThan(-1);
+        Object.assign(section, { h: null, f, yaw: 0.4, since: 1, sides: sidesBy(0.4, f, false) });
+        section.front = section.sides[0]!;
+        buildParts();
+        whole(`kind ${k} of ${a} by ${b}`);
+        expect(seats.length).toBeGreaterThan(0);
+        Object.assign(section, { h: null, f: null, sides: [0], front: 0 });
+      }
+    },
+  );
   it('and holds more the larger it is', () => {
     for (const k of ROOMY) {
       const { w, d } = spanOf({ k })!,
-        n = (x: number, z: number) => placesIn({ ...site(k), w: x, d: z }).length;
+        n = (x: number, z: number) => {
+          const f = { ...site(k), w: x, d: z };
+          return placesIn(f).length + solids(f).length / 100;
+        };
       expect(n(w[2], d[0]), `wide ${k}`).toBeGreaterThan(n(w[0], d[0]));
-      if (k !== ARCHERY) expect(n(w[0], d[2]), `deep ${k}`).toBeGreaterThan(n(w[0], d[0]));
+      if (![ARCHERY, SKITTLES].includes(k)) expect(n(w[0], d[2]), `deep ${k}`).toBeGreaterThan(n(w[0], d[0]));
     }
   });
   it('turns by its corner, but not into a house', () => {

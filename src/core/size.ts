@@ -12,12 +12,22 @@ export interface Span {
   d: [usual: number, least: number, most: number];
   /** how far ahead of where it stands the middle of it is, however large */
   ahead?: number;
-  /** what the two steps were that it had before, in villages from then */
-  was: [w: number, d: number][];
+  /** what the two steps were that it had before, in villages from then, and where the middle of them was */
+  was: [w: number, d: number, side?: number, ahead?: number][];
 }
 type Sized = Pick<Fun, 'g' | 'w' | 'd'>;
 export const sizeIn = (s: Span, f: Sized): [w: number, d: number] =>
-  f.w && f.d ? [clamp(f.w, s.w[1], s.w[2]), clamp(f.d, s.d[1], s.d[2])] : (s.was[(f.g ?? 0) - 1] ?? [s.w[0], s.d[0]]);
+  f.w && f.d
+    ? [clamp(f.w, s.w[1], s.w[2]), clamp(f.d, s.d[1], s.d[2])]
+    : ((s.was[(f.g ?? 0) - 1]?.slice(0, 2) as Pt | undefined) ?? [s.w[0], s.d[0]]);
+/** One from when it grew in steps is as wide and deep as it was then, on the same land */
+export function measured(f: Fun, s: Span): Fun {
+  const [w, d, side = 0, ahead = s.ahead ?? 0] = s.was[(f.g ?? 0) - 1] ?? [];
+  if (!w || !d || f.w) return f;
+  const { g: _, ...rest } = f,
+    [c, q, v] = [Math.cos(f.a), Math.sin(f.a), ahead - (s.ahead ?? 0)];
+  return { ...rest, x: f.x + c * side + q * v, z: f.z - q * side + c * v, w, d };
+}
 /** Larger than it was put down */
 export const altered = (f: Sized) => !!(f.g || f.w);
 /** All that decides what a place looks like and where, for those who keep something until it changes */

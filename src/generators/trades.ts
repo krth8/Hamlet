@@ -1,6 +1,6 @@
 import { from, planks, slipAt, gradeOf } from '../core/fun';
 import { N, W, flow, gx, samp } from '../core/grid';
-import type { Fun } from '../core/types';
+import type { Fun, Pt } from '../core/types';
 import {
   BARRACKS,
   BOATYARD,
@@ -22,12 +22,10 @@ import {
   STOREHOUSE,
   WATERMILL,
   WINDMILL,
-  FENCED,
   FURNACES,
   KILNS,
-  STOCKADE,
 } from '../core/trades';
-import { SQUARE, marketIn } from '../core/plots';
+import { BREW, DRILL, GARDEN, SQUARE, YARD, brewIn, drillIn, gardenIn, marketIn, schoolIn } from '../core/plots';
 import { sizeIn } from '../core/size';
 import {
   DARK,
@@ -100,6 +98,41 @@ function streams(f: Fun) {
   const [x, z] = from(f, 3.05, 0.3),
     c = Math.round(gx(z)) * N + Math.round(gx(x));
   return flow[c * 2]! * Math.sin(f.a) + flow[c * 2 + 1]! * Math.cos(f.a) < 0 ? -1 : 1;
+}
+
+/** What fills the room that is left over between mills and storehouses: sheaves, and goods on their way in */
+export const SPARE: Record<number, (x: number, z: number, n: number) => void> = {
+  [WINDMILL](x, z) {
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.257 + r();
+      pole(
+        [x + Math.sin(a) * 0.3, 0, z + Math.cos(a) * 0.3],
+        [x + Math.sin(a) * 0.06, 0.85, z + Math.cos(a) * 0.06],
+        0.2,
+        ['#dcbd74', '#cfae64'],
+      );
+    }
+    put('cone', x, 0.95, z, 0.5, 0.35, 0.5, '#e6cc8a', Math.PI);
+    put('cyl', x, 0.62, z, 0.36, 0.06, 0.36, '#b08a4c');
+  },
+  [STOREHOUSE](x, z, n) {
+    if (n % 3 === 0) {
+      crate(x, 0, z, 0.7);
+      crate(x + 0.05, 0.62, z, 0.5, '#a07a4c');
+    } else if (n % 3 === 1) {
+      barrel(x, 0, z);
+      barrel(x + 0.45, 0, z + 0.15);
+    } else {
+      sack(x, 0, z);
+      sack(x - 0.38, 0, z + 0.1, '#cdb488');
+      sack(x - 0.15, 0.32, z + 0.05);
+    }
+  },
+};
+
+function hopscotch(x: number, z: number) {
+  for (let i = 0; i < 6; i++)
+    put('box', x, 0.04, z + i * 0.36, i % 3 === 1 ? 0.8 : 0.4, 0.03, 0.32, i % 2 ? CREAM : '#e8a9b6');
 }
 
 export const TRADESMEN: Record<number, Draw> = {
@@ -219,55 +252,52 @@ export const TRADESMEN: Record<number, Draw> = {
   },
 
   // two kilns with white cowls, and hops along their poles
-  [BREWERY](_, f) {
-    const g = gradeOf(f),
+  [BREWERY](_, f, foot) {
+    const { at, tap, pairs, hops } = brewIn(...sizeIn(BREW, f)),
       B = ['#b8704f', '#a9623f', '#c27c5a'],
       cap = [
         [1.4, 0],
         [0.35, 2.6],
       ] as const;
-    walls(-1.6, 0, 3.8, 3.4, 0, 2.2, 'stone', B);
-    gable(-1.6, 0, 3.8, 3.4, 2.2, 1.7, SHINGLE, { wall: B });
-    for (const [x, z] of [
-      [1.6, 0.9],
-      [2.2, -1.5],
-      [6.5, 0.9],
-      [7.1, -1.5],
-    ].slice(0, g > 1 ? 4 : 2) as [number, number][]) {
-      drum(x, z, 0, 2.5, 1.2, 1.15, B);
-      dome(x, z, 2.5, cap, CLAY);
-      put('cone', x, 5.75, z, 0.95, 1.5, 0.95, '#f3ead8', 0.12);
-      put('box', x + 0.25, 5.5, z + 0.2, 0.5, 0.08, 0.35, '#f3ead8', 0.3, 0.8);
-    }
-    door(-1.6, 0, 1.72, 1.3, 1.6, '#4f6b4a');
-    window(-3, 1.3, 1.72);
-    window(-0.3, 1.3, 1.72);
-    for (let i = 0; i < 3; i++) barrel(-3.4 + i * 0.5, 0, 2.6);
-    for (let i = 0; i < 2; i++) barrel(-3.15 + i * 0.5, 0.54, 2.6);
-    barrel(0.4, 0, 2.8, 1.4);
-    for (let i = 0; i < 5; i++) {
-      const z = 2.6 - i * 1.1;
-      pole([4.2, 0, z], [4.2, 2.7, z], 0.08, WOOD);
-      for (let j = 0; j < 7; j++)
-        put('leaf', 4.2 + (r() - 0.5) * 0.2, 0.3 + j * 0.37, z, 0.46, 0.44, 0.46, TURF, 0, r() * 6);
-    }
-    pole([4.2, 2.6, 2.7], [4.2, 2.6, -1.9], 0.04, ROPE);
-    if (g) {
-      // where it is tapped, with a jug over the door
-      const W = ['#a78560', '#b08f69', '#9a7955'];
-      walls(-5.7, -0.2, 3.2, 4.2, 0, 1.9, 'plank', W);
-      gable(-5.7, -0.2, 3.2, 4.2, 1.9, 1.6, SHINGLE, { along: 'z', wall: W });
-      door(-5.7, 0, 1.94, 1.1, 1.5, '#4f6b4a');
-      for (const e of [-1, 1]) window(-5.7 + e * 1.1, 1.2, 1.94, 0.4, 0.5);
-      for (const v of [-1.2, 0.6]) window(-7.34, 1.2, v, 0.5, 0.5, -HALF);
-      put('cyl', -5.7, 2.35, 2.05, 0.4, 0.5, 0.4, GOLD);
-      put('bud', -5.7, 2.64, 2.05, 0.46, 0.24, 0.46, CREAM);
-      put('box', -5.42, 2.38, 2.05, 0.2, 0.28, 0.08, GOLD);
-      barrel(-7, 0, 2.7, 1.3);
-      barrel(-7.1, 0, 2.15);
-    }
-    // more coal for more kilns
-    if (g > 1) heap(6.5, 2.35, 0.55, 0.35, 12, 0.26, ['#3a322c', '#4a4038']);
+    apart(f, foot, ...at, 0, () => {
+      walls(-1.6, 0, 3.8, 3.4, 0, 2.2, 'stone', B);
+      gable(-1.6, 0, 3.8, 3.4, 2.2, 1.7, SHINGLE, { wall: B });
+      for (let i = 0; i < pairs * 2; i++) {
+        const [x, z] = [(i % 2 ? 2.2 : 1.6) + (i >> 1) * 4.9, i % 2 ? -1.5 : 0.9];
+        drum(x, z, 0, 2.5, 1.2, 1.15, B);
+        dome(x, z, 2.5, cap, CLAY);
+        put('cone', x, 5.75, z, 0.95, 1.5, 0.95, '#f3ead8', 0.12);
+        put('box', x + 0.25, 5.5, z + 0.2, 0.5, 0.08, 0.35, '#f3ead8', 0.3, 0.8);
+      }
+      door(-1.6, 0, 1.72, 1.3, 1.6, '#4f6b4a');
+      window(-3, 1.3, 1.72);
+      window(-0.3, 1.3, 1.72);
+      for (let i = 0; i < 3; i++) barrel(-3.4 + i * 0.5, 0, 2.6);
+      for (let i = 0; i < 2; i++) barrel(-3.15 + i * 0.5, 0.54, 2.6);
+      barrel(0.4, 0, 2.8, 1.4);
+      for (const [x, z] of [...[2.6, 1.5, 0.4, -0.7, -1.8].map((v): Pt => [4.2, v]), ...hops]) {
+        pole([x, 0, z], [x, 2.7, z], 0.08, WOOD);
+        for (let j = 0; j < 7; j++)
+          put('leaf', x + (r() - 0.5) * 0.2, 0.3 + j * 0.37, z, 0.46, 0.44, 0.46, TURF, 0, r() * 6);
+      }
+      pole([4.2, 2.6, 2.7], [4.2, 2.6, -1.9], 0.04, ROPE);
+      if (tap) {
+        // where it is tapped, with a jug over the door
+        const W = ['#a78560', '#b08f69', '#9a7955'];
+        walls(-5.7, -0.2, 3.2, 4.2, 0, 1.9, 'plank', W);
+        gable(-5.7, -0.2, 3.2, 4.2, 1.9, 1.6, SHINGLE, { along: 'z', wall: W });
+        door(-5.7, 0, 1.94, 1.1, 1.5, '#4f6b4a');
+        for (const e of [-1, 1]) window(-5.7 + e * 1.1, 1.2, 1.94, 0.4, 0.5);
+        for (const v of [-1.2, 0.6]) window(-7.34, 1.2, v, 0.5, 0.5, -HALF);
+        put('cyl', -5.7, 2.35, 2.05, 0.4, 0.5, 0.4, GOLD);
+        put('bud', -5.7, 2.64, 2.05, 0.46, 0.24, 0.46, CREAM);
+        put('box', -5.42, 2.38, 2.05, 0.2, 0.28, 0.08, GOLD);
+        barrel(-7, 0, 2.7, 1.3);
+        barrel(-7.1, 0, 2.15);
+      }
+      // more coal for more kilns
+      for (let i = 1; i < pairs; i++) heap(1.6 + i * 4.9, 2.35, 0.55, 0.35, 12, 0.26, ['#3a322c', '#4a4038']);
+    });
   },
 
   // only a roof with a clock, and colour under it
@@ -338,8 +368,9 @@ export const TRADESMEN: Record<number, Draw> = {
   },
 
   // a round hut under a crooked green hat
-  [HERBS](_, f) {
-    const moss = ['#6d7f45', '#7c8d4e', '#5f713c'],
+  [HERBS](_, f, foot) {
+    const { hut, beds, hives } = gardenIn(...sizeIn(GARDEN, f)),
+      moss = ['#6d7f45', '#7c8d4e', '#5f713c'],
       line = [
         [2.35, 0],
         [2.15, 0.35],
@@ -349,59 +380,63 @@ export const TRADESMEN: Record<number, Draw> = {
         [0.4, 3.3],
         [0.1, 3.9],
       ] as const;
-    drum(-0.8, -1, 0, 1.6, 1.6, 1.7, WHITE, '#e6dcc6');
-    dome(-0.8, -1, 1.5, line, moss, { wide: 0.3, thick: 0.1 });
-    put('cone', -0.6, 5.5, -1, 0.42, 0.9, 0.42, moss[2]!, 0, 0, -0.55);
-    door(-0.8, 0, 0.72, 0.75, 1.3, '#7a5a8a');
-    window(0.45, 0.9, 0.12, 0.4, 0.4, 0.85);
-    window(-2.05, 0.9, 0.12, 0.4, 0.4, -0.85);
-    chimney(0.5, -1.7, 1.8, 4.1, 0.4);
-    // bundles hung up to dry under a beam
-    for (const z of [-0.9, 1.3]) pole([-3.9, 0, z], [-3.9, 1.6, z], 0.09, WOOD);
-    pole([-3.9, 1.55, -1], [-3.9, 1.55, 1.4], 0.08, WOOD);
-    const dry = ['#b9a4d6', '#7d9a4e', '#e8a9b6', '#d9c46a'];
-    for (let i = 0; i < 6; i++) put('cone', -3.9, 1.22, -0.8 + i * 0.4, 0.3, 0.5, 0.3, dry[i % 4]!, Math.PI);
-    bed(2, 1.1, 1.7, 1, ['#b9a4d6', '#9a86c4']);
-    bed(2, 2.7, 1.7, 1, ['#f3d58a', '#f5efe4']);
-    bed(0.1, 2.9, 1.5, 0.9, ['#e8a9b6', '#e08f78']);
-    bed(3.8, 1.9, 1, 2.4, ['#8fb0d6', '#f5efe4']);
-    if (gradeOf(f)) {
-      // a whole garden of them, with a scarecrow
-      bed(5.95, 2.4, 1.4, 2.6, ['#e08f78', '#f3d58a']);
-      bed(5.95, -0.9, 1.4, 2.8, ['#b9a4d6', '#f5efe4']);
-      bed(3.3, -1.4, 1.5, 2.2, ['#8fb0d6', '#e8a9b6']);
-      pole([4.4, 0, -2.6], [4.4, 1.7, -2.6], 0.09, WOOD);
-      pole([3.85, 1.25, -2.6], [4.95, 1.25, -2.6], 0.08, WOOD);
-      put('cone', 4.4, 0.95, -2.6, 0.75, 0.9, 0.5, '#9a7ba8');
-      put('bud', 4.4, 1.6, -2.6, 0.34, 0.36, 0.34, '#e6cc8a');
-      put('cone', 4.4, 1.92, -2.6, 0.6, 0.36, 0.6, '#d6b45a');
+    apart(f, foot, ...hut, 0, () => {
+      drum(-0.8, -1, 0, 1.6, 1.6, 1.7, WHITE, '#e6dcc6');
+      dome(-0.8, -1, 1.5, line, moss, { wide: 0.3, thick: 0.1 });
+      put('cone', -0.6, 5.5, -1, 0.42, 0.9, 0.42, moss[2]!, 0, 0, -0.55);
+      door(-0.8, 0, 0.72, 0.75, 1.3, '#7a5a8a');
+      window(0.45, 0.9, 0.12, 0.4, 0.4, 0.85);
+      window(-2.05, 0.9, 0.12, 0.4, 0.4, -0.85);
+      chimney(0.5, -1.7, 1.8, 4.1, 0.4);
+      // bundles hung up to dry under a beam
+      for (const z of [-0.9, 1.3]) pole([-3.9, 0, z], [-3.9, 1.6, z], 0.09, WOOD);
+      pole([-3.9, 1.55, -1], [-3.9, 1.55, 1.4], 0.08, WOOD);
+      const dry = ['#b9a4d6', '#7d9a4e', '#e8a9b6', '#d9c46a'];
+      for (let i = 0; i < 6; i++) put('cone', -3.9, 1.22, -0.8 + i * 0.4, 0.3, 0.5, 0.3, dry[i % 4]!, Math.PI);
+      // something green in a pot
+      put('cyl', -2.3, 0.35, 2.2, 0.85, 0.5, 0.85, INK);
+      put('cyl', -2.3, 0.61, 2.2, 0.68, 0.05, 0.68, '#8fbf6a');
+      ring(7, 0.6, (x, z) => put('block', -2.3 + x, 0.08, 2.2 + z, 0.25, 0.2, 0.25, STONES));
+      ring(4, 0.3, (x, z) => put('bud', -2.3 + x, 0.1, 2.2 + z, 0.16, 0.12, 0.16, '#e88a42'));
+    });
+    const C = [
+      ['#b9a4d6', '#9a86c4'],
+      ['#f3d58a', '#f5efe4'],
+      ['#8fb0d6', '#f5efe4'],
+      ['#e8a9b6', '#e08f78'],
+    ];
+    beds.forEach((o, i) => bed(o.u, o.v, o.w, o.d, C[(i * 3 + (i >> 2)) % 4]!));
+    if (beds.length > 5) {
+      // somebody has to look after so many of them
+      const { u: x, v: z } = beds[Math.floor(beds.length / 3)]!;
+      pole([x, 0, z], [x, 1.7, z], 0.09, WOOD);
+      pole([x - 0.55, 1.25, z], [x + 0.55, 1.25, z], 0.08, WOOD);
+      put('cone', x, 0.95, z, 0.75, 0.9, 0.5, '#9a7ba8');
+      put('bud', x, 1.6, z, 0.34, 0.36, 0.34, '#e6cc8a');
+      put('cone', x, 1.92, z, 0.6, 0.36, 0.6, '#d6b45a');
     }
-    if (gradeOf(f) > 1) {
-      // hives of straw on a bench under a small roof of their own
-      for (const v of [-1.2, 0.8]) put('stone', -6.1, 0.2, v, 0.5, 0.4, 0.14, DARK);
-      put('stone', -6.1, 0.42, 0.3, 0.7, 0.08, 3.6, PLANK[1]!);
-      for (let i = 0; i < 4; i++) {
-        const v = -1.05 + i * 0.9;
-        for (const [y, w] of [
+    // hives of straw on a bench under a small roof of their own
+    for (const { u: x, v: z, w } of hives) {
+      for (const e of [-1, 1]) {
+        put('stone', x + e * w * 0.36, 0.2, z, 0.14, 0.4, 0.5, DARK);
+        pole([x + e * (w / 2 + 0.05), 0, z - 0.3], [x + e * (w / 2 + 0.05), 1.75, z - 0.3], 0.1, WOOD);
+      }
+      put('stone', x, 0.42, z, w, 0.08, 0.7, PLANK[1]!);
+      const n = Math.max(1, Math.floor(w / 0.72));
+      for (let i = 0; i < n; i++) {
+        const u = x + ((i + 0.5) / n - 0.5) * w;
+        for (const [y, q] of [
           [0.55, 0.56],
           [0.7, 0.58],
           [0.85, 0.5],
           [0.99, 0.36],
         ] as const)
-          put('cyl', -6.1, y, v, w, 0.17, w, ['#dcbd74', '#cfae64', '#e6cc8a']);
-        put('bud', -6.1, 1.1, v, 0.24, 0.16, 0.24, '#cfae64');
-        put('box', -5.82, 0.55, v, 0.04, 0.09, 0.14, INK);
+          put('cyl', u, y, z, q, 0.17, q, ['#dcbd74', '#cfae64', '#e6cc8a']);
+        put('bud', u, 1.1, z, 0.24, 0.16, 0.24, '#cfae64');
+        put('box', u, 0.55, z + 0.28, 0.14, 0.09, 0.04, INK);
       }
-      for (const v of [-1.7, 2.3]) pole([-6.4, 0, v], [-6.4, 1.75, v], 0.1, WOOD);
-      put('stone', -6.2, 1.72, 0.3, 1.1, 0.07, 4.4, SHINGLE, 0, 0, 0.3);
-      bed(-6.1, -2.4, 1.3, 1, ['#b9a4d6', '#f3d58a']);
-      bed(-6.1, 3.1, 1.3, 1, ['#e8a9b6', '#f5efe4']);
+      put('stone', x, 1.72, z - 0.1, w + 0.5, 0.07, 1.1, SHINGLE, 0.3);
     }
-    // something green in a pot
-    put('cyl', -2.3, 0.35, 2.2, 0.85, 0.5, 0.85, INK);
-    put('cyl', -2.3, 0.61, 2.2, 0.68, 0.05, 0.68, '#8fbf6a');
-    ring(7, 0.6, (x, z) => put('block', -2.3 + x, 0.08, 2.2 + z, 0.25, 0.2, 0.25, STONES));
-    ring(4, 0.3, (x, z) => put('bud', -2.3 + x, 0.1, 2.2 + z, 0.16, 0.12, 0.16, '#e88a42'));
   },
 
   // narrow, white and tall
@@ -570,57 +605,75 @@ export const TRADESMEN: Record<number, Draw> = {
   },
 
   // red and white with a bell, and chalk outside
-  [SCHOOL](_, f) {
-    const g = gradeOf(f),
+  [SCHOOL](_, f, foot) {
+    const { main, back, front, out, wings, toys } = schoolIn(...sizeIn(YARD, f)),
       W = '#f4ecdb',
       R = ['#b5503f', '#a94838', '#c05c49'];
-    walls(0, 0, 5.4, 3.2, 0.25, 2.2, 'plank', R);
-    put('box', 0, 0.14, 0, 5.6, 0.28, 3.4, STONES[1]!);
-    gable(0, 0, 5.4, 3.2, 2.45, 1.5, SLATE, { wall: R, wood: W });
-    for (const x of [-2.7, 2.7]) for (const z of [-1.6, 1.6]) put('stone', x, 1.35, z, 0.18, 2.2, 0.18, W);
-    for (const x of [-1.9, -1, 1, 1.9]) window(x, 1.55, 1.64, 0.5, 1, 0, W);
-    for (const z of [-0.7, 0.7]) for (const e of [-1, 1]) window(e * 2.74, 1.55, z, 0.5, 1, e * HALF, W);
-    // the porch, with the bell above it
-    walls(0, 1.9, 1.3, 0.9, 0.2, 3.6, 'plank', W);
-    door(0, 0.2, 2.36, 0.75, 1.45, '#4f6f8a', 0, W);
-    window(0, 2.75, 2.36, 0.4, 0.5, 0, '#4f6f8a');
-    for (const x of [-1, 1]) for (const z of [-1, 1]) put('stone', x * 0.5, 4.3, 1.9 + z * 0.34, 0.13, 1, 0.13, W);
-    put('box', 0, 3.85, 1.9, 1.4, 0.12, 1, SLATE[0]!);
-    put('cone', 0, 4.35, 1.9, 0.5, 0.6, 0.5, GOLD);
-    const line = [
-      [0.85, 0],
-      [0.06, 1.2],
-    ] as const;
-    dome(0, 1.9, 4.8, line, SLATE, { wide: 0.24 });
+    apart(f, foot, main, back, 0, () => {
+      walls(0, 0, 5.4, 3.2, 0.25, 2.2, 'plank', R);
+      put('box', 0, 0.14, 0, 5.6, 0.28, 3.4, STONES[1]!);
+      gable(0, 0, 5.4, 3.2, 2.45, 1.5, SLATE, { wall: R, wood: W });
+      for (const x of [-2.7, 2.7]) for (const z of [-1.6, 1.6]) put('stone', x, 1.35, z, 0.18, 2.2, 0.18, W);
+      for (const x of [-1.9, -1, 1, 1.9]) window(x, 1.55, 1.64, 0.5, 1, 0, W);
+      for (const z of [-0.7, 0.7]) for (const e of [-1, 1]) window(e * 2.74, 1.55, z, 0.5, 1, e * HALF, W);
+      // the porch, with the bell above it
+      walls(0, 1.9, 1.3, 0.9, 0.2, 3.6, 'plank', W);
+      door(0, 0.2, 2.36, 0.75, 1.45, '#4f6f8a', 0, W);
+      window(0, 2.75, 2.36, 0.4, 0.5, 0, '#4f6f8a');
+      for (const x of [-1, 1]) for (const z of [-1, 1]) put('stone', x * 0.5, 4.3, 1.9 + z * 0.34, 0.13, 1, 0.13, W);
+      put('box', 0, 3.85, 1.9, 1.4, 0.12, 1, SLATE[0]!);
+      put('cone', 0, 4.35, 1.9, 0.5, 0.6, 0.5, GOLD);
+      const line = [
+        [0.85, 0],
+        [0.06, 1.2],
+      ] as const;
+      dome(0, 1.9, 4.8, line, SLATE, { wide: 0.24 });
+      // hopscotch and a blackboard
+      hopscotch(2.4, 2.3);
+      for (const e of [-1, 1]) pole([-2.6 + e * 0.5, 0, 3.4], [-2.6 + e * 0.4, 1.4, 3.2], 0.07, WOOD);
+      put('box', -2.6, 0.95, 3.34, 1.1, 0.75, 0.06, '#3f5a4c', -0.14);
+      for (let i = 0; i < 3; i++)
+        put('box', -2.85 + i * 0.22, 0.98 + (i % 2) * 0.12, 3.38, 0.12, 0.03, 0.02, CREAM, -0.14);
+    });
     // a room more on each side, lower than the first and with a door of its own
-    for (const e of [-1, 1].slice(0, g)) {
-      const x = e * 4.45;
-      walls(x, 0, 3.2, 2.9, 0.25, 1.77, 'plank', R);
-      put('box', x, 0.13, 0, 3.3, 0.26, 3, STONES[1]!);
-      gable(x, 0, 3.2, 2.9, 2.02, 1.35, SLATE, { along: 'z', wall: R, wood: W });
-      for (const z of [-1.45, 1.45]) put('stone', x + e * 1.6, 1.15, z, 0.18, 1.8, 0.18, W);
-      door(x, 0.2, 1.49, 0.7, 1.35, e < 0 ? '#6f9440' : GOLD, 0, W);
-      put('stone', x, 0.1, 1.75, 0.9, 0.18, 0.45, STONES[2]!);
-      for (const q of [-1, 1]) window(x + q * 1.05, 1.35, 1.49, 0.5, 0.85, 0, W);
-      for (const z of [-0.65, 0.65]) window(x + e * 1.64, 1.35, z, 0.5, 0.85, e * HALF, W);
-      window(x, 2.6, 1.5, 0.4, 0.4, 0, W);
-    }
+    wings.forEach(({ u, e }, i) =>
+      apart(f, foot, u, back, 0, () => {
+        const x = 0;
+        walls(x, 0, 3.2, 2.9, 0.25, 1.77, 'plank', R);
+        put('box', x, 0.13, 0, 3.3, 0.26, 3, STONES[1]!);
+        gable(x, 0, 3.2, 2.9, 2.02, 1.35, SLATE, { along: 'z', wall: R, wood: W });
+        for (const z of [-1.45, 1.45]) put('stone', x + e * 1.6, 1.15, z, 0.18, 1.8, 0.18, W);
+        door(x, 0.2, 1.49, 0.7, 1.35, [GOLD, '#6f9440', '#b9a4d6', BLUE][(i + (e < 0 ? 1 : 0)) % 4]!, 0, W);
+        put('stone', x, 0.1, 1.75, 0.9, 0.18, 0.45, STONES[2]!);
+        for (const q of [-1, 1]) window(x + q * 1.05, 1.35, 1.49, 0.5, 0.85, 0, W);
+        for (const z of [-0.65, 0.65]) window(x + e * 1.64, 1.35, z, 0.5, 0.85, e * HALF, W);
+        window(x, 2.6, 1.5, 0.4, 0.4, 0, W);
+      }),
+    );
     for (const e of [-1, 1])
       fence(
         [
-          [e * FENCED(g, e), 1],
-          [e * FENCED(g, e), 4.6],
-          [e * 0.8, 4.6],
+          [e * out, 1 + back],
+          [e * out, front],
+          [main + e * 0.8, front],
         ],
         W,
       );
-    // hopscotch and a blackboard
-    for (let i = 0; i < 6; i++)
-      put('box', 2.4, 0.04, 2.3 + i * 0.36, i % 3 === 1 ? 0.8 : 0.4, 0.03, 0.32, i % 2 ? CREAM : '#e8a9b6');
-    for (const e of [-1, 1]) pole([-2.6 + e * 0.5, 0, 3.4], [-2.6 + e * 0.4, 1.4, 3.2], 0.07, WOOD);
-    put('box', -2.6, 0.95, 3.34, 1.1, 0.75, 0.06, '#3f5a4c', -0.14);
-    for (let i = 0; i < 3; i++)
-      put('box', -2.85 + i * 0.22, 0.98 + (i % 2) * 0.12, 3.38, 0.12, 0.03, 0.02, CREAM, -0.14);
+    // trees to sit under, and more to hop on
+    for (const { u, v, tree } of toys) {
+      if (!tree) {
+        hopscotch(u, v - 0.9);
+        continue;
+      }
+      put('trunk', u, 0.9, v, 0.3, 1.8, 0.3, '#7a5f48');
+      for (const [p, y, q, w] of [
+        [0, 2.3, 0, 1.8],
+        [0.5, 1.9, 0.3, 1.2],
+        [-0.5, 2, -0.2, 1.3],
+      ] as const)
+        put('leaf', u + p, y, v + q, w, w * 0.8, w, ['#6f9440', '#7da04c', '#86a84f'], 0, r() * 6);
+      ring(6, 0.55, (x, z, a) => put('stone', u + x, 0.3, v + z, 0.6, 0.07, 0.3, PLANK, 0, a));
+    }
   },
 
   // a green dome with a glass to see the stars in
@@ -663,43 +716,54 @@ export const TRADESMEN: Record<number, Draw> = {
   },
 
   // long and low with shields, and a yard to train in
-  [BARRACKS](_, f) {
-    const g = gradeOf(f);
-    walls(0, -1.6, 7, 2.6, 0, 1.7, 'log', ['#6f5038', '#644732', '#7b5a40']);
-    gable(0, -1.6, 7, 2.6, 1.7, 1.5, ['#8c4a3a', '#7d4032', '#9a5644'], { wall: LOGS });
-    door(0, 0, -0.2, 0.9, 1.3, INK);
-    for (const x of [-2.7, -1.5, 1.5, 2.7]) shield(x, 1, -0.12, x * x > 4 ? RED : GOLD);
-    for (const e of [-1, 1]) flag(e * 3.9, 0, 0.6, RED, 3.8);
+  [BARRACKS](_, f, foot) {
+    const { main, back, front, long, left, right, wings, straw } = drillIn(...sizeIn(DRILL, f)),
+      logs = ['#6f5038', '#644732', '#7b5a40'],
+      roof = ['#8c4a3a', '#7d4032', '#9a5644'];
+    apart(f, foot, main, back, 0, () => {
+      walls(0, -1.6, long, 2.6, 0, 1.7, 'log', logs);
+      gable(0, -1.6, long, 2.6, 1.7, 1.5, roof, { wall: LOGS });
+      door(0, 0, -0.2, 0.9, 1.3, INK);
+      for (let x = 1.5, i = 0; x < long / 2 - 0.35; x += 1.2, i++)
+        for (const e of [-1, 1]) shield(e * x, 1, -0.12, i % 2 ? RED : GOLD);
+      for (const e of [-1, 1]) flag(e * (long / 2 + 0.4), 0, 0.6, RED, 3.8);
+      // a rack of spears
+      pole([-0.7, 0.85, 1.05], [0.7, 0.85, 1.05], 0.08, WOOD);
+      for (const e of [-1, 1]) pole([e * 0.6, 0, 1.05], [e * 0.6, 0.9, 1.05], 0.09, WOOD);
+      for (let i = 0; i < 5; i++) {
+        const x = -0.5 + i * 0.25;
+        pole([x, 0, 1.3], [x, 1.7, 0.9], 0.05, WOOD);
+        put('cone', x, 1.78, 0.88, 0.11, 0.25, 0.05, '#9aa3a8', -0.25);
+      }
+    });
     const stake = (x: number, z: number) => {
       const c = any(LOGS);
       put('trunk', x, 0.5, z, 0.28, 1, 0.28, c);
       put('cone', x, 1.12, z, 0.28, 0.3, 0.28, c);
     };
-    for (let x = -4.4; x <= 4.4; x += 0.3) if (Math.abs(x) > 0.9) stake(x, 3.8);
-    for (let z = 0.6; z < 3.7; z += 0.3) for (const e of [-1, 1].slice(g)) stake(e * STOCKADE, z);
+    for (let x = left; x <= right + 0.01; x += 0.3) if (Math.abs(x - main) > 0.9) stake(x, front);
     // where more of them sleep there is a house instead of the stakes
-    for (const e of [-1, 1].slice(0, g)) {
-      const x = e * 5.75;
-      walls(x, 1.1, 2.6, 5.2, 0, 1.7, 'log', ['#6f5038', '#644732', '#7b5a40']);
-      gable(x, 1.1, 2.6, 5.2, 1.7, 1.4, ['#8c4a3a', '#7d4032', '#9a5644'], { along: 'z', wall: LOGS });
+    for (let z = 0.6 + back; z < front - 0.1; z += 0.3) {
+      if (!wings[0]) stake(left, z);
+      if (!wings[1]) stake(right, z);
+    }
+    for (const { u: x, e } of wings) {
+      const deep = 5.2 - 2 * back,
+        end = 1.1 + deep / 2;
+      walls(x, 1.1, 2.6, deep, 0, 1.7, 'log', logs);
+      gable(x, 1.1, 2.6, deep, 1.7, 1.4, roof, { along: 'z', wall: LOGS });
       door(x - e * 1.36, 0, 1.1, 0.85, 1.3, INK, -e * HALF);
-      for (const z of [-0.7, 2.9]) window(x - e * 1.36, 1.05, z, 0.42, 0.45, -e * HALF);
-      shield(x, 1.75, 3.86, e < 0 ? GOLD : RED);
-      chimney(x + e * 0.5, -0.6, 1.8, 3.9);
+      for (let z = 1.8; z < deep / 2 - 0.5; z += 1.8)
+        for (const q of [-1, 1]) window(x - e * 1.36, 1.05, 1.1 + q * z, 0.42, 0.45, -e * HALF);
+      shield(x, 1.75, end + 0.16, e < 0 ? GOLD : RED);
+      chimney(x + e * 0.5, 2 - deep / 2, 1.8, 3.9);
     }
-    // people of straw, and a rack of spears
-    for (const x of [-2.4, 2.5]) {
-      pole([x, 0, 2], [x, 1.5, 2], 0.12, WOOD);
-      pole([x - 0.5, 1.05, 2], [x + 0.5, 1.05, 2], 0.1, WOOD);
-      put('cyl', x, 0.95, 2, 0.45, 0.65, 0.45, '#dcbd74');
-      put('bud', x, 1.5, 2, 0.34, 0.36, 0.34, '#e6cc8a');
-    }
-    pole([-0.7, 0.85, 1.05], [0.7, 0.85, 1.05], 0.08, WOOD);
-    for (const e of [-1, 1]) pole([e * 0.6, 0, 1.05], [e * 0.6, 0.9, 1.05], 0.09, WOOD);
-    for (let i = 0; i < 5; i++) {
-      const x = -0.5 + i * 0.25;
-      pole([x, 0, 1.3], [x, 1.7, 0.9], 0.05, WOOD);
-      put('cone', x, 1.78, 0.88, 0.11, 0.25, 0.05, '#9aa3a8', -0.25);
+    // people of straw
+    for (const [x, z] of straw) {
+      pole([x, 0, z], [x, 1.5, z], 0.12, WOOD);
+      pole([x - 0.5, 1.05, z], [x + 0.5, 1.05, z], 0.1, WOOD);
+      put('cyl', x, 0.95, z, 0.45, 0.65, 0.45, '#dcbd74');
+      put('bud', x, 1.5, z, 0.34, 0.36, 0.34, '#e6cc8a');
     }
   },
 

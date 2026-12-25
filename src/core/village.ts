@@ -15,8 +15,10 @@ import {
   touched,
   version,
 } from './grid';
+import { spanOf } from './fun';
 import { mix, noise } from './math';
 import { pack as shrink, unpack as grow } from './pack';
+import { measured } from './size';
 import type { Saved, Village } from './types';
 import { land, setLand } from './wild';
 
@@ -45,6 +47,11 @@ const adopt = (v: Village) => {
   // older saves lack the newer lists
   Object.assign(st, empty(), v);
   for (const t of st.trees) t.length = 4;
+  // what grew in steps once is as large as it was, and pulled by its sides from now on
+  st.fun = st.fun.map((f) => {
+    const span = f.g && spanOf(f);
+    return span ? measured(f, span) : f;
+  });
   for (const h of st.houses) h.k ??= localStyle(h.x, h.z);
 };
 const freeze = (drop: string[]) => JSON.stringify(st, (k, v) => (drop.includes(k) ? undefined : v));

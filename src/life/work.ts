@@ -21,8 +21,7 @@ import {
   isWork,
   planks,
 } from '../core/fun';
-import { formOf, sizeIn } from '../core/size';
-import { SQUARE, marketIn } from '../core/plots';
+import { formOf } from '../core/size';
 import { colorOf } from '../core/forest';
 import { H, W, groundAt, samp, tilesNear } from '../core/grid';
 import { clamp, mix, pick } from '../core/math';
@@ -40,7 +39,7 @@ import { run } from '../state';
 import { being, give, type Being, type Kit, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
 import { idOf, kindOf } from '../core/catalog';
-import { MARKET } from '../core/trades';
+import { MARKET, tradeOf } from '../core/trades';
 import { add, has, makes, stores, type Store } from './goods';
 import { onIce } from './leisure';
 import { way } from './visitors';
@@ -140,8 +139,7 @@ export const workStores = (): Store[] =>
       { good, uses } = kindOf(use) ?? {},
       [, d = 0, ahead = 0] = landOf(f);
     if (!good && !uses) return [];
-    // a market with twice as many stalls takes half as much again
-    const much = f.k === MARKET ? 0.5 + marketIn(...sizeIn(SQUARE, f)).stalls.length / 8 : 1 + gradeOf(f) / 2;
+    const much = tradeOf(f)?.much ?? 1 + gradeOf(f) / 2;
     const by = f.k === MARKET ? from(f, 0, ahead + d / 2 + 0.4) : doorOf(f);
     return [{ h: f, use, much, way: spot(...by, 30) }];
   });

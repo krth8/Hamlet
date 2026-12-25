@@ -54,13 +54,12 @@ is slow (`adapt` in `src/main.ts`), three levels of detail (`src/lod.ts`).
 `src/life/trades.ts` what their people do, `src/generators/rooms.ts` what is inside). Buildings are on four shelves: raw
 materials, crafts, shops and services, homes. Leisure and the castle have buttons of their own.
 
-- [ ] Growth in steps for those that have none yet: pavilion, maze, bath, watermill, hunter, doctor, hospital, mine,
+- [ ] Growth for those that have none yet: pavilion, maze, bath, watermill, hunter, doctor, hospital, mine,
       library, lookout, harbour, boatyard, cartwright (`expands` in `src/core/trades.ts` tells who grows)
 - [ ] Growing costs money or goods, once there are any
-- [ ] The standard for size (`core/size.ts`: each side pulled by itself, like a house) for the other places with room in
-      them, after archery, campsite and market: skittles, balloons, windmills, storehouse, picnic, playground, herbs, then
-      school, barracks and brewery. Only what is one single thing (fountain, carousel) keeps steps.
-      Turning those should look for room and catch the line of the path, as a house does.
+- [ ] Turning a place that is pulled by its sides (`core/size.ts`) should look for room and catch the line of the path,
+      as a house does. Those that get to grow later follow the same standard; only what is one single thing (fountain,
+      carousel) has steps.
 - [ ] What beer and food are made of, each a building or a field with people of its own: hop garden and malthouse (for the
       brewery), bees (honey, mead), vineyard and wine press, dairy (cheese out of milk), clay pit (for the potter), cooper
 - [ ] Goods still without a use: stone but for the castle. Storehouse and harbour do not hold or trade anything yet

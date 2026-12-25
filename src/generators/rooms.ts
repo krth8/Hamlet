@@ -1,5 +1,7 @@
 import type { Matrix4 } from 'three/webgpu';
 import { FISHERY, LOGGING, QUARRY, from, gradeOf, hutOf } from '../core/fun';
+import { BREW, DRILL, GARDEN, YARD, brewIn, drillIn, gardenIn, schoolIn } from '../core/plots';
+import { sizeIn } from '../core/size';
 import { H, samp } from '../core/grid';
 import { rng } from '../core/math';
 import {
@@ -22,7 +24,7 @@ import {
   STOREHOUSE,
   WATERMILL,
   WINDMILL,
-  rowOf,
+  cellsOf,
 } from '../core/trades';
 import type { Fun, House, Pt } from '../core/types';
 import {
@@ -315,7 +317,6 @@ const ROOMS: Record<number, Room[]> = {
     },
     // where it is tapped into barrels, and drunk to see whether it is any good
     {
-      g: 1,
       at: [-5.7, -0.2],
       w: 3.2,
       d: 4.2,
@@ -347,11 +348,8 @@ const ROOMS: Record<number, Room[]> = {
       [
         [1.6, 0.9],
         [2.2, -1.5],
-        [6.5, 0.9],
-        [7.1, -1.5],
       ] as const
-    ).map((at, i): Room => ({
-      g: i > 1 ? 2 : 0,
+    ).map((at): Room => ({
       at: [...at],
       r: 1.18,
       eaves: 2.5,
@@ -641,7 +639,6 @@ const ROOMS: Record<number, Room[]> = {
     },
     // the little ones on one side, and those who draw and sing on the other
     ...[-4.45, 4.45].map((u, i): Room => ({
-      g: i + 1,
       at: [u, 0],
       w: 3.2,
       d: 2.9,
@@ -745,7 +742,6 @@ const ROOMS: Record<number, Room[]> = {
     },
     // more beds along both sides of the yard
     ...[-5.75, 5.75].map((u, i): Room => ({
-      g: i + 1,
       at: [u, 1.1],
       w: 2.6,
       d: 5.2,
@@ -969,6 +965,34 @@ function hutRoom(f: Fun): Room {
   };
 }
 
+const put = (o: Room, u: number, v: number, more: Partial<Room> = {}): Room => ({ ...o, ...more, at: [u, v] });
+/** Those whose rooms are where there is room for them */
+const LAID: Record<number, (f: Fun, all: Room[]) => Room[]> = {
+  [BREWERY](f, [first, tap, low, high]) {
+    const { at, tap: more, pairs } = brewIn(...sizeIn(BREW, f)),
+      on = (o: Room, off = 0) => put(o, o.at[0] + at[0] + off, o.at[1] + at[1]);
+    return [
+      on(first!),
+      ...(more ? [on(tap!)] : []),
+      ...Array.from({ length: pairs }, (_, i) => [on(low!, i * 4.9), on(high!, i * 4.9)]).flat(),
+    ];
+  },
+  [HERBS](f, [o]) {
+    const [u, v] = gardenIn(...sizeIn(GARDEN, f)).hut;
+    return [put(o!, o!.at[0] + u, o!.at[1] + v)];
+  },
+  [SCHOOL](f, [first, ...wings]) {
+    const s = schoolIn(...sizeIn(YARD, f));
+    return [put(first!, s.main, s.back), ...s.wings.map(({ u }, i) => put(wings[i % 2]!, u, s.back))];
+  },
+  [BARRACKS](f, [first, ...wings]) {
+    const s = drillIn(...sizeIn(DRILL, f));
+    return [
+      put(first!, s.main, s.back - 1.6, { w: s.long }),
+      ...s.wings.map(({ u }, i) => put(wings[i]!, u, 1.1, { d: 5.2 - 2 * s.back })),
+    ];
+  },
+};
 export interface Chamber {
   room: Room;
   /** its middle, floor, turn and size, like those of a house */
@@ -978,9 +1002,11 @@ export const hasRooms = (f: Pick<Fun, 'k'>) => !!ROOMS[f.k ?? 0] || !!HUTS[f.k ?
 /** The rooms of a place as large as it is, where it stands */
 export const roomsOf = (f: Fun): Chamber[] => {
   const g = gradeOf(f),
-    all = HUTS[f.k ?? 0] ? [hutRoom(f)] : (ROOMS[f.k ?? 0] ?? []).filter((o) => (o.g ?? 0) <= g);
-  return rowOf(f)
-    .flatMap((off) => (off ? all.map((o): Room => ({ ...o, at: [o.at[0] + off, o.at[1]] })) : all))
+    k = f.k ?? 0,
+    own = ROOMS[k] ?? [],
+    all = HUTS[k] ? [hutRoom(f)] : (LAID[k]?.(f, own) ?? own.filter((o) => (o.g ?? 0) <= g));
+  return cellsOf(f)
+    .flatMap(([u, v]) => (u || v ? all.map((o) => put(o, o.at[0] + u, o.at[1] + v)) : all))
     .map((room, i) => {
       const [x, z] = from(f, ...room.at),
         y = samp(H, ...from(f, ...(room.on ?? [0, 0]))) + (room.base ?? 0),

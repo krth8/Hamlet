@@ -11,7 +11,10 @@ import {
   MAZE,
   PAVILION,
   SKITTLES,
+  gridOf,
 } from '../core/trades';
+import { ALLEYS, longer } from '../core/plots';
+import { sizeIn } from '../core/size';
 import type { Fun } from '../core/types';
 import {
   DARK,
@@ -244,20 +247,23 @@ export const PLACES: Record<number, Draw> = {
     }
   },
 
-  [SKITTLES]() {
-    put('box', 0, 0.06, 0, 2, 0.12, 9, WOOD);
-    for (let i = 0; i < 6; i++) put('stone', -0.7 + i * 0.28, 0.14, 0, 0.27, 0.06, 8.8, PLANK);
-    for (const e of [-1, 1]) put('trunk', e * 1.05, 0.22, 0, 0.24, 9, 0.24, WOOD, HALF);
+  [SKITTLES](_, f) {
+    // how much further away each end is
+    const e = longer(sizeIn(ALLEYS, f)[1]),
+      L = 9 + 2 * e;
+    put('box', 0, 0.06, 0, 2, 0.12, L, WOOD);
+    for (let i = 0; i < 6; i++) put('stone', -0.7 + i * 0.28, 0.14, 0, 0.27, 0.06, L - 0.2, PLANK);
+    for (const q of [-1, 1]) put('trunk', q * 1.05, 0.22, 0, 0.24, L, 0.24, WOOD, HALF);
     // a roof over the pins, open towards those who play
-    for (const x of [-1.5, 1.5]) for (const z of [-4.6, -2.6]) pole([x, 0, z], [x, 2.4, z], 0.17, DARK);
-    gable(0, -3.6, 3.2, 2.2, 2.4, 0.9, [['#6f8f5a', '#62824f', '#7d9d66'], CLAY, SLATE][nth]!, { along: 'z' });
-    put('box', 0, 0.9, -4.7, 3, 1.5, 0.12, '#a8855d');
+    for (const x of [-1.5, 1.5]) for (const z of [-4.6 - e, -2.6 - e]) pole([x, 0, z], [x, 2.4, z], 0.17, DARK);
+    gable(0, -3.6 - e, 3.2, 2.2, 2.4, 0.9, [['#6f8f5a', '#62824f', '#7d9d66'], CLAY, SLATE][nth]!, { along: 'z' });
+    put('box', 0, 0.9, -4.7 - e, 3, 1.5, 0.12, '#a8855d');
     for (let i = 0; i < 12; i++)
       put(
         'cone',
         -1.5 + i * 0.27,
         2.3 - Math.sin((i / 11) * Math.PI) * 0.25,
-        -2.45,
+        -2.45 - e,
         0.2,
         0.26,
         0.04,
@@ -265,16 +271,17 @@ export const PLACES: Record<number, Draw> = {
         Math.PI,
       );
     // more balls on their rack, a board to count on and benches for those who wait
-    put('box', 1.7, 0.5, 2.8, 0.55, 0.1, 1.5, WOOD);
-    for (const z of [2.2, 3.4]) put('box', 1.7, 0.25, z, 0.45, 0.5, 0.1, DARK);
-    [RED, BLUE, DARK].forEach((c, i) => put('bud', 1.7, 0.75, 2.4 + i * 0.42, 0.38, 0.38, 0.38, c));
-    for (const z of [0.65, 2.65]) bench(-2.3, z, HALF, 1.3);
-    pole([2.4, 0, -1], [2.4, 2, -1], 0.1, WOOD);
-    put('box', 2.4, 1.6, -0.93, 0.9, 0.7, 0.06, '#3f5a4c');
-    for (let i = 0; i < 4; i++) put('box', 2.15 + i * 0.13, 1.62, -0.88, 0.03, 0.3, 0.02, CREAM);
+    put('box', 1.7, 0.5, 2.8 + e, 0.55, 0.1, 1.5, WOOD);
+    for (const z of [2.2 + e, 3.4 + e]) put('box', 1.7, 0.25, z, 0.45, 0.5, 0.1, DARK);
+    [RED, BLUE, DARK].forEach((c, i) => put('bud', 1.7, 0.75, 2.4 + e + i * 0.42, 0.38, 0.38, 0.38, c));
+    for (const z of [0.65 + e, 2.65 + e]) bench(-2.3, z, HALF, 1.3);
+    pole([2.4, 0, -1 - e], [2.4, 2, -1 - e], 0.1, WOOD);
+    put('box', 2.4, 1.6, -0.93 - e, 0.9, 0.7, 0.06, '#3f5a4c');
+    for (let i = 0; i < 4; i++) put('box', 2.15 + i * 0.13, 1.62, -0.88 - e, 0.03, 0.3, 0.02, CREAM);
   },
 
-  [BALLOON]() {
+  [BALLOON](_, f) {
+    const { wide, deep } = gridOf(f)!;
     for (const [x, z] of [
       [-3, 2],
       [3, 2.2],
@@ -287,7 +294,11 @@ export const PLACES: Record<number, Draw> = {
     // where it stands, with a step up and a ring of white stones around it
     put('cyl', 0, 0.12, 0, 1.9, 0.24, 1.9, PLANK[0]!);
     put('cyl', 0, 0.06, 0, 2.4, 0.12, 2.4, PLANK[1]!);
-    ring(20, 3.6, (x, z, a) => put('block', x, 0.06, z, 0.5, 0.14, 0.3, '#efe6d3', 0, a));
+    // the ring is as wide and deep as there is room for
+    const [p, q] = [Math.min(8, wide / 2 - 0.7), Math.min(8, deep / 2 - 0.7)];
+    ring(Math.round((p + q) * 2.8), 1, (x, z) =>
+      put('block', x * p, 0.06, z * q, 0.5, 0.14, 0.3, '#efe6d3', 0, Math.atan2(x / p, z / q)),
+    );
     // which way the wind blows
     pole([3.6, 0, -0.8], [3.6, 2.8, -0.8], 0.1, WOOD);
     put('cone', 4.1, 2.6, -0.8, 0.42, 1.1, 0.42, RED, 0, 0, -HALF);

@@ -23,7 +23,8 @@ import {
   HEAD,
   HEADS,
   benchesOf,
-  blanketsOf,
+  lawnOf,
+  toysOf,
   boards,
   campOf,
   gradeOf,
@@ -37,12 +38,13 @@ import { altered } from '../core/size';
 import { H, samp } from '../core/grid';
 import { pick, rng } from '../core/math';
 import type { Fun, Rand } from '../core/types';
-import { TRADES, rowOf } from '../core/trades';
+import type { Toy } from '../core/plots';
+import { TRADES, gridOf } from '../core/trades';
 import { apart, craft, ladder } from './craft';
 import { BURNS, frame, put, setBorn, setLeast } from './parts';
 import { PLACES } from './places';
 import { STONE } from './style';
-import { TRADESMEN } from './trades';
+import { SPARE, TRADESMEN } from './trades';
 import { WORK, tide } from './work';
 
 const WOOD = '#8a6a4c',
@@ -168,29 +170,34 @@ const BUILD: Record<number, Build> = {
     ] as const)
       put('trunk', wu + i * 0.17, up(wu + 0.2, wv) + 0.09 + j * 0.15, wv, 0.16, 0.6, 0.16, WOOD, 0.3, HALF);
   },
-  [PLAYGROUND](f, r, up) {
-    const g = gradeOf(f),
-      foot = samp(H, f.x, f.z),
-      y = up(0, 0) + SWINGS.y,
-      c = pick(CLOTHS, r);
-    if (g > 1)
-      // another pair of swings, all of them as high as the first
-      apart(f, foot, 5.35, -2.4, 0, () => {
-        const low = (u: number, v: number) => up(5.35 + u, v - 2.4),
-          d = CLOTHS[(CLOTHS.indexOf(c) + 1) % 4]!;
-        for (const u of [-2.75, -0.05]) {
-          for (const e of [-1, 1])
-            pole([u, low(u, e * 0.75) - 0.1, e * 0.78], [u, y + 0.16, e * -0.05], 0.115, WOOD, 0.05);
-          put('cyl', u, y + 0.02, 0, 0.2, 0.09, 0.2, d, 0.25, 0, 0, HALF);
-        }
-        put('trunk', -1.4, y + 0.06, 0, 0.12, 3, 0.12, '#7d624a', 0.2, 0, 0, HALF);
-        for (let k = 0; k < 9; k++)
-          put('cone', -2.5 + k * 0.275, y - 0.1, 0.09, 0.17, 0.2, 0.03, CLOTHS[k % 4]!, 0.3 + k * 0.03, Math.PI);
-      });
-    if (g) {
-      // a slide of planks worn smooth, with a ladder up to it
+  [PLAYGROUND](f, r, up0) {
+    const foot = samp(H, f.x, f.z),
+      first = CLOTHS.indexOf(pick(CLOTHS, r)),
+      /** each of them on the ground where it stands, and in its own colour */
+      each = (what: Toy, make: (up: typeof up0, c: string, i: number) => void) =>
+        toysOf(f, what).forEach(([mu, mv], i) => {
+          const low = up0(mu, mv);
+          apart(f, foot + low, mu, mv, 0, () =>
+            make((u, v) => up0(mu + u, mv + v) - low, CLOTHS[(first + i) % CLOTHS.length]!, i),
+          );
+        });
+    each('swings', (up, c) => {
+      const y = SWINGS.y;
+      for (const u of [-1.35, 1.35]) {
+        for (const e of [-1, 1])
+          pole([u, up(u, e * 0.75) - 0.1, e * 0.78], [u, y + 0.16, e * -0.05], 0.115, WOOD, 0.05);
+        put('box', u, up(u, 0) + 0.78, 0, 0.07, 0.08, 0.95, DARK, 0.12);
+        put('cyl', u, y + 0.02, 0, 0.2, 0.09, 0.2, c, 0.25, 0, 0, HALF);
+      }
+      put('trunk', 0, y + 0.06, 0, 0.12, 3, 0.12, '#7d624a', 0.2, 0, 0, HALF);
+      // pennants along the beam
+      for (let k = 0; k < 9; k++)
+        put('cone', -1.1 + k * 0.275, y - 0.1, 0.09, 0.17, 0.2, 0.03, CLOTHS[k % 4]!, 0.3 + k * 0.03, Math.PI);
+    });
+    each('slide', (up, c) => {
+      // planks worn smooth, with a ladder up to them
       const { foot: a, top, end, high } = SLIDE,
-        z = top[1],
+        z = 0,
         long = Math.hypot(end[0] - top[0] - 0.3, high - 0.12),
         fall = Math.atan2(high - 0.12, end[0] - top[0] - 0.3),
         mid = (top[0] + 0.3 + end[0]) / 2;
@@ -205,9 +212,11 @@ const BUILD: Record<number, Build> = {
       }
       put('stone', mid, (high + 0.06) / 2, z, long, 0.06, 0.56, '#d9b98a', 0.3, 0, 0, -fall);
       put('stone', end[0] + 0.12, up(...end) + 0.09, z, 0.5, 0.06, 0.56, '#d9b98a', 0.3);
+    });
+    each('sand', (up, c) => {
       // sand between boards, a castle that is nearly done, and what it is made with
-      const { u, v, w, d } = SANDBOX,
-        low = up(u, v);
+      const { w, d } = SANDBOX,
+        [u, v, low] = [0, 0, up(0, 0)];
       put('box', u, low + 0.05, v, w, 0.12, d, '#e6cf9a', 0.1);
       for (const e of [-1, 1]) {
         put('stone', u, low + 0.11, v + (e * d) / 2, w + 0.16, 0.22, 0.13, WOOD, 0.2);
@@ -225,13 +234,14 @@ const BUILD: Record<number, Build> = {
       put('cone', u, low + 0.52, v, 0.02, 0.22, 0.02, DARK, 0.4);
       put('cone', u + 0.06, low + 0.56, v, 0.08, 0.12, 0.02, c, 0.4, 0, 0, -HALF);
       put('cone', u - 0.65, low + 0.2, v - 0.55, 0.22, 0.24, 0.22, CLOTHS[1]!, 0.4, Math.PI);
-    }
-    if (g > 1) {
+    });
+    each('tree', (up, c) => {
       // an old tree with a hut in it
-      const { u, v, high } = TREEHOUSE,
+      const { v, high } = TREEHOUSE,
+        u = 0,
         low = up(u, v),
         leaf = ['#6f9440', '#7da04c', '#86a84f'];
-      put('trunk', u, low + high / 2, v, 0.62, high + 0.4, 0.62, '#7a5f48', 0.05);
+      put('trunk', u, high / 2, v, 0.62, high + 0.4, 0.62, '#7a5f48', 0.05);
       for (let k = 0; k < 5; k++) {
         const a = k * 1.257;
         pole([u, low + 0.1, v], [u + Math.sin(a) * 0.6, low - 0.08, v + Math.cos(a) * 0.6], 0.24, '#7a5f48', 0.05);
@@ -291,43 +301,37 @@ const BUILD: Record<number, Build> = {
         [0.75, 1.15, -1.3, 1.2],
       ] as const)
         put('leaf', u + p, high + y0, v + q, w, w * 0.72, w, pick(leaf, r), 0.4, 0, r() * 6);
-    }
-    for (const u of [-2.75, -0.05]) {
-      for (const e of [-1, 1]) pole([u, up(u, e * 0.75) - 0.1, e * 0.78], [u, y + 0.16, e * -0.05], 0.115, WOOD, 0.05);
-      put('box', u, up(u, 0) + 0.78, 0, 0.07, 0.08, 0.95, DARK, 0.12);
-      put('cyl', u, y + 0.02, 0, 0.2, 0.09, 0.2, c, 0.25, 0, 0, HALF);
-    }
-    put('trunk', -1.4, y + 0.06, 0, 0.12, 3, 0.12, '#7d624a', 0.2, 0, 0, HALF);
-    // pennants along the beam
-    for (let k = 0; k < 9; k++)
-      put('cone', -2.5 + k * 0.275, y - 0.1, 0.09, 0.17, 0.2, 0.03, CLOTHS[k % 4]!, 0.3 + k * 0.03, Math.PI);
-    const m = up(SEESAW.u, 0);
-    for (const e of [-1, 1])
-      pole([SEESAW.u + e * 0.2, m - 0.05, e * 0.12], [SEESAW.u + e * 0.2, m + SEESAW.y + 0.06, 0], 0.13, DARK, 0.1);
-    put('trunk', SEESAW.u, m + SEESAW.y, 0, 0.1, 0.56, 0.1, '#5b4636', 0.15, 0, 0, HALF);
-    // a ball, and a hoop somebody left
-    put('bud', 0.55, up(0.55, 1.1) + 0.13, 1.1, 0.27, 0.27, 0.27, c, 0.4);
-    for (let k = 0; k < 10; k++) {
-      const a = (k / 10) * 6.283;
-      put(
-        'box',
-        0.6 + Math.cos(a) * 0.27,
-        up(0.6, -1) + 0.3 + Math.sin(a) * 0.27,
-        -1.05 + Math.sin(a) * 0.1,
-        0.19,
-        0.03,
-        0.045,
-        '#c49a5e',
-        0.4,
-        0,
-        0,
-        a + HALF,
-      );
-    }
+    });
+    each('seesaw', (up, c, i) => {
+      const m = up(0, 0);
+      for (const e of [-1, 1]) pole([e * 0.2, m - 0.05, e * 0.12], [e * 0.2, m + SEESAW.y + 0.06, 0], 0.13, DARK, 0.1);
+      put('trunk', 0, m + SEESAW.y, 0, 0.1, 0.56, 0.1, '#5b4636', 0.15, 0, 0, HALF);
+      if (i) return;
+      // a ball, and a hoop somebody left
+      put('bud', -0.95, up(-0.95, 1.1) + 0.13, 1.1, 0.27, 0.27, 0.27, c, 0.4);
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * 6.283;
+        put(
+          'box',
+          -0.9 + Math.cos(a) * 0.27,
+          up(-0.9, -1) + 0.3 + Math.sin(a) * 0.27,
+          -1.05 + Math.sin(a) * 0.1,
+          0.19,
+          0.03,
+          0.045,
+          '#c49a5e',
+          0.4,
+          0,
+          0,
+          a + HALF,
+        );
+      }
+    });
   },
   [PICNIC](f, r, up0) {
     const first = Math.floor(r() * CLOTHS.length);
-    blanketsOf(gradeOf(f)).forEach(([mu, mv], i) =>
+    const { blankets, tables } = lawnOf(f);
+    blankets.forEach(([mu, mv], i) =>
       apart(f, samp(H, f.x, f.z), mu, mv, 0, () => {
         const up: typeof up0 = (u, v) => up0(mu + u, mv + v),
           c = CLOTHS[(first + i) % CLOTHS.length]!,
@@ -371,42 +375,43 @@ const BUILD: Record<number, Build> = {
           put('bud', u, y + 0.04, v, 0.09, 0.09, 0.09, '#c4574a', 0.4);
       }),
     );
-    if (gradeOf(f) < 2) return;
-    // a long table with a cloth on it, benches on both sides, and a cake
-    const { u, v, w, d } = TABLE,
-      y = up0(u, v);
-    put('stone', u, y + 0.6, v, w, 0.07, d, PLANK[0]!, 0.2);
-    for (let k = 0; k < 9; k++)
-      put(
-        'box',
-        u + (k - 4) * (w / 9.4),
-        y + 0.645,
-        v,
-        w / 9.4 + 0.004,
-        0.02,
-        d * 0.72,
-        k % 2 ? LINEN : CLOTHS[(first + 2) % 4]!,
-        0.25,
-      );
-    for (const e of [-1, 1]) {
-      for (const q of [-1, 1])
-        pole([u + e * w * 0.38, y - 0.05, v + q * 0.3], [u + e * w * 0.38, y + 0.6, v - q * 0.2], 0.09, WOOD, 0.1);
-      put('stone', u, up0(u, v + e * 0.6) + 0.26, v + e * 0.6, w, 0.07, 0.28, pick(PLANK, r), 0.2);
-      for (const q of [-1.3, 0, 1.3])
-        put('stone', u + q, up0(u + q, v + e * 0.6) + 0.1, v + e * 0.6, 0.1, 0.28, 0.24, DARK, 0.15);
-    }
-    for (let k = 0; k < 8; k++) {
-      const [a, b] = [u - 1.2 + (k >> 1) * 0.8, v + (k % 2 ? 0.2 : -0.2)];
-      put('cyl', a, y + 0.67, b, 0.19, 0.025, 0.19, '#f2ead9', 0.35);
-      put('bud', a, y + 0.7, b, 0.11, 0.07, 0.11, pick(['#d29a55', '#c4574a', '#eccb6c', '#8fa957'], r), 0.4);
-    }
-    put('cyl', u, y + 0.74, v, 0.36, 0.17, 0.36, '#f3e3cf', 0.4);
-    put('cyl', u, y + 0.86, v, 0.22, 0.1, 0.22, '#e8a9b6', 0.42);
-    for (const q of [-0.8, 0.8]) {
-      put('cyl', u + q, y + 0.77, v, 0.13, 0.22, 0.13, '#b0705a', 0.4);
-      for (let k = 0; k < 3; k++)
-        put('bud', u + q + (k - 1) * 0.08, y + 0.95, v, 0.12, 0.14, 0.12, pick(FLOWERS, r), 0.45);
-    }
+    // long tables with a cloth on them, benches on both sides, and a cake
+    tables.forEach(([u, v], i) => {
+      const { w, d } = TABLE,
+        y = up0(u, v);
+      put('stone', u, y + 0.6, v, w, 0.07, d, PLANK[0]!, 0.2);
+      for (let k = 0; k < 9; k++)
+        put(
+          'box',
+          u + (k - 4) * (w / 9.4),
+          y + 0.645,
+          v,
+          w / 9.4 + 0.004,
+          0.02,
+          d * 0.72,
+          k % 2 ? LINEN : CLOTHS[(first + 2 + i) % 4]!,
+          0.25,
+        );
+      for (const e of [-1, 1]) {
+        for (const q of [-1, 1])
+          pole([u + e * w * 0.38, y - 0.05, v + q * 0.3], [u + e * w * 0.38, y + 0.6, v - q * 0.2], 0.09, WOOD, 0.1);
+        put('stone', u, up0(u, v + e * 0.6) + 0.26, v + e * 0.6, w, 0.07, 0.28, pick(PLANK, r), 0.2);
+        for (const q of [-1.3, 0, 1.3])
+          put('stone', u + q, up0(u + q, v + e * 0.6) + 0.1, v + e * 0.6, 0.1, 0.28, 0.24, DARK, 0.15);
+      }
+      for (let k = 0; k < 8; k++) {
+        const [a, b] = [u - 1.2 + (k >> 1) * 0.8, v + (k % 2 ? 0.2 : -0.2)];
+        put('cyl', a, y + 0.67, b, 0.19, 0.025, 0.19, '#f2ead9', 0.35);
+        put('bud', a, y + 0.7, b, 0.11, 0.07, 0.11, pick(['#d29a55', '#c4574a', '#eccb6c', '#8fa957'], r), 0.4);
+      }
+      put('cyl', u, y + 0.74, v, 0.36, 0.17, 0.36, '#f3e3cf', 0.4);
+      put('cyl', u, y + 0.86, v, 0.22, 0.1, 0.22, '#e8a9b6', 0.42);
+      for (const q of [-0.8, 0.8]) {
+        put('cyl', u + q, y + 0.77, v, 0.13, 0.22, 0.13, '#b0705a', 0.4);
+        for (let k = 0; k < 3; k++)
+          put('bud', u + q + (k - 1) * 0.08, y + 0.95, v, 0.12, 0.14, 0.12, pick(FLOWERS, r), 0.45);
+      }
+    });
   },
   [JETTY](f, r, up) {
     const y = planks(f) - samp(H, f.x, f.z),
@@ -849,11 +854,17 @@ export function fun(f: Fun, lod = 0) {
   const y = samp(H, f.x, f.z);
   setBorn(f.born);
   // mills, balloons and lanes side by side are all the same, and yet each a little different
-  if (rowOf(f).length > 1)
-    return rowOf(f).forEach((u, n) => {
-      const [x, z] = from(f, u, 0);
-      one({ ...f, x, z, g: undefined, s: f.s + n * 7 }, y, lod, n);
+  const grid = gridOf(f);
+  if (grid) {
+    grid.cells.forEach(([u, v], n) => {
+      const [x, z] = from(f, u, v);
+      one({ ...f, x, z, s: f.s + n * 7 }, y, lod, n);
     });
+    frame(f.x, y, f.z, f.a);
+    craft(f.s + 5, lod);
+    grid.spare.forEach(([u, v], n) => SPARE[f.k!]?.(u, v, n));
+    return;
+  }
   one(f, y, lod);
 }
 function one(f: Fun, y: number, lod: number, nth = 0) {
@@ -861,7 +872,8 @@ function one(f: Fun, y: number, lod: number, nth = 0) {
   const up = (u: number, v: number) => samp(H, ...from(f, u, v)) - y;
   const by = PLACES[f.k ?? 0] ?? TRADESMEN[f.k ?? 0];
   if (by) {
-    craft(f.s, lod, nth);
+    // there are three colours of each
+    craft(f.s, lod, nth % 3);
     setLeast(lod * 0.16);
     by(up, f, y);
     setLeast(0);
