@@ -56,6 +56,8 @@ const MAKING = 22,
   EVEN = 0.62,
   /** and where winter is for good, something grows under glass */
   GLASS = 0.35,
+  /** seconds from when a home is ready until somebody has come to live there, and at most so many more */
+  COMES = 45,
   /** days that a full pantry lasts */
   LASTS = 2;
 
@@ -104,6 +106,10 @@ export interface Life {
   low: number;
   going: number;
   gone: boolean;
+  /** seconds until those who are to live there have come, while they are still on their way */
+  due?: number;
+  /** what they brought has yet to be put away */
+  fresh?: boolean;
 }
 /** Something on its way. What it is taken from has given it up already, and it is there when `left` is zero. */
 export interface Trip {
@@ -170,18 +176,22 @@ export const add = (s: Store, g: Good, n: number) =>
 export const lifeOf = (house: number) => lives.get(house);
 /** Whether those who live there have left. In a cosy village nobody ever does. */
 export const left = (house: number) => realm.mode === 'life' && !!lives.get(house)?.gone;
+/** Seconds until a new family is there, and zero when nobody is on the way */
+export const dueIn = (house: number) => lives.get(house)?.due ?? 0;
+/** Nobody lives there now, either because they have left or because they have yet to come */
+export const empty = (house: number) => left(house) || dueIn(house) > 0;
 export const leaves = (house: number) => realm.mode === 'life' && (lives.get(house)?.going ?? 0) > 0;
 /** Which sorts of buildings there are */
 /** Where there is work to do besides the stores: at a school, say */
 export const posts = () => services.filter((o) => o.jobs);
 export const present = () => services.map((o) => o.id);
-export const people = () => homes.reduce((n, h) => n + (left(h.s) ? 0 : h.adults + h.kids), 0);
+export const people = () => homes.reduce((n, h) => n + (empty(h.s) ? 0 : h.adults + h.kids), 0);
 /** How all of them are */
 export function mood(): number {
   let n = 0,
     sum = 0;
   for (const h of homes) {
-    if (left(h.s)) continue;
+    if (empty(h.s)) continue;
     n += h.adults + h.kids;
     sum += (h.adults + h.kids) * (lives.get(h.s)?.well ?? 1);
   }
@@ -206,12 +216,23 @@ export function open(l: Store[]) {
     return true;
   });
 }
+/** Homes there are now. To a village that is there already, those who are to live in a new one come from elsewhere. */
+export function expect(houses: number[]) {
+  if (!settled) return;
+  for (const s of houses) if (!lives.has(s)) lives.set(s, newcomers({ s, adults: 1, kids: 0 }, true));
+}
 export function openHomes(l: Home[], all: typeof services, free = 0) {
   homes = l;
   idle = free;
   services = all;
+  for (const h of l) {
+    if (!lives.has(h.s)) lives.set(h.s, newcomers(h, false));
+    const o = lives.get(h.s)!;
+    if (!o.fresh || !size(h)) continue;
+    delete o.fresh;
+    o.pantry = full(h);
+  }
   settled = true;
-  for (const h of l) if (!lives.has(h.s)) lives.set(h.s, newcomers(h));
   trips = trips.filter((t) => {
     if (!t.home) return true;
     t.home = l.find((h) => h.s === t.home!.s);
@@ -246,11 +267,14 @@ function tread(h: Home) {
   l.met.travel = met;
 }
 const SELLS = new Set(CATALOG.filter((o) => o.branch === 'serve' && (o.uses?.length ?? 0) > 1).map((o) => o.id));
-const size = (h: Home) => h.adults + h.kids,
-  shelf = (h: Home, b: Basic) => Math.max(1, BASICS[b].day * size(h) * LASTS);
-/** They bring something with them */
-const newcomers = (h: Home): Life => ({
-  pantry: Object.fromEntries(BASIC.map((b) => [b, shelf(h, b)])) as Record<Basic, number>,
+const size = (h: Pick<Home, 'adults' | 'kids'>) => h.adults + h.kids,
+  shelf = (h: Pick<Home, 'adults' | 'kids'>, b: Basic) => Math.max(1, BASICS[b].day * size(h) * LASTS);
+const full = (h: Pick<Home, 'adults' | 'kids'>) =>
+  Object.fromEntries(BASIC.map((b) => [b, shelf(h, b)])) as Record<Basic, number>;
+/** They bring something with them, and may have some way to go before they are here */
+const newcomers = (h: Pick<Home, 's' | 'adults' | 'kids'>, afar: boolean): Life => ({
+  ...(afar && { due: Math.round(COMES * (1 + hash(h.s, count) * 0.6)), fresh: true }),
+  pantry: full(h),
   met: {},
   far: 0,
   well: 0.7,
@@ -276,7 +300,7 @@ export type Books = {
   purse: number;
   tax: number;
   stock: [string, number][];
-  lives: [number, Pick<Life, 'pantry' | 'well' | 'low' | 'gone'>][];
+  lives: [number, Pick<Life, 'pantry' | 'well' | 'low' | 'gone' | 'due' | 'fresh'>][];
 };
 const round = (n: number) => Math.round(n * 100) / 100;
 /** Only of what is still there, and nothing before that is known */
@@ -290,13 +314,15 @@ export function packGoods(): Books | null {
     stock: [...stock].filter(([k]) => here.has(/^-?[\d.]+/.exec(k)![0])).map(([k, n]) => [k, round(n)]),
     lives: [...lives]
       .filter(([s]) => kept.has(s))
-      .map(([s, { pantry, well, low, gone }]) => [
+      .map(([s, { pantry, well, low, gone, due, fresh }]) => [
         s,
         {
           pantry: Object.fromEntries(BASIC.map((b) => [b, round(pantry[b])])) as Record<Basic, number>,
           well: round(well),
           low: Math.round(low),
           gone,
+          ...(due && { due }),
+          ...(fresh && { fresh }),
         },
       ]),
   };
@@ -441,7 +467,7 @@ function shop() {
   if (!about()) return;
   let peddled = trips.filter((t) => t.kind === 'import' && t.home).length;
   for (const h of homes) {
-    if (left(h.s) || !size(h)) continue;
+    if (empty(h.s) || !size(h)) continue;
     const l = lives.get(h.s)!;
     for (const b of BASIC) {
       const { of } = BASICS[b],
@@ -488,7 +514,7 @@ const toward = (was: number, to: number, seconds: number, dt: number) => was + (
 function eat() {
   for (const h of homes) {
     const l = lives.get(h.s)!;
-    if (left(h.s)) continue;
+    if (empty(h.s)) continue;
     for (const b of BASIC) {
       const cold = b === 'heat' ? (run.winter ? 2 : run.autumn ? 1 : 0.6) : 1;
       l.pantry[b] = Math.max(0, l.pantry[b] - (BASICS[b].day * size(h) * cold) / DAY);
@@ -534,7 +560,7 @@ function feel(dt: number) {
   const life = realm.mode === 'life';
   for (const h of homes) {
     const l = lives.get(h.s)!;
-    if (left(h.s)) continue;
+    if (empty(h.s)) continue;
     const all = wellBeing(l.met, n, l.far);
     l.well = toward(l.well, life ? taxed(all, realm.tax) : all, DAY * 0.4, dt);
     l.low = l.well < 0.3 ? l.low + dt : Math.max(0, l.low - dt * 2);
@@ -542,6 +568,11 @@ function feel(dt: number) {
 }
 /** Some have had enough of it, and others have heard that it is a good place to be */
 function move() {
+  for (const l of lives.values())
+    if (l.due && (l.due -= 1) <= 0) {
+      delete l.due;
+      moved++;
+    }
   if (realm.mode !== 'life') return;
   for (const l of lives.values())
     if (l.going > 0 && (l.going -= 1) <= 0) {
@@ -551,7 +582,7 @@ function move() {
   if (clock - last < 240) return;
   // the last few stay too: a village is never quite given up
   const all = homes.filter((h) => !h.hut),
-    here = all.filter((h) => !left(h.s)),
+    here = all.filter((h) => !empty(h.s)),
     worst = here
       .filter((h) => lives.get(h.s)!.low > DAY && !lives.get(h.s)!.going)
       .sort((a, b) => lives.get(b.s)!.low - lives.get(a.s)!.low)[0];
@@ -560,16 +591,16 @@ function move() {
     last = clock;
     return;
   }
-  const empty = all.find((h) => left(h.s));
-  if (empty && (mood() > 0.55 || here.length < 3)) {
-    lives.set(empty.s, newcomers(empty));
+  const vacant = all.find((h) => left(h.s));
+  if (vacant && (mood() > 0.55 || here.length < 3)) {
+    lives.set(vacant.s, newcomers(vacant, true));
     last = clock;
     moved++;
   }
 }
 /** What tax brings in in a day, and what those who work for everybody are paid */
 export const budget = () => ({
-  comes: homes.reduce((n, h) => n + (left(h.s) ? 0 : h.adults), 0) * WAGE * realm.tax,
+  comes: homes.reduce((n, h) => n + (empty(h.s) ? 0 : h.adults), 0) * WAGE * realm.tax,
   goes: services.reduce((n, o) => n + costOf(o.id) * manned(o), 0),
 });
 function turn() {

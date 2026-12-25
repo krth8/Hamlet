@@ -96,6 +96,8 @@ beforeEach(() => {
   run.rain = run.winter = false;
   startLand(false);
   build();
+  // what is built next was always there, with everybody at home
+  forgetBeings();
 });
 
 it('is most of them that grow', () => {

@@ -5,6 +5,7 @@ import { fire, fires, from } from '../core/fun';
 import { FOUNTAIN, tradeOf } from '../core/trades';
 import { falls } from '../core/terrain';
 import { plans } from '../generators/build';
+import { dark } from '../generators/fittings';
 import { body, world } from '../generators/plan';
 import { st } from '../core/village';
 import { touch } from '../state';
@@ -295,7 +296,7 @@ export function air() {
   for (const h of st.houses) {
     const p = plans.get(h.s),
       top = p?.chimney;
-    if (!top || n >= 60) continue;
+    if (!top || dark.has(h.s) || n >= 60) continue;
     const [x, z] = world(body(h, p!), top[0], top[1]);
     for (let i = 0; i < PUFF; i++) a.setXYZ(n * PUFF + i, x, h.y + top[2] + 0.45, z);
     n++;

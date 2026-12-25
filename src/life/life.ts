@@ -18,7 +18,9 @@ import { forgetWork, keepWork, stepWork } from './work';
 import { forgetCoaches, keepCoaches, stepCoaches } from './coach';
 import { chartStops } from './ways';
 import { forgetCarts, keepCarts, stepCarts } from './carts';
-import { forgetGoods, moved, stepGoods } from './goods';
+import { dark } from '../generators/fittings';
+import { empty, forgetGoods, homes, moved, stepGoods, stores } from './goods';
+import { forgetMovers, stepMovers } from './movers';
 import { forgetTeams, keepTeams, stepTeams } from './plough';
 import { pets } from './pets';
 import { chapels, forgetChurch, keepChurch, stepChurch } from './church';
@@ -30,29 +32,35 @@ import { forgetWeddings, keepWeddings, stepWeddings } from './wedding';
 import { forgetSweep, keepSweep, stepSweep } from './sweep';
 import { keepStorks } from './storks';
 import { forgetPost, keepPost, stepPost } from './post';
-import { folk, greet, meet, mount } from './people';
+import { folk, greet, isHere, meet, mount } from './people';
 import { forgetHerds, herds as flocks, startle, stepHerds } from './herds';
 
 /** Everyone in the landscape. Nothing here is saved: the village says who there should be. */
 export let beings: Being[] = [];
 
 let wait = Infinity,
-  known = '';
+  known = '',
+  /** whose number `moved` was then */
+  seen = -1;
 /** The village may have changed. While something is being drawn it does so all the time, so wait until it is quiet. */
 export const unsettle = () => void (wait = 0.3);
 /** All that matters to those who live there */
-const sign = () =>
-  JSON.stringify({ ...st, trees: st.trees.length, cut: st.cut.length }) + version.join() + run.winter + ',' + moved;
+const sign = () => JSON.stringify({ ...st, trees: st.trees.length, cut: st.cut.length }) + version.join() + run.winter;
 /** Some may move in and others leave */
 export function settle() {
   wait = Infinity;
   const sig = sign();
-  if (sig === known) return;
+  if (sig === known && moved === seen) return;
+  // when it is only that somebody moved in or out, all the ways are as they were
+  const same = sig === known;
   known = sig;
+  seen = moved;
   const { place, herds, things } = world,
     old = new Map(beings.filter((b) => !b.leaving).map((b) => [b.id, b]));
-  chart(plans, place.forts);
-  chartStops();
+  if (!same) {
+    chart(plans, place.forts);
+    chartStops();
+  }
   const moving = chartFun(old);
   const living = folk(place, things, old, herds),
     now = [
@@ -66,7 +74,7 @@ export function settle() {
       ...keepCoaches(),
       ...keepWork(),
       ...keepTrades(),
-      ...pets(old, living),
+      ...pets(old, living.filter(isHere)),
       ...keepChurch(things, old),
       ...keepWash(),
       ...keepWeddings(),
@@ -83,16 +91,25 @@ export function settle() {
     gone = beings.filter((b) => b.leaving || !ids.has(b.id));
   for (const b of gone) b.leaving = true;
   beings = [...now, ...gone];
+  const was = [...dark].join();
+  dark.clear();
+  // others may still keep the shop below
+  for (const h of homes) if (empty(h.s) && !stores.some((s) => s.h.s === h.s && s.staff)) dark.add(h.s);
+  if ([...dark].join() !== was) lights++;
 }
+/** A new number each time the light has gone on or out in a house for good */
+export let lights = 0;
 /** Everyone is gone at once, as when we go to another village */
 export function forgetBeings() {
   beings = [];
+  dark.clear();
   known = '';
   forgetVisitors();
   forgetPassers();
   forgetToys();
   forgetSites();
   forgetCarts();
+  forgetMovers();
   forgetCoaches();
   forgetGoods();
   forgetWork();
@@ -119,6 +136,7 @@ export function stepLife(dt: number) {
   stepFun(beings, dt, run.time);
   stepToys(beings, dt);
   stepSites(beings, dt);
+  stepMovers();
   stepCarts(beings, dt);
   stepCoaches(beings, dt);
   stepWork(beings, dt);

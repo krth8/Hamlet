@@ -5,7 +5,21 @@ import { BASICS, NEED, SERVES, amuses, bears, wellBeing, type Basic, type Need }
 import { STOP } from '../core/trades';
 import { BARN } from '../core/uses';
 import { ownCrews } from './crews';
-import { homes, idle, leaves, left, lifeOf, makes, people, posts, present, realm, stateOf, stores } from './goods';
+import {
+  dueIn,
+  empty,
+  homes,
+  idle,
+  leaves,
+  lifeOf,
+  makes,
+  people,
+  posts,
+  present,
+  realm,
+  stateOf,
+  stores,
+} from './goods';
 
 /** What is wrong in a village, for the player to see to. In a cosy one there is never anything. */
 export type Trouble = { s: number; weight: number } & (
@@ -23,13 +37,15 @@ export function troubles(): Trouble[] {
       if (t.weight > (worst.get(t.s)?.weight ?? 0)) worst.set(t.s, t);
     };
   for (const h of homes) {
-    if (left(h.s) || !(h.adults + h.kids)) continue;
+    if (empty(h.s) || !(h.adults + h.kids)) continue;
     if (leaves(h.s)) tell({ s: h.s, kind: 'leaving', weight: 10 });
     for (const what of OWN)
       if (met(h.s, what) < 0.4) tell({ s: h.s, kind: 'need', what, weight: what === 'food' ? 6 : 5 });
     if ((lifeOf(h.s)?.well ?? 1) < 0.3) tell({ s: h.s, kind: 'sad', weight: 4 });
   }
   for (const o of stores) {
+    // they are soon there to see to it themselves
+    if (dueIn(o.h.s)) continue;
     const { lacks, hands, road } = stateOf(o),
       { s } = o.h;
     if (hands) tell({ s, kind: 'hands', weight: 3 });
@@ -43,7 +59,7 @@ const average = (what: (house: number) => number) => {
   let n = 0,
     sum = 0;
   for (const h of homes) {
-    if (left(h.s)) continue;
+    if (empty(h.s)) continue;
     n += h.adults + h.kids;
     sum += (h.adults + h.kids) * what(h.s);
   }

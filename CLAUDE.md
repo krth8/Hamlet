@@ -46,6 +46,9 @@ What is next is in `TODO.md`: keep it up to date.
   and are seen as the crew while they are at it (`src/life/crews.ts`): whatever a crew does asks `leftAt` first.
 - How many work and sit in a pub, shop or inn follows from its size (`staffOf`, `guestsOf` in `src/generators/shape.ts`),
   and so do its opening hours (`isOpen` in `routine.ts`). Who looks for a seat asks `tableAt` in `people.ts`.
+- Who is to live in a new house is on the way for a while: `dueIn` in `goods.ts` counts down, `src/life/movers.ts` shows it.
+  Ask `empty` rather than `left` for whether anybody lives there now. Only a village that is opened has them at home at
+  once, so a test calls `forgetBeings()` before it builds.
 - An inn has rooms to live in (`rentersIn`, beds like any other) and rooms for travellers (`roomsIn`), who only visit.
 - In a `cosy` village nothing goes wrong and nothing warns. Whatever has consequences asks for `realm.mode === 'life'`.
 - Villages are plain data in `st` (`src/core/village.ts`). A seed `s` is what identifies a thing.

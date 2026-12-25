@@ -48,6 +48,8 @@ beforeEach(() => {
   turnSky('fair');
   startLand(false);
   build();
+  // what is built next was always there, with everybody at home
+  forgetBeings();
 });
 
 it('rows out to fish, and home again with the catch', () => {

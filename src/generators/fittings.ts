@@ -15,6 +15,8 @@ export interface Pane {
   h: number;
   flowers: boolean;
 }
+/** Houses where nobody lives now: no light in the windows, and no fire */
+export const dark = new Set<number>();
 /** Windows, by the seed of the house */
 export const panes = new Map<number, Pane[]>();
 /** Where the bell of a chapel hangs from, which way it swings and how wide it is */

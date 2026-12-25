@@ -26,7 +26,7 @@ import { FIELD, edge, within } from '../src/core/yards';
 import { buildParts, forgetChunks, plans, world } from '../src/generators/build';
 import { batches } from '../src/generators/parts';
 import { out } from '../src/life/being';
-import { beings, poke, settle, stepLife } from '../src/life/life';
+import { beings, poke, settle, stepLife, forgetBeings } from '../src/life/life';
 import { chartWoods, sprouts } from '../src/world/nature';
 import { beside, fort } from '../src/world/fort';
 import { clear, doors, fenced, floorAt, route, toWall } from '../src/world/roads';
@@ -70,6 +70,8 @@ beforeEach(() => {
   run.light = 0;
   settle();
   pass(2);
+  // what is built next was always there, with everybody at home
+  forgetBeings();
 });
 
 describe('farms', () => {

@@ -13,7 +13,7 @@ import { pick } from './render/herd';
 import { detailRocks } from './render/rocks';
 import { drawWraith } from './render/wraith';
 import { drawCreatures } from './render/creatures';
-import { beings, stepLife } from './life/life';
+import { beings, lights, stepLife } from './life/life';
 import { stepSound } from './sound';
 import { stepSection } from './render/section';
 import { detailGround, keepGround } from './render/ground';
@@ -42,7 +42,7 @@ import { pickDetail } from './lod';
 import { keep } from './offline';
 import { farCrowns, swing } from './render/parts';
 import { explore } from './explore';
-import { rebuild, redetail } from './rebuild';
+import { rebuild, redetail, relight } from './rebuild';
 import { modeOf, readBooks, readSave, saveBooks } from './save';
 import { unpackGoods } from './life/goods';
 import { pacer } from './core/pace';
@@ -153,7 +153,9 @@ export function step(now: number) {
   detailRocks();
   detailGround();
   stepSection(cs.yaw, dt);
+  const were = lights;
   stepLife(dt);
+  if (lights !== were) relight();
   stepSound(
     dt,
     {

@@ -30,7 +30,21 @@ import { harness, plod, unharness, type Team } from './plough';
 import { FARM, GROVE, PATCH } from '../core/catalog';
 import { CAMP, PICNIC, crewOf, doorOf, doorsOf, gradeOf } from '../core/fun';
 import { edge } from './carts';
-import { homes, leaves, left, market, open, openHomes, stores, trips, type Home, type Store } from './goods';
+import {
+  dueIn,
+  empty,
+  expect,
+  homes,
+  leaves,
+  market,
+  open,
+  openHomes,
+  stores,
+  trips,
+  type Home,
+  type Store,
+} from './goods';
+import { comes } from './movers';
 import { hands, kitFor } from './porters';
 import { clock as sun, dayMode } from '../clock';
 import { idOf } from '../core/catalog';
@@ -73,6 +87,8 @@ interface Person {
   bound?: boolean;
   /** has set out from here for good */
   parting?: boolean;
+  /** on the way to a new home, and not to be asked for anything */
+  moving?: boolean;
   /** what they look like on foot */
   self: Look;
 }
@@ -98,6 +114,7 @@ export function atHome(house: number): Being | null {
       p &&
       !p.child &&
       !p.feast &&
+      !p.moving &&
       !p.todo.length &&
       !b.leaving &&
       b.inside &&
@@ -121,6 +138,7 @@ export const isFree = (b: Being) => {
     !p.team &&
     !p.game &&
     !p.feast &&
+    !p.moving &&
     !b.pose &&
     !b.leaving &&
     // not from the middle of a visit
@@ -129,6 +147,8 @@ export const isFree = (b: Being) => {
     !p.horse?.b.inside
   );
 };
+/** Whether they live here already, and are not still on the way */
+export const isHere = (b: Being) => !people.get(b.id)?.moving;
 /** No longer at work */
 function relieve(b: Being, p: Person) {
   if (p.duty === undefined) return;
@@ -201,7 +221,9 @@ let wells: { by: Spot; at: Pt }[] = [],
   /** until when someone sees to the lamps this evening */
   lit = 0,
   /** houses that were there already */
-  built = new Set<number>();
+  built = new Set<number>(),
+  /** and those that somebody was on the way to */
+  awaited = new Set<number>();
 
 /** Who can be seen. The books in life/goods count everybody, however many there are. */
 const MOST = touch ? 90 : 220,
@@ -351,7 +373,8 @@ function flee(all: Being[]) {
       p = people.get(b.id);
     // riders make their horses trot, and whoever is in the water is wet already
     if (b.look === 'rider') b.pace = 2.6;
-    if (!p || !out(b) || p.drive || p.team || b.pose || b.look === 'rider' || wet(b.x, b.z) || atWork(b, p)) continue;
+    if (!p || !out(b) || p.drive || p.team || p.moving || b.pose || b.look === 'rider' || wet(b.x, b.z) || atWork(b, p))
+      continue;
     planning++;
     const tasks = shelter(b);
     if (!tasks) continue;
@@ -375,7 +398,18 @@ function turnIn(all: Being[]) {
       continue;
     }
     if (planning >= PLANS) return;
-    if (p.bound || !out(b) || p.drive || p.team || p.feast || p.parting || b.pose || b.look === 'rider' || atWork(b, p))
+    if (
+      p.bound ||
+      !out(b) ||
+      p.drive ||
+      p.team ||
+      p.feast ||
+      p.parting ||
+      p.moving ||
+      b.pose ||
+      b.look === 'rider' ||
+      atWork(b, p)
+    )
       continue;
     p.bound = true;
     planning++;
@@ -895,6 +929,7 @@ function next(b: Being): Task {
   }
   const t = p.todo.shift();
   if (t) return t;
+  delete p.moving;
   // finding a way takes a while, so only a few make plans at once and the rest wait their turn
   if (planning >= PLANS) return { act: b.act, pose: b.pose, face: b.face, inside: b.inside, time: 0.05 + r() * 0.15 };
   planning++;
@@ -1024,8 +1059,8 @@ function next(b: Being): Task {
 const grownOn = (l: Land[]) => ({ much: l.length, lands: l.map((o) => o.s!) });
 /** how many of a family there is work for at home */
 const FAMILY = 3;
-/** How many live in a house. The priest has a life of their own, see church.ts, and some have moved out. */
-const living = (h: House) => (plans.get(h.s)!.use === CHAPEL || left(h.s) ? 0 : bedsIn(h)),
+/** How many live in a house. The priest has a life of their own, see church.ts, and some have moved out or are yet to come. */
+const living = (h: House) => (plans.get(h.s)!.use === CHAPEL || empty(h.s) ? 0 : bedsIn(h)),
   /** whether the next one in a house is a child */
   young = (q: () => number, i: number, staff: number, h: House) =>
     // those who rent a room are grown up, and come after the family
@@ -1071,7 +1106,8 @@ function hire(farms: Map<House, Land[]>) {
     // an empty house is still a home, for those who may come
     if (plans.get(h.s)!.use !== CHAPEL && bedsIn(h))
       all.push({ s: h.s, x: h.x, z: h.z, way: d, adults: n - kids, kids });
-    if (at) for (let i = Math.min(n, staff); i < total; i++) open.push({ h: at.h, at, n: i });
+    // it opens when those who are to run it have come
+    if (at && !dueIn(h.s)) for (let i = Math.min(n, staff); i < total; i++) open.push({ h: at.h, at, n: i });
   }
   // somebody behind every counter before there are two behind any
   for (const o of open.sort((a, b) => a.n - b.n)) {
@@ -1200,6 +1236,7 @@ export function mount(all: Being[]) {
 /** Who lives where. Those who still have a home keep it, and carry on unless something was built in their way. */
 export function folk(place: Place, things: Thing[], old: Map<string, Being>, herds: Herd[] = []): Being[] {
   about = things;
+  expect(st.houses.filter((h) => plans.get(h.s)?.use !== CHAPEL && bedsIn(h)).map((h) => h.s));
   wells = things
     .filter((t) => t.what === 'well')
     .map((t) => {
@@ -1234,7 +1271,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
     let owner: House | null = null,
       best = 45;
     for (const h of st.houses) {
-      if (left(h.s)) continue;
+      if (empty(h.s)) continue;
       const d = outside(h, ...a.p[0]!) + (plans.get(h.s)?.kind === 'barn' ? 10 : 0);
       if (d < best) [best, owner] = [d, h];
     }
@@ -1286,7 +1323,8 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
     const h = home.h!,
       land = farms.get(h) ?? [],
       // the priest has a life of their own, see church.ts
-      n = living(h),
+      moving = dueIn(h.s) > 0,
+      n = moving ? bedsIn(h) : living(h),
       place = trades.find((t) => t.h === h) ?? null,
       // a large one has more hands than one
       staff = place ? Math.min(FAMILY, 1 + place.hands.length) : 0;
@@ -1310,7 +1348,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
                 : q() < 0.5
                   ? 'cap'
                   : 'dress',
-        horse = !child && (q() < 0.22 || (land.length > 0 && q() < 0.3)),
+        horse = !moving && !child && (q() < 0.22 || (land.length > 0 && q() < 0.3)),
         was = old.get(id),
         p = people.get(id),
         mine = {
@@ -1332,7 +1370,9 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
         const stuck = [[was.x, was.z] as Pt, ...was.route.slice(0, 12)].some(
           ([x, z]) => wet(x, z) || housesBy(x, z).some((o) => !plans.get(o.s)?.pass && toWall(o, x, z) < -0.35),
         );
-        if (p.idling && !stillThere(was)) {
+        if (p.moving && !stuck) {
+          // they are on their way
+        } else if (p.idling && !stillThere(was)) {
           // the place they were at was moved or taken away
           p.todo = [];
           p.idling = false;
@@ -1355,8 +1395,9 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
         now.push(was);
         continue;
       }
-      people.set(id, { ...mine, todo: [] });
-      const [x, z] = home.into!,
+      const way = moving ? comes(home, i, n, child) : null;
+      people.set(id, { ...mine, todo: way?.tasks ?? [], moving });
+      const [x, z] = way?.from ?? home.into!,
         b = being({
           id,
           look: self,
@@ -1373,7 +1414,14 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
           next,
         });
       // the first comes out to look at the new house, the others in their own time
-      give(b, { inside: true, time: 0.5 + i * 4 + q() * 9 });
+      give(
+        b,
+        way
+          ? people.get(id)!.todo.shift()!
+          : moving
+            ? { inside: true, hold: () => dueIn(h.s) > 0 }
+            : { inside: true, time: 0.5 + i * 4 + q() * 9 },
+      );
       now.push(b);
     }
   }
@@ -1388,7 +1436,7 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
     new Set(st.fun.map((f) => f.s)),
     new Set([...helping].flatMap(([id, o]) => (people.has(id) ? [] : [crewKey(o.place, o.n)]))),
   );
-  children = now.filter((b) => people.get(b.id)?.child);
+  children = now.filter((b) => people.get(b.id)?.child && isHere(b));
   admire(now);
   return now;
 }
@@ -1409,7 +1457,12 @@ function rim(p: Pt[], far: number): Pt[] {
 }
 /** When a house goes up, some of the neighbours come to see it */
 function admire(all: Being[]) {
-  const fresh = doors.filter((d) => !built.has(d.h!.s) && run.time - (d.h!.born ?? -99) < 9),
+  const waited = awaited;
+  awaited = new Set(homes.filter((h) => dueIn(h.s)).map((h) => h.s));
+  // and when somebody moves in, they come to say hello
+  const fresh = doors.filter(
+      ({ h }) => (!built.has(h!.s) && run.time - (h!.born ?? -99) < 9) || (waited.has(h!.s) && !awaited.has(h!.s)),
+    ),
     first = !built.size;
   built = new Set(st.houses.map((h) => h.s));
   if (first || !fresh.length || fresh.length > 2 || night()) return;
@@ -1421,6 +1474,7 @@ function admire(all: Being[]) {
         return (
           p &&
           p.home.h !== h &&
+          !p.moving &&
           !p.idling &&
           !p.drive &&
           !p.team &&

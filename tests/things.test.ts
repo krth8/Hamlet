@@ -11,7 +11,7 @@ import { along, bend, round, supple } from '../src/core/bend';
 import { floorAt } from '../src/world/roads';
 import type { Hit } from '../src/input/pick';
 import { thingAt } from '../src/input/things';
-import { settle } from '../src/life/life';
+import { settle, forgetBeings } from '../src/life/life';
 import { standing } from '../src/world/nature';
 import { TILES } from '../src/core/grid';
 
@@ -42,6 +42,8 @@ beforeEach(() => {
   clearVillage();
   startLand(false);
   build();
+  // what is built next was always there, with everybody at home
+  forgetBeings();
 });
 
 it('finds everything that was drawn, and makes it into another kind', () => {

@@ -93,7 +93,8 @@ Those who are seen with a basket or a cart only show what is written there. `tes
 - [x] Pubs, shops and inns have staff, guests and opening hours by how large they are, and a large one uses more
 - [x] Inns have rooms to live in and rooms for travellers, who stay for a day or two and use the village
 - [ ] Choose which places get people first, when there are too few
-- [ ] New families come walking along the road with what they own, rather than being in the house when it is finished
+- [x] New families come walking along the road with what they own, some with a cart, and the house is dark until then
+- [ ] Those who run a place in a cosy village come walking too, and so does the priest
 - [x] Getting about as a need of its own: it counts more the further beyond 100 m people have to walk, and stops with a
       horse and coach are what helps
 - [x] A village built as its panel advises, run for four hours at a time (cosy, life, all seasons, and a player who only
@@ -104,7 +105,7 @@ Those who are seen with a basket or a cart only show what is written there. `tes
 - [ ] Other things than a coach on the same lines in later eras: trams, buses
 - [x] All about the village behind the face: needs, what to build for them, what is short, work, purse and tax
 - [ ] Building costs money and goods in `life`
-- [ ] An empty house looks empty: dark windows, shutters closed
+- [x] An empty house looks empty: dark windows and no smoke
 - [ ] Those who live in the huts where they work can leave too
 - [ ] Illness, and a use for the doctor beyond being there
 - [ ] A shift at night for a few: baker, watchman, innkeeper are up already, but the works stand still

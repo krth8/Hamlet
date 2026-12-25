@@ -97,6 +97,10 @@ export type Knife = (t: PartName, m: Matrix4) => [PartName, Matrix4][];
 let knife: Knife | null = null;
 export const setKnife = (k: Knife | null) => void (knife = k);
 
+/** How bright glass is, against what it is when somebody is in */
+let dim = 1;
+export const setDim = (k: number) => void (dim = k);
+
 /** Brightness of glass with a flame behind it */
 export const BURNS = 2;
 /** and of an open fire, which glows by day as well */
@@ -128,6 +132,6 @@ function lay(t: PartName, at: Matrix4, color: string | number, delay: number, sh
   if (k >= m.cap) return;
   m.count++;
   // glass has the colour of the hour, so only its brightness is its own
-  col.set(t === 'glass' ? 0xffffff : color).multiplyScalar(shade);
+  col.set(t === 'glass' ? 0xffffff : color).multiplyScalar(t === 'glass' ? shade * dim : shade);
   mark(m.matrix, k, at, col, calm ? -99 : born + delay + Math.max(0, at.elements[13]! - foot) * climb);
 }

@@ -53,6 +53,8 @@ beforeEach(() => {
   run.light = 0;
   run.winter = false;
   build();
+  // what is built next was always there, with everybody at home
+  forgetBeings();
 });
 
 describe('those who come from elsewhere', () => {

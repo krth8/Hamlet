@@ -48,6 +48,11 @@ export function rebuild() {
   aoChanged();
   run.cost = performance.now() - t0;
 }
+/** Somebody has moved in or out, which shows in the windows and over the chimney */
+export function relight() {
+  redetail();
+  air();
+}
 /** Only the detail of some buildings changed. Nobody and nothing else has to know. */
 export function redetail() {
   detailParts();

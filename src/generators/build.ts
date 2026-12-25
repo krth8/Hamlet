@@ -18,7 +18,8 @@ import { lamp } from './lamp';
 import { lampTurn } from '../core/facing';
 import { path } from './path';
 import { body, edge, offSide, world as outTo, plan, type Plan } from './plan';
-import { F, batches, partNames, put, setBorn, type PartName } from './parts';
+import { dark } from './fittings';
+import { F, batches, partNames, put, setBorn, setDim, type PartName } from './parts';
 import { STONE } from './style';
 import { tower } from './tower';
 import { thing } from './things';
@@ -251,8 +252,15 @@ export function buildParts() {
     plans.set(h.s, p);
     const sig = [h.x, h.z, h.a, h.born, h.y.toFixed(3), JSON.stringify(p), open && section.sides].join(),
       room = [h.x, h.z, h.a, h.y.toFixed(3), JSON.stringify(p), section.front, section.since].join(),
-      make = () => (h.r ? tower(h, p, lod()) : p.use === KEEP ? keep(h, p, lod()) : house(h, p, lod()));
-    step('h' + h.s, sig, open ? () => carve(h, p, make) : make, lod);
+      make = () => {
+        // nobody has lit anything in there
+        setDim(dark.has(h.s) ? 0.12 : 1);
+        if (h.r) tower(h, p, lod());
+        else if (p.use === KEEP) keep(h, p, lod());
+        else house(h, p, lod());
+        setDim(1);
+      };
+    step('h' + h.s, sig, open ? () => carve(h, p, make) : make, () => lod() + (dark.has(h.s) ? 'd' : ''));
     if (open) step('inside', room, () => interior(h, p));
   }
   for (const y of st.yards) {

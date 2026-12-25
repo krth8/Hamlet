@@ -50,6 +50,8 @@ beforeEach(() => {
   startLand(false);
   Object.assign(run, { light: 0, rain: false, winter: false });
   settle();
+  // what is built next was always there, with everybody at home
+  forgetBeings();
 });
 
 describe('a chapel', () => {

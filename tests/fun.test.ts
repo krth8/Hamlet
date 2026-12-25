@@ -9,7 +9,7 @@ import type { House } from '../src/core/types';
 import { clearVillage, pack, st, undo, mark, unpack } from '../src/core/village';
 import { buildParts, forgetChunks } from '../src/generators/build';
 import { batches, partNames } from '../src/generators/parts';
-import { beings, settle, stepLife } from '../src/life/life';
+import { beings, settle, stepLife, forgetBeings } from '../src/life/life';
 import { floorAt } from '../src/world/roads';
 import { run } from '../src/state';
 
@@ -50,6 +50,8 @@ beforeEach(() => {
   clearVillage();
   startLand(false);
   build();
+  // what is built next was always there, with everybody at home
+  forgetBeings();
 });
 
 it('builds every kind, and keeps them', () => {

@@ -61,6 +61,8 @@ interface Stop {
   at?: Store;
   take?: Good;
   leave?: Good;
+  /** a new home that somebody's things are brought to */
+  home?: number;
 }
 interface Cart {
   horse: Being;
@@ -74,6 +76,8 @@ interface Cart {
   state: 'drives' | 'stands' | 'leaves';
   /** direction the cart points in */
   a: number;
+  /** with somebody's things, and not to trade */
+  hired?: boolean;
 }
 let carts: Cart[] = [],
   fresh: Being[] = [],
@@ -147,8 +151,20 @@ export function setOut(): boolean {
   const stops = plan(),
     from = stops[0] && edge(stops[0].by);
   if (!from) return false;
-  const first = route(from, stops[0]!.by, true)!,
-    a = Math.atan2(first[0]![0] - from.x, first[0]![1] - from.z),
+  send(stops, from, route(from, stops[0]!.by, true)!, PACE);
+  return true;
+}
+/** What a family owns, on a cart that goes ahead of them to their new home */
+export function bring(house: number, from: Spot, pace: number): boolean {
+  const home = doors.find((d) => d.h?.s === house),
+    by = home && hitch(home),
+    way = by && route(from, by, true);
+  if (!by || !way?.length || carts.filter((c) => c.hired).length >= MOST) return false;
+  send([{ by, home: house, leave: 'chests' }], from, way, pace).hired = true;
+  return true;
+}
+function send(stops: Stop[], from: Spot, first: Pt[], pace: number): Cart {
+  const a = Math.atan2(first[0]![0] - from.x, first[0]![1] - from.z),
     id = 'z' + ++count,
     make = (part: string, look: Look, next: Being['next'], tints: Being['tints'] = ['#fff', '#fff', '#fff']) =>
       being({ id: id + part, look, s: count * 31 + 7, x: from.x, z: from.z, a, size: 1, tints, next }),
@@ -176,12 +192,12 @@ export function setOut(): boolean {
   c.man = make('m', 'merchant', () => serve(c, on(0.42, 0.36, false)), [pick(CLOTH, r), pick(HEADS, r), pick(SKIN, r)]);
   // it comes with whatever it is to leave first
   carry(c, stops[0]!.leave ?? (stops[0]!.take ? null : pick(['cloth', 'pots', 'fish'], r)));
-  give(c.horse, { route: first, pace: PACE });
+  give(c.horse, { route: first, pace });
   give(c.man, { pose: on(0.42, 0.36, false), act: 'sit', hold: () => c.state === 'drives' });
   follow(c);
   carts.push(c);
   fresh.push(...parts(c));
-  return true;
+  return c;
 }
 const parts = (c: Cart) => [c.horse, c.body, c.load, c.man],
   axle = (c: Cart): Pt => [c.horse.x - Math.sin(c.a) * BEHIND, c.horse.z - Math.cos(c.a) * BEHIND];
@@ -240,7 +256,7 @@ function serve(c: Cart, seat: Pose): Task {
     return { pose: seat, act: 'sit', time: 0.3 };
   };
   if (!s || man.pose === undefined || !beside) return leave();
-  if (!s.at) {
+  if (!s.at && s.home === undefined) {
     // open for business, and what is for sale comes out
     if (!c.carrying) carry(c, pick(['cloth', 'pots', 'fish', 'bread'], r));
     const time = 26 + r() * 14;
@@ -253,8 +269,9 @@ function serve(c: Cart, seat: Pose): Task {
     ];
     return { from: beside, act: 'stand', time: 1 };
   }
-  const to = s.at.way,
-    by = spot(...beside),
+  const to = s.at?.way ?? doors.find((d) => d.h?.s === s.home);
+  if (!to) return leave();
+  const by = spot(...beside),
     there = way(by, to),
     back = way(to, by);
   if (!there || !back) {
@@ -264,7 +281,7 @@ function serve(c: Cart, seat: Pose): Task {
     return { from: beside, act: 'pick', kit: 'basket', time: 3, face: [x, z] };
   }
   const full = 'basket' as const,
-    face = s.at.keeper ?? to.into ?? [s.at.h.x, s.at.h.z],
+    face = s.at?.keeper ?? to.into ?? [to.x, to.z],
     done = (): boolean => (trade(c, s), false);
   c.todo = [
     { route: there, pace: 1.1, kit: s.leave && full, act: 'talk', time: 4 + r() * 3, face },
@@ -298,7 +315,7 @@ export function keepCarts(): Being[] {
       ([x, z]) => wet(x, z) || housesBy(x, z).some((h) => !plans.get(h.s)?.pass && outside(h, x, z) < -0.35),
     );
     // a place that is not there any more
-    if (c.stops.some((s) => (s.take || s.leave) && !s.at) || blocked) return false;
+    if (c.stops.some((s) => (s.take || s.leave) && !s.at && s.home === undefined) || blocked) return false;
     c.stops = c.stops.map((s) => ({ ...s, by: spot(s.by.x, s.by.z) }));
     c.from = spot(c.from.x, c.from.z);
     return true;
@@ -324,7 +341,7 @@ export function stepCarts(all: Being[], dt: number) {
   if ((due -= dt) <= 0) {
     due = 12;
     if (
-      carts.length < Math.min(MOST * 2, MOST + Math.floor(stores.length / 8)) &&
+      carts.filter((c) => !c.hired).length < Math.min(MOST * 2, MOST + Math.floor(stores.length / 8)) &&
       run.light !== 2 &&
       !run.rain &&
       setOut()

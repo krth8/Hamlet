@@ -12,7 +12,7 @@ import { begin, castle, kinds, tool, type Feedback } from '../src/input/tools';
 import type { Hit } from '../src/input/pick';
 import { atHome } from '../src/life/people';
 import { ajar, gates } from '../src/life/doors';
-import { beings, settle, stepLife } from '../src/life/life';
+import { beings, settle, stepLife, forgetBeings } from '../src/life/life';
 import { keepWatch, watching } from '../src/life/watch';
 import { FIGURES } from '../src/render/figures';
 import { run } from '../src/state';
@@ -46,6 +46,8 @@ beforeEach(() => {
   castle.wood = false;
   run.light = 0;
   build();
+  // what is built next was always there, with everybody at home
+  forgetBeings();
 });
 describe('doors', () => {
   it('ease like a curve in CSS', () => {

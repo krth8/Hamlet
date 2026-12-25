@@ -83,6 +83,8 @@ beforeEach(() => {
   run.rain = run.winter = false;
   startLand(false);
   build();
+  // what is built next was always there, with everybody at home
+  forgetBeings();
 });
 
 it('is on the shelf of one builder, with a name and a picture of its own', () => {

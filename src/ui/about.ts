@@ -14,6 +14,8 @@ import {
   homes,
   idle,
   leaves,
+  dueIn,
+  empty,
   left,
   lifeOf,
   makes,
@@ -161,7 +163,7 @@ const settled = (seed: number) => {
 /** What they have, and what they lack */
 function needs(seed: number, id: string | number, home: boolean) {
   const o = settled(seed);
-  if (!o || left(seed)) return '';
+  if (!o || empty(seed)) return '';
   const { h, l } = o,
     n = people(),
     have = (k: Need) =>
@@ -193,9 +195,10 @@ function needs(seed: number, id: string | number, home: boolean) {
   );
 }
 function family(seed: number): { now: Line | null; wrong: Line | null } {
+  if (dueIn(seed)) return { now: [PERSON[1], 'A family is on its way to move in.'], wrong: null };
+  if (left(seed)) return { now: [LEAVING[1], 'Empty. The family has moved away.'], wrong: null };
   const o = settled(seed);
   if (!o) return { now: null, wrong: null };
-  if (left(seed)) return { now: [LEAVING[1], 'Empty. The family has moved away.'], wrong: null };
   const { h, l } = o,
     [how, icon] = face(l.well),
     lack = wantsOf(seed)
@@ -256,11 +259,14 @@ export function about(seed: number): Told | null {
     others = all.filter((s) => s !== mine);
   if (amuses(id)) gives.push('fun');
   if (id === idOf(STOP)) gives.push('travel');
-  const wrong =
-      (mine && trouble(mine)) ??
-      (post && !post.staff ? nobody() : null) ??
-      (home || leaves(seed) ? theirs.wrong : null),
+  const coming = !!dueIn(seed),
+    wrong = coming
+      ? null
+      : ((mine && trouble(mine)) ??
+        (post && !post.staff ? nobody() : null) ??
+        (home || leaves(seed) ? theirs.wrong : null)),
     fine =
+      (coming ? theirs.now : null) ??
       (mine && doing(mine, id)) ??
       (home
         ? theirs.now
@@ -271,7 +277,7 @@ export function about(seed: number): Told | null {
   return {
     name,
     icon,
-    does: DOES[id] ?? '',
+    does: home && empty(seed) ? 'A home for a family' : (DOES[id] ?? ''),
     now: says(wrong ?? fine),
     wrong: !!wrong,
     more:
