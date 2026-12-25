@@ -25,11 +25,12 @@ import {
   wantsOf,
   type Store,
 } from '../life/goods';
+import { busy, hasHours } from '../life/routine';
 import { season } from '../weather';
 import { HERDS, PARTS } from './builders';
 import { COIN, GOODS, LEAVING, PERSON, WANTS, face } from './goods';
 import { KINDS, SIGNS, svg, type Item } from './icons';
-import { DOES, NEEDS_ARE, coins, crowd, enough, listed } from './words';
+import { DOES, NEEDS_ARE, coins, crowd, enough, filled, listed } from './words';
 
 /** What a building is, how it goes, what goes in and comes out of it, and how those who live there are */
 export const named = (name: string) => `aria-label="${name}" title="${name}"`;
@@ -236,6 +237,8 @@ export function about(seed: number): Told | null {
     more:
       // who it is about, when what is wrong was more important
       (wrong && home && theirs.now ? `<section><div class="say">${says(theirs.now)}</div></section>` : '') +
+      // how many come at this time of day
+      (hasHours(id) ? part('Guests', bar(filled(busy(id)), PERSON[1], busy(id), false)) : '') +
       (mine ? trade(mine) : '') +
       // the fields and animals that belong to it
       part(

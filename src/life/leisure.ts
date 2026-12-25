@@ -1,3 +1,5 @@
+import { idOf } from '../core/catalog';
+import { busy, seatsNow } from './routine';
 import {
   BUTT,
   CAMP,
@@ -480,7 +482,7 @@ function take(v: Venue, i: number, b: Being, child: boolean): Outing {
     tasks: [...pastime(v, s, i, child), { route: [s.by], pace: 0.8 }],
     keep() {
       s.whose = b.id;
-      s.until = clock + 130;
+      s.until = clock + 190;
     },
   };
 }
@@ -497,13 +499,15 @@ export function outing(b: Being, child: boolean, home: Spot, only?: (k: number) 
     i = 0;
   for (const o of venues) {
     // as the crow flies, or as near as the coach brings it
-    const d = away(o.f, home) / BENDS;
+    const d = away(o.f, home) / BENDS,
+      full = busy(idOf(o.k));
     if (d > (only ? 95 : 60) || !open(o) || (only && !only(o.k))) continue;
     const free = vacant(o, child);
-    if (!free.length) continue;
+    // those who work there do not count, nor what only the troupe may use
+    if (!free.length || o.seats.filter((q) => q.until > clock).length >= seatsNow(idOf(o.k), o.seats.length)) continue;
     const taken = o.seats.length - free.length,
       young = o.k === PLAYGROUND ? 3 : (TRADES[o.k]?.young ?? 1),
-      liked = lureOf(o.k, run.light) * (child ? young : 1) * (isStage(o.f) ? 2.5 : 1),
+      liked = lureOf(o.k, run.light) * (child ? young : 1) * (isStage(o.f) ? 2.5 : 1) * full,
       score = ((liked * (1 + taken * 0.25)) / (8 + d)) * r();
     if (score > best) [best, v, i] = [score, o, free[Math.floor(r() * free.length)]!];
   }

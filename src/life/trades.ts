@@ -401,6 +401,8 @@ interface Hand {
   at: Job | null;
   /** what is left of it */
   steps: Step[];
+  /** for those who go home again: how many seconds until they are done for now */
+  left?: () => number;
 }
 interface Yard {
   f: Fun;
@@ -409,6 +411,8 @@ interface Yard {
   /** where each of them stands, when there are more than one */
   cells: Pt[];
   hands: Hand[];
+  /** those who live in the village and lend a hand, by who they are */
+  helpers: Map<string, Hand>;
   props: Being[];
   /** the hull on each slip: how far it has come, and when it went into the water */
   done: number[];
@@ -484,7 +488,10 @@ const free = (y: Yard, h: Hand, j: Job) =>
   (!j.who || j.who.includes(h.n % whole(y.f.k!))) &&
   (j.g ?? 0) <= gradeOf(y.f) &&
   awake(y, j) &&
-  !y.hands.some((o) => o !== h && o.at === j && o.row === h.row);
+  !y.hands.some((o) => o !== h && o.at === j && o.row === h.row) &&
+  ![...y.helpers.values()].some((o) => o !== h && !o.b.leaving && o.at === j && o.row === h.row);
+/** seconds an errand in the village can take */
+const AWAY = 90;
 function next(y: Yard, h: Hand): Task {
   const t = h.todo.shift();
   if (t) return t;
@@ -497,7 +504,8 @@ function next(y: Yard, h: Hand): Task {
     }
     h.at = null;
   }
-  if (fair() && r() < 0.45) {
+  // nobody sets out on a long way just before they go home
+  if (fair() && (h.left?.() ?? AWAY) >= AWAY && r() < 0.45) {
     const far = beyond(y, h);
     if (far) {
       h.todo = far;
@@ -507,7 +515,7 @@ function next(y: Yard, h: Hand): Task {
   const list = y.jobs.filter((j) => free(y, h, j));
   let k = r() * list.reduce((n, j) => n + (j.much ?? 1), 0);
   const j = list.find((o) => (k -= o.much ?? 1) < 0);
-  if (!j) return { ...indoors(y, h, 3 + r() * 5), hold: () => !ready(y, h) };
+  if (!j) return { ...indoors(y, h, 3 + r() * 5), hold: () => !ready(y, h) && h.left?.() !== 0 };
   h.at = j;
   h.steps = j.steps.slice(1);
   const first = j.steps[0]!;
@@ -516,6 +524,37 @@ function next(y: Yard, h: Hand): Task {
   return doing(y, h, { ...first, time: first.climb ? first.time : first.time * (0.8 + r() * 0.5) });
 }
 const ready = (y: Yard, h: Hand) => y.jobs.some((j) => free(y, h, j));
+
+/* ---- those who come to help ---- */
+/** Not where one has to be a soldier, or sit up all night */
+const ALONE = new Set([BARRACKS, LOOKOUT]);
+/** How many there is something to do for, besides those who live there */
+export const helpAt = (f: Fun) =>
+  isWork(f) && TRADES[f.k ?? 0] && !ALONE.has(f.k!) ? Math.min(crewOf(f), jobsOf(f).length >> 1) : 0;
+/** The next thing to do for somebody who works there by day. Null when they are done, or the place is gone. */
+export function lend(place: number, b: Being, left: () => number): Task | null {
+  const y = yards.find((o) => o.f.s === place);
+  if (!y) return null;
+  let h = y.helpers.get(b.id);
+  if (!h || h.b !== b) {
+    const n = crewOf(y.f) + y.helpers.size;
+    h = { b, n, row: n % y.cells.length, todo: [], at: null, steps: [] };
+    y.helpers.set(b.id, h);
+  }
+  h.left = left;
+  // whatever was begun is brought to an end, so that nobody leaves from the top of a ladder
+  if (!h.steps.length && !h.todo.length && !left()) {
+    y.helpers.delete(b.id);
+    return null;
+  }
+  return next(y, h);
+}
+/** Whether they have come there by now, and not only set out */
+export const lends = (place: number, b: Being) => !!yards.find((o) => o.f.s === place)?.helpers.has(b.id);
+/** Something else came up */
+export const unlend = (b: Being) => {
+  for (const y of yards) y.helpers.delete(b.id);
+};
 
 /* ---- away from the yard ---- */
 function beyond(y: Yard, h: Hand): Task[] | null {
@@ -690,6 +729,7 @@ function found(f: Fun, sig: string): Yard {
     jobs: jobsOf(f),
     cells: cellsOf(f),
     hands: [],
+    helpers: new Map(),
     props: [],
     // they are not both ready at once
     done: SLIPS.map((_, i) => 0.15 + ((f.s + i * 3) % 5) * 0.1),
@@ -729,6 +769,7 @@ export function keepTrades(): Being[] {
         was = old.get(f.s);
       if (was?.sig !== sig) return found(f, sig);
       was.f = f;
+      for (const [id, h] of was.helpers) if (h.b.leaving) was.helpers.delete(id);
       return was;
     });
   return yards.flatMap((y) => [...y.props, ...y.hands.map((h) => h.b)]);

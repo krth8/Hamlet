@@ -40,6 +40,8 @@ What is next is in `TODO.md`: keep it up to date.
   only place where these change. Figures only show what is written there. The numbers are in `src/core/needs.ts`.
 - Whoever asks how far it is to something asks `away` in `src/life/ways.ts`: it knows the coach. `src/life/troubles.ts`
   says what is wrong and what to build for it.
+- `src/life/routine.ts` says when: shifts, breaks and how busy each place is by the hour. A new place where people come gets
+  its curve there. `src/life/people.ts` says what they do then.
 - In a `cosy` village nothing goes wrong and nothing warns. Whatever has consequences asks for `realm.mode === 'life'`.
 - Villages are plain data in `st` (`src/core/village.ts`). A seed `s` is what identifies a thing.
 - `src/core/catalog.ts` is the one list of all buildings: which shelf each is on, and what it makes out of what. Raw

@@ -5,6 +5,7 @@ export const DAYMODES = ['auto', 'day', 'evening', 'night'] as const;
 export type DayMode = (typeof DAYMODES)[number];
 /** Seconds for a whole day: long enough that nobody sees the shadows move in steps */
 export const DAY = 1800;
+export const HOUR = DAY / 24;
 /** The hour each of the three is held at. The light of these is the best there is, see LIGHTS in stage.ts. */
 export const HOURS = [15.5, 19, 22.5] as const;
 const START = 9.5;

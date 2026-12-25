@@ -102,7 +102,7 @@ it.each([
   st.fun.push({ x: 0, z: 1, a: 0, s: 21, k });
   build();
   run.light = k === CAMP ? 1 : 0;
-  const seen = pass(400);
+  const seen = pass(900);
   for (const act of acts) expect(seen.get(act) ?? 0, act).toBeGreaterThan(8);
   // moved, and taken away, while they are at it
   st.fun[0]!.x = 2;

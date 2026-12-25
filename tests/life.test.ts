@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { H, W, pathAt, samp, trodden } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
+import { turnDay, unpackDay } from '../src/clock';
 import { outside, rebuildGround } from '../src/core/terrain';
 import type { House, Pt } from '../src/core/types';
 import { clearVillage, pack, st, unpack } from '../src/core/village';
@@ -62,6 +63,7 @@ const kind = (k: string) => beings.filter((b) => b.look === k && !b.leaving);
 const people = () => beings.filter((b) => b.id[0] === 'p' && !b.leaving);
 
 beforeEach(() => {
+  unpackDay();
   forgetChunks();
   clearVillage();
   startLand(false);
@@ -335,6 +337,8 @@ describe('places of trade', () => {
   });
   it('have someone at work and guests who sit down, each in their own seat', () => {
     street([PUB, undefined, undefined, SMITHY, SHOP, undefined]);
+    // the light stands still, so that it is neither empty nor full
+    turnDay('day');
     const seen = new Set<string>();
     let crowded = 0;
     pass(1500, () => {

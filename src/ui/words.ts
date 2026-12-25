@@ -165,6 +165,9 @@ export const enough = (g: Good, name: string, share: number) =>
   name.toLowerCase() +
   (share < 0.2 ? ' yet' : '');
 /** a, b and c */
+/** How busy it is somewhere */
+export const filled = (share: number) =>
+  share < 0.05 ? 'Nobody comes now' : share < 0.4 ? 'Quiet now' : share < 0.75 ? 'Some guests' : 'Busy now';
 export const listed = (l: string[]) =>
   l.length < 2 ? (l[0] ?? '') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`;
 /** Some are not one of many */
