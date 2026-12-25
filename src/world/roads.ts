@@ -500,6 +500,9 @@ function along(from: Spot, to: Spot, ride: boolean): Pt[] | null {
     const k = l < 2.4 ? 0.24 : 0;
     return [[x - ((d - b) / l) * k, z + ((c - a) / l) * k]];
   });
+  // the way on to the path and off it was found clear to its middle, and may not be so to the side
+  if (!clear(a, out[0]!)) out[0] = line[0]!;
+  if (!clear(out[out.length - 1]!, b)) out[out.length - 1] = line[line.length - 1]!;
   out.push([to.x, to.z]);
   return out;
 }

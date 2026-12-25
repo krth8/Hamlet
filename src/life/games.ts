@@ -1,5 +1,5 @@
 import type { Pt } from '../core/types';
-import { clear } from '../world/roads';
+import { clear, wet } from '../world/roads';
 import type { Being, Task } from './being';
 import { newSnowman, raise, type Snowman } from './toys';
 
@@ -18,9 +18,12 @@ export interface Game {
 const r = Math.random,
   hop = (): Task => ({ act: 'play', time: 0.8 + r() * 1.6 }),
   far = (a: Being, b: Being) => Math.hypot(a.x - b.x, a.z - b.z),
+  /** room to stop in without a foot in the water */
+  dry = (x: number, z: number) =>
+    [0, 1, 2, 3].every((k) => !wet(x + Math.cos(k * 1.571) * 0.5, z + Math.sin(k * 1.571) * 0.5)),
   /** straight to a place, if nothing is in the way */
   to = (b: Being, x: number, z: number, pace: number, then: Task = { time: 0.05 }): Task | null =>
-    clear([b.x, b.z], [x, z]) ? { ...then, route: [[x, z]], pace } : null;
+    dry(x, z) && clear([b.x, b.z], [x, z]) ? { ...then, route: [[x, z]], pace } : null;
 
 export function newGame(x: number, z: number, now: number, it: string, winter: boolean): Game {
   const man = winter && r() < 0.5 ? newSnowman(x, z, r() * 6.283) : null;
