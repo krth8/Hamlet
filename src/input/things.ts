@@ -70,6 +70,8 @@ export interface Thing {
   herd?: { now(): number; set(f: number): void };
   /** what its walls are made of, in the order of STYLES counted from one: 0 is what they always were */
   made?: { now(): number; set(m: number): void };
+  /** the seed of what has something to tell about itself */
+  seed?: number;
   /** what it is, if there may be rooms in it to look into */
   place?: Fun;
   /** left out for what is only part of something else */
@@ -210,6 +212,7 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
       f.born = born;
     },
     herd: key === 'yards' ? pasture(f) : undefined,
+    seed: key === 'yards' ? f.s : undefined,
     remove: () => void (st[key] = st[key].filter((o) => o !== f)),
     get mark() {
       return curve(f.p, 0.5);
@@ -557,6 +560,7 @@ function stretching(f: Fun): Grip[] {
 }
 const leisure = (f: Fun): Thing => ({
   place: f,
+  seed: f.s,
   // asked for every time, as it can be made into something else
   get made() {
     return WALLED.has(f.k ?? 0)
@@ -635,6 +639,12 @@ const leisure = (f: Fun): Thing => ({
       : []),
   ],
 });
+
+/** A place that is known by its seed */
+export const placeBy = (seed: number): Thing | null => {
+  const f = st.fun.find((o) => o.s === seed);
+  return f ? leisure(f) : null;
+};
 
 type Sight = NonNullable<Hit['sight']>;
 /** How far along the line of sight something upright is met, or Infinity when it is missed. `tip` is how wide its top is. */

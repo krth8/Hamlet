@@ -14,8 +14,8 @@ What is next is in `TODO.md`: keep it up to date.
   there, wherever that makes sense (not a well, a pavilion or a mine).
 - There are never more adults and children than there are beds in houses and hotels. New activities use those who live
   there already. Travellers and the like are exempt.
-- When world logic is designed, leave room for needs and happiness (optional), years that pass into new eras, and other
-  themes. They are for later.
+- When world logic is designed, leave room for years that pass into new eras, for a server that holds the truth, and for
+  other themes. They are for later.
 
 ## A round
 
@@ -31,7 +31,11 @@ What is next is in `TODO.md`: keep it up to date.
   `game.step(ms)` by hand. Compiled builds have none of this.
 - Life is random. `LUCK=3 npx vitest run` tries another life. A change in life code shifts all that follows, so compare a
   failing test over several `LUCK`s with the version before.
-- Old saves must load: new fields are optional. Keys in localStorage begin with `lysningen`, the old name. Keep them.
+- Nothing is launched yet, so no code is written to carry old saves over. New fields are still optional where that is
+  simplest. Keys in localStorage begin with `lysningen`, the old name.
+- `src/life/goods.ts` keeps the books: goods, homes, trips, well-being, purse. It goes by itself without chance, and is the
+  only place where these change. Figures only show what is written there. The numbers are in `src/core/needs.ts`.
+- In a `cosy` village nothing goes wrong and nothing warns. Whatever has consequences asks for `realm.mode === 'life'`.
 - Villages are plain data in `st` (`src/core/village.ts`). A seed `s` is what identifies a thing.
 - `src/core/catalog.ts` is the one list of all buildings: which shelf each is on, and what it makes out of what. Raw
   materials come out of nothing, crafts make something out of them, and shops and services use it up. A new building

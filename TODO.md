@@ -65,28 +65,30 @@ materials, crafts, shops and services, homes. Leisure and the castle have button
 - [ ] More that a society needs: tannery and shoemaker (hides from the hunter), tailor (cloth), chandler (wax from the
       bees), brickworks (clay), glassworks, a theatre
 - [ ] The post rider starts from the post office where there is one, and a fire is something that can happen
-- [ ] Goods still without a use: stone but for the castle. Storehouse and harbour do not hold or trade anything yet
+- [ ] Goods still without a use: stone but for the castle
 - [ ] A ship that sails in and out of the harbour, and is the one from the boatyard
 - [ ] Shop, weaver and potter with a look of their own
 - [ ] Measure a full village with all of them on the tablet
 
-## Next up: goods, needs and taxes (to be settled first)
+## Goods, needs and taxes
 
-A town of 48 places, 56 buildings and 120 residents was run for an hour (two days), three lives each in fair and in
-changing weather. What was found:
+The books (`src/life/goods.ts`, by the rules in `src/core/needs.ts`) go by themselves once a second and without chance.
+Those who are seen with a basket or a cart only show what is written there. `tests/town.ts` raises a whole town to run.
 
-- About 4 % of what the shops, pubs and workshops would use up is there. 9 of 10 who go to buy something find nothing.
-- Raw materials stand full about nine tenths of the time or more, while most crafts lack what they need for as long.
-- Carts are one bottleneck: about 3 on the road, 17 in an hour. With 18 on the road it is still only 19 %.
-- Goods are made whether anybody is at work or not, a store holds 4 whatever its size, and nothing is saved.
-- At most 140 residents and horses together (`MOST` in `life/people.ts`): 8 of 40 homes stood empty.
-- Residents spend about 60 % of their time walking. The school, doctor, post and wash house are hardly used.
-
-- [ ] Settle how stores, work, needs, well-being and taxes hang together
-- [ ] Stores that grow with the building, are saved, and say what is missing with an icon
-- [ ] Things are made by those who are at work, and carried by those who live there
-- [ ] Households that use up food and goods, and a well-being that follows from it
-- [ ] Money and taxes: how much people put up with follows from how well they are
+- [x] Stores that grow with the building, are saved, and say what is missing
+- [x] Things are made where somebody is at work, and carried by those who live there; carts for what is far away
+- [x] Households that use up food, fuel, drink and wares, and a well-being that follows from what they have
+- [x] Two ways to play, chosen with a new hamlet: cosy, where nothing goes wrong and nothing warns, and life, with signs
+      over the buildings, a purse, tax, and people who move out and in
+- [x] A sheet beside whatever is tapped that tells what goes in and out and who works there
+- [x] Few are up at night, children go in before it is dark, toys are only for children
+- [ ] Getting about as a need of its own: it counts more the further people have to walk, and stops with a horse and
+      carriage are what helps. Buses and trams in later eras.
+- [ ] Building costs money and goods in `life`
+- [ ] An empty house looks empty: dark windows, shutters closed
+- [ ] Those who live in the huts where they work can leave too
+- [ ] Illness, and a use for the doctor beyond being there
+- [ ] A shift at night for a few: baker, watchman, innkeeper are up already, but the works stand still
 
 ## Next
 
@@ -97,10 +99,9 @@ changing weather. What was found:
 
 ## Later
 
-- [ ] Needs and happiness that can be turned on: hunger, boredom, reasons to build different things
 - [ ] Years that pass: buildings are renewed, later cars and trains
 - [ ] A mail coach that stops at the inn, a railway station in a later era
-- [ ] Modes chosen with a new map: cosy, needs, a timeline through the eras, multiplayer where the server holds the truth;
-      friendly or not
+- [ ] More ways to play: a timeline through the eras, and multiplayer where the server holds the truth (the books can be
+      kept there as they are); friendly or not
 - [ ] Other themes, such as Middle Eastern and science fiction
 - [ ] License texts for three.js and the fonts inside the app

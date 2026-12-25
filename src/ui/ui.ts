@@ -73,6 +73,9 @@ import { openHouse, openPlace, opened } from '../render/section';
 import { ct, lim } from '../input/camera';
 import { holdThing, pullLine, startGrips } from './grips';
 import { holdHouse, startKnobs } from './knobs';
+import { holdInfo } from './info';
+import { startAlarms } from './alarms';
+import { foldTax, startRealm } from './realm';
 import { endLesson, teach, teaching, watch } from './lesson';
 import { menuOpen, startMenu } from './menu';
 import { filmAuto, listenFilm, setFilmAuto, startFilm } from '../film/film';
@@ -153,6 +156,7 @@ function placePopup() {
 }
 function showPopup() {
   const h = selected;
+  if (h || chosen) foldTax();
   $('sel').hidden = !h;
   $('thing').hidden = !chosen;
   $('sub').hidden = !!h || !!chosen || !expanded || !hasPanel(groupOf(tool.name));
@@ -201,6 +205,7 @@ function pick(h: House | null) {
   openHouse(h, ct.yaw);
   holdThing(null);
   holdHouse(h);
+  holdInfo(h);
   showPopup();
   settle($('uses'));
 }
@@ -262,6 +267,7 @@ export const ui: Feedback = {
     expanded = false;
     chosen = t;
     holdThing(t);
+    holdInfo(t.seed === undefined ? null : (t as Thing & { seed: number }));
     // teaching is over once something is held
     endLesson();
   },
@@ -542,6 +548,8 @@ export function startUi() {
 
   startKnobs(changed);
   startGrips(changed);
+  startRealm();
+  startAlarms((o) => ('w' in o && 'n' in o ? ui.peek(o) : ui.choose(o as Thing)));
   $('undo').onclick = stepBack;
   startMenu(
     () => {

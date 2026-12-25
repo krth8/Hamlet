@@ -43,13 +43,17 @@ import { keep } from './offline';
 import { farCrowns, swing } from './render/parts';
 import { explore } from './explore';
 import { rebuild, redetail } from './rebuild';
-import { readSave } from './save';
+import { modeOf, readBooks, readSave, saveBooks } from './save';
+import { unpackGoods } from './life/goods';
 import { pacer } from './core/pace';
 import { run, touch } from './state';
 import { stepDay, unpackDay } from './clock';
 import { stepWeather, unpackSky } from './weather';
 import { overlook } from './travel';
 import { placeSign } from './ui/sign';
+import { placeInfo } from './ui/info';
+import { placeAlarms } from './ui/alarms';
+import { showRealm } from './ui/realm';
 import { placeGrips } from './ui/grips';
 import { placeKnobs } from './ui/knobs';
 import { changed, panelOpen, showSky, showSpeed, startUi, ui } from './ui/ui';
@@ -64,7 +68,11 @@ let frame = 0,
 for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown'])
   addEventListener(e, () => (touched = performance.now()), { passive: true, capture: true });
 
-document.addEventListener('visibilitychange', () => (touched = performance.now()));
+document.addEventListener('visibilitychange', () => {
+  touched = performance.now();
+  // it may be a while, or for good
+  if (document.hidden) saveBooks();
+});
 
 /**
  * Step resolution, then grass, down when the device cannot hold 50 frames a second. Tablets are held by the size of
@@ -86,6 +94,7 @@ function adapt(ms: number) {
 }
 
 const due = pacer(60);
+let /** seconds since the books were last put away */ unsaved = 0;
 export function step(now: number) {
   const ms = now - last;
   // a phone left alone runs at half rate to stay cool
@@ -170,6 +179,13 @@ export function step(now: number) {
   placeKnobs();
   placeGrips();
   placeSign();
+  placeInfo(dt);
+  placeAlarms(dt);
+  showRealm(dt);
+  if ((unsaved += dt) > 30) {
+    unsaved = 0;
+    saveBooks();
+  }
   pick();
   draw(dt);
   // after the frame, so the sun's own copies are picked again before its shadows are drawn
@@ -201,6 +217,7 @@ async function start() {
     unpackDay(saved.c?.day, saved.l);
     unpackSky(saved.c?.sky, saved.n, saved.k);
   } else demo();
+  unpackGoods(modeOf(), readBooks());
   await ready(2);
   buildBackdrop();
   await ready(3);

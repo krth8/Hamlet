@@ -8,7 +8,22 @@ import { canUndo, mark, pack, st, unpack } from '../src/core/village';
 import { sculpt } from '../src/core/sculpt';
 import { FIELDS, MOUNTAINS, NEWER, VALLEY, brooks, setLand, wild } from '../src/core/wild';
 import { freshName, nameOf, since } from '../src/ui/names';
-import { current, discard, facts, newSlot, picture, rename, readSave, saveNow, slots, turnTo } from '../src/save';
+import {
+  current,
+  discard,
+  facts,
+  modeOf,
+  newSlot,
+  picture,
+  readBooks,
+  readSave,
+  rename,
+  saveNow,
+  setMode,
+  slots,
+  turnTo,
+} from '../src/save';
+import { realm, stores, unpackGoods, openHomes } from '../src/life/goods';
 
 const KINDS = [MOUNTAINS, VALLEY, FIELDS],
   SEEDS = [1, 5, 77, 1234, 99999, NEWER + 5, NEWER + 77];
@@ -173,4 +188,29 @@ describe('the shelf', () => {
         expect(hidden(clearest(0.18, 74))).toBeLessThan(0.3);
       }
   });
+});
+
+it('remembers how each hamlet is played, and its purse', () => {
+  const quiet = newSlot('Quiet'),
+    busy = newSlot('Busy', 'life');
+  expect(modeOf(quiet)).toBe('cosy');
+  expect(modeOf()).toBe('life');
+  unpackGoods('life');
+  openHomes([], []);
+  realm.purse = 77;
+  saveNow();
+  expect(readBooks(busy)!.purse).toBe(77);
+  expect(readBooks(quiet)).toBeNull();
+  turnTo(quiet);
+  unpackGoods(modeOf(), readBooks());
+  expect(realm).toMatchObject({ mode: 'cosy', purse: 120 });
+  expect(stores).toEqual([]);
+  // nothing is written down before the village is there
+  saveNow();
+  expect(readBooks()).toBeNull();
+  setMode('life');
+  expect(modeOf(quiet)).toBe('life');
+  discard(busy);
+  expect(readBooks(busy)).toBeNull();
+  unpackGoods('cosy');
 });

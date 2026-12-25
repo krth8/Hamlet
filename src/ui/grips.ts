@@ -6,7 +6,7 @@ import { cs } from '../input/camera';
 import type { Action } from '../input/tools';
 import { run } from '../state';
 import { HANDLES, svg } from './icons';
-import { project } from './knobs';
+import { over, project } from './knobs';
 import { lay, release } from '../input/wraith';
 
 /** Handles on whatever is chosen that is not a house */
@@ -40,7 +40,7 @@ export function placeGrips() {
     e.style.visibility = p ? '' : 'hidden';
     if (!p) return;
     // the top of a tall tree may be above the screen
-    if (g.kind === 'top') p[1] = Math.max(92, p[1]);
+    if (g.kind === 'top') p[1] = Math.max(over.y, p[1]);
     e.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)`;
     if (g.kind === 'bend') {
       // the ends come first, and then whatever there is room for

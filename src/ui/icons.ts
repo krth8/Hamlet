@@ -16,8 +16,8 @@ const RED = '#b5432f',
   STONE = '#b9ad97',
   PALE = '#f7edd3',
   WOOD = '#8a5a35';
-const p = (d: string, fill = 'none', more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
-const disc = (x: number, y: number, r: number, fill: string, more = '') =>
+export const p = (d: string, fill = 'none', more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
+export const disc = (x: number, y: number, r: number, fill: string, more = '') =>
   `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${more}/>`;
 export const svg = (body: string, size = 34, attributes = '') =>
   `<svg aria-hidden="true" viewBox="0 0 32 32" width="${size}" height="${size}" ${attributes}>${body}</svg>`;

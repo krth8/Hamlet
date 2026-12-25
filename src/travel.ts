@@ -14,7 +14,9 @@ import { draw } from './render/post';
 import { forgetFields } from './render/fields';
 import { forgetRocks } from './render/rocks';
 import { cv, setLight, turnRain, turnSeason } from './render/stage';
-import { newSlot, picture, readSave, saveNow, turnTo } from './save';
+import { modeOf, newSlot, picture, readBooks, readSave, saveNow, turnTo } from './save';
+import { unpackGoods } from './life/goods';
+import type { Mode } from './core/needs';
 import { calm, run } from './state';
 
 /** A small picture of what is in view, for the menu */
@@ -68,15 +70,17 @@ export function visit(id: number): boolean {
   unpackDay(saved.c?.day, saved.l);
   unpackSky(saved.c?.sky, saved.n, saved.k);
   arrive();
+  unpackGoods(modeOf(id), readBooks(id));
   return true;
 }
 /** Leave this village on the shelf and start on empty land. No two are quite alike. */
-export function settle(kind: number = VALLEY, name?: string) {
+export function settle(kind: number = VALLEY, name?: string, mode?: Mode) {
   saveNow();
-  newSlot(name);
+  newSlot(name, mode);
   newLand([kind, NEWER + 1 + Math.floor(Math.random() * 1e5)]);
   unpackDay();
   unpackSky();
   arrive();
+  unpackGoods(modeOf());
   saveNow();
 }

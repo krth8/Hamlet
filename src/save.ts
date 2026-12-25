@@ -2,7 +2,9 @@ import { packDay } from './clock';
 import { packSky } from './weather';
 import { pack, readable, st } from './core/village';
 import { land } from './core/wild';
+import type { Mode } from './core/needs';
 import type { Saved } from './core/types';
+import { packGoods, type Books } from './life/goods';
 import { run } from './state';
 
 /** Every village has its own place on the shelf. The first is where the only one used to be. */
@@ -16,6 +18,8 @@ export interface Slot {
   land?: number;
   houses?: number;
   seen?: number;
+  /** how it is played. Left out: `cosy`. */
+  mode?: Mode;
 }
 interface Shelf {
   /** the one being played */
@@ -23,7 +27,9 @@ interface Shelf {
   list: Slot[];
 }
 const SHELF = 'lysningen-shelf',
-  key = (id: number) => 'lysningen' + id;
+  key = (id: number) => 'lysningen' + id,
+  /** what is in store and how people are changes all the time, so it is kept apart from what was built */
+  goods = (id: number) => key(id) + '-goods';
 /** Private mode or full storage: play on, and remember it for as long as the page is open */
 const spare = new Map<string, string>();
 function put(k: string, v: string) {
@@ -59,6 +65,18 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 export function saveNow() {
   clearTimeout(timer);
   put(key(shelf.at), JSON.stringify(pack(run.light, run.winter, { day: packDay(), sky: packSky() })));
+  saveBooks();
+}
+export function saveBooks() {
+  const books = packGoods();
+  if (books) put(goods(shelf.at), JSON.stringify(books));
+}
+export const readBooks = (id = shelf.at) => get<Books>(goods(id));
+export const modeOf = (id = shelf.at): Mode => shelf.list.find((s) => s.id === id)?.mode ?? 'cosy';
+export function setMode(mode: Mode) {
+  const s = shelf.list.find((s) => s.id === shelf.at);
+  if (s) s.mode = mode;
+  file();
 }
 /** Save shortly after the last change. */
 export function save() {
@@ -77,9 +95,9 @@ export function turnTo(id: number) {
   file();
 }
 /** Room for one more, first on the shelf */
-export function newSlot(name?: string): number {
+export function newSlot(name?: string, mode?: Mode): number {
   const id = Math.max(0, ...shelf.list.map((s) => s.id)) + 1;
-  shelf.list.unshift({ id, name });
+  shelf.list.unshift({ id, name, mode });
   turnTo(id);
   return id;
 }
@@ -109,5 +127,6 @@ export function discard(id: number) {
   if (id === shelf.at) return;
   shelf.list = shelf.list.filter((s) => s.id !== id);
   drop(key(id));
+  drop(goods(id));
   file();
 }

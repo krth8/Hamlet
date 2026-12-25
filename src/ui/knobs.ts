@@ -34,6 +34,8 @@ export function holdHouse(h: House | null) {
   showOutline(h);
 }
 
+/** Nothing is placed higher on the screen than this: there are buttons, and at times a sheet */
+export const over = { y: 92 };
 const V = new Vector3();
 /** Where a point in the world is on the screen */
 export function project(x: number, y: number, z: number): [number, number] | null {
@@ -41,7 +43,7 @@ export function project(x: number, y: number, z: number): [number, number] | nul
   return V.z < 1 ? [((V.x + 1) / 2) * view.w, ((1 - V.y) / 2) * view.h] : null;
 }
 const size = (h: House, s: number) => (h.r ? h.r * 2 : across(h, s));
-const roofTop = (h: House) => h.n * FH + plan(h).rise + 0.9;
+export const roofTop = (h: House) => h.n * FH + plan(h).rise + 0.9;
 
 /** Keep the handles at the house while it or the camera moves. */
 export function placeKnobs() {
@@ -54,7 +56,7 @@ export function placeKnobs() {
     if (s === 'top') {
       p = project(h.x, h.y + roofTop(h), h.z);
       // a tall roof may reach past the top of the screen
-      if (p) p[1] = Math.max(92, p[1]);
+      if (p) p[1] = Math.max(over.y, p[1]);
     } else if (s === 'turn') {
       const [x, z] = world(h, size(h, 1) / 2 + 1.3, size(h, 0) / 2 + 1.3);
       p = project(x, h.y + 0.2, z);

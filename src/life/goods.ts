@@ -122,7 +122,9 @@ let services: { id: number; x: number; z: number; much: number }[] = [],
   rest = 0,
   count = 0,
   /** the last time that anybody moved */
-  last = 0;
+  last = 0,
+  /** whether it is known who lives here, or that has yet to be found out */
+  settled = false;
 const stock = new Map<string, number>(),
   /** seconds each has been empty */
   dry = new Map<string, number>(),
@@ -179,7 +181,8 @@ export function open(l: Store[]) {
 export function openHomes(l: Home[], all: typeof services) {
   homes = l;
   services = all;
-  for (const h of l) if (!lives.has(h.s)) lives.set(h.s, settled(h));
+  settled = true;
+  for (const h of l) if (!lives.has(h.s)) lives.set(h.s, newcomers(h));
   trips = trips.filter((t) => {
     if (!t.home) return true;
     t.home = l.find((h) => h.s === t.home!.s);
@@ -189,7 +192,7 @@ export function openHomes(l: Home[], all: typeof services) {
 const size = (h: Home) => h.adults + h.kids,
   shelf = (h: Home, b: Basic) => Math.max(1, BASICS[b].day * size(h) * LASTS);
 /** They bring something with them */
-const settled = (h: Home): Life => ({
+const newcomers = (h: Home): Life => ({
   pantry: Object.fromEntries(BASIC.map((b) => [b, shelf(h, b)])) as Record<Basic, number>,
   met: {},
   well: 0.7,
@@ -204,6 +207,7 @@ export function forgetGoods() {
   trips = [];
   services = [];
   clock = rest = count = last = 0;
+  settled = false;
   stock.clear();
   dry.clear();
   lives.clear();
@@ -216,8 +220,9 @@ export type Books = {
   lives: [number, Pick<Life, 'pantry' | 'well' | 'low' | 'gone'>][];
 };
 const round = (n: number) => Math.round(n * 100) / 100;
-/** Only of what is still there */
-export function packGoods(): Books {
+/** Only of what is still there, and nothing before that is known */
+export function packGoods(): Books | null {
+  if (!settled) return null;
   const here = new Set(stores.map((s) => String(s.h.s))),
     kept = new Set(homes.map((h) => h.s));
   return {
@@ -242,6 +247,15 @@ export function unpackGoods(mode: Mode, o?: Books | null) {
   Object.assign(realm, { mode, purse: o?.purse ?? START, tax: o?.tax ?? 0.1 });
   for (const [k, n] of o?.stock ?? []) stock.set(k, n);
   for (const [s, l] of o?.lives ?? []) lives.set(s, { met: {}, had: {}, going: 0, ...l });
+}
+
+/** The same village played in the other way from now on. Nobody is on their way out from before. */
+export function turnRealm(mode: Mode) {
+  if (realm.mode === mode) return;
+  realm.mode = mode;
+  for (const l of lives.values()) Object.assign(l, { low: 0, going: 0, gone: false });
+  last = clock;
+  moved++;
 }
 
 /* ---- once a second ---- */
@@ -478,7 +492,7 @@ function move() {
   }
   const empty = all.find((h) => left(h.s));
   if (empty && (mood() > 0.55 || here.length <= 3)) {
-    lives.set(empty.s, settled(empty));
+    lives.set(empty.s, newcomers(empty));
     last = clock;
     moved++;
   }
