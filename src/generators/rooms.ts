@@ -1,12 +1,13 @@
 import type { Matrix4 } from 'three/webgpu';
 import { FISHERY, LOGGING, QUARRY, from, gradeOf, hutOf } from '../core/fun';
-import { BREW, DRILL, GARDEN, YARD, brewIn, drillIn, gardenIn, schoolIn } from '../core/plots';
+import { BREW, DRILL, GARDEN, WARDS, YARD, brewIn, drillIn, gardenIn, schoolIn, wardsIn } from '../core/plots';
 import { sizeIn } from '../core/size';
 import { H, samp } from '../core/grid';
 import { rng } from '../core/math';
 import {
   BARRACKS,
   BATH,
+  BEACON,
   BOATYARD,
   BREWERY,
   CARTWRIGHT,
@@ -19,11 +20,14 @@ import {
   HUNTER,
   KILNS,
   LIBRARY,
+  LOFT,
   SCHOOL,
   SMELTER,
   STOREHOUSE,
+  WAREHOUSES,
   WATERMILL,
   WINDMILL,
+  WING,
   cellsOf,
 } from '../core/trades';
 import type { Fun, House, Pt } from '../core/types';
@@ -717,6 +721,36 @@ const ROOMS: Record<number, Room[]> = {
         },
       ],
     },
+    // long tables between the shelves
+    ...[1, -1].map((e, i): Room => ({
+      g: i + 1,
+      at: [e * WING.u, WING.v],
+      w: WING.w,
+      d: WING.d,
+      base: 0.5,
+      eaves: 2.55,
+      rise: 1.15,
+      pad: 0.4,
+      floors: [
+        {
+          y: 0,
+          high: 2.3,
+          wall: i ? [shelf, desk, shelf, shelf, shelf] : [shelf, shelf, hearth, shelf, shelf],
+          make({ c, half }) {
+            P(c, 'box', 0, 0.01, 0.45, half * 1.5, 0.02, 1.3, i ? '#4f6f7a' : '#7a4a3a');
+            const g = mul(c, T(0, 0, 0.45));
+            P(g, 'stone', 0, 0.54, 0, half * 1.1, 0.07, 0.6, WOOD);
+            for (const x of [-0.42, 0.42]) P(g, 'stone', x * half, 0.26, 0, 0.09, 0.52, 0.5, DARK);
+            candle(g, 0, 0.58, 0);
+            for (const x of [-0.3, 0.32]) {
+              P(g, 'box', x * half, 0.59, 0.1, 0.26, 0.03, 0.2, PALE, 0, x);
+              reader(g, x * half, 0.62);
+            }
+            seat(c, -half * 0.75, -0.35, -half * 0.75, -2, 'work', false, crew);
+          },
+        },
+      ],
+    })),
   ],
   [BARRACKS]: [
     {
@@ -792,6 +826,48 @@ const ROOMS: Record<number, Room[]> = {
         { y: 2.55, w: 2.2, loft: true, wall: [net, sacks] },
       ],
     },
+    ...WAREHOUSES.map((at, i): Room => ({
+      ...{ g: i + 1, at, w: 4, d: 2.8, eaves: 3.1, rise: 2, ridge: 1, pad: 0.8 },
+      on: [0, -1.9],
+      floors: [
+        {
+          y: 0,
+          high: 2,
+          wall: i ? [barrels, cargo, barrels] : [cargo, sacks, cargo],
+          make({ c, half }) {
+            for (const x of [-0.6, 0.65]) P(c, 'box', half * x, 0.19, 0.65, 0.5, 0.36, 0.5, '#a07a4c');
+            seat(c, half * 0.2, 0.6, half * 0.65, 0.65, 'pick', false, crew);
+            seat(c, -half * 0.2, 0.75, 0, -1, 'read', false, { ...crew, kit: 'book' });
+          },
+        },
+        {
+          y: 2.15,
+          w: 3.8,
+          loft: true,
+          wall: i ? [net, sacks, chest] : [sacks, barrels, sacks],
+          make: ({ c }) => seat(c, 0.4, 0.1, 0, 2, 'haul', false, crew),
+        },
+      ],
+    })),
+    // the stair up to the light, and oil for it
+    {
+      ...{ g: 2, at: BEACON, r: 0.9, eaves: 5.6, rise: 1.4, pad: 0.35 },
+      on: [0, -1.9],
+      floors: [
+        {
+          y: 0,
+          paved: true,
+          make({ c }) {
+            for (let k = 0; k < 14; k++) {
+              const a = Math.PI * (0.6 + k * 0.13);
+              P(c, 'stone', Math.sin(a) * 0.5, 0.12 + k * 0.27, Math.cos(a) * 0.5, 0.42, 0.07, 0.24, WOOD, 0, a);
+            }
+            P(c, 'trunk', 0, 2, 0, 0.12, 4, 0.12, DARK);
+            for (const x of [-0.3, 0.05]) P(c, 'cyl', x, 0.17, 0.4, 0.24, 0.34, 0.24, '#8f6a45');
+          },
+        },
+      ],
+    },
   ],
   [BOATYARD]: [
     {
@@ -808,6 +884,36 @@ const ROOMS: Record<number, Room[]> = {
           high: 2.2,
           wall: [planks, tools],
           make: ({ c }) => dinghy(mul(c, T(0, 0, 0.45))),
+        },
+      ],
+    },
+    // a sail over the floor, and those who sew it
+    {
+      ...{ g: 1, at: LOFT, w: 5.6, d: 2.8, eaves: 2.2, rise: 1.7, pad: 0.7 },
+      on: [0, -3.6],
+      floors: [
+        {
+          y: 0,
+          high: 2,
+          wall: [net, chest, sacks, tools],
+          make({ c, half }) {
+            for (let k = 0; k < 6; k++)
+              P(
+                c,
+                'box',
+                half * (-0.55 + k * 0.2),
+                0.03,
+                0.5,
+                half * 0.2,
+                0.03,
+                1.4 - k * 0.2,
+                k % 2 ? '#c4685a' : SHEET,
+              );
+            for (const x of [-0.75, 0.2, 0.62]) {
+              stool(c, half * x, 0, 0.45);
+              seat(c, half * x, 0.45, 0, 0.5, 'work', false, crew);
+            }
+          },
         },
       ],
     },
@@ -981,6 +1087,19 @@ const LAID: Record<number, (f: Fun, all: Room[]) => Room[]> = {
   [HERBS](f, [o]) {
     const [u, v] = gardenIn(...sizeIn(GARDEN, f)).hut;
     return [put(o!, o!.at[0] + u, o!.at[1] + v)];
+  },
+  [HOSPITAL](f, [main, ...wings]) {
+    const { side, long, deep, back } = wardsIn(...sizeIn(WARDS, f)),
+      // more beds where there is room for more
+      wider = (o: Room, more: Piece[], size: Partial<Room>): Room => ({
+        ...o,
+        ...size,
+        floors: o.floors.map((q) => ({ ...q, wall: [...q.wall!, ...more] })),
+      });
+    return [
+      wider(main!, [ward, ward, medicine, ward, ward, linen, ward, ward], { at: [0, back], w: long }),
+      ...wings.map((o, i) => wider(o, [ward, ward, medicine, ward], { at: [i ? side : -side, 0.6], d: deep })),
+    ];
   },
   [SCHOOL](f, [first, ...wings]) {
     const s = schoolIn(...sizeIn(YARD, f));

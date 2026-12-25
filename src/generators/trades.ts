@@ -3,6 +3,7 @@ import { N, W, flow, gx, samp } from '../core/grid';
 import type { Fun, Pt } from '../core/types';
 import {
   BARRACKS,
+  BEACON,
   BOATYARD,
   BREWERY,
   CARTWRIGHT,
@@ -13,19 +14,36 @@ import {
   HOSPITAL,
   HUNTER,
   LIBRARY,
+  LOFT,
   LOOKOUT,
   MARKET,
   MINE,
   QUAY,
   SCHOOL,
+  SLIPS,
   SMELTER,
   STOREHOUSE,
+  WAREHOUSES,
   WATERMILL,
   WINDMILL,
+  WING,
   FURNACES,
   KILNS,
 } from '../core/trades';
-import { BREW, DRILL, GARDEN, SQUARE, YARD, brewIn, drillIn, gardenIn, marketIn, schoolIn } from '../core/plots';
+import {
+  BREW,
+  DRILL,
+  GARDEN,
+  SQUARE,
+  WARDS,
+  YARD,
+  brewIn,
+  drillIn,
+  gardenIn,
+  marketIn,
+  schoolIn,
+  wardsIn,
+} from '../core/plots';
 import { sizeIn } from '../core/size';
 import {
   DARK,
@@ -469,45 +487,53 @@ export const TRADESMEN: Record<number, Draw> = {
   },
 
   // three wings around a garden
-  [HOSPITAL]() {
-    const T = '#a0876a',
+  [HOSPITAL](_, f) {
+    const { side, long, deep, back, front, beds, rests } = wardsIn(...sizeIn(WARDS, f)),
+      [door0, inner] = [back + 1.3, side - 1.3],
+      // so many windows in a wall between two corners
+      even = (a: number, b: number) => {
+        const n = Math.max(1, Math.round((b - a) / 1.5));
+        return Array.from({ length: n }, (_, i) => a + ((i + 0.5) / n) * (b - a));
+      },
+      T = '#a0876a',
       wing = (x: number, z: number, w: number, d: number, along: 'x' | 'z') => {
         walls(x, z, w, d, 0, 2.7, 'plaster', PALE, T);
         gable(x, z, w, d, 2.7, 1.5, SAGE, { along, wall: WHITE, size: 0.4 });
       };
-    wing(0, -2.8, 9.6, 2.6, 'x');
-    wing(-3.6, 0.6, 2.6, 4.6, 'z');
-    wing(3.6, 0.6, 2.6, 4.6, 'z');
+    wing(0, back, long, 2.6, 'x');
+    wing(-side, 0.6, 2.6, deep, 'z');
+    wing(side, 0.6, 2.6, deep, 'z');
     for (const e of [-1, 1]) {
-      for (const z of [-1.2, 0.3, 1.8]) window(e * 4.93, 1.6, z, 0.5, 0.9, e * HALF);
-      for (const z of [0.3, 1.8]) window(e * 2.27, 1.6, z, 0.5, 0.9, -e * HALF);
-      window(e * 3.6, 1.6, 2.93, 0.6, 1);
-      window(e * 3.6, 3.3, 2.93, 0.4, 0.4);
+      for (const z of even(0.6 - deep / 2 - 0.3, front - 0.3)) window(e * (side + 1.33), 1.6, z, 0.5, 0.9, e * HALF);
+      for (const z of even(door0 + 1.1, front - 0.3)) window(e * (inner - 0.03), 1.6, z, 0.5, 0.9, -e * HALF);
+      window(e * side, 1.6, front + 0.03, 0.6, 1);
+      window(e * side, 3.3, front + 0.03, 0.4, 0.4);
+      // the walk along the garden, with columns as far as it goes
+      for (let x = 0.75; x < inner - 0.3; x += 1.15) {
+        put('cyl', e * x, 1, door0 + 0.88, 0.2, 2, 0.2, '#e6dcc6');
+        put('cyl', e * x, 2, door0 + 0.88, 0.32, 0.12, 0.32, '#d8c9a8');
+      }
+      for (let x = 2.2; x < inner - 0.5; x += 1.9) window(e * x, 1.3, door0 + 0.03, 0.5, 0.9);
     }
-    // the walk along the garden
-    for (const x of [-1.9, -0.75, 0.75, 1.9]) {
-      put('cyl', x, 1, -0.62, 0.2, 2, 0.2, '#e6dcc6');
-      put('cyl', x, 2, -0.62, 0.32, 0.12, 0.32, '#d8c9a8');
-    }
-    put('box', 0, 2.2, -1.0, 4.6, 0.1, 1.1, SAGE[2]!, 0.3);
-    door(0, 0, -1.5, 0.95, 1.6, '#8a5f42');
+    put('box', 0, 2.2, door0 + 0.5, 2 * inner, 0.1, 1.1, SAGE[2]!, 0.3);
+    door(0, 0, door0, 0.95, 1.6, '#8a5f42');
     // a lantern on the roof
-    walls(0, -2.8, 1.5, 1.5, 3.6, 1.6, 'plaster', PALE, T);
-    window(0, 4.6, -2.03, 0.6, 0.8);
-    window(0.77, 4.6, -2.8, 0.6, 0.8, HALF);
+    walls(0, back, 1.5, 1.5, 3.6, 1.6, 'plaster', PALE, T);
+    window(0, 4.6, back + 0.77, 0.6, 0.8);
+    window(0.77, 4.6, back, 0.6, 0.8, HALF);
     const line = [
       [1.1, 0],
       [0.95, 0.5],
       [0.5, 0.95],
       [0.06, 1.3],
     ] as const;
-    dome(0, -2.8, 5.2, line, SAGE);
-    put('bud', 0, 6.65, -2.8, 0.25, 0.25, 0.25, GOLD);
-    bed(-1.1, 1.2, 1, 1.6, ['#b9a4d6', '#f5efe4']);
-    bed(1.1, 1.2, 1, 1.6, ['#e8a9b6', '#f3d58a']);
+    dome(0, back, 5.2, line, SAGE);
+    put('bud', 0, 6.65, back, 0.25, 0.25, 0.25, GOLD);
+    for (const [u, v] of beds) bed(u, v, 1, 1.6, u < 0 ? ['#b9a4d6', '#f5efe4'] : ['#e8a9b6', '#f3d58a']);
     put('cyl', 0, 0.2, 3, 1, 0.4, 1, STONES[2]!);
     put('cyl', 0, 0.41, 3, 0.8, 0.04, 0.8, WATER);
-    for (const x of [-1.9, 1.9]) bush(x, 3.3, 0.6);
+    // a bush by each bed at the front, but for where there are flowers
+    if (beds.every(([, v]) => v < 3)) for (const [u] of rests) bush(u, 3.3, 0.6);
   },
 
   // a frame with a wheel over a black mouth in the rock
@@ -677,7 +703,7 @@ export const TRADESMEN: Record<number, Draw> = {
   },
 
   // a green dome with a glass to see the stars in
-  [LIBRARY]() {
+  [LIBRARY](_, f) {
     const W = ['#e0cfa9', '#d6c49c', '#e8d9b8'],
       P = '#f2e7cd',
       half = HALF / 6;
@@ -703,6 +729,20 @@ export const TRADESMEN: Record<number, Draw> = {
       [0.1, 1.95],
     ] as const;
     dome(0, 0, 4.9, line, COPPER, { wide: 0.36 });
+    // a room to read in at one side, and then at the other
+    for (const e of [1, -1].slice(0, gradeOf(f))) {
+      const { u, v, w, d } = WING,
+        x = e * u;
+      walls(x, v, w + 0.2, d + 0.2, 0, 0.5, 'stone', STONES);
+      walls(x, v, w, d, 0.5, 2.5, 'plaster', W, '#a68a5c');
+      put('box', x, 3.05, v, w + 0.3, 0.16, d + 0.3, P);
+      gable(x, v, w, d, 3.1, 1.15, COPPER, { wall: W, eave: 0.25, end: 0.2 });
+      for (const i of [-1.15, 0.05, 1.25]) {
+        window(x + e * i + e * 0.35, 1.85, v + d / 2 + 0.03, 0.55, 1.6, 0, '#6b5140');
+        put('cyl', x + e * i + e * 0.95, 1.75, v + d / 2 + 0.08, 0.2, 2.5, 0.2, P);
+      }
+      window(x + e * (w / 2 + 0.03), 1.85, v, 0.8, 1.6, e * HALF, '#6b5140');
+    }
     pole([0.2, 5.8, 0.6], [1.35, 7.35, 2.0], 0.44, '#b98a3f', 'cyl');
     pole([1.25, 7.22, 1.88], [1.5, 7.55, 2.2], 0.56, GOLD, 'cyl');
     door(0, 0.5, 2.12, 0.9, 1.7, '#7a4a3a');
@@ -839,6 +879,55 @@ export const TRADESMEN: Record<number, Draw> = {
     crate(3.7, deck, 0.6, 0.7, '#a07a4c');
     crate(3, deck, 0.5);
     sack(3.7, deck, 1.3);
+    // where goods wait for the next ship, with a hoist up to the loft
+    for (const [i, [x, z]] of WAREHOUSES.slice(0, gradeOf(f)).entries()) {
+      const color = [
+        ['#b8694f', '#ab5e46', '#c4775c'],
+        ['#d3a55c', '#c79a52', '#dcb26c'],
+      ][i]!;
+      walls(x, z, 4, 2.8, land, 3.1, 'plank', color);
+      gable(x, z, 4, 2.8, land + 3.1, 2, i ? SHINGLE : SLATE, { along: 'z', wall: color, end: 0.35 });
+      for (const e of [-0.42, 0.42]) door(x + e, land, z + 1.42, 0.8, 1.6, CREAM);
+      for (const e of [-1.45, 1.45]) window(x + e, land + 1.3, z + 1.43, 0.42, 0.5);
+      door(x, land + 2.3, z + 1.42, 0.8, 1.2, DARK);
+      pole([x, land + 4.3, z + 1.2], [x, land + 4.3, z + 2.3], 0.14, DARK);
+      pole([x, land + 4.3, z + 2.2], [x, land + 3, z + 2.2], 0.05, ROPE);
+      sack(x, land + 2.6, z + 2.2);
+      crate(x + 1.6, land, z + 1.75, 0.5);
+    }
+    if (gradeOf(f) > 1) {
+      const [x, z] = BEACON;
+      for (let i = 0; i < 5; i++)
+        drum(
+          x,
+          z,
+          land + i * 1.15,
+          1.16,
+          0.95 - i * 0.06,
+          0.89 - i * 0.06,
+          i % 2 ? [RED, '#b95f52'] : [CREAM, '#e8dabb'],
+        );
+      const top = land + 5.75;
+      disc(x, top + 0.05, z, 1.75, 0.14, DARK);
+      ring(8, 0.78, (u, v) => put('trunk', x + u, top + 0.3, z + v, 0.05, 0.42, 0.05, INK));
+      put('glass', x, top + 0.45, z, 0.75, 0.75, 0.75, 0, 0, 0, 0, BURNS);
+      put('cone', x, top + 1.1, z, 1.3, 0.6, 1.3, RED);
+      put('bud', x, top + 1.45, z, 0.18, 0.18, 0.18, GOLD);
+      door(x, land, z + 0.9, 0.6, 1.3, '#8f4f3c');
+      window(x, land + 3, z + 0.82, 0.3, 0.5);
+      // and what the nets are full of, on the other side
+      for (const [u, v] of [
+        [5.2, -2.6],
+        [5.8, -2.2],
+        [5.3, -1.8],
+      ] as const)
+        barrel(u, up(u, v), v);
+      for (const [u, v, s] of [
+        [5.4, -4.3, 0.7],
+        [5.6, -5.1, 0.6],
+      ] as const)
+        crate(u, up(u, v), v, s);
+    }
     // a light for those who come home late
     pole([-4, deck, out - 0.4], [-4, deck + 2, out - 0.4], 0.1, INK);
     put('glass', -4, deck + 2.15, out - 0.4, 0.3, 0.4, 0.3, 0, 0, 0, 0, BURNS);
@@ -890,12 +979,42 @@ export const TRADESMEN: Record<number, Draw> = {
     disc(-3, land + 2.3, -2.28, 0.6, 0.08, RED);
     disc(-3, land + 2.3, -2.24, 0.34, 0.08, CREAM);
     // the slip, with logs for the hull to roll on
-    const slip = (v: number) => slipAt(f, v) - foot;
-    for (const x of [0.4, 1.4])
-      for (let z = -5.2; z < 2; z += 0.9) pole([x, slip(z) - 0.06, z], [x, slip(z + 0.9) - 0.06, z + 0.9], 0.2, DARK);
-    for (let i = 0; i < 9; i++) {
-      const z = -4.9 + i * 0.8;
-      pole([-0.1, slip(z), z], [1.9, slip(z), z], 0.16, LOGS);
+    for (const u of SLIPS.slice(0, gradeOf(f) > 1 ? 2 : 1)) {
+      const slip = (v: number) => slipAt(f, v, u) - foot;
+      for (const x of [u - 0.5, u + 0.5])
+        for (let z = -5.2; z < 2; z += 0.9) pole([x, slip(z) - 0.06, z], [x, slip(z + 0.9) - 0.06, z + 0.9], 0.2, DARK);
+      for (let i = 0; i < 9; i++) {
+        const z = -4.9 + i * 0.8;
+        pole([u - 1, slip(z), z], [u + 1, slip(z), z], 0.16, LOGS);
+      }
+    }
+    if (gradeOf(f)) {
+      // where the sails are sewn, one of them out to dry, and masts beside it
+      const [x, z] = LOFT,
+        C = ['#ead9b4', '#e0cda4', '#f1e3c4'];
+      walls(x, z, 5.6, 2.8, land, 2.2, 'plank', C);
+      gable(x, z, 5.6, 2.8, land + 2.2, 1.7, ['#8a5a3c', '#7d5034', '#976647'], { wall: C });
+      for (const e of [-0.45, 0.45]) door(x + e, land, z + 1.42, 0.85, 1.6, '#6f94ad');
+      for (const e of [-1.9, 1.9]) window(x + e, land + 1.3, z + 1.43, 0.8, 0.7);
+      for (const u of [2.5, 3.3]) {
+        for (const v of [-9.2, -7.4]) put('block', u, land + 0.2, v, 0.5, 0.4, 0.3, DARK);
+        pole([u, land + 0.5, -9.9], [u, land + 0.5, -6.7], 0.26, '#c79d6c');
+      }
+      pole([4.1, land, -9.4], [4.1, land + 4.4, -9.4], 0.14, WOOD);
+      pole([4.1, land + 1, -9.4], [4.1, land + 1, -7], 0.09, WOOD);
+      for (let i = 0; i < 7; i++) {
+        const k = i / 7;
+        put(
+          'box',
+          4.1,
+          land + 1.2 + k * 3,
+          -9.35 + (1 - k) * 1.1,
+          0.05,
+          0.44,
+          (1 - k) * 2.2,
+          i % 3 === 1 ? RED : CREAM,
+        );
+      }
     }
     // timber, straight and bent, and a pot of tar
     for (let i = 0; i < 4; i++)

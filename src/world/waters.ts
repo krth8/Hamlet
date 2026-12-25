@@ -1,5 +1,5 @@
 import { FISHERY, PIER_LONG, ashore, from, longOf, moor, shoreBy } from '../core/fun';
-import { BOATYARD, HARBOUR, QUAY } from '../core/trades';
+import { BOATYARD, HARBOUR, QUAY, SLIPS } from '../core/trades';
 import { EDGE, H, W, samp } from '../core/grid';
 import type { Fun, Pt } from '../core/types';
 import { st } from '../core/village';
@@ -106,6 +106,8 @@ export function rowTo(l: Lake, i: number): Pt[] {
   return way;
 }
 type Spot = Pick<Fun, 'x' | 'z' | 'a'>;
+/** Is there water for the other slip of a large yard for boats? */
+export const slips = (f: Spot) => [1.5, 3, 5].every((v) => deep(f, SLIPS[1]!, v, 0.12));
 /** Is there water deep enough for a ship here? */
 const deep = (f: Spot, u: number, v: number, least = 0.25) => {
   const p = from(f, u, v);

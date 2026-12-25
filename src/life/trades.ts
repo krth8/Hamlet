@@ -1,6 +1,6 @@
 import { crewOf, doorsOf, from, gradeOf, isWork, slipAt } from '../core/fun';
 import { formOf, sizeIn } from '../core/size';
-import { BREW, DRILL, GARDEN, YARD, brewIn, drillIn, gardenIn, schoolIn } from '../core/plots';
+import { BREW, DRILL, GARDEN, WARDS, YARD, brewIn, drillIn, gardenIn, schoolIn, wardsIn } from '../core/plots';
 import { W, groundAt, samp } from '../core/grid';
 import { clamp, mix, pick } from '../core/math';
 import {
@@ -24,6 +24,7 @@ import {
   POST,
   QUAY,
   SCHOOL,
+  SLIPS,
   SMELTER,
   STOREHOUSE,
   TRADES,
@@ -137,12 +138,7 @@ const JOBS: Record<number, Job[]> = {
     job([act('sweep', [-0.9, 2.8], [0.2, 2.9], 7, 'broom')]),
   ],
   [HOSPITAL]: [
-    job([act('water', [-0.35, 1.7], [-1.1, 1.2], 7, 'can'), act('water', [0.35, 1.2], [1.1, 1.2], 6, 'can')], 1.5),
     job([into(14)], 2),
-    // a word with those who sit in the sun
-    job([act('talk', [-1.3, 2.6], [-1.9, 2.2], 9)]),
-    job([act('talk', [1.3, 2.6], [1.9, 2.2], 9)]),
-    job([act('sweep', [-1.3, -0.1], [0, 0], 8, 'broom')]),
     job([act('scoop', [0, 2.2], [0, 3], 2.5, 'bucket'), { inside: true, time: 9, kit: 'bucket' }]),
   ],
   [MINE]: [
@@ -183,6 +179,12 @@ const JOBS: Record<number, Job[]> = {
     job([into(24)], 2),
     job([act('sweep', [-0.8, 3.75], [0.6, 3.7], 9, 'broom')]),
     job([act('read', [0.9, 3.7], [0.2, 6], 16, 'book')], 1.5),
+    ...[1, -1].flatMap((e, i) =>
+      later(i + 1, [
+        job([act('sweep', [e * 3.4, 2.2], [e * 4.6, 2.1], 9, 'broom')]),
+        job([into(12), act('read', [e * 5.9, 2.2], [e * 5.4, 6], 14, 'book')]),
+      ]),
+    ),
   ],
   [BARRACKS]: [job([act('scrub', [-1.5, 1.2], [-0.6, 1.1], 9, 'brush')], 1, [0, 3])],
   [LOOKOUT]: [
@@ -213,20 +215,39 @@ const JOBS: Record<number, Job[]> = {
     job([act('sweep', [-1.7, 1.5], [-0.4, 1.4], 8, 'broom')]),
     job([act('fish', [-2.4, 2.1], [-2.4, 6], 18)], 1.2),
     job([act('read', [2.4, 0.9], [3.2, 0.7], 9, 'book')]),
+    // up to the loft with it, and down again to the ship
+    ...[2.4, -2.4].flatMap((u, i) =>
+      later(i + 1, [
+        job([act('haul', [u + 0.9, -3.7], [u, -3.6], 13)], 2),
+        job(fetch('sack', [u - 1, -3.6], [u - 1, -2.5], 5), 2),
+        job([into(5), act('pick', [u - 0.6, -3.4], [u + 0.6, -3.4], 2, 'barrow')], 2),
+      ]),
+    ),
+    ...later(2, [
+      job([act('light', [-5.4, -0.55], [-5.4, -1.9], 5)], 1.5),
+      job([act('work', [4.6, -2.1], [5.3, -2.1], 10)], 1.5),
+    ]),
   ],
   [BOATYARD]: [
-    job([act('craft', [-0.6, -3.2], [0.9, -3.2], 11, 'hammer', { made: true })], 3),
-    job([act('craft', [-0.6, -1.7], [0.9, -1.7], 11, 'hammer', { made: true })], 3),
-    job([act('craft', [2.35, -2.6], [0.9, -2.6], 11, 'hammer', { made: true })], 3),
-    job(
-      [act('scoop', [2.6, -4.1], [3.6, -4], 2), act('pick', [2.35, -4.1], [0.9, -4], 3, 'timber', { made: true })],
-      2,
-    ),
+    job([act('craft', [-0.6, -3.2], [0.9, -3.2], 11, 'hammer', { made: 1 })], 3),
+    job([act('craft', [-0.6, -1.7], [0.9, -1.7], 11, 'hammer', { made: 1 })], 3),
+    job([act('craft', [2.35, -2.6], [0.9, -2.6], 11, 'hammer', { made: 1 })], 3),
+    job([act('scoop', [2.6, -4.1], [3.6, -4], 2), act('pick', [2.35, -4.1], [0.9, -4], 3, 'timber', { made: 1 })], 2),
     job([act('saw', [4.3, -1.7], [3.6, -2.2], 10, 'saw')], 1.5),
     job(
       [act('scoop', [-1.1, -0.85], [-1.1, -1.4], 3, 'brush'), act('scrub', [-0.6, -2.4], [0.9, -2.4], 8, 'brush')],
       2,
     ),
+    ...later(1, [
+      job([act('scrub', [2.4, -6.3], [2.5, -7.4], 11, 'brush')], 2),
+      job([act('craft', [3.4, -6.3], [3.3, -7.4], 11, 'hammer')], 2),
+      job([act('work', [-3.2, -6.6], [-3.2, -6], 10)]),
+    ]),
+    ...later(2, [
+      job([act('craft', [5, -3.2], [6.5, -3.2], 11, 'hammer', { made: 2 })], 3),
+      job([act('craft', [5, -1.7], [6.5, -1.7], 11, 'hammer', { made: 2 })], 3),
+      job([act('craft', [8, -2.6], [6.5, -2.6], 11, 'hammer', { made: 2 })], 3),
+    ]),
   ],
   [CARTWRIGHT]: [
     job([act('craft', [1.65, 2.4], [2.4, 2.3], 11, 'hammer')], 3),
@@ -287,6 +308,18 @@ const LAID: Record<number, (f: Fun, all: Job[]) => Job[]> = {
       }),
       // honey is medicine too
       ...hives.map(({ u, v, d }) => job([act('work', [u, v + d / 2 + 0.35], [u, v], 10)], 1.5)),
+    ];
+  },
+  [HOSPITAL](f, all) {
+    const { more, beds, rests } = wardsIn(...sizeIn(WARDS, f));
+    return [
+      ...all,
+      ...beds.map(([u, v]) =>
+        job([act('water', [u - Math.sign(u) * 0.75, v + 0.5], [u, v], 7, 'can')], 1.5 / Math.sqrt(beds.length / 2)),
+      ),
+      // a word with those who sit in the sun
+      ...rests.map(([u, v]) => job([act('talk', [u - Math.sign(u) * 0.6, v + 0.4], [u, v], 9)])),
+      job([act('sweep', [-1.3, -0.1 - more], [0, -more], 8, 'broom')]),
     ];
   },
   [SCHOOL](f, all) {
@@ -377,9 +410,9 @@ interface Yard {
   cells: Pt[];
   hands: Hand[];
   props: Being[];
-  /** the hull on the slip: how far it has come, and when it went into the water */
-  done: number;
-  off: number;
+  /** the hull on each slip: how far it has come, and when it went into the water */
+  done: number[];
+  off: number[];
 }
 let yards: Yard[] = [],
   count = 0,
@@ -459,7 +492,7 @@ function next(y: Yard, h: Hand): Task {
     // steps are worked out one at a time, since each begins where the last one ended
     const s = h.steps.shift();
     if (s) {
-      if (s.made) h.todo.push(then(() => void made(y)));
+      if (s.made) h.todo.push(then(() => made(y, s.made!)));
       return doing(y, h, s);
     }
     h.at = null;
@@ -478,7 +511,7 @@ function next(y: Yard, h: Hand): Task {
   h.at = j;
   h.steps = j.steps.slice(1);
   const first = j.steps[0]!;
-  if (first.made) h.todo.push(then(() => void made(y)));
+  if (first.made) h.todo.push(then(() => made(y, first.made!)));
   // nobody takes quite as long as anybody else
   return doing(y, h, { ...first, time: first.climb ? first.time : first.time * (0.8 + r() * 0.5) });
 }
@@ -592,12 +625,13 @@ function thing(look: Look, x: number, z: number, a: number, pose: Pose, tint = '
 /** seconds a hull takes to glide down into the water and out of sight */
 const LAUNCH = 11,
   HULLS = ['#c98a4a', '#b5653f', '#7d9fb5', '#8fa957'];
-/** Another plank is in place. With the last of them it is a ship. */
-function made(y: Yard) {
-  if (y.f.k !== BOATYARD || y.off >= 0) return;
-  y.done = Math.min(1, y.done + 0.06);
-  if (y.done < 1) return;
-  y.off = clock;
+/** Another plank is in place on a slip. With the last of them it is a ship. */
+function made(y: Yard, slip: number) {
+  const i = slip - 1;
+  if (y.f.k !== BOATYARD || y.off[i]! >= 0) return;
+  y.done[i] = Math.min(1, y.done[i]! + 0.06);
+  if (y.done[i]! < 1) return;
+  y.off[i] = clock;
   for (const h of y.hands) if (!h.b.route.length && r() < 0.7) h.b.say = { what: 'heart', time: 3 };
 }
 function props(y: Yard) {
@@ -629,21 +663,23 @@ function props(y: Yard) {
     return [ship];
   }
   if (f.k === BOATYARD) {
-    const hull = thing(
-      'hull',
-      ...place(y, [0.9, -2.6]),
-      f.a,
-      () => {
-        const t = y.off < 0 ? 0 : clamp((clock - y.off - 2) / (LAUNCH - 2), 0, 1),
-          v = -2.6 + t * t * 9,
-          [x, z] = place(y, [0.9, v]),
-          sea = Math.max(0, samp(W, x, z)) - 0.3 + Math.sin(run.time * 0.9) * 0.03,
-          on = (q: number) => Math.max(slipAt(f, q) + 0.08, sea);
-        return { x, y: on(v), z, a: f.a, pitch: Math.atan2(on(v - 1.6) - on(v + 1.6), 3.2) };
-      },
-      HULLS[f.s % HULLS.length],
+    return SLIPS.slice(0, gradeOf(f) > 1 ? 2 : 1).map((u, i) =>
+      thing(
+        'hull',
+        ...place(y, [u, -2.6]),
+        f.a,
+        () => {
+          const off = y.off[i]!,
+            t = off < 0 ? 0 : clamp((clock - off - 2) / (LAUNCH - 2), 0, 1),
+            v = -2.6 + t * t * 9,
+            [x, z] = place(y, [u, v]),
+            sea = Math.max(0, samp(W, x, z)) - 0.3 + Math.sin(run.time * 0.9) * 0.03,
+            on = (q: number) => Math.max(slipAt(f, q, u) + 0.08, sea);
+          return { x, y: on(v), z, a: f.a, pitch: Math.atan2(on(v - 1.6) - on(v + 1.6), 3.2) };
+        },
+        HULLS[(f.s + i) % HULLS.length],
+      ),
     );
-    return [hull];
   }
   return scenery(f, thing);
 }
@@ -655,8 +691,9 @@ function found(f: Fun, sig: string): Yard {
     cells: cellsOf(f),
     hands: [],
     props: [],
-    done: 0.15 + (f.s % 5) * 0.1,
-    off: -1,
+    // they are not both ready at once
+    done: SLIPS.map((_, i) => 0.15 + ((f.s + i * 3) % 5) * 0.1),
+    off: SLIPS.map(() => -1),
   };
   y.props = props(y);
   const dress = DRESS[f.k!] ?? LOOKS[f.k!]?.dress ?? ['cap'];
@@ -707,17 +744,18 @@ export function stepTrades(dt: number) {
     // the sail is let out to dry now and then
     if (y.f.k === HARBOUR)
       b.step = mix(b.step, Math.sin(run.time * 0.045 + y.f.s) > 0 && !run.rain ? 1 : 0.1, dt * 0.35);
-    if (y.f.k === BOATYARD) {
-      b.step = y.done;
-      b.inside = y.off >= 0 && clock - y.off > LAUNCH;
-      if (y.off >= 0 && clock - y.off > LAUNCH + 3) {
+    if (y.f.k === BOATYARD)
+      y.props.forEach((hull, i) => {
+        const off = y.off[i]!;
+        hull.step = y.done[i]!;
+        hull.inside = off >= 0 && clock - off > LAUNCH;
+        if (off < 0 || clock - off <= LAUNCH + 3) return;
         // and then a new keel is laid
-        y.off = -1;
-        y.done = 0.05;
+        y.off[i] = -1;
+        y.done[i] = 0.05;
         const c = HULLS[count++ % HULLS.length]!;
-        b.tints = [c, c, c];
-      }
-    }
+        hull.tints = [c, c, c];
+      });
   }
 }
 export function forgetTrades() {

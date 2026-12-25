@@ -1,7 +1,7 @@
 import { H, W, samp } from './grid';
 import { clamp, mix, ss } from './math';
 import type { Act, Kit, Look } from '../life/being';
-import { BOATYARD, DAIS, HARBOUR, PAVILION, QUAY, TRADES, expands, tradeOf, type Land } from './trades';
+import { BOATYARD, DAIS, HARBOUR, PAVILION, QUAY, SLIPS, TRADES, expands, tradeOf, type Land } from './trades';
 import { GROUND, LAWN, PLAY, RANGE, buttsIn, campIn, lawnIn, rangeIn, toysIn, type Toy } from './plots';
 import { sizeIn, type Span } from './size';
 import type { Fun, House, Pt } from './types';
@@ -524,20 +524,26 @@ export function rim(f: Fun): Pt[] {
     ].map(([u, v]) => from(f, u!, v!));
   }
   if (f.k === HARBOUR || f.k === BOATYARD) {
-    const e = f.k === HARBOUR ? p.w / 2 : 1.4,
-      back = TRADES[f.k]!.land[2]! - p.d / 2,
+    const back = ahead - p.d / 2,
       out = longOf(f) + (f.k === HARBOUR ? 2.4 : 0.8),
-      w = p.w / 2;
+      [l, r] = [aside - p.w / 2, aside + p.w / 2],
+      // what goes out into the water, from the right
+      parts =
+        f.k === HARBOUR
+          ? [[-QUAY.half - 0.3, QUAY.half + 0.3]]
+          : [...(gradeOf(f) > 1 ? [[SLIPS[1]! - 1.4, SLIPS[1]! + 1.4]] : []), [-1.4, 1.4]];
     return [
-      [-w, back],
-      [w, back],
-      [w, 0.1],
-      [e, 0.1],
-      [e, out],
-      [-e, out],
-      [-e, 0.1],
-      [-w, 0.1],
-      [-w, back],
+      [l, back],
+      [r, back],
+      [r, 0.1],
+      ...parts.flatMap(([a, b]) => [
+        [b!, 0.1],
+        [b!, out],
+        [a!, out],
+        [a!, 0.1],
+      ]),
+      [l, 0.1],
+      [l, back],
     ].map(([u, v]) => from(f, u!, v!));
   }
   if (f.k === FISHERY)
@@ -705,13 +711,13 @@ export const planks = (f: Fun) =>
     // the land matters only to one that is drawn where it cannot be
     ...[1.5, 3, longOf(f)].map((v) => Math.max(0, samp(W, ...from(f, 0, v)), samp(H, ...from(f, 0, v)))),
   ) + JETTY_HIGH;
-/** Height of the slip in a yard for boats: from the land and down into the water */
-export const slipAt = (f: Fun, v: number) =>
+/** Height of one of the slips in a yard for boats: from the land and down into the water */
+export const slipAt = (f: Fun, v: number, u = SLIPS[0]!) =>
   Math.max(
-    samp(H, ...from(f, 0.9, v)) + 0.14,
+    samp(H, ...from(f, u, v)) + 0.14,
     mix(
       samp(H, ...from(f, 0, -3.6)) + 0.18,
-      Math.max(0, samp(W, ...from(f, 0.9, 3))) - 0.3,
+      Math.max(0, samp(W, ...from(f, u, 3))) - 0.3,
       clamp((v + 5) / 6.8, 0, 1.4),
     ),
   );

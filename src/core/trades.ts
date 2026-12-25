@@ -10,6 +10,7 @@ import {
   MILLS,
   SQUARE,
   STORES,
+  WARDS,
   YARD,
   brewIn,
   drillIn,
@@ -18,6 +19,7 @@ import {
   longer,
   marketIn,
   schoolIn,
+  wardsIn,
   type Grid,
   type Rows,
 } from './plots';
@@ -119,7 +121,18 @@ export const PONIES = [
   KILNS = [0, 8.3, -7.6],
   FURNACES = [0, -6.2, 7.2],
   /** the quay: half its length and how far out it goes, and how far out the ship lies */
-  QUAY = { half: 4.4, out: 2.7, berth: 3.95 };
+  QUAY = { half: 4.4, out: 2.7, berth: 3.95 },
+  /** warehouses behind it when it does well, and the tower that shows ships the way home */
+  WAREHOUSES: Pt[] = [
+    [2.4, -5.7],
+    [-2.4, -5.7],
+  ],
+  BEACON: Pt = [-5.4, -1.9],
+  /** how far to the side each slip of a yard for boats is, and where the sails are sewn */
+  SLIPS = [0.9, 6.5],
+  LOFT: Pt = [-1.4, -8.4],
+  /** the rooms for reading at the sides of a library */
+  WING = { u: 4, v: -0.2, w: 4.2, d: 3.2 };
 
 /** Turned around the middle */
 const spin = (a: number, [u, v]: Pt): Pt => {
@@ -275,6 +288,24 @@ const barracks: Sizes = (w, d) => {
     crew,
     much: 1 + (crew - 4) / 4,
     tall: [3.3, 1.4, main, back - 1.6],
+  };
+};
+const hospital: Sizes = (w, d) => {
+  const { more, side, long, deep, back, front, beds, rests, crew } = wardsIn(w, d),
+    door: Pt = [0, -0.35 - more];
+  return {
+    walls: [box(0, back, long + 0.1, 2.7), ...[-1, 1].map((e) => box(e * side, 0.6, 2.7, deep + 0.1))],
+    discs: [[0, 3, 0.5]],
+    posts: beds.flatMap(([u, v]): Pt[] => [
+      [u, v - 0.3],
+      [u, v + 0.3],
+    ]),
+    door,
+    bare: [box(0, 0.6, 0.9, front + more + 0.5), box(0, 0.25 + door[1], 2 * side - 3.2, 0.7)],
+    crew,
+    much: 1 + (crew - 3) / 4,
+    tall: [6.6, 1.2, 0, back],
+    places: [...calls(door, crew, 26), ...rests.map((p): Place => busy('rest', p, [0, 3], { time: 16 }))],
   };
 };
 export const TRADES: Record<number, Trade> = {
@@ -534,6 +565,7 @@ export const TRADES: Record<number, Trade> = {
     places: calls([-0.45, 2.45], 2, 18),
   },
   [HOSPITAL]: {
+    span: WARDS,
     land: [10.6, 8.6, 0],
     walls: [box(0, -2.8, 9.7, 2.7), box(-3.6, 0.6, 2.7, 4.7), box(3.6, 0.6, 2.7, 4.7)],
     discs: [[0, 3, 0.5]],
@@ -746,6 +778,7 @@ const FITS: Record<number, Sizes> = {
   [HERBS]: herbs,
   [SCHOOL]: school,
   [BARRACKS]: barracks,
+  [HOSPITAL]: hospital,
   ...FIT,
 };
 
@@ -778,6 +811,39 @@ const GROWN: Record<number, (g: number, t: Trade) => Partial<Trade>> = {
     bare: [...t.bare, ...FURNACES.slice(1, 1 + g).map((u) => box(u - 0.4, 2.2, 3.4, 2.6))],
     crew: 3 + g,
     smoke: FURNACES.slice(0, 1 + g).map((u) => [u - 0.4, 5.7, 0]),
+  }),
+  [LIBRARY]: (g, t) => {
+    const wings = [1, -1].slice(0, g).map((e) => e * WING.u);
+    return {
+      land: g > 1 ? [14.4, 7.8, 0] : [11.2, 7.8, 0, 1.7],
+      walls: wings.map((u) => box(u, WING.v, WING.w + 0.1, WING.d + 0.1)),
+      bare: [...t.bare, ...wings.map((u) => box(u, 2.2, 2.4, 0.8))],
+      crew: 1 + g,
+      places: [
+        ...t.places!,
+        ...calls([0, 3.55], 2 * g, 34),
+        ...wings.map((u) => busy('read', [u + Math.sign(u) * 0.9, 2.3], [u, 6], { kit: 'book', time: 22 })),
+      ],
+    };
+  },
+  [HARBOUR]: (g, t) => ({
+    land: g > 1 ? [13, 7.6, -3.8] : [9.4, 7.6, -3.8],
+    walls: [...t.walls!, ...WAREHOUSES.slice(0, g).map(([u, v]) => box(u, v, 4.1, 2.9))],
+    discs: g > 1 ? [[...BEACON, 1]] : [],
+    doors: [t.door!, ...WAREHOUSES.slice(0, g).map(([u, v]): Pt => [u, v + 1.8])],
+    flat: [box(0, -3.8, g > 1 ? 12.4 : 8.8, 6.8)],
+    bare: [...t.bare, box(0, -3.6, g > 1 ? 10 : 7, 1.2)],
+    crew: 3 + 2 * g,
+  }),
+  [BOATYARD]: (g, t) => ({
+    land: g > 1 ? [14.6, 10.4, -5.2, 2.6] : [9.4, 10.4, -5.2],
+    // masts in the making beside where the sails are sewn
+    posts: [...t.posts!, ...along([2.5, -9.6], [2.5, -7], 0.45), ...along([3.3, -9.6], [3.3, -7], 0.45)],
+    walls: [...t.walls!, box(...LOFT, 5.7, 2.9), ...(g > 1 ? [box(SLIPS[1]!, -2.4, 2, 4.8)] : [])],
+    doors: [t.door!, [LOFT[0], LOFT[1] + 1.7]],
+    flat: [box(g > 1 ? 2.6 : 0, -5.6, g > 1 ? 13.6 : 8.4, 8.4)],
+    bare: [...t.bare, box(-0.6, -6.2, 6, 1.6), ...(g > 1 ? [box(6, -2.8, 5.6, 5)] : [])],
+    crew: 3 + 2 * g,
   }),
 };
 const known = new Map<number, Trade>();

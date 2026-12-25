@@ -393,6 +393,33 @@ export function drillIn(w: number, d: number) {
   };
 }
 
+/* ---- hospital ---- */
+export const WARDS: Span = { w: [10.6, 10.6, 20], d: [8.6, 8.6, 14], was: [] };
+/** Three wings around a garden, which has as many beds of flowers as there is room for between them */
+export function wardsIn(w: number, d: number) {
+  const more = (d - 8.6) / 2,
+    /** the middle of the wings at the sides, and how long they are */
+    side = w / 2 - 1.7,
+    deep = 4.6 + 2 * more,
+    cols = 1 + Math.max(0, Math.floor((side - 1.95 - 1.6) / 2.1 + 1e-6)),
+    // behind the first row, and one in front of it when there is room for that
+    rows = [1.2, ...(more >= 1.5 ? [3.6] : []), ...(more >= 2.4 ? [-1.2] : [])],
+    us = [-1, 1].flatMap((e) => Array.from({ length: cols }, (_, i) => e * (1.1 + i * 2.1)));
+  return {
+    more,
+    side,
+    long: w - 1,
+    deep,
+    /** the back wing, and the front of the garden */
+    back: -2.8 - more,
+    front: 2.9 + more,
+    beds: rows.flatMap((v) => us.map((u): Pt => [u, v])),
+    /** where those who are nearly well sit in the sun */
+    rests: us.map((u): Pt => [u + Math.sign(u) * 0.8, 2.2]),
+    crew: Math.min(9, 3 + Math.floor((w - 10.6 + d - 8.6) / 2.3 + 1e-6)),
+  };
+}
+
 /* ---- brewery ---- */
 export const BREW: Span = {
   w: [9.4, 9.4, 24],

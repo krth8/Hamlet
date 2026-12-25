@@ -56,12 +56,13 @@ out, `src/generators/places.ts` and `trades.ts` what they look like, `src/life/t
 fire station and wash house) are in files of their own: `core/`, `generators/` and `life/holdings.ts`, and `halls.ts`. Buildings are on four shelves: raw
 materials, crafts, shops and services, homes. Leisure and the castle have buttons of their own.
 
-- [ ] Growth for those that have none yet: pavilion, maze, bath, watermill, hunter, doctor, hospital, mine,
-      library, lookout, harbour, boatyard, cartwright (`expands` in `src/core/trades.ts` tells who grows)
+- [x] Growth for hospital (by its sides), library, harbour and boatyard (in steps: reading rooms, warehouses and a
+      lighthouse, a sail loft and a second slip)
+- [ ] Growth for those that have none yet: pavilion, maze, bath, watermill, hunter, doctor, mine, lookout, cartwright
+      (`expands` in `src/core/trades.ts` tells who grows in steps)
 - [ ] Growing costs money or goods, once there are any
-- [ ] Turning a place that is pulled by its sides (`core/size.ts`) should look for room and catch the line of the path,
-      as a house does. Those that get to grow later follow the same standard; only what is one single thing (fountain,
-      carousel) has steps.
+- [x] Every place catches the line of the path, or of what is next to it, when it is turned, and stops where there is no
+      room (`turning` in `src/input/things.ts`)
 - [ ] More that a society needs: tannery and shoemaker (hides from the hunter), tailor (cloth), chandler (wax from the
       bees), brickworks (clay), glassworks, a theatre
 - [ ] The post rider starts from the post office where there is one, and a fire is something that can happen

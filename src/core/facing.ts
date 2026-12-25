@@ -1,5 +1,5 @@
 import { curve } from './curves';
-import { ARCHERY, QUARRY, ashore, from, isWork, plot } from './fun';
+import { ARCHERY, QUARRY, ashore, from, isWork, landOf, plot } from './fun';
 import { SKITTLES, TRADES, WATERMILL } from './trades';
 import { H, W, samp } from './grid';
 import { outside } from './terrain';
@@ -62,14 +62,33 @@ function houseBy(x: number, z: number, reach: number, but?: number): (Way & { h:
   return found;
 }
 
-/** The angle at which a house stands in line with what is around it, with its long side to the path. Null in the open. */
-export function lineUp(x: number, z: number, but?: number): number | null {
-  const next = houseBy(x, z, 2.5, but);
+/** The angle of the nearest place with corners */
+function yardBy(x: number, z: number, reach: number, but?: number): number | null {
+  let a: number | null = null;
+  for (const f of st.fun) {
+    if (f.s === but) continue;
+    const p = plot(f),
+      d = p.r ? Infinity : outside(p, x, z);
+    if (d < reach) [reach, a] = [d, f.a];
+  }
+  return a;
+}
+/**
+ * The angle at which something stands in line with what is around it, with its long side to the path. Null in the open.
+ * `out` is how far it is from its middle to its edge, for what is larger than a house.
+ */
+export function lineUp(x: number, z: number, but?: number, out = 0): number | null {
+  const next = houseBy(x, z, 2.5 + out, but);
   if (next && !next.h.r) return next.h.a;
-  const way = wayBy(x, z, 7);
+  const way = wayBy(x, z, 7 + out);
   if (way) return way.a;
-  const near = houseBy(x, z, 7, but);
-  return near && !near.h.r ? near.h.a : null;
+  const near = houseBy(x, z, 7 + out, but);
+  return near && !near.h.r ? near.h.a : yardBy(x, z, 3 + out, but);
+}
+/** How much further it is from the middle of a place to its front than for one of the usual size */
+export function further(f: Pick<Fun, 'k' | 'g' | 'w' | 'd'>): number {
+  const [w, d, ahead = 0] = landOf(f);
+  return Math.max(0, (d === undefined ? w : d / 2 + ahead) - 4);
 }
 
 const RAYS = 32;
@@ -105,7 +124,7 @@ function downhill(x: number, z: number): number | null {
   return Math.hypot(u, v) > 0.01 ? Math.atan2(-u, -v) : null;
 }
 /** Which way a place of leisure or work looks at a point, if there is anything there to look at */
-export function facing(f: Pick<Fun, 'k'>, x: number, z: number, look: number): number | null {
+export function facing(f: Pick<Fun, 'k' | 'g' | 'w' | 'd'>, x: number, z: number, look: number): number | null {
   const out = ashore(f) || f.k === WATERMILL ? seaward(x, z) : null,
     own =
       f.k === QUARRY || TRADES[f.k ?? 0]?.needs === 'cliff'
@@ -115,7 +134,8 @@ export function facing(f: Pick<Fun, 'k'>, x: number, z: number, look: number): n
           ? out - QUARTER
           : out;
   if (own !== null) return own;
-  const to = wayBy(x, z, 9)?.a ?? houseBy(x, z, 9)?.a ?? null;
+  const reach = 9 + further(f),
+    to = wayBy(x, z, reach)?.a ?? houseBy(x, z, reach)?.a ?? null;
   if (to === null) return null;
   // nobody shoots or bowls across a path
   return f.k === ARCHERY || f.k === SKITTLES ? to + (Math.cos(to + QUARTER - look) > 0 ? QUARTER : -QUARTER) : to;

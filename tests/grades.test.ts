@@ -27,7 +27,7 @@ import { MENU } from '../src/core/catalog';
 import { H, W, samp } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
 import { outside, rebuildGround } from '../src/core/terrain';
-import { BALLOON, CAROUSEL, MARKET, MAZE, SCHOOL, SKITTLES, TRADES, WINDMILL } from '../src/core/trades';
+import { BALLOON, BOATYARD, CAROUSEL, MARKET, MAZE, SCHOOL, SKITTLES, TRADES, WINDMILL } from '../src/core/trades';
 import type { Fun, House, Pt } from '../src/core/types';
 import { clearVillage, pack, st, unpack } from '../src/core/village';
 import { buildParts, forgetChunks } from '../src/generators/build';
@@ -83,7 +83,8 @@ function site(k: number, g = 0): Fun {
   for (let q = 0; q < 6000; q++) {
     const at: Pt = [Math.cos(q * 2.4) * (4 + q * 0.025), Math.sin(q * 2.4) * (4 + q * 0.025)],
       m = k === JETTY ? moor(...at) : harbour(...at, k);
-    if (m) return { ...f, ...m };
+    // a large one needs more of the shore
+    if (m && (k === JETTY || !fitAt({ ...f }, ...at))) return { ...f, ...m };
   }
   throw new Error('no shore for ' + k);
 }
@@ -141,7 +142,7 @@ it.each(STEPS)('keeps to its own land, with room to walk to all there is: %i in 
     for (const q of walls) expect(outside(p, ...q), `wall at ${q}`).toBeLessThan(0.1);
     for (const s of placesIn(f)) expect(outside(p, ...s.at), `${s.what} at ${s.at}`).toBeLessThan(0.6);
   }
-  const gate = spot(...from(f, 0, ashore(f) ? -4 : (p.r ?? p.d / 2) + 2.5), 30),
+  const gate = spot(...from(f, 0, k === BOATYARD ? -6 : ashore(f) ? -4 : (p.r ?? p.d / 2) + 2.5), 30),
     // the same way as people go there
     reach = (q: Pt, what: string) => {
       const to = spot(...q, 30);

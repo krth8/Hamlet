@@ -17,8 +17,8 @@ export interface Step {
   climb?: [P3, P3];
   /** out of sight behind the door */
   inside?: boolean;
-  /** something is made, see `made` */
-  made?: boolean;
+  /** something is made on one of the slips, counted from one, see `made` */
+  made?: number;
 }
 export interface Job {
   steps: Step[];
