@@ -1,9 +1,14 @@
+import { cropOf, growthOf } from '../core/crops';
+import { mix } from '../core/math';
 import type { Pt } from '../core/types';
-import { FIELD, GARDEN, ORCHARD } from '../core/yards';
+import { st } from '../core/village';
+import { FIELD, GARDEN, ORCHARD, outline } from '../core/yards';
+import { furrows } from '../generators/yard';
 import { clear, route, spot, type Spot } from '../world/roads';
 import type { Thing } from '../world/rules';
 import { run } from '../state';
 import type { Act, Kit, Task } from './being';
+import { RUG, rugNear } from './rugs';
 
 /** Land someone works on: what grows there, and some places in it. In an orchard those are the trees. */
 export interface Land {
@@ -29,22 +34,89 @@ type Way = [act: Act, kit: Kit | undefined, least: number, more: number];
 const WORK: Record<number, Way[]> = {
   [FIELD]: [
     ['work', 'hoe', 5, 6],
-    ['sow', undefined, 3, 4],
-    ['reap', 'sickle', 4, 5],
+    ['weed', undefined, 5, 6],
   ],
   [GARDEN]: [
     ['water', 'can', 3, 4],
     ['weed', undefined, 6, 7],
     ['work', 'hoe', 4, 5],
   ],
-  [ORCHARD]: [['pick', 'basket', 6, 7]],
+  [ORCHARD]: [
+    ['water', 'can', 3, 4],
+    ['weed', undefined, 6, 7],
+  ],
 };
+const DIG: Way = ['work', 'hoe', 5, 6],
+  SOW: Way = ['sow', undefined, 3, 4],
+  REAP: Way = ['reap', 'sickle', 4, 5],
+  PICK: Way = ['pick', 'basket', 6, 7];
+/** The rows of a piece of land from the first to the last, as places a few steps apart. For as long as it is as it is. */
+const kept = new WeakMap<Land, Pt[][]>();
+function rowsOf(land: Land): Pt[][] {
+  let rows = kept.get(land);
+  if (rows) return rows;
+  const y = st.yards.find((o) => o.s === land.s),
+    p = y && outline(y);
+  rows = (p ? furrows(p) : []).map(([a, b]) => {
+    const n = Math.max(1, Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]) / 1.3));
+    return Array.from({ length: n + 1 }, (_, i): Pt => [mix(a[0], b[0], i / n), mix(a[1], b[1], i / n)]);
+  });
+  kept.set(land, rows);
+  return rows;
+}
+/** Some places next to each other in one row, `far` across the land */
+function stretch(land: Land, far: number, most: number): Pt[] {
+  const rows = rowsOf(land),
+    row = rows[Math.min(rows.length - 1, Math.floor(far * rows.length))];
+  if (!row) return [];
+  const n = Math.min(row.length, most),
+    i = Math.floor(r() * (row.length - n + 1)),
+    part = row.slice(i, i + n);
+  return r() < 0.5 ? part.reverse() : part;
+}
+/** What the time of the year asks for just now, and where. Null when it is only to look after what grows. */
+function season(land: Land): { way: Way; at: Pt[] } | null | 'rest' {
+  const g = growthOf(land.s ?? 0, run.year),
+    grain = land.k === FIELD && cropOf(land.s ?? 0) === 'wheat',
+    some: { way: Way; at: Pt[] }[] = [];
+  if (land.k === ORCHARD) {
+    if (g.fruit < 0.9) return null;
+    const left = land.places.slice(Math.floor(g.picked * land.places.length));
+    return left.length ? { way: PICK, at: left.slice(0, 6) } : 'rest';
+  }
+  if (g.reaped >= 1) return 'rest';
+  if (g.tilled < 1) some.push({ way: DIG, at: stretch(land, g.tilled, 7) });
+  if (g.sown > 0 && g.sown < 1) some.push({ way: SOW, at: stretch(land, g.sown, 9) });
+  if (g.reaped > 0) some.push({ way: grain ? REAP : PICK, at: stretch(land, g.reaped, 7) });
+  const good = some.filter((o) => o.at.length);
+  return good.length ? any(good) : null;
+}
+/** Sheaves are bound where it has been cut, and set up to dry a few steps away */
+function sheaves(land: Land): Chore | null {
+  const g = growthOf(land.s ?? 0, run.year);
+  if (land.k !== FIELD || cropOf(land.s ?? 0) !== 'wheat' || !g.reaped || g.carried >= 1) return null;
+  const row = stretch(land, g.carried + (g.reaped - g.carried) * (0.3 + r() * 0.65), 8);
+  if (row.length < 4) return null;
+  const tasks: Task[] = [];
+  for (let i = 0; i + 2 < row.length; i += 2)
+    tasks.push(
+      { route: [row[i]!], pace: 0.8, act: 'weed', time: 4 + r() * 4 },
+      { route: [row[i + 2]!], pace: 0.7, kit: 'sheaf', act: 'stand', time: 1 },
+      { act: 'weed', time: 2 + r() * 2 },
+    );
+  return { to: spot(...row[0]!, 26), tasks };
+}
 /** Some turns of the same work, each a few steps from the last. In the winter the land rests. */
-export function farming({ k, places }: Land): Chore | null {
+export function farming(land: Land): Chore | null {
+  const { k, places } = land;
   if (run.winter || !places.length) return null;
-  const [act, kit, least, more] = any(WORK[k] ?? WORK[FIELD]!),
-    left = places.slice(),
-    row: Pt[] = [];
+  const now = season(land);
+  if (now === 'rest') return sheaves(land);
+  const bind = now?.way === REAP && r() < 0.4 ? sheaves(land) : null;
+  if (bind) return bind;
+  const [act, kit, least, more] = now?.way ?? any(WORK[k] ?? WORK[FIELD]!),
+    left = now ? [] : places.slice(),
+    row: Pt[] = now ? now.at : [];
   let at = any(left);
   while (left.length && row.length < 8) {
     // on to the nearest that is not done yet
@@ -65,7 +137,7 @@ export function farming({ k, places }: Land): Chore | null {
     // a little rest on the handle
     return kit === 'hoe' && i === 2 ? [work, { act: 'lean', kit, time: 3 + r() * 4 }] : [work];
   });
-  return { to: spot(...row[0]!), tasks, kit };
+  return { to: spot(...row[0]!, now ? 26 : undefined), tasks, kit };
 }
 /** What there is to do about the house */
 export function housework(home: Spot, things: readonly Thing[]): Chore | null {
@@ -85,6 +157,20 @@ export function housework(home: Spot, things: readonly Thing[]): Chore | null {
         to: spot(...at),
         kit: 'axe',
         tasks: [{ route: [at], act: 'chop', kit: 'axe', time: 10 + r() * 12, face: [block.x, block.z] }],
+      };
+  }
+  // spring cleaning: a rug is hung out in front of the house and beaten
+  if (run.spring && !run.rain && want < 0.85) {
+    const at = beside(want < 0.6 ? 1.1 : -1.1, 1.3),
+      rug = beside(want < 0.6 ? 1.1 : -1.1, 1.3 + RUG);
+    if (clear([home.x, home.z], at) && clear(at, rug) && !rugNear(...rug))
+      return {
+        to: home,
+        kit: 'beater',
+        tasks: [
+          { route: [at], pace: 0.8, act: 'beat', kit: 'beater', time: 16 + r() * 16, face: rug },
+          { act: 'lean', time: 2 + r() * 3, face: rug },
+        ],
       };
   }
   const water = !run.winter && want > 0.8,

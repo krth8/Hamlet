@@ -50,6 +50,7 @@ import {
   turnSeason,
   turning,
 } from './render/stage';
+import { hasGrown } from './generators/build';
 import { pickDetail } from './lod';
 import { keep } from './offline';
 import { farCrowns, swing } from './render/parts';
@@ -160,6 +161,7 @@ export function step(now: number) {
     run.dirty = true;
     showSky();
   } else if (hour) showSky();
+  if (frame % 20 === 0 && hasGrown()) run.detail = true;
   turnRain(dt);
   chartSnow(cs.x, cs.z);
   fallout(cs.x, cs.z, cs.d);

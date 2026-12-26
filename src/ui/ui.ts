@@ -1,7 +1,7 @@
 import { DAYMODES, dayMode, turnDay, type DayMode } from '../clock';
 import {
   SKYMODES,
-  YEARMODES,
+  SEASONS,
   season,
   skyMode,
   skyNow,
@@ -31,6 +31,7 @@ import {
   SETTINGS,
   SKIES,
   SNOWS,
+  SPRING,
   SUMMER,
   AUTUMN,
   type Item,
@@ -209,9 +210,10 @@ const DIALS: Dial[] = [
   },
   {
     id: 'year',
-    modes: YEARMODES,
+    modes: ['auto', ...SEASONS],
     items: () => [
       ['The seasons go by', TURNS],
+      ['Spring', SPRING],
       ['Summer', SUMMER],
       ['Autumn', AUTUMN],
       ['Winter', SNOW],

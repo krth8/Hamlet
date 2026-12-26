@@ -38,10 +38,12 @@ import { rentersIn, roomsIn } from '../life/census';
 import { lodgersAt } from '../life/visitors';
 import { busy, hasHours, isOpen, opensAt } from '../life/routine';
 import { season } from '../weather';
+import { growthOf } from '../core/crops';
+import { run } from '../state';
 import { HERDS, PARTS } from './builders';
 import { COIN, GOODS, LEAVING, PERSON, WANTS, face } from './goods';
 import { KINDS, SIGNS, svg, type Item } from './icons';
-import { DOES, NEEDS_ARE, coins, crowd, enough, filled, listed } from './words';
+import { DOES, NEEDS_ARE, coins, crowd, enough, filled, landNow, listed } from './words';
 
 /** What a building is, how it goes, what goes in and comes out of it, and how those who live there are */
 export const named = (name: string) => `aria-label="${name}" title="${name}"`;
@@ -118,7 +120,11 @@ function doing(s: Store, use: number): Line | null {
     at = s.jobs ? `${s.staff ?? 0}${(s.staff ?? 0) < s.jobs ? ` of ${s.jobs}` : ''} at work` : '',
     say = (icon: string, text: string): Line => [icon, [text, at].filter(Boolean).join(' · ')];
   if (kindOf(use)?.grows && season() === 'winter') return say(signOf(use)[1], 'Nothing grows in the snow');
-  if (out) return say(GOODS[out][1], enough(out, GOODS[out][0], has(s, out) / room(s)));
+  if (out) {
+    const land = st.yards.find((y) => s.lands?.includes(y.s) && (y.k ?? 0) >= FIELD),
+      now = land && landNow(land.k!, growthOf(land.s, run.year));
+    return say(GOODS[out][1], [enough(out, GOODS[out][0], has(s, out) / room(s)), now].filter(Boolean).join(' · '));
+  }
   if (use === idOf(STOREHOUSE)) {
     const n = into.filter((g) => has(s, g) >= 1).length;
     return say(signOf(use)[1], n ? `${n} sort${n > 1 ? 's' : ''} of goods in store` : 'Nothing in store yet');

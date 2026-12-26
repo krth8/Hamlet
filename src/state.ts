@@ -8,9 +8,12 @@ export const run = {
   shadow: 9,
   /** 0: day, 1: evening, 2: night. Set in clock.ts. */
   light: 0,
-  /** all three are set in weather.ts: the season, and what comes down just now, which is snow in the winter */
+  /** all of these are set in weather.ts: the season, and what comes down just now, which is snow in the winter */
   winter: false,
   autumn: false,
+  spring: false,
+  /** how far the year has come: 0 as spring begins, 1 summer, 2 autumn, 3 winter, and up to 4 */
+  year: 1.5,
   falls: false,
   /** how hard, from 0 to 1 */
   pour: 1,

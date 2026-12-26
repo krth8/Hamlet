@@ -25,6 +25,8 @@ import { forgetTeams, keepTeams, stepTeams } from './plough';
 import { pets } from './pets';
 import { chapels, forgetChurch, keepChurch, stepChurch } from './church';
 import { forgetWash, keepWash, stepWash } from './washing';
+import { forgetRugs, keepRugs, stepRugs } from './rugs';
+import { passed } from '../core/crops';
 import { forgetSills, stepSills } from './sill';
 import { forgetDoors, stepDoors } from './doors';
 import { forgetWatch, stepWatch } from './watch';
@@ -41,7 +43,9 @@ export let beings: Being[] = [];
 let wait = Infinity,
   known = '',
   /** whose number `moved` was then */
-  seen = -1;
+  seen = -1,
+  /** and how much of what comes and goes with the year had done so */
+  come = -1;
 /** The village may have changed. While something is being drawn it does so all the time, so wait until it is quiet. */
 export const unsettle = () => void (wait = 0.3);
 /** All that matters to those who live there */
@@ -50,7 +54,8 @@ const sign = () => JSON.stringify({ ...st, trees: st.trees.length, cut: st.cut.l
 export function settle() {
   wait = Infinity;
   const sig = sign();
-  if (sig === known && moved === seen) return;
+  if (sig === known && moved === seen && come === passed(run.year)) return;
+  come = passed(run.year);
   // when it is only that somebody moved in or out, all the ways are as they were
   const same = sig === known;
   known = sig;
@@ -69,6 +74,7 @@ export function settle() {
       ...visitors(),
       ...keepPassers(),
       ...keepToys(),
+      ...keepRugs(),
       ...keepSites(),
       ...keepCarts(),
       ...keepCoaches(),
@@ -107,6 +113,7 @@ export function forgetBeings() {
   forgetVisitors();
   forgetPassers();
   forgetToys();
+  forgetRugs();
   forgetSites();
   forgetCarts();
   forgetMovers();
@@ -129,12 +136,14 @@ export function stepLife(dt: number) {
   const was = moved;
   stepGoods(dt);
   if (was !== moved) unsettle();
+  if (wait === Infinity && come !== passed(run.year)) unsettle();
   if ((wait -= dt) <= 0) settle();
   arrive(dt, beings);
   stepPassers(beings, dt);
   beings = live(beings, dt);
   stepFun(beings, dt, run.time);
   stepToys(beings, dt);
+  stepRugs(beings, dt);
   stepSites(beings, dt);
   stepMovers();
   stepCarts(beings, dt);

@@ -54,7 +54,7 @@ beforeEach(() => {
   forgetGoods();
   clearVillage();
   startLand(false);
-  Object.assign(run, { light: 0, rain: false, winter: false });
+  Object.assign(run, { light: 0, rain: false, winter: false, spring: false, year: 1.5 });
   settle();
   // what is built next was always there, with everybody at home
   forgetBeings();
@@ -222,9 +222,17 @@ describe('the shepherd', () => {
 });
 
 describe('the plough', () => {
+  it('is only out in the spring', () => {
+    farm(HORSES);
+    st.yards.push({ p: ring.map(([x, z]): Pt => [x * 0.8 + 16, z * 0.8]), s: 7, k: FIELD });
+    build();
+    pass(300);
+    expect(beings.some((b) => b.look === 'plough')).toBe(false);
+  });
   it('is drawn over the field by a horse, and the horse is home again afterwards', () => {
     farm(HORSES);
     st.yards.push({ p: ring.map(([x, z]): Pt => [x * 0.8 + 16, z * 0.8]), s: 7, k: FIELD });
+    Object.assign(run, { spring: true, year: 0.2 });
     build();
     let at = 0,
       steers = 0;
@@ -244,6 +252,27 @@ describe('the plough', () => {
     pass(150);
     expect(beings.some((b) => b.look === 'plough')).toBe(false);
     expect(kind('cob').every(inside)).toBe(true);
+  });
+});
+
+describe('the young', () => {
+  it('are born in the spring and grow until winter', () => {
+    Object.assign(run, { spring: true, year: 0.01 });
+    farm(COWS);
+    st.yards[0]!.p = ring.map(([x, z]): Pt => [x * 1.4, z * 1.4 - 4]);
+    build();
+    const all = () => kind('cow').filter((b) => b.size < 0.75);
+    expect(kind('cow').length).toBeGreaterThan(1);
+    expect(all()).toHaveLength(0);
+    run.year = 0.35;
+    pass(3);
+    const lambs = all().length,
+      small = Math.max(...all().map((b) => b.size));
+    expect(lambs).toBeGreaterThan(0);
+    Object.assign(run, { spring: false, year: 2.6 });
+    pass(1);
+    expect(all()).toHaveLength(lambs);
+    expect(Math.min(...all().map((b) => b.size))).toBeGreaterThan(small);
   });
 });
 

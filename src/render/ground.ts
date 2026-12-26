@@ -497,7 +497,15 @@ export function keepGround() {
   dirty.clear();
   ready = true;
   const r = (x: number) => Math.round(x * 50),
-    now = [r(U.fall.value), r(U.snow.value), r(U.wet.value), U.wet.value ? r(U.night.value) : 0, charted, baked].join();
+    now = [
+      r(U.fall.value),
+      r(U.spring.value),
+      r(U.snow.value),
+      r(U.wet.value),
+      U.wet.value ? r(U.night.value) : 0,
+      charted,
+      baked,
+    ].join();
   if (now !== weather) {
     if (weather) plan.refresh();
     weather = now;

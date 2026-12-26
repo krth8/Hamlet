@@ -54,6 +54,7 @@ export const ACTS = [
   'plunge',
   'clatter',
   'scrub',
+  'beat',
 ] as const;
 export type Act = (typeof ACTS)[number];
 /** What someone has in the right hand. The order is known to render/figures, which has the shape of each. */
@@ -84,6 +85,8 @@ export const KITS = [
   'sack',
   'game',
   'bag',
+  'sheaf',
+  'beater',
 ] as const;
 export type Kit = (typeof KITS)[number];
 /** Long ones are carried over the shoulder, and the others hang from the hand */
@@ -96,6 +99,7 @@ export const SHOULDERED: ReadonlySet<Kit> = new Set<Kit>([
   'pick',
   'timber',
   'sack',
+  'sheaf',
 ]);
 /** Work that says by itself what it is done with */
 const NEEDS: Partial<Record<Act, Kit>> = { craft: 'hammer', fish: 'rod' };
@@ -183,7 +187,10 @@ export type Look =
   | 'pin'
   | 'balloon'
   | 'ship'
-  | 'hull';
+  | 'hull'
+  // spring cleaning, see life/rugs
+  | 'rack'
+  | 'rug';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
 export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
 export type Say = (typeof SAYS)[number];

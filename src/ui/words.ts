@@ -3,7 +3,9 @@ import * as U from '../core/uses';
 import * as F from '../core/fun';
 import * as T from '../core/trades';
 import { DAIRY, FARM, FOLD, GROVE, HENS, PATCH, idOf, type Good } from '../core/catalog';
+import { type Growth } from '../core/crops';
 import type { Need } from '../core/needs';
+import { ORCHARD } from '../core/yards';
 
 /** The few words there are in the panels: short, plain, and the same everywhere */
 
@@ -184,3 +186,11 @@ export const crowd = (grown: number, kids: number) =>
         ...(kids ? [kids > 1 ? `${kids} children` : 'a child'] : []),
       ]);
 export const coins = (n: number) => `${n} coin${Math.abs(n) === 1 ? '' : 's'}`;
+/** What the time of the year brings on a field, in an orchard or in a kitchen garden */
+export function landNow(k: number, g: Growth) {
+  if (k === ORCHARD)
+    return g.bloom ? 'In bloom' : g.picked ? (g.picked < 1 ? 'Being picked' : 'At rest') : g.fruit ? 'In fruit' : '';
+  if (g.reaped) return g.reaped < 1 ? 'Harvest' : 'At rest';
+  if (g.sown < 1) return g.sown ? 'Being sown' : g.tilled ? 'Being ploughed' : 'At rest';
+  return g.ripe > 0.7 ? 'Ripe' : 'Growing';
+}

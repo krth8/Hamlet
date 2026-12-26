@@ -201,7 +201,7 @@ const beds = Object.fromEntries(
       side: T.DoubleSide,
       // no corner shadow on thin leaves, like the grass
       thin: kind !== 'bush',
-      turns: kind === 'bush',
+      turns: kind === 'bush' && 'leaves',
       snow: kind === 'bush' ? [0.05, 0.6] : false,
       color: () => tone,
       // leaves are seen from both sides but always lit from above

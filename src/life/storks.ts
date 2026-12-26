@@ -1,4 +1,5 @@
 import { W, H, groundAt, samp } from '../core/grid';
+import { TIMES } from '../core/crops';
 import { hash } from '../core/math';
 import { outside } from '../core/terrain';
 import type { Pt } from '../core/types';
@@ -8,7 +9,7 @@ import { clear, floorAt, housesBy } from '../world/roads';
 import { run, touch } from '../state';
 import { being, type Being, type Task } from './being';
 
-/** Storks on a few of the roofs. They come back to the same nest every spring, and are gone when there is snow. */
+/** Storks on a few of the roofs. They come back to the same nest every spring, and are gone before there is snow. */
 interface Nest {
   x: number;
   y: number;
@@ -92,10 +93,11 @@ export function keepStorks(old: Map<string, Being>): Being[] {
     nest.pose = () => ({ x: n.x, y: n.y - (nest.up ?? 0), z: n.z, a: nest.a });
     nest.up = n.y - groundAt(n.x, n.z);
     list.push(nest);
-    if (run.winter) continue;
+    if (run.winter || run.year < TIMES.storks || run.year >= TIMES.gone) continue;
     for (let i = 0; i < 4; i++) {
-      const young = i > 1,
-        name = id + '_' + i,
+      const young = i > 1;
+      if (young && (run.year < TIMES.chicks || run.year >= TIMES.fledged)) continue;
+      const name = id + '_' + i,
         off: Pt = young ? [Math.sin(i * 2.6) * 0.15, Math.cos(i * 2.6) * 0.15] : [0, 0],
         was = old.get(name),
         b =

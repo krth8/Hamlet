@@ -190,6 +190,12 @@ svg {
 #day[data-now='night'] {
   background: #5f7d9c;
 }
+#year {
+  --n: 5;
+}
+#year[data-now='spring'] {
+  background: #dfe6b8;
+}
 #year[data-now='summer'] {
   background: #cddcae;
 }

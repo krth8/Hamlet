@@ -159,7 +159,7 @@ export interface Look {
   snow?: [begins: number, full: number] | false;
   vertexColors?: boolean;
   /** what is green on it turns yellow and brown in autumn */
-  turns?: boolean;
+  turns?: boolean | 'leaves';
 }
 /** 1 in the rooms of the house that is cut open */
 const within = (p: Bit): Bit => {
@@ -182,27 +182,21 @@ export function dress<M extends T.NodeMaterial>(m: M, o: Look): M {
     tilt.assign(vec3(0));
     const c = vec3(o.color ? o.color() : 1).toVar();
     if (o.tinted) c.mulAssign(tint());
-    if (o.turns) turn(c, positionWorld);
+    if (o.turns) turn(c, positionWorld, o.turns !== 'leaves');
     // in corners, under eaves and beside walls, as baked after the last thing was built
     // blades and tufts take it as the ground under them does
     if (m instanceof Lambert) c.mulAssign(aoAt(positionWorld, o.thin ? vec3(0, 1, 0) : normalWorldGeometry));
     // the material has no light of its own to give in the case of window panes, and no snow either
     if (o.snow !== false && m instanceof Lambert)
       If(U.snow.greaterThan(0), () => {
-        const lies = ss(
-          some,
-          full,
-          // never quite even
-          normalWorldGeometry.y.add(
-            vn(positionWorld.xz.mul(2.3).add(positionWorld.y.mul(2.9)))
-              .sub(0.5)
-              .mul(0.42),
-          ),
-        )
-          .mul(U.snow)
-          .mul(bare(positionWorld))
-          .mul(within(positionWorld).oneMinus())
-          .toVar();
+        // never quite even
+        const luck = vn(positionWorld.xz.mul(2.3).add(positionWorld.y.mul(2.9))).toVar(),
+          lies = ss(some, full, normalWorldGeometry.y.add(luck.sub(0.5).mul(0.42)))
+            // and the last of it lies in patches
+            .mul(ss(0, 0.3, U.snow.mul(1.3).sub(luck)))
+            .mul(bare(positionWorld))
+            .mul(within(positionWorld).oneMinus())
+            .toVar();
         c.assign(mix(c, SNOW, lies));
         gloss.assign(mix(gloss, 0.05, lies));
         own.mulAssign(lies.oneMinus());

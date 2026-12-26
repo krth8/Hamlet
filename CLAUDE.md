@@ -52,6 +52,9 @@ What is next is in `TODO.md`: keep it up to date.
 - Who is to live in a new house is on the way for a while: `dueIn` in `goods.ts` counts down, `src/life/movers.ts` shows it.
   Ask `empty` rather than `left` for whether anybody lives there now. Only a village that is opened has them at home at
   once, so a test calls `forgetBeings()` before it builds.
+- `run.year` is how far the year has come: 0 as spring begins, 1 summer, 2 autumn, 3 winter, up to 4 (`src/weather.ts`).
+  What has come of the work on the land follows from it and the seed alone (`src/core/crops.ts`), for those who draw it
+  and those who work there alike. A test that wants a season sets `run.year`, and `run.spring` or `run.winter` with it.
 - An inn has rooms to live in (`rentersIn`, beds like any other) and rooms for travellers (`roomsIn`), who only visit.
 - In a `cosy` village nothing goes wrong and nothing warns. Whatever has consequences asks for `realm.mode === 'life'`.
 - Villages are plain data in `st` (`src/core/village.ts`). A seed `s` is what identifies a thing.

@@ -66,6 +66,8 @@ export const U = {
   night: shared(0),
   /** 1 when snow lies on everything */
   snow: shared(0),
+  /** 1 when leaves are new and wild trees are in bloom */
+  spring: shared(0),
   /** how far autumn has come */
   fall: shared(0),
   /** how hard it rains or snows, and how wet everything is, which it stays for a while */
@@ -372,10 +374,15 @@ const WHITE = new T.Color('#c3cfe0');
 const shine = () => hemi.groundColor.copy(now.g).lerp(WHITE, U.snow.value * (0.5 - 0.35 * now.w));
 const towards = (v: number, goal: number, by: number) =>
   calm || by === Infinity ? goal : v + T.MathUtils.clamp(goal - v, -by, by);
+/** Rises from 0 to 1 between two times of the year, a little at a time, since all the ground is painted anew each time */
+const passed = (a: number, b: number) => Math.round(T.MathUtils.clamp((run.year - a) / (b - a), 0, 1) * 12) / 12;
 /** Snow comes and goes over a few seconds. The leaves take longer to turn, and those that hang on in the winter are few. */
 export function turnSeason(dt: number) {
-  const white = +run.winter,
-    gold = run.autumn ? 1 : run.winter ? 0.45 : 0;
+  // the last of the snow lies in patches for a while
+  const white = run.winter ? 1 : run.spring ? 0.42 * (1 - passed(0.04, 0.3)) : 0,
+    gold = run.autumn ? 1 : run.winter ? 0.45 : 0,
+    fresh = run.winter || run.autumn ? 0 : Math.min(passed(0.04, 0.28), 1 - passed(0.75, 1.2));
+  if (U.spring.value !== fresh) U.spring.value = towards(U.spring.value, fresh, dt / 4);
   if (U.fall.value !== gold) U.fall.value = towards(U.fall.value, gold, dt / 7);
   if (U.snow.value === white) return;
   U.snow.value = towards(U.snow.value, white, dt / 4);

@@ -111,8 +111,45 @@ it('has seasons and weather that come and go, or stay as they were chosen', () =
       seen.add(season() + skyNow());
       if (order.at(-1) !== season()) order.push(season());
     }
-  expect(seen.size).toBe(6);
-  expect(order.join()).toContain('winter,summer,autumn,winter');
+  expect(seen.size).toBe(8);
+  expect(order.join()).toContain('winter,spring,summer,autumn,winter');
+});
+it('goes through the year at an even pace, and quickly but never backwards when the player turns it', () => {
+  unpackSky([0, 4, 0, 0.5]);
+  expect([season(), run.year]).toEqual(['spring', 0.5]);
+  let was = run.year;
+  for (let i = 0; i < 600; i++) {
+    stepWeather(1);
+    expect(run.year).toBeGreaterThan(was);
+    expect(run.year - was).toBeLessThan(0.001);
+    was = run.year;
+  }
+  // it is kept, about as it was
+  const kept = packSky();
+  unpackSky();
+  unpackSky(kept);
+  expect([season(), Math.abs(run.year - was) < 0.01]).toEqual(['spring', true]);
+  // and goes on from there when it had been held still
+  turnYear('autumn');
+  let gone = 0,
+    long = 0;
+  for (; long < 20 && Math.abs(run.year - 2.45) > 0.001; long += 0.05) {
+    was = run.year;
+    stepWeather(0.05);
+    gone += (run.year - was + 4) % 4;
+  }
+  expect(long).toBeLessThan(6);
+  expect(gone).toBeLessThan(2);
+  turnYear('auto');
+  stepWeather(0.05);
+  expect(run.year).toBeCloseTo(2.45, 2);
+  // winter to spring is only a step
+  turnYear('winter');
+  for (let i = 0; i < 200; i++) stepWeather(0.05);
+  turnYear('spring');
+  for (let i = 0; i < 200; i++) stepWeather(0.05);
+  expect(run.year).toBeCloseTo(0.36, 2);
+  unpackSky();
 });
 it('remembers what was chosen, and opens villages from before there was as much to choose', () => {
   turnYear('autumn');

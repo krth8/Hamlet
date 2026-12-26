@@ -594,7 +594,7 @@ function eat() {
     const l = lives.get(h.s)!;
     if (empty(h.s)) continue;
     for (const b of BASIC) {
-      const cold = b === 'heat' ? (run.winter ? 2 : run.autumn ? 1 : 0.6) : 1;
+      const cold = b === 'heat' ? (run.winter ? 2 : run.autumn ? 1 : run.spring ? 0.8 : 0.6) : 1;
       l.pantry[b] = Math.max(0, l.pantry[b] - (BASICS[b].day * size(h) * cold) / DAY);
       const sorts = b === 'food' ? BASICS.food.of.filter((g) => clock - (l.had[g] ?? -1e9) < DAY * 1.5).length : 3;
       l.met[b] = toward(l.met[b] ?? 1, l.pantry[b] > 0 ? 0.7 + 0.1 * Math.min(3, sorts) : 0, 240, 1);

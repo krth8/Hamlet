@@ -4,6 +4,7 @@ import { ACTS, KITS, SAYS, SHOULDERED, busyWith, kitOf, type Act, type Look } fr
 import { floorAt } from '../world/roads';
 import { beings } from '../life/life';
 import { RELEASE, THROW } from '../life/toys';
+import { BLOWS } from '../life/rugs';
 import { DRAW, LOOSE } from '../life/leisure';
 import { indoors } from '../life/indoors';
 import { touch } from '../state';
@@ -145,6 +146,8 @@ const THINGS = new Set<Shape>([
     'ship',
     'hull',
     'kegs',
+    'rack',
+    'rug',
   ]),
   /** the only things with a shadow */
   SHADED = new Set<Look>(['snowman', 'cart', 'coach', 'plough', 'fir', 'oak', 'balloon', 'hull']),
@@ -162,6 +165,8 @@ const THINGS = new Set<Shape>([
     'soot',
     'sheet',
     'hoop',
+    'rack',
+    'rug',
   ]),
   ANIMALS = new Set<Shape>([
     'dog',
@@ -362,7 +367,7 @@ const moving = (look: Shape) => () => {
       be.assign(busy.mul(-1.15));
       beyond.assign(busy.mul(1.75));
     });
-    If(is('duel', 'chop', 'reap', 'scoop', 'fell', 'saw', 'haul'), () => be.subAssign(e.mul(0.22).mul(busy)));
+    If(is('duel', 'chop', 'reap', 'scoop', 'fell', 'saw', 'haul', 'beat'), () => be.subAssign(e.mul(0.22).mul(busy)));
     // the hind legs of animals bend the other way
     if (!afoot) beyond.mulAssign(select(limbs.y.lessThan(-0.01), -0.8, 1));
     joint.y.mulAssign(0.5);
@@ -603,6 +608,8 @@ const moving = (look: Shape) => () => {
       doing('roll', 1.15);
       doing('fly', select(right, sin(t.mul(1.9)).mul(0.12).add(1.75), sin(t.mul(1.9).add(1)).mul(0.12).add(1.45)));
       doing('duel', select(right, strike.mul(0.85).add(1.35), 0.8));
+      // round and flat, from the side
+      doing('beat', select(right, 1.25, 0.25));
       const across = (n: Act, a: Bit) => If(is(n), () => aside.assign(busy.mul(a)));
       across('sow', select(right, sin(t.mul(2.2)).mul(0.75), 0));
       across(
@@ -624,6 +631,7 @@ const moving = (look: Shape) => () => {
           .add(0.4)
           .mul(select(right, 1, -1)),
       );
+      across('beat', select(right, sin(t.mul(BLOWS)).mul(0.62).add(0.15), 0));
       across('pray', select(right, 0.42, -0.42));
       across('read', select(right, 0.3, -0.3));
       // wide out to the right, and into the trunk
@@ -650,6 +658,7 @@ const moving = (look: Shape) => () => {
             'scoop',
             'read',
             'plunge',
+            'beat',
           ),
           busy.oneMinus(),
           1,
@@ -708,6 +717,7 @@ const moving = (look: Shape) => () => {
     leans('scrub', sin(t.mul(6)).mul(0.12).add(0.62));
     leans('plunge', sin(t.mul(3.4)).mul(0.1).add(0.12));
     leans('sow', 0.08);
+    leans('beat', sin(t.mul(BLOWS)).mul(0.05).add(0.1));
     leans('water', 0.2);
     leans('draw', sin(t.mul(3.6)).mul(0.08).add(0.25));
     leans('sweep', 0.16);

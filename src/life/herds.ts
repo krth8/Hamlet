@@ -1,5 +1,6 @@
+import { TIMES } from '../core/crops';
 import { H, W, pathAt, samp } from '../core/grid';
-import { pick, rng } from '../core/math';
+import { clamp, mix, pick, rng } from '../core/math';
 import { outside } from '../core/terrain';
 import type { Pt } from '../core/types';
 import { st } from '../core/village';
@@ -430,6 +431,7 @@ function minds(b: Being): Task {
 }
 export function stepHerds(dt: number) {
   clock += dt;
+  for (const f of flocks.values()) for (const b of f.all) if (kids.has(b)) b.size = sizeOf(kids.get(b)!);
   for (const d of driving()) {
     const last = d.trail[d.trail.length - 1];
     if (last) {
@@ -581,6 +583,11 @@ function kin(k: number, i: number, n: number, seed: number, q: () => number): Ki
     }
   }
 }
+/** Born in the spring, and almost as large as the others by winter */
+const young = (size: number) => size < 0.7,
+  /** how large they are when it is summer */
+  kids = new WeakMap<Being, number>(),
+  sizeOf = (size: number) => size * mix(0.68, 1.1, clamp((run.year - TIMES.young[0]) / 2.4, 0, 1));
 /** Where one stands to be milked, by the trough, and beside it whoever does that */
 function stall(f: Flock): [stand: Pt, by: Pt] | null {
   const [x, z] = f.herd.home,
@@ -635,15 +642,20 @@ export function herds(list: Herd[], things: Thing[], old: Map<string, Being>, fo
       if (lost) Object.assign(b, { x, z, route: [], here: 0 });
       return b;
     };
-    f.all = Array.from({ length: herd.n }, (_, i) => {
+    f.all = Array.from({ length: herd.n }, (_, i): Being | null => {
       const [look, size, tints] = kin(herd.k, i, herd.n, s, q),
         a = q() * 6.283;
+      if (young(size) && run.year < TIMES.young[i % 3]!) return null;
       const b = one(`s${s}_${look}${i}`, i, (x, z) =>
         being({ id: `s${s}_${look}${i}`, look, s: s + i, x, z, a, size, tints, next }),
       );
       b.within ??= penned(b);
+      if (young(size)) {
+        kids.set(b, size);
+        b.size = sizeOf(size);
+      }
       return b;
-    });
+    }).filter((b) => b !== null);
     if (herd.k === SHEEP && herd.n > 2 && folk.length) {
       const id = `s${s}_dog`,
         b = one(id, herd.n, (x, z) =>

@@ -465,7 +465,7 @@ const vacant = (v: Venue, child: boolean, cast = false) =>
     s.until > clock ||
     (s.what === 'perform') !== cast ||
     (s.who && (s.who === 'child') !== child) ||
-    (s.what === 'swim' && (run.winter || !v.pool.length)) ||
+    (s.what === 'swim' && (run.winter || run.spring || !v.pool.length)) ||
     (s.what === 'angle' && run.winter)
       ? []
       : [k],

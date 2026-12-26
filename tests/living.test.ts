@@ -51,7 +51,7 @@ beforeEach(() => {
   forgetBeings();
   startLand(false);
   run.light = 0;
-  run.winter = false;
+  Object.assign(run, { winter: false, spring: false, year: 1.5 });
   build();
   // what is built next was always there, with everybody at home
   forgetBeings();
@@ -176,12 +176,16 @@ describe('work', () => {
   it('is done where it belongs, and with what it takes', () => {
     village();
     st.yards.push(
-      { p: square(-10, 8, 4), s: 9, k: FIELD },
-      { p: square(1, 8, 4), s: 10, k: GARDEN },
+      { p: square(-10, 8, 4), s: 10, k: FIELD },
+      { p: square(1, 8, 4), s: 9, k: GARDEN },
       { p: square(12, 8, 4), s: 11, k: ORCHARD },
     );
     build();
-    const seen = watch(1100),
+    // some days of spring, summer and autumn
+    const seen = [0.36, 1.5, 2.4].flatMap((year) => {
+        Object.assign(run, { year, spring: year < 1 });
+        return watch(700);
+      }),
       on = (k: number) => {
         const p = world.place.areas.find((a) => a.yard.k === k)!.p;
         return new Set(seen.filter((o) => within(p, ...o.at)).map((o) => o.act));
@@ -201,6 +205,48 @@ describe('work', () => {
     for (const o of seen.filter((o) => o.act === 'chop'))
       expect(Math.min(...blocks.map((t) => Math.hypot(t.x - o.at[0], t.z - o.at[1])))).toBeLessThan(1);
     expect(seen.some((o) => o.act === 'sweep' && o.kit === 'broom')).toBe(true);
+  });
+  it('follows the year on the land, and goes on from where it has come', () => {
+    village();
+    // the seeds of these are wheat
+    st.yards.push({ p: square(-8, 9, 5), s: 10, k: FIELD }, { p: square(8, 9, 5), s: 12, k: FIELD });
+    const during = (year: number) => {
+      Object.assign(run, { year, spring: year < 1 });
+      build();
+      // what they were at already is finished first
+      pass(150);
+      const seen = watch(500).filter((o) => world.place.areas.some((a) => within(a.p, ...o.at)));
+      return new Set(seen.map((o) => o.act));
+    };
+    const spring = during(0.36);
+    expect(spring.has('sow')).toBe(true);
+    expect(spring.has('reap')).toBe(false);
+    const summer = during(1.4);
+    expect(summer.has('sow') || summer.has('reap')).toBe(false);
+    const autumn = during(2.45);
+    expect(autumn.has('reap')).toBe(true);
+    expect(autumn.has('sow')).toBe(false);
+    // and nothing is left to do in late autumn
+    expect(during(2.98).has('reap')).toBe(false);
+  });
+  it('is to beat the rugs in spring, each on a rack of its own', () => {
+    village();
+    Object.assign(run, { year: 0.36, spring: true });
+    build();
+    let most = 0,
+      alone = 0;
+    pass(900, () => {
+      const rugs = beings.filter((b) => b.look === 'rug' && !b.leaving),
+        folk = beings.filter((b) => b.act === 'beat' && !b.route.length && b.settled > 0.5);
+      most = Math.max(most, rugs.length);
+      for (const b of folk) if (!rugs.some((q) => Math.hypot(q.x - b.x, q.z - b.z) < 1)) alone++;
+      for (const q of rugs) expect(st.houses.every((h) => outside(h, q.x, q.z) > 0.2)).toBe(true);
+    });
+    expect(most).toBeGreaterThan(0);
+    expect(alone).toBeLessThan(5);
+    Object.assign(run, { year: 1.5, spring: false });
+    pass(120);
+    expect(beings.some((b) => b.look === 'rug' || b.look === 'rack')).toBe(false);
   });
   it('rests on the land in winter, when there is snow to clear', () => {
     village();

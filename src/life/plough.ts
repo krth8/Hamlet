@@ -1,6 +1,7 @@
 import { samp, H } from '../core/grid';
 import type { Pt } from '../core/types';
 import { st } from '../core/village';
+import { growthOf } from '../core/crops';
 import { FIELD, outline } from '../core/yards';
 import { furrows } from '../generators/yard';
 import { clamp } from '../core/math';
@@ -46,7 +47,8 @@ function furrow(yard: number): Pt[] | null {
   const all = furrows(p).filter(([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]) > 3.5);
   if (all.length < 2) return null;
   const gap = Math.min(3, all.length - 1),
-    first = Math.floor(r() * (all.length - gap)),
+    // on from where they have come
+    first = Math.floor(Math.min(0.999, growthOf(yard, run.year).tilled) * (all.length - gap)),
     rows = all.filter((_, i) => i >= first && !((i - first) % gap)).slice(0, 4),
     out: Pt[] = [];
   rows.forEach(([a, b], i) => {
@@ -70,15 +72,15 @@ function furrow(yard: number): Pt[] | null {
   });
   return out.every((q, i) => !i || clear(out[i - 1]!, q)) ? out : null;
 }
-/** Somebody takes a horse from its pasture to a field nearby. Null: not now. */
+/** In the spring somebody takes a horse from its pasture to a field nearby. Null: not now. */
 export function harness(yard: number, who: Being, from: Spot): Team | null {
-  if (run.winter || run.rain || run.light !== 0 || teams.length >= MOST || teams.some((t) => t.yard === yard))
+  if (!run.spring || run.rain || run.light !== 0 || teams.length >= MOST || teams.some((t) => t.yard === yard))
     return null;
   const horse = horseOf(yard);
   if (!horse) return null;
   const here = spot(horse.x, horse.z, 30),
     fields = st.yards
-      .filter((y) => y.k === FIELD && !teams.some((t) => t.field === y.s))
+      .filter((y) => y.k === FIELD && !teams.some((t) => t.field === y.s) && growthOf(y.s, run.year).tilled < 1)
       .map((y) => ({ y, far: Math.hypot(y.p[0]![0] - horse.x, y.p[0]![1] - horse.z) }))
       .filter((o) => o.far < 45)
       .sort((a, b) => a.far - b.far),

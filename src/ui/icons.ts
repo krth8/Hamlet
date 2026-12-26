@@ -13,6 +13,7 @@ const RED = '#b5432f',
   GOLD = '#dda63f',
   BLUE = '#6fa3b5',
   GREEN = '#7d9a45',
+  PINK = '#e9a9b4',
   STONE = '#b9ad97',
   PALE = '#f7edd3',
   WOOD = '#8a5a35';
@@ -323,6 +324,16 @@ export const SNOW = p(
     p('M10 19a5 5 0 0 1-.6-9.9 6.5 6.5 0 0 1 12.5 1A4.5 4.5 0 0 1 22.5 19Z') +
     p('M9.5 23.5v.01M16 23.5v.01M22.5 23.5v.01M12.700 27.500v.01M19.300 27.500v.01', 'none', 'stroke-width="3.200"'),
   /** a tree in full leaf, and a leaf that has fallen */
+  /** two new leaves and a flower */
+  SPRING =
+    p('M16 28V15') +
+    p('M16 25c-6 1-9-2-9.500-7 5-.5 9 2 9.500 7ZM16 22c5 .5 8-2 8.500-6.500-4.500-.5-8 2-8.500 6.500Z', GREEN) +
+    disc(16, 4.8, 2.6, PINK) +
+    disc(12, 7.8, 2.6, PINK) +
+    disc(20, 7.8, 2.6, PINK) +
+    disc(13.6, 12, 2.6, PINK) +
+    disc(18.4, 12, 2.6, PINK) +
+    disc(16, 8.8, 2, GOLD),
   SUMMER =
     p('M16 28V17M16 22l4-3') +
     p(

@@ -1,4 +1,6 @@
 import { plot } from '../core/fun';
+import { stageOf } from '../core/crops';
+import { run } from '../state';
 import { formOf } from '../core/size';
 import { TRADES } from '../core/trades';
 import { felled, keyOf } from '../world/felled';
@@ -56,6 +58,8 @@ export const lods = new Map<number, number>();
 export const plans = new Map<number, Plan>();
 export const forgetChunks = () => cache.clear();
 
+/** So many other details of a thing are kept. A field looks a little different all through the year. */
+const KEEPS = 5;
 function chunk(key: string, lod: string, rest: string, fn: () => void) {
   const old = cache.get(key),
     at = {} as Record<PartName, number>,
@@ -77,6 +81,7 @@ function chunk(key: string, lod: string, rest: string, fn: () => void) {
     if (old && old.lod !== lod && old.sig.slice(old.lod.length) === sig.slice(lod.length)) {
       c.also = (old.also ?? new Map<string, Chunk>()).set(old.lod, old);
       old.also = old.at = undefined;
+      if (c.also.size > KEEPS) c.also.delete(c.also.keys().next().value!);
     }
     for (const k of partNames) {
       const m = batches[k],
@@ -205,6 +210,13 @@ export function detailParts(most = Infinity) {
   cache = next;
   return left;
 }
+let stages = '';
+/** Whether anything has grown so much that it looks different since the last time this was asked */
+export function hasGrown() {
+  const was = stages;
+  stages = st.yards.map((y) => (grown(y) ? stageOf(y.s, run.year).toFixed(2) : '')).join();
+  return was !== stages;
+}
 /** Village data in, building parts out. */
 export function buildParts() {
   steps = [];
@@ -310,7 +322,8 @@ export function buildParts() {
       'y' + y.s,
       [y.p, y.k, y.born, style, under(y), gate].join(),
       () => yard(y, style, away(y.s), gate, kept),
-      () => away(y.s),
+      // what grows there follows the year
+      () => [+away(y.s), grown(y) ? stageOf(y.s, run.year).toFixed(2) : ''].join(),
     );
   }
   const forts = st.walls.filter((w) => w.p.length > 1).map(fort);

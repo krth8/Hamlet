@@ -2,6 +2,7 @@ import * as T from 'three/webgpu';
 import { CRANE, SEESAW, SWINGS } from '../core/fun';
 import { hash } from '../core/math';
 import { HOOP, TIERS } from '../life/toys';
+import { BAR } from '../life/rugs';
 import { KITS, type Kit, type Look } from '../life/being';
 
 /**
@@ -1694,6 +1695,33 @@ function sheet() {
   );
   return f;
 }
+/** A bar on two pairs of legs, for a rug to hang over */
+function rack() {
+  const f = new Figure(0);
+  f.add(rod([-0.68, BAR - 0.03, 0], [0.68, BAR - 0.03, 0], 0.026), '#9a7850');
+  for (const e of [-0.6, 0.6])
+    for (const d of [-0.24, 0.24]) f.add(rod([e, BAR + 0.02, 0], [e, 0, d], 0.026, 0.03), '#86663f');
+  return f;
+}
+/** Over the bar, which is where it turns: long towards whoever beats it, and with a border and fringes */
+function rug() {
+  const CREAM = '#e9d2a2';
+  const f = new Figure(0.004),
+    cloth = (z: number, low: number) => {
+      f.add(box(0, -low, z, 0.94, low + 0.02, 0.03), 1);
+      const out = z + Math.sign(z) * 0.018;
+      for (const y of [-low + 0.05, -0.12]) f.add(box(0, y, out, 0.94, 0.05, 0.008), CREAM);
+      for (const e of [-0.42, 0.42]) f.add(box(e, -low + 0.05, out, 0.05, low - 0.12, 0.008), CREAM);
+      for (let i = 0; i < 9; i++) f.add(box(-0.42 + i * 0.105, -low - 0.06, z, 0.03, 0.07, 0.014), '#efe3c4');
+    };
+  cloth(0.045, 0.8);
+  cloth(-0.045, 0.5);
+  f.add(box(0, 0, 0, 0.94, 0.03, 0.12), 1);
+  // a lozenge in the middle
+  f.add(box(0, -0.5, 0.064, 0.2, 0.2, 0.008), CREAM);
+  f.add(box(0, -0.45, 0.07, 0.1, 0.1, 0.008), 1);
+  return f;
+}
 /** Off a barrel. It rolls along z. */
 function hoop() {
   const f = new Figure(0),
@@ -2671,6 +2699,8 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   nest: () => nest().done(),
   sheet: () => sheet().done(),
   hoop: () => hoop().done(),
+  rack: () => rack().done(),
+  rug: () => rug().done(),
   stork: () =>
     fowl({
       leg: 0.34,
@@ -3123,6 +3153,28 @@ const KIT: Record<Kit, (add: Add) => void> = {
       add(rod([HX + x, HY - 0.22, AHEAD], [HX + x, HY - 0.34, AHEAD], 0.06, 0.03, 6), c);
       add(rod([HX + x, HY - 0.33, AHEAD], [HX + x, HY - 0.41, AHEAD + 0.03], 0.035, 0.012, 5), d);
     }
+  },
+  sheaf(add) {
+    // over the shoulder, with the ears behind
+    add(rod(out(0, -0.16), out(0, 0.14), 0.13, 0.06, 7), '#dcbc72');
+    add(rod(out(0, 0.12), out(0, 0.18), 0.075, 0.075, 7), '#a9834a');
+    add(rod(out(0, 0.17), out(0, 0.5), 0.065, 0.15, 7), '#e4c67c');
+    add(rod(out(0, 0.5), out(0, 0.66), 0.17, 0.1, 7), '#cfa551');
+  },
+  // of bent willow, like a leaf
+  beater(add) {
+    add(rod(out(0, -0.06), out(0, 0.3), 0.014), STICK);
+    for (const e of [-1, 1]) {
+      const bow: [number, number][] = [
+        [0, 0.28],
+        [0.1, 0.38],
+        [0.09, 0.52],
+        [0, 0.6],
+      ];
+      for (let i = 0; i < 3; i++)
+        add(rod(out(0, bow[i]![1], bow[i]![0] * e), out(0, bow[i + 1]![1], bow[i + 1]![0] * e), 0.012), '#b98d55');
+    }
+    add(rod(out(0, 0.3), out(0, 0.58), 0.008), '#b98d55');
   },
   bag(add) {
     add(box(HX, HY - 0.2, AHEAD, 0.1, 0.17, 0.27), '#6b4334');

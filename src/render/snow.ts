@@ -36,7 +36,7 @@ let stale = true,
 export const roofsChanged = () => void (stale = true);
 /** The map is made anew only when something was built or the camera went far, and never in dry summer weather */
 export function chartSnow(x: number, z: number) {
-  if (!run.winter && !run.rain && !U.wet.value) return;
+  if (!run.winter && !run.rain && !U.wet.value && !U.snow.value) return;
   U.rinks.forEach((u, i) => {
     const q = rinks[i];
     (u.value as T.Vector4).set(q?.x ?? 0, q?.z ?? 0, q?.r ?? 0, 0);
