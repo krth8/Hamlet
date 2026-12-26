@@ -6,7 +6,7 @@ export const ROOFS = 512,
 export const tops = new Float32Array(ROOFS * ROOFS);
 export const NONE = -50;
 /** Snow falls through these, or they move */
-const OPEN = new Set<PartName>(['glass', 'straw', 'leaf', 'bud', 'wheel', 'sail', 'spar', 'trunk', 'cone']);
+const OPEN = new Set<PartName>(['glass', 'straw', 'sward', 'leaf', 'bud', 'wheel', 'sail', 'spar', 'trunk', 'cone']);
 
 export function chartRoofs(cx: number, cz: number) {
   for (const _ of charting(cx, cz));

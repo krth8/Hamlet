@@ -389,6 +389,8 @@ const corn: Look = {
         );
         const { z, w } = stroke;
         c.assign(wither(g.rgb.mul(g.rgb)).mul(z.mul(0.72).add(w.mul(0.1)).add(1.04).max(0.35)));
+        // what still shows of it in the winter has withered, as on the ground
+        c.assign(mix(c, mix(vec3(0.2, 0.185, 0.1), vec3(0.36, 0.32, 0.18), g.a), U.snow.mul(0.8)));
       }).Else(() => gloss.assign(0));
       return c;
     },

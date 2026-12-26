@@ -307,7 +307,7 @@ export function gable(
         );
       }
   }
-  put('stone', x, y + rise + 0.1, z, X ? L : 0.2, 0.14, X ? 0.2 : L, color, 0, 0, 0, 0.85);
+  put('stone', x, y + rise + 0.1, z, X ? L : 0.2, 0.14, X ? 0.2 : L, turf ? '#5e452f' : color, 0, 0, 0, 0.85);
 }
 /** Turned to look the way `a`, and then leaned forward: the three angles of such a part */
 function downhill(a: number, lean: number): [number, number, number] {
