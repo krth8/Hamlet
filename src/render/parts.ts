@@ -140,10 +140,22 @@ const uneven = (far: Bit) => (p: Bit, I: Bit) => {
   );
   return 1;
 };
+/** Noise at `q`, which gives way to its mean where it is finer than a pixel: there it only flickers, and costs as much */
+const faint = (q: Bit, noise: () => Bit): Bit => {
+  const f = fwidth(q).toVar(),
+    foot = max(f.x, max(f.y, f.z)).toVar(),
+    out = vec2(0.5).toVar();
+  If(foot.lessThan(2), () => out.assign(mix(vec2(noise()), vec2(0.5), ss(1, 2, foot))));
+  return out;
+};
+const thread = (p: Bit): Bit => {
+  const q = vec3(p, 0).toVar();
+  return faint(q, () => vn(q.xy)).x;
+};
 /** Two takes of noise over the surface of a part, `fine` grains to the metre */
 const grain = (fine: number): Bit => {
   const q = part.mul(size).mul(fine).add(own.mul(90)).toVar();
-  return vec2(vn(q.xy.add(q.z.mul(0.7))), vn(q.zy.add(q.x.mul(0.7)).add(31)));
+  return faint(q, () => vec2(vn(q.xy.add(q.z.mul(0.7))), vn(q.zy.add(q.x.mul(0.7)).add(31))));
 };
 /** From the space of the part to that of the camera */
 const seen = (n: Bit): Bit => normalize(axes[0].mul(n.x).add(axes[1].mul(n.y)).add(axes[2].mul(n.z)));
@@ -270,8 +282,8 @@ const straws: Look = {
     const q = part.mul(size).toVar(),
       // straws lie down the roof, side by side, in tufts that bend a little
       x = q.x.add(vn(vec2(q.x.mul(3), q.z.mul(4).add(own.mul(50)))).mul(0.07)).toVar(),
-      a = vn(vec2(x.mul(85).add(own.mul(70)), q.z.mul(3.2))).toVar(),
-      b = vn(vec2(x.mul(24).add(own.mul(30)), q.z.mul(2.1).add(9))).toVar(),
+      a = thread(vec2(x.mul(85).add(own.mul(70)), q.z.mul(3.2))).toVar(),
+      b = thread(vec2(x.mul(24).add(own.mul(30)), q.z.mul(2.1).add(9))).toVar(),
       wear = vn(vec2(q.x.mul(2.2).add(own.mul(20)), q.z.mul(2.6)));
     return shadeOf
       .mul(a.mul(0.42).add(b.mul(0.34)).add(wear.mul(0.16)).add(0.56))
@@ -282,7 +294,7 @@ const straws: Look = {
     return seen(
       face.add(
         vec3(
-          vn(vec2(q.x.mul(30).add(own.mul(70)), q.z.mul(2)))
+          thread(vec2(q.x.mul(30).add(own.mul(70)), q.z.mul(2)))
             .sub(0.5)
             .mul(0.55),
           0,

@@ -28,8 +28,15 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
       `world/nature.ts`), buildings change detail at most every 150 ms, shadows are drawn once for each step of the sun
       instead of several times, houses are drawn first and the sky last, and the four samples are not written to memory.
 - [x] Mountains cast their shadows into the valley whether they are in view or not (`BEYOND` in `render/stage.ts`).
-- [ ] What is left with a full village: 4× MSAA 6–7 ms of 30, JavaScript 30 ms a frame while the camera moves, and
-      resolution. The size of the shadow map costs nothing.
+- [x] No more halts as the camera moves: figures that look alike share a shader, and details, flowers and baked AO come
+      a little at a time. On a computer slowed down four times the slowest 1 % of frames went from 84 to 32 ms.
+- [x] Simpler shaders at a distance: noise finer than a pixel is left out (`faint` in `render/parts.ts`), the grass
+      further off is painted once for all land (`afar` in `render/glsl.ts`), and baked AO is looked up only in its block.
+- [ ] Measure both of these on the tablet.
+- [ ] What is left with a full village: 4× MSAA 6–7 ms of 30, and resolution. The size of the shadow map costs nothing.
+      Other ways are under `Edges` at `#dev` (after a reload). FXAA and SMAA break up the thin ink lines. TAA is as good
+      or better when still and a little softer in motion, on people most. Measure what each costs on the tablet, choose
+      one, and take the others out.
 - [ ] Set light, shadows and fog by what the player finds with the knobs at `#dev` (`copy all` gives them all).
 - [ ] The same measurement in the screensaver.
 - [ ] Lighter post effects on touch screens: occlusion, depth of field and glow together cost about 9 frames a second.

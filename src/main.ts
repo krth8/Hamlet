@@ -24,6 +24,7 @@ import {
   PW,
   aoKnobs,
   draw,
+  edgeKnobs,
   fogKnobs,
   opening as lens,
   lightKnobs,
@@ -275,6 +276,7 @@ async function start() {
       'Sun and moon': lightKnobs,
       Fog: fogKnobs,
       'Light shafts': shaftKnobs,
+      Edges: edgeKnobs,
       AO: aoKnobs,
       Baked: bakeKnobs,
     });

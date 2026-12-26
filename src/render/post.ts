@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
-import { TILE } from '../core/grid';
+import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
+import { S, TILE } from '../core/grid';
 import { touch } from '../state';
 import { askew, fb, grassC, vn } from './glsl';
 import { type Hours, R3, TUNE, U, balance, byHour, cam, redrawShadows, scene } from './stage';
@@ -51,8 +52,14 @@ try {
 } catch {}
 const rt = (o: T.RenderTargetOptions = {}) =>
   new T.RenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false, ...o });
+/**
+ * How edges are made smooth. Four samples of everything are the best and cost the most: 6 of 30 ms on the tablet. It is
+ * chosen as the page opens, since pictures with one and four samples are read in different ways.
+ */
+export const EDGES = ['four samples', 'none', 'FXAA', 'SMAA', 'TAA'] as const;
+const edges = Math.min(4, Math.max(0, Math.round(Number(localStorage.getItem('lysningen-edges')) || 0)));
 // only what the four samples come to is used, so a tablet need not write each of them to memory
-const rS = rt({ depthBuffer: true, samples: 4, storeMultisampledColorBuffer: false }),
+const rS = rt({ depthBuffer: true, samples: edges ? 1 : 4, storeMultisampledColorBuffer: false }),
   rA = rt(),
   rA2 = rt(),
   rC = rt(),
@@ -515,7 +522,149 @@ const pUp = up
     });
   })
   .reverse();
-const pLast = pass(null, (u) => {
+const grainy = shared(edges > 1 ? 0 : 0.018),
+  /** the finished picture, before its edges are smoothed */
+  rF = rt({ type: T.UnsignedByteType }),
+  past = [rt(), rt()],
+  old = shared(new T.Matrix4()),
+  /** how much of the new picture is taken in, all of it when there is no old one */
+  fresh = shared(1);
+const LUMA = vec3(0.299, 0.587, 0.114);
+const noise = (): Bit =>
+  ign(screenCoordinate.xy.add(U.t.mul(60).mod(64).mul(5.6)))
+    .sub(0.5)
+    .mul(0.018);
+/** Blurs along edges found by how bright the points around are */
+const pFXAA = pass(null, (u) => {
+  const at = (x: number, y: number) => see(rF, u.add(vec2(x, y).mul(px))).rgb,
+    c = at(0, 0).toVar(),
+    m = dot(c, LUMA).toVar(),
+    [nw, ne, sw, se] = [at(-0.5, -0.5), at(0.5, -0.5), at(-0.5, 0.5), at(0.5, 0.5)].map((q) => dot(q, LUMA).toVar()),
+    low = min(m, min(min(nw, ne), min(sw, se))).toVar(),
+    high = max(m, max(max(nw, ne), max(sw, se))).toVar();
+  If(high.sub(low).greaterThan(max(0.04, high.mul(0.1))), () => {
+    const way = vec2(sw.add(se).sub(nw.add(ne)), nw.add(sw).sub(ne.add(se))).toVar(),
+      little = nw
+        .add(ne)
+        .add(sw)
+        .add(se)
+        .mul(0.03)
+        .max(1 / 128),
+      k = float(1).div(min(abs(way.x), abs(way.y)).add(little)),
+      d = clamp(way.mul(k), -8, 8).mul(px).toVar(),
+      by = (t: number) => see(rF, u.add(d.mul(t))).rgb,
+      a = by(-1 / 6)
+        .add(by(1 / 6))
+        .mul(0.5)
+        .toVar(),
+      b = a
+        .mul(0.5)
+        .add(by(-0.5).add(by(0.5)).mul(0.25))
+        .toVar(),
+      l = dot(b, LUMA);
+    c.assign(select(l.lessThan(low).or(l.greaterThan(high)), a, b));
+  });
+  return vec4(c.add(noise()), 1);
+});
+const smooth: Bit = smaa(texture(rF.texture)),
+  pSMAA = pass(null, () => vec4(smooth.rgb.add(noise()), 1));
+/** The old picture between its points, with a curve that keeps it sharp. Straight lines blur it more for each frame. */
+const crisp = (from: T.RenderTarget, q: Bit): Bit => {
+  const at = q.mul(whole).toVar(),
+    mid = floor(at.sub(0.5)).add(0.5).toVar(),
+    f = at.sub(mid).toVar(),
+    w0 = f.mul(f.mul(f.mul(-0.5).add(1)).sub(0.5)).toVar(),
+    w1 = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1),
+    w2 = f.mul(f.mul(f.mul(-1.5).add(2)).add(0.5)).toVar(),
+    w3 = f.mul(f).mul(f.mul(0.5).sub(0.5)).toVar(),
+    both = w1.add(w2).toVar(),
+    a = mid.sub(1).mul(px).toVar(),
+    b = mid.add(w2.div(both)).mul(px).toVar(),
+    c = mid.add(2).mul(px).toVar(),
+    // the four corners weigh next to nothing
+    parts: [x: Bit, y: Bit, k: Bit][] = [
+      [b.x, a.y, both.x.mul(w0.y)],
+      [a.x, b.y, w0.x.mul(both.y)],
+      [b.x, b.y, both.x.mul(both.y)],
+      [c.x, b.y, w3.x.mul(both.y)],
+      [b.x, c.y, both.x.mul(w3.y)],
+    ],
+    sum = vec4(0).toVar();
+  for (const [x, y, k] of parts) sum.addAssign(vec4(see(from, vec2(x, y)).rgb, 1).mul(k));
+  return max(sum.rgb.div(sum.a), 0);
+};
+/** The picture a little askew each frame, gathered over many: where each point was in the last one is known by its depth */
+const pTAA = past.map((out, i) =>
+  pass(out, (u) => {
+    const at = (x: number, y: number) => see(rF, u.add(vec2(x, y).mul(px))).rgb,
+      c = at(0, 0).toVar(),
+      sum = c.toVar(),
+      sq = c.mul(c).toVar();
+    for (const [x, y] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ] as const) {
+      const q = at(x, y).toVar();
+      sum.addAssign(q);
+      sq.addAssign(q.mul(q));
+    }
+    const mean = sum.div(9).toVar(),
+      wide = sqrt(max(sq.div(9).sub(mean.mul(mean)), 0)).toVar(),
+      w = cm.mul(vec4(vp(u), 1)),
+      p = old.mul(w).toVar(),
+      q = vec2(p.x.div(p.w).mul(0.5).add(0.5), p.y.div(p.w).mul(-0.5).add(0.5)).toVar(),
+      had = crisp(past[1 - i]!, q).toVar(),
+      was = clamp(had, mean.sub(wide), mean.add(wide)).toVar(),
+      // and what is nothing like it was has something else going past in front of it
+      other = ss(0.04, 0.3, length(had.sub(was))).mul(0.3),
+      // what moves over the picture forgets sooner
+      gone = length(q.sub(u).mul(whole)),
+      out2 = abs(q.x.sub(0.5))
+        .max(abs(q.y.sub(0.5)))
+        .greaterThan(0.5);
+    return vec4(mix(was, c, select(out2, 1, max(fresh, ss(0.5, 12, gone).mul(0.16).add(0.1).add(other)))), 1);
+  }),
+);
+const pGathered = past.map((from) =>
+  pass(null, (u) => {
+    // what was gathered over time has become a little soft
+    const at = (x: number, y: number) => see(from, u.add(vec2(x, y).mul(px))).rgb,
+      c = at(0, 0).toVar(),
+      by = at(-1, 0).add(at(1, 0)).add(at(0, -1)).add(at(0, 1)).mul(0.25);
+    return vec4(clamp(c.add(c.sub(by).mul(0.35)), 0, 1).add(noise()), 1);
+  }),
+);
+/** Halton's numbers, spread evenly over a point of the picture */
+const ASKEW = Array.from({ length: 8 }, (_, i) =>
+  [2, 3].map((b) => {
+    let f = 1,
+      r = 0;
+    for (let k = i + 1; k > 0; k = Math.floor(k / b)) r += (f /= b) * (k % b);
+    return r - 0.5;
+  }),
+);
+let taken = 0;
+/** A new one shows once the page has opened again */
+const setEdges = (to: number) => {
+  localStorage.setItem('lysningen-edges', String(to));
+};
+export const edgeKnobs = [
+  {
+    name: 'way 0-4',
+    min: 0,
+    max: 4,
+    step: 1,
+    get: () => Number(localStorage.getItem('lysningen-edges')) || 0,
+    set: setEdges,
+  },
+];
+const drawLast = (u: Bit) => {
   const g = (q: Bit) => {
       const a = see(rC, q).toVar(),
         b = see(rD, q).toVar();
@@ -556,9 +705,11 @@ const pLast = pass(null, (u) => {
   });
   const grain = ign(screenCoordinate.xy.add(t.mul(60).mod(64).mul(5.6)))
     .sub(0.5)
-    .mul(0.018);
+    .mul(grainy);
   return vec4(e.add(grain), 1);
-});
+};
+const pLast = pass(null, drawLast),
+  pFine = pass(rF, drawLast);
 const pFocus = [0, 1].map((i) =>
   pass(focus[i]!, () => {
     const s = float(0).toVar();
@@ -578,6 +729,9 @@ export function sizePost() {
   PH = v.y;
   const z = (t: T.RenderTarget, k: number) => t.setSize(Math.max(2, Math.ceil(PW / k)), Math.max(2, Math.ceil(PH / k)));
   z(rS, 1);
+  if (edges > 1) z(rF, 1);
+  if (edges === 4) past.forEach((t) => z(t, 1));
+  fresh.value = 1;
   z(rC, 1);
   z(rA, 2);
   z(rA2, 2);
@@ -609,8 +763,13 @@ export function draw(dt: number) {
   line.value = FX.line;
   cm.value.copy(cam.matrixWorld);
   ease.value = 1 - Math.exp(-dt * 5);
+  if (edges === 4) {
+    const [x, y] = ASKEW[taken++ % 8]!;
+    cam.setViewOffset(PW, PH, x!, y!, PW, PH);
+  }
   R3.setRenderTarget(rS);
   R3.render(scene, cam);
+  if (edges === 4) cam.clearViewOffset();
   turn = 1 - turn;
   pFocus[turn]!();
   near.value = focus[turn]!.texture;
@@ -637,7 +796,16 @@ export function draw(dt: number) {
   pAir();
   if (FX.dof > 0.01) pDof();
   if (FX.glow > 0.01) for (const p of [...pDown, ...pUp]) p();
-  pLast();
+  if (edges < 2) return pLast();
+  pFine();
+  if (edges === 2) pFXAA();
+  else if (edges === 3) pSMAA();
+  else {
+    pTAA[taken % 2]!();
+    pGathered[taken % 2]!();
+    fresh.value = 0;
+    (old.value as T.Matrix4).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  }
 }
 
 const painting = new T.RenderTarget(touch ? 768 : 1024, touch ? 768 : 1024, { depthBuffer: false }),
@@ -645,8 +813,18 @@ const painting = new T.RenderTarget(touch ? 768 : 1024, touch ? 768 : 1024, { de
     const p = u.sub(0.5).mul(TILE).add(U.gc).toVar();
     return vec4(sqrt(grassC(p)), fb(p.mul(1.3)));
   });
+/** All land: a quarter of a metre to the pixel on a tablet, which is about what one is on the screen where it is used */
+let wide: T.RenderTarget | undefined;
 /** Paint the grass colours around the camera once, so each frame only has to look them up. */
 export function paintGrass() {
+  if (!wide) {
+    wide = new T.RenderTarget(touch ? 2048 : 4096, touch ? 2048 : 4096, { depthBuffer: false });
+    pass(wide, (u) => {
+      const p = u.sub(0.5).mul(S).toVar();
+      return vec4(sqrt(grassC(p)), fb(p.mul(1.3)));
+    })();
+    U.Gw.value = wide.texture;
+  }
   pGrass();
   R3.setRenderTarget(null);
   U.G.value = painting.texture;

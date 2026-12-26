@@ -7,6 +7,7 @@ import { R3, scene } from './stage';
 import {
   type Bit,
   Fn,
+  If,
   clamp,
   float,
   floor,
@@ -162,21 +163,28 @@ export const aoAt = (p: Bit, n0: Bit): Bit => {
   const n = normalize(n0).toVar(),
     q = p.add(n.mul(BAKE.off)).toVar(),
     at = q.xz.sub(seen).div(CELL).toVar(),
-    h = q.y.sub(landAt(q.xz)).div(DZ).sub(0.5).toVar(),
-    k = floor(clamp(h, 0, NY - 1.001)).toVar(),
-    f = clamp(h.sub(k), 0, 1),
-    i = clamp(at, 0.5, NX - 0.5),
-    layer = (l: Bit) => {
-      const cr = vec2(l.mod(COLS), floor(l.div(COLS)));
-      return texture(shown.texture, cr.mul(NX).add(i).div(vec2(W, H))).level(0).r;
-    },
-    hid = mix(layer(k), layer(min(k.add(1), NY - 1)), f),
-    // what a plane facing this way would not see of the sky anyway, as the cells count it
-    open = max(float(1).sub(tsl.acos(clamp(n.y, -1, 1)).div(Math.PI)), 0.15),
-    ao = clamp(float(1).sub(hid).div(open), 0, 1),
-    edge = min(min(at.x, float(NX).sub(at.x)), min(at.y, float(NX).sub(at.y))).mul(CELL),
-    near = ss(0, 6, edge).mul(ss(NY * DZ, NY * DZ - 3, h.mul(DZ)));
-  return mix(1, pow(ao, BAKE.power), near.mul(BAKE.amount)).toVar();
+    edge = min(min(at.x, float(NX).sub(at.x)), min(at.y, float(NX).sub(at.y)))
+      .mul(CELL)
+      .toVar(),
+    out = float(1).toVar();
+  // nothing is baked outside the block, and half the land in the picture is
+  If(edge.greaterThan(0), () => {
+    const h = q.y.sub(landAt(q.xz)).div(DZ).sub(0.5).toVar(),
+      k = floor(clamp(h, 0, NY - 1.001)).toVar(),
+      f = clamp(h.sub(k), 0, 1),
+      i = clamp(at, 0.5, NX - 0.5),
+      layer = (l: Bit) => {
+        const cr = vec2(l.mod(COLS), floor(l.div(COLS)));
+        return texture(shown.texture, cr.mul(NX).add(i).div(vec2(W, H))).level(0).r;
+      },
+      hid = mix(layer(k), layer(min(k.add(1), NY - 1)), f),
+      // what a plane facing this way would not see of the sky anyway, as the cells count it
+      open = max(float(1).sub(tsl.acos(clamp(n.y, -1, 1)).div(Math.PI)), 0.15),
+      ao = clamp(float(1).sub(hid).div(open), 0, 1),
+      near = ss(0, 6, edge).mul(ss(NY * DZ, NY * DZ - 3, h.mul(DZ)));
+    out.assign(mix(1, pow(ao, BAKE.power), near.mul(BAKE.amount)));
+  });
+  return out;
 };
 
 /** Counts the bakes that were finished, so what is painted once can be painted anew */

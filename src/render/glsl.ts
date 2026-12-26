@@ -181,6 +181,8 @@ export const mAt = (w: Bit): Bit => {
 };
 /** Grass colour, as its root, with a noise beside it: from the painting around the camera */
 export const painted = (w: Bit): Bit => texture(U.G, w.sub(U.gc).div(TILE).add(0.5)).level(0);
+/** The same for all land there is, painted once and coarser: for what is further away */
+export const afar = (w: Bit): Bit => texture(U.Gw, w.div(S).add(0.5)).level(0);
 
 /** Rings that spread where rain falls on water: one at a time in each square, never twice in the same place */
 export const drops: Bit = func('drops', 'float', { p: 'vec2' }, (p) => {
