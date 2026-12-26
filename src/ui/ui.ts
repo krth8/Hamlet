@@ -12,6 +12,8 @@ import {
   type YearMode,
 } from '../weather';
 import { view } from '../view';
+import { isAloft, isPart } from '../core/castle';
+import { H, samp } from '../core/grid';
 import { canUndo, undo } from '../core/village';
 import { ring } from '../input/ring';
 import { GROUPS, TABS, bench, type Feedback, type Tab, type Group, type ToolName, groupOf, tool } from '../input/tools';
@@ -54,7 +56,7 @@ import { ct } from '../input/camera';
 import { pullLine, startGrips } from './grips';
 import { startKnobs } from './knobs';
 import { closed, foldAll, folding, opened, openNow } from './panels';
-import { approach, back, hold, startSheet } from './sheet';
+import { approach, back, hold, pullPart, shape, shaping, startSheet } from './sheet';
 import { short } from './words';
 import { startAlarms } from './alarms';
 import { openStats, startRealm } from './realm';
@@ -152,12 +154,14 @@ export const ui: Feedback = {
     if (h) hold({ house: h });
     else foldAll();
   },
-  peek(h) {
+  peek(h, spot) {
+    // a castle is built onto by tapping its walls
+    if (h && shaping() && isPart(h)) return shape(h, spot);
     if (!h || h === inside()) return void foldAll();
     hold({ house: h });
     endLesson();
     // step up to the window
-    approach(13 + h.n * 2.2);
+    approach(13 + h.n * 2.2 + (isAloft(h) ? (h.y - samp(H, h.x, h.z)) * 1.3 : 0));
   },
   choose(t) {
     // a second tap closes it again, like that of a house
@@ -169,7 +173,7 @@ export const ui: Feedback = {
     openPlace(t.place, ct.yaw);
     if (inside()) approach(15);
   },
-  pull: pullLine,
+  pull: (x, z, q) => pullPart(q) ?? pullLine(x, z),
   no(reason) {
     $('say').textContent = reason;
     const b = document.querySelector<HTMLElement>('#tools [aria-pressed=true]');
@@ -453,8 +457,11 @@ export function startUi() {
   folding('village', () => openStats(false));
   folding('dials', () => openDials(false));
   folding('settings', () => openPanel(false));
-  startSheet(changed);
-  startKnobs(changed);
+  startSheet(changed, ui);
+  startKnobs(changed, ui, (h) => {
+    shape(h);
+    changed();
+  });
   startGrips(changed);
   startRealm((id) => {
     takeUp(id);

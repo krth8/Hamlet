@@ -169,11 +169,11 @@ export function listen(ui: Feedback, changed: () => void) {
     // a quick tap
     if (drag?.kind === 'wait' && e.type !== 'pointercancel') press()?.tick?.(0.06);
     if (!pinch && drag?.kind === 'orbit' && drag.tap && went < 8) {
-      const { h, x, z } = drag.tap,
+      const { h, x, z, spot } = drag.tap,
         thing = thingAt(drag.tap);
       // someone who stands there is greeted, and otherwise it is about what they stand on
       if (thing && (h || !poke(x, z))) ui.choose(thing);
-      else if (h) ui.peek(h);
+      else if (h) ui.peek(h, spot);
       else if (!thing && !poke(x, z)) ui.peek(null);
     }
     if (!pinch) stop(e.type === 'pointercancel');

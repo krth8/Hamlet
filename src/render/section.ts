@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import type { Fun, House } from '../core/types';
+import { built } from '../core/castle';
 import { st } from '../core/village';
 import { plans } from '../generators/build';
 import { body } from '../generators/plan';
@@ -56,7 +57,7 @@ function trace() {
 /** Turn the cut towards the camera, and light the rooms */
 export function stepSection(yaw: number, dt: number) {
   // undone or torn down
-  if ((section.h && !st.houses.includes(section.h)) || (section.f && !st.fun.includes(section.f))) openHouse(null);
+  if ((section.h && !built().includes(section.h)) || (section.f && !st.fun.includes(section.f))) openHouse(null);
   const { h, f } = section,
     it = h ?? (f && hasRooms(f) ? f : null);
   shown = Math.min(1, Math.max(0, shown + (it ? dt : -dt) * 2.5));

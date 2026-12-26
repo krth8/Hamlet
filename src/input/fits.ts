@@ -2,6 +2,7 @@ import { curve } from '../core/curves';
 import { B, EDGE, H, W, pathAt, samp } from '../core/grid';
 import { mix } from '../core/math';
 import { joined, outside } from '../core/terrain';
+import { TALLEST, buried, family, isAloft, isPart, reachOf } from '../core/castle';
 import type { House, Pt, Stroke } from '../core/types';
 import { st } from '../core/village';
 import { grown, outline, within } from '../core/yards';
@@ -34,6 +35,9 @@ export const levelOf = (h: House) => {
  */
 export function fitHouse(h: House): Need | null {
   if (Math.abs(h.x) > EDGE || Math.abs(h.z) > EDGE) return 'land';
+  if (isPart(h) && reachOf(h) > TALLEST) return 'room';
+  // up there only the castle itself can be in the way
+  if (isAloft(h)) return buried(h, family(h)) ? 'room' : null;
   const mine = over(h),
     others = st.houses.filter((o) => o.s !== h.s && Math.hypot(o.x - h.x, o.z - h.z) < 20);
   for (const o of others)

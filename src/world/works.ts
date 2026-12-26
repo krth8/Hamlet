@@ -78,12 +78,26 @@ interface Seen {
 }
 const r = (v = 0) => Math.round(v);
 function* all(st: Village, k: Known): Generator<[string, Seen]> {
-  for (const h of st.houses)
+  for (const h of [...st.houses, ...st.aloft])
     yield [
       'h' + h.s,
       {
         // one tap for each metre it moves or half metre it grows
-        sig: [r(h.x), r(h.z), r(h.w * 2), r(h.d * 2), r((h.r ?? 0) * 3), h.n, h.k, h.c, h.u, h.f].join(),
+        sig: [
+          r(h.x),
+          r(h.z),
+          r(h.w * 2),
+          r(h.d * 2),
+          r((h.r ?? 0) * 3),
+          h.n,
+          h.k,
+          h.c,
+          h.u,
+          h.f,
+          h.e,
+          h.top,
+          h.open,
+        ].join(),
         born: h.born ?? -99,
         at: [h.x, h.z],
         of: () => houseOf(h, k),

@@ -73,6 +73,12 @@ What is next is in `TODO.md`: keep it up to date.
   is inside follows from width and depth (`src/core/plots.ts`). Only what is one single thing grows in steps (`g`).
 - All that has walls can be made of timber frame, stone or logs, houses and places alike (`src/core/made.ts`). A place
   drawn with `walls`, `drum` and `gable` from `src/generators/craft.ts` follows by itself: add it to `WALLED`.
+- A castle is a tree of parts (`src/core/castle.ts`). Each is a `House` with `u: KEEP`, and hangs on a face of another
+  (`on`): a wall at any floor, or the roof. `settle` puts them where they belong. Those on the ground are in
+  `st.houses`, those further up in `st.aloft`: ask `built()` for all, and `st.houses` for what one can walk up to.
+  `src/generators/part.ts` draws one, `chambers.ts` says what each floor is for, and `inFront` what is hidden while one
+  looks in. The towers of a ring wall are drawn as parts too, and a wall that ends by a part goes into it (`into` in
+  `src/world/fort.ts`).
 - Lists that saves or shaders index into (kinds, acts, kits) are only added to at the end.
 - `src/generators` builds the parts in cached chunks with three levels of detail (`src/lod.ts`), `src/world/roads.ts` is
   what people walk on, `src/life` is everyone who lives there, `src/film` the camera that goes by itself when left alone,

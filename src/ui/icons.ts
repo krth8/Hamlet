@@ -256,6 +256,41 @@ export const NEEDS: Record<Need | 'no', Item> = {
     disc(16, 16, 14, '#c93a2b') + p('M10 10 22 22M22 10 10 22', 'none', 'stroke="#fbf3df" stroke-width="4.5"'),
   ],
 };
+/** What the parts of a castle can be, in the order of core/castle */
+export const FORMS: Item[] = [
+  ['Square', p('M6 6h20v20H6Z', STONE)],
+  ['Eight sides', p('M11 4h10l7 7v10l-7 7H11l-7-7V11Z', STONE)],
+  ['Round', disc(16, 16, 12, STONE)],
+];
+export const CROWNS: Item[] = [
+  ['Battlements', p('M5 28V9h5v4h4V9h4v4h4V9h5v19Z', STONE)],
+  ['Pointed roof', p('M8 18h16v10H8Z', STONE) + p('M16 3 5 18h22Z', BLUE)],
+  ['Dome', p('M7 19h18v9H7Z', STONE) + p('M16 4v3M6 19C6 3 26 3 26 19Z', BLUE)],
+  ['Onion dome', p('M9 21h14v7H9Z', STONE) + p('M16 2c1 6 10 7 10 13 0 3-1 4-3 6H9c-2-2-3-3-3-6C6 9 15 8 16 2Z', BLUE)],
+  ['Gable roof', p('M6 15 16 5l10 10v13H6Z', STONE) + p('M3 17 16 4l13 13-3 2L16 9 6 19Z', BLUE)],
+];
+export const OPENINGS: Item[] = [
+  ['Windows', p('M7 5h18v22H7Z', STONE) + p('M12 25V13c0-5 8-5 8 0v12Z', GOLD) + p('M16 10v15M12 18h8')],
+  ['Arrow slits', p('M7 5h18v22H7Z', STONE) + p('M14.500 9h3v14h-3Z', '#4b3a2c')],
+  ['Arches', p('M3 6h26v21H3Z', STONE) + p('M6 27V16c0-5 8-5 8 0v11Z', GOLD) + p('M18 27V16c0-5 8-5 8 0v11Z', GOLD)],
+];
+/** The walk along the top of a wall */
+export const WALKS: Item[] = [
+  ['Open walk', p('M3 28V11h5v4h5v-4h6v4h5v-4h5v17Z', STONE)],
+  ['Walk under a roof', p('M4 28V18h24v10Z', STONE) + p('M7 18v-6M25 18v-6M16 18v-6') + p('M7 4h18l5 8H2Z', BLUE)],
+];
+export const ALONE: Item = [
+  'Only this part',
+  p('M4 28V14h7v14ZM21 28V14h7v14Z', 'none', 'stroke-dasharray="2.500 2.500"') +
+    p('M10 28V8h3v3h2V8h2v3h2V8h3v20Z', GOLD),
+];
+export const GROW: Item = [
+  'Let it grow by itself',
+  p('M5 28V16h11v12Z', STONE) +
+    p('M16 28V9h6v19Z', STONE) +
+    p('M15 9l4-6 4 6Z', BLUE) +
+    p('M27 14v8M23.500 18h7', 'none', 'stroke-width="2.800"'),
+];
 /** On the handles around a chosen house */
 export const HANDLES = {
   side: ['Move this wall', p('M16 4v24M10 10l6-6 6 6M10 22l6 6 6-6', 'none', 'stroke-width="3"')],
@@ -270,6 +305,7 @@ export const HANDLES = {
     p('M9 9h14v7c0 5-4 8-7 9-3-1-7-4-7-9Z', GOLD, 'stroke-width="2.4"') +
       p('M4 21V7M1 10l3-4 3 4M28 11v14M25 22l3 4 3-4', 'none', 'stroke-width="2.4"'),
   ],
+  grow: ['Build out from here', p('M16 28V6M7 14l9-10 9 10', 'none', 'stroke-width="4"')],
   turn: ['Turn', p('M26 9a12 12 0 1 0 2 9M27 3v7h-7', 'none', 'stroke-width="3"')],
 } satisfies Record<string, Item>;
 

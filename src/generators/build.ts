@@ -23,11 +23,12 @@ import { body, edge, offSide, world as outTo, plan, type Plan } from './plan';
 import { dark } from './fittings';
 import { F, batches, partNames, put, setBorn, setDim, type PartName } from './parts';
 import { STONE } from './style';
-import { tower } from './tower';
 import { thing } from './things';
-import { fortify, keep } from './castle';
+import { fortify } from './castle';
+import { part } from './part';
 import { fort } from '../world/fort';
-import { KEEP, CHAPEL } from '../core/uses';
+import { CHAPEL } from '../core/uses';
+import { built, inFront } from '../core/castle';
 import { interior } from './inside';
 import { furnish, hasRooms, shellsOf } from './rooms';
 import { carve, carveRooms, section } from './section';
@@ -145,7 +146,7 @@ function under(y: Yard) {
   return h;
 }
 /** Style of the building closest to a line */
-function styleBy(s: Stroke, reach: number) {
+export function styleBy(s: Stroke, reach: number) {
   let best: House | null = null;
   for (const [i, q] of curve(s.p, 0.5).entries())
     if (i % 4 === 0)
@@ -296,22 +297,37 @@ export function buildParts() {
   const crossings = meetings();
   // houses from before, or put there by a scene
   for (const h of st.houses) h.t ??= suit(h);
-  for (const h of st.houses) {
+  section.aside = section.h ? inFront(section.h, section.sides) : [];
+  for (const h of built()) {
     const open = section.h === h,
+      gone = section.aside.includes(h),
       lod = () => (open ? 0 : (lods.get(h.s) ?? 0));
     const p = plan(h);
     plans.set(h.s, p);
-    const sig = [h.x, h.z, h.a, h.born, h.y.toFixed(3), JSON.stringify(p), open && section.sides].join(),
+    const sig = [
+        h.x,
+        h.z,
+        h.a,
+        h.born,
+        h.y.toFixed(3),
+        JSON.stringify(p),
+        open && [section.sides, section.aside.map((o) => [o.s, o.x, o.y, o.z, o.w, o.r, o.d, o.n])],
+        gone,
+      ].join(),
       room = [h.x, h.z, h.a, h.y.toFixed(3), JSON.stringify(p), section.front, section.since].join(),
       make = () => {
         // nobody has lit anything in there
         setDim(dark.has(h.s) ? 0.12 : 1);
-        if (h.r) tower(h, p, lod());
-        else if (p.use === KEEP) keep(h, p, lod());
+        if (p.part) part(h, p, lod());
         else house(h, p, lod());
         setDim(1);
       };
-    step('h' + h.s, sig, open ? () => carve(h, p, make) : make, () => lod() + (dark.has(h.s) ? 'd' : ''));
+    step(
+      'h' + h.s,
+      sig,
+      gone ? () => {} : open ? () => carve(h, p, make) : make,
+      () => lod() + (dark.has(h.s) ? 'd' : ''),
+    );
     if (open) step('inside', room, () => interior(h, p));
   }
   for (const y of st.yards) {
@@ -333,7 +349,18 @@ export function buildParts() {
       style = f.wood ? 2 : styleBy(f.wall, 10) === 0 ? 0 : 1;
     step(
       'w' + f.wall.s,
-      [style, f.wall.born, JSON.stringify([f.corners, f.sides])].join() + '|' + along(f.p, 0.8),
+      [
+        style,
+        f.wall.born,
+        f.wall.high,
+        f.wall.form,
+        f.wall.top,
+        f.wall.c,
+        f.wall.roof,
+        JSON.stringify([f.corners, f.sides]),
+      ].join() +
+        '|' +
+        along(f.p, 0.8),
       () => fortify(f, style, lod()),
       lod,
     );

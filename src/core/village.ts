@@ -17,6 +17,7 @@ import {
 } from './grid';
 import { STAGE, spanOf } from './fun';
 import { PLAYHOUSE, THEATRE } from './makers';
+import { parted, settle } from './castle';
 import { mix, noise } from './math';
 import { pack as shrink, unpack as grow } from './pack';
 import { measured, type Span } from './size';
@@ -25,6 +26,7 @@ import { land, setLand } from './wild';
 
 const empty = (): Village => ({
   houses: [],
+  aloft: [],
   streams: [],
   paths: [],
   bridges: [],
@@ -52,6 +54,7 @@ const STAGES: Span['was'] = [
 ];
 const adopt = (v: Village) => {
   // older saves lack the newer lists
+  parted(v);
   Object.assign(st, empty(), v);
   for (const t of st.trees) t.length = 4;
   // what grew in steps once is as large as it was, and pulled by its sides from now on
@@ -62,6 +65,7 @@ const adopt = (v: Village) => {
     return span ? measured(f, span) : f;
   });
   for (const h of st.houses) h.k ??= localStyle(h.x, h.z);
+  settle();
 };
 const freeze = (drop: string[]) => JSON.stringify(st, (k, v) => (drop.includes(k) ? undefined : v));
 

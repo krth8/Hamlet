@@ -1,5 +1,7 @@
+import { SPIRE } from './castle';
 import { B, CELLS, HOME, N, SIDE, at, edited, rim, samp, touched } from './grid';
 import { noise, rng } from './math';
+import { KEEP } from './uses';
 import { clearVillage, reset, st, unpack } from './village';
 import { type Land, brooks, setLand } from './wild';
 
@@ -73,7 +75,7 @@ export function demo() {
     { x: 5.4, z: -4.9, w: 5, d: 3.2, a: -0.3, n: 1, s: 34, c: 2, k: 1, y: 0 },
     { x: 10.6, z: 0.6, w: 3.4, d: 2.8, a: 0.3, n: 2, s: 47, c: 1, k: 1, y: 0 },
     { x: 9.4, z: 10.4, w: 3.6, d: 4, a: 0.5, n: 1, s: 81, c: 0, k: 2, y: 0 },
-    { x: -12.4, z: 3, w: 0, d: 0, y: 0, r: 1.35, a: 0, n: 2, s: 9, c: 3, k: 0 },
+    { x: -12.4, z: 3, w: 0, d: 0, y: 0, r: 1.35, a: 0, n: 2, s: 9, c: 3, k: 0, u: KEEP, top: SPIRE },
   );
   scatter(260);
 }

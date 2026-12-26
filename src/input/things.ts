@@ -1,6 +1,6 @@
 import { openAir } from '../core/makers';
 import { GAP, along, bend, flowing, joints, nearestOn, round, supple, untangled } from '../core/bend';
-import { outOf } from '../core/walls';
+import { PALISADE, outOf } from '../core/walls';
 import { treeId, woodsOf } from '../core/forest';
 import { curve } from '../core/curves';
 import { askew, facing, further, lampTurn, lineUp, squared } from '../core/facing';
@@ -42,6 +42,7 @@ import { TREE } from '../generators/style';
 import { spans } from '../generators/bridge';
 import { stands } from '../generators/trees';
 import { standing } from '../world/nature';
+import { HIGH } from '../world/fort';
 import { floorAt } from '../world/roads';
 import type { Hit } from './pick';
 import type { ToolName } from './tools';
@@ -70,6 +71,8 @@ export interface Thing {
   herd?: { now(): number; set(f: number): void };
   /** what its walls are made of, in the order of STYLES counted from one: 0 is what they always were */
   made?: { now(): number; set(m: number): void };
+  /** a wall of stone around a castle, whose towers and walk can be changed */
+  fort?: Stroke;
   /** the seed of what has something to tell about itself */
   seed?: number;
   /** what it is, if there may be rooms in it to look into */
@@ -135,6 +138,22 @@ const arch = (f: Stroke, line: () => Pt[]): Grip => ({
   pull() {
     const h = f.h ?? 1;
     return (_x, _z, dy) => void (f.h = clamp(h + dy, 0, 5));
+  },
+});
+/** Walls around castles are pulled up and down */
+const higher = (f: Stroke): Grip => ({
+  kind: 'top',
+  at() {
+    const [x, z] = along(f.p, 0.5);
+    return on(x, z, HIGH + (f.high ?? 0) + (f.k === PALISADE ? 0.2 : 1.6));
+  },
+  pull() {
+    const h = f.high ?? 0;
+    return (_x, _z, dy) => {
+      const to = Math.round(clamp(h + dy, f.k === PALISADE ? 0 : -0.6, 5) * 5) / 5;
+      if (to) f.high = to;
+      else delete f.high;
+    };
   },
 });
 /** On the side of a wall that is out: a tap turns the wall around, with its guards */
@@ -233,6 +252,7 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
       f.born = born;
     },
     herd: key === 'yards' ? pasture(f) : undefined,
+    fort: key === 'walls' && f.k !== PALISADE ? f : undefined,
     seed: key === 'yards' ? f.s : undefined,
     remove: () => void (st[key] = st[key].filter((o) => o !== f)),
     get mark() {
@@ -250,7 +270,7 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
       ...bends(f, tool, smoothed).map(fitting),
       ...(tool === 'bridge' ? [widen(f, () => f.p, 0.5, 0.72), arch(f, () => f.p)] : []),
       ...(tool === 'path' ? [widen(f, () => f.p, 0.5, 0.85, 'wide')] : []),
-      ...(tool === 'tower' ? [flipper(f)] : []),
+      ...(tool === 'tower' ? [higher(f), flipper(f)] : []),
       ...(tool === 'stream' ? [widen(f, () => f.p, 0.4, [1, 0.6, 2][f.k ?? 0]!)] : []),
     ],
   };

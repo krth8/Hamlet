@@ -1,7 +1,21 @@
 export type Pt = [x: number, z: number];
 export type Rand = () => number;
 
-/** A rectangular house, or a round tower when `r` is set. */
+/** How a part of a castle hangs on another, see core/castle */
+export interface Hang {
+  /** the seed of what it hangs on */
+  on: number;
+  /** on its side or on its roof */
+  at: 0 | 1;
+  /** which way that side looks, seen from what it hangs on. On a roof: how it is turned */
+  t: number;
+  /** along the side, or across the roof */
+  u: number;
+  v?: number;
+  /** the floor it goes out from */
+  f: number;
+}
+/** A rectangular house, or a round one when `r` is set, as parts of a castle may be. */
 export interface House {
   x: number;
   z: number;
@@ -16,7 +30,11 @@ export interface House {
   /** building style, an index in STYLES */ k?: number;
   /** what the player wants it used for, see core/uses. Missing: `t` */ u?: number;
   /** how it is put together, an index in SHAPES, if the player chose. Missing: left to its seed.
-   * For the parts of a castle see core/uses. */ f?: number;
+   */ f?: number;
+  /** what is round has eight sides instead */ e?: 1;
+  /** for a part of a castle: how it ends on top, and what it opens with, see core/castle */ top?: number;
+  open?: number;
+  /** what it hangs on, if it was built onto another part */ on?: Hang;
   /** what it came to be used for by itself. 0: a home, or a barn if it looks like one */ t?: number;
   /** ground level, set when the terrain is rebuilt */ y: number;
   /** clock time it was built, drives the pop-in animation */ born?: number;
@@ -34,6 +52,14 @@ export interface Stroke {
   wide?: number;
   /** a wall that was turned to face the other way */
   flip?: boolean;
+  /** for a wall around a castle: how much higher it is than the ordinary, in metres */
+  high?: number;
+  /** what the towers on it are, the same as for parts of a castle: their outline, how they end on top, and their roof */
+  form?: number;
+  top?: number;
+  c?: number;
+  /** a roof over the walk */
+  roof?: 1;
   born?: number;
 }
 /** A fence, or land that is grown on. Its kind is an index in KINDS.farm */
@@ -67,6 +93,8 @@ export interface Fun {
 }
 export interface Village {
   houses: House[];
+  /** parts of castles that do not stand on the ground */
+  aloft: House[];
   streams: Stroke[];
   paths: Stroke[];
   bridges: Stroke[];

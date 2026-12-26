@@ -17,6 +17,7 @@ import {
 } from '../core/uses';
 import type { Act, Kit } from '../life/being';
 import { P, RX, RY, RZ, T, any, begin, mul, now, spot } from './kit';
+import { roomIn } from './chambers';
 import { setBorn } from './parts';
 import type { Plan } from './plan';
 import { section } from './section';
@@ -550,21 +551,6 @@ function ground(p: Plan): [Piece[], (g: Matrix4, w: number, r: R) => void] {
             }
         },
       ];
-    case KEEP:
-      return [
-        [hearth, throne, hearth, books],
-        (g, w) => {
-          const l = Math.min(3, w * 0.6);
-          table(g, l, (t) => {
-            for (let x = -l / 2 + 0.3; x < l / 2; x += 0.5) {
-              P(t, 'cyl', x, 0.015, 0.1, 0.2, 0.03, 0.2, GOLD);
-              mug(t, x + 0.15, 0, -0.08);
-            }
-            P(t, 'bud', 0, 0.1, 0, 0.4, 0.22, 0.26, '#b5733f');
-            for (const x of [-0.5, 0.5]) candle(t, x, 0, 0);
-          });
-        },
-      ];
     case FLORIST:
       return [
         [blooms, blooms, sacks, blooms],
@@ -703,7 +689,7 @@ export function interior(h: House, p: Plan) {
       front = f ? cut - 0.03 : p.r ? p.r - 0.15 : deep / 2 - 0.12,
       open = f > 0 || !p.pass;
     if (!open) continue;
-    lay(f * FH, wall, front, half, !f && (stone || barn));
+    lay(f * FH, wall, front, half, !f && (stone || barn) && !p.part?.aloft);
     const y0 = y + 0.005,
       depth = front - back;
     stage = {
@@ -714,7 +700,14 @@ export function interior(h: House, p: Plan) {
     };
     const ladder = steps && f < p.n - 1 && along > 3,
       r = spot(830, f);
-    if (f === 0) {
+    const hall = p.part && roomIn(p, f);
+    if (hall) {
+      const [list, middle] = hall,
+        tall = Math.min(1.85, depth * 0.72);
+      fill(list, y0, back, half, ladder ? 0.5 : 0);
+      if (depth > 2.35)
+        middle?.(mul(c, T(0, y0, back + (f ? tall : (1.2 + depth) / 2))), half * 2, spot(840), depth - 1.2);
+    } else if (f === 0) {
       const [list, middle] = ground(p);
       fill(list, y0, back, half, ladder ? 0.5 : 0);
       if (depth > 2.35) middle(mul(c, T(0, y0, back + Math.max(1.85, depth * 0.68))), half * 2, spot(840));
@@ -734,16 +727,14 @@ export function interior(h: House, p: Plan) {
       const list =
         p.use === INN
           ? [bed, chest, bed, bed, chest, bed]
-          : p.use === KEEP && f === 1
-            ? [books, hearth, desk, bed]
-            : any(
-                [
-                  [bed, chest, desk, bed],
-                  [bed, cupboard, bed, chest],
-                  [chest, bed, books, desk],
-                ],
-                r,
-              );
+          : any(
+              [
+                [bed, chest, desk, bed],
+                [bed, cupboard, bed, chest],
+                [chest, bed, books, desk],
+              ],
+              r,
+            );
       fill(list, y0, back, half, ladder ? 0.5 : 0);
       if (depth > 1.5) P(c, 'cyl', 0, y0 + 0.008, back + 1.2, Math.min(1.5, half), 0.02, 0.6, any(CLOTH, r));
     }

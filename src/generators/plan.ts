@@ -1,5 +1,22 @@
 import { TALLER } from './marks';
 import { curve } from '../core/curves';
+import {
+  BOX,
+  DOME,
+  GABLE,
+  LID,
+  ONION,
+  SPIRE,
+  built,
+  carryOf,
+  crownOf,
+  highOf,
+  isAloft,
+  onTop,
+  outlineOf,
+  roofAt,
+  type Carry,
+} from '../core/castle';
 import { H, W, pathAt, samp } from '../core/grid';
 import { clamp, mix, noise, rng } from '../core/math';
 import { joined, local, outside } from '../core/terrain';
@@ -10,8 +27,6 @@ import {
   BAKERY,
   BARN,
   CHAPEL,
-  GREAT,
-  HALL,
   HOME,
   INN,
   JOINER,
@@ -40,10 +55,19 @@ export const world = (h: Pick<House, 'x' | 'z' | 'a'>, u: number, v: number): Pt
 };
 
 /** The space a neighbour takes up, so that nothing is built where the two have grown together */
-export type Block = Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'> & { top: number; rise: number };
+export type Block = Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'> & {
+  top: number;
+  rise: number;
+  /** where it begins, if it does not stand on the ground */
+  foot?: number;
+};
 export const inside = (b: Block, x: number, y: number, z: number) => {
   const o = outside(b, x, z);
-  return o < -0.05 && y < b.top + b.rise * 0.9 * Math.min(1, (-2 * o) / (b.r ? b.r * 2 : Math.min(b.w, b.d)));
+  return (
+    o < -0.05 &&
+    y > (b.foot ?? -Infinity) &&
+    y < b.top + b.rise * 0.9 * Math.min(1, (-2 * o) / (b.r ? b.r * 2 : Math.min(b.w, b.d)))
+  );
 };
 
 /**
@@ -66,8 +90,18 @@ export interface Plan {
   style: number;
   /** what it is used for, see core/uses. 0: a home like any other */
   use: number;
-  /** which part of a castle it is, see core/uses */
-  form: number;
+  /** for a part of a castle: its outline, how it ends on top, what it opens with and what carries it, see core/castle */
+  part: {
+    form: number;
+    top: number;
+    open: number;
+    carry: Carry | null;
+    /** it is up in the air, and nobody comes in from outside */
+    aloft: boolean;
+    /** a low roof on a shallow one leans on the wall behind it */
+    leans: boolean;
+    side: boolean;
+  } | null;
   /** where the things of the trade stand, beside a wall */
   stall: { s: Side; u: number; wide: boolean; tables?: Pt[] } | null;
   /** the end of the ridge with the sails of a mill or the bell of a chapel */
@@ -153,8 +187,23 @@ export function covered(p: Pick<Plan, 'shape' | 'beside' | 'w' | 'd'>) {
   return { x, z, w: p.w + (b.s % 2 ? b.size : 0), d: p.d + (b.s % 2 ? 0 : b.size) };
 }
 const hallRise = (across: number) => clamp(across * 0.55, 1.4, 3.6);
+/** How far the roof of a part of a castle goes up from its walls */
+export function crest(h: House) {
+  const small = h.r ? h.r * 2 : Math.min(h.w, h.d);
+  switch (crownOf(h)) {
+    case SPIRE:
+      return small * (small < 3 ? 1.3 : 1.05) + 0.5;
+    case DOME:
+      return small * 0.5 + 0.55;
+    case ONION:
+      return small * 0.95 + 0.4;
+    case GABLE:
+      return hallRise(h.on?.at === 0 ? h.w : small);
+  }
+  return 0.6;
+}
 const riseOf = (h: House, v: number[]) => {
-  if (!h.r && h.u === KEEP) return h.f === HALL ? hallRise(Math.min(h.w, h.d)) : h.f ? 0 : 0.6;
+  if (h.u === KEEP) return crest(h);
   const s = styleOf(h);
   return h.r
     ? h.r * (s.name === 'tale' ? 2.9 : s.name === 'stone' ? 1.9 : 2.6)
@@ -243,15 +292,42 @@ function paths(h: House, length: (s: Side) => number) {
 export const roundAt = (w: number, d: number, s: Side, size: number) =>
   Math.max(0, (s % 2 ? d : w) / 2 - size / 1.3 + 0.1);
 
+const blockOf = (o: House): Block => ({
+  x: o.x,
+  z: o.z,
+  a: o.a,
+  w: o.w,
+  d: o.d,
+  r: o.r,
+  top: o.y + o.n * FH + (o.u === KEEP ? LID : o.r ? 1 : 0),
+  // nothing slopes up into what stands on it
+  rise: o.u === KEEP && onTop(o).length ? 0 : riseOf(o, luck(o)),
+});
+/** What stands on a flat roof has a door out to it, where there is room to walk */
+function wayOut(h: House): [Side, number][] {
+  const o = h.on?.at === 1 && built().find((q) => q.s === h.on!.on);
+  if (!o) return [];
+  const half = (s: Side) => h.r ?? (s % 2 ? h.w : h.d) / 2;
+  return [0, 2, 1, 3]
+    .filter((s) => outside(o, ...world(h, ...offSide(s, 0, half(s) + 1))) < -0.1)
+    .slice(0, 1)
+    .map((s): [Side, number] => [s, 0]);
+}
+/** The roof of a shallow part leans on the wall behind it, when that goes on far enough up */
+function leans(h: House, top: number) {
+  const o = top === SPIRE && outlineOf(h) === BOX && h.d < 3 && h.on?.at === 0 && built().find((q) => q.s === h.on!.on);
+  return !!o && roofAt(h) < roofAt(o) - 0.5;
+}
 export function plan(whole: House, all: House[] = st.houses): Plan {
   let h = whole;
-  const use = h.r ? 0 : h.u === HOME ? 0 : (h.u ?? h.t ?? 0),
+  const use = h.r && h.u !== KEEP ? 0 : h.u === HOME ? 0 : (h.u ?? h.t ?? 0),
     trade = TRADES.includes(use);
   const v = luck(h),
     s = styleOf(h),
     { odds } = s,
     r = h.r ?? 0,
-    form = use === KEEP ? (h.f ?? GREAT) : 0;
+    top = use === KEEP ? crownOf(h) : -1,
+    aloft = use === KEEP && isAloft(h);
   let w = r ? r * 2 : h.w,
     d = r ? r * 2 : h.d;
   const box = r ? { ...h, w, d, r: undefined } : h,
@@ -264,18 +340,12 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
     around = others.filter((o) => outside(o, h.x, h.z) < long / 2 + 9).length,
     busy = around >= 3,
     alone = !others.some((o) => outside(o, h.x, h.z) < 15),
-    near = others
-      .filter((o) => joined(whole, o))
-      .map((o): Block => ({
-        x: o.x,
-        z: o.z,
-        a: o.a,
-        w: o.w,
-        d: o.d,
-        r: o.r,
-        top: o.y + o.n * FH + (o.r ? 1 : 0),
-        rise: riseOf(o, luck(o)),
-      }));
+    near = others.filter((o) => joined(whole, o)).map(blockOf);
+  // what is further up in the same castle, but not what is only above it or below it
+  if (use === KEEP)
+    for (const o of st.aloft)
+      if (o.s !== h.s && joined(whole, o) && o.y < roofAt(h) + 6 && roofAt(o) + 6 > h.y)
+        near.push({ ...blockOf(o), foot: o.y - (o.on?.on === h.s && o.on.at ? 0.05 : 0) });
   const at = (q: Side, u: number, out: number) => world(h, ...offSide(q, u, half(q) + out)),
     floor = (q: Side, u: number, out: number) => samp(H, ...at(q, u, out)) - h.y;
   const fences = [...st.yards.filter((y) => !grown(y)), ...st.walls].flatMap((y) =>
@@ -296,8 +366,8 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
       }),
     );
 
-  const { doors, pass } = paths(box as House, length);
-  let front = pass && doors.length < 1 ? pass.axis : doors[0]![0];
+  const { doors, pass } = aloft ? { doors: wayOut(h), pass: null } : paths(box as House, length);
+  let front = !doors[0] ? (pass?.axis ?? 0) : doors[0][0];
 
   // water and slopes
   let soaked = 0,
@@ -419,10 +489,12 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
     out: 0 | 1 = beside && beside.s % 2 ? 0 : 1,
     square = long / span < 1.3,
     ridge: 0 | 1 =
-      form === HALL
-        ? w >= d
-          ? 0
-          : 1
+      top === GABLE
+        ? h.on?.at === 0
+          ? 1
+          : w >= d
+            ? 0
+            : 1
         : shape === 'stepped' || shape === 'boatshed' || shape === 'glasshouse'
           ? ((1 - side) as 0 | 1)
           : shape === 'catslide' || shape === 'arcade' || shape === 'gallery' || shape === 'turret' || use === PUB
@@ -437,9 +509,7 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
     across = ridge ? cover.w : cover.d,
     rise =
       use === KEEP
-        ? form === HALL
-          ? hallRise(across)
-          : 0.6
+        ? crest(h)
         : shape === 'gambrel'
           ? clamp(across * 0.66, 1.7, 2.7)
           : shape === 'forge'
@@ -680,7 +750,18 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
     kind,
     style: STYLES.indexOf(s),
     use,
-    form,
+    part:
+      use === KEEP
+        ? {
+            form: outlineOf(h),
+            top,
+            open: h.open ?? 0,
+            carry: aloft ? carryOf(h) : null,
+            aloft,
+            leans: leans(h, top),
+            side: h.on?.at === 0,
+          }
+        : null,
     stall,
     sail,
     color: h.c % 4,
@@ -695,10 +776,10 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
     front,
     doors,
     pass: r ? null : pass,
-    base: Math.min(6, drop + 0.3),
+    base: aloft ? 0 : Math.min(6, drop + 0.3),
     stilts,
-    decks,
-    wheel,
+    decks: aloft ? [] : decks,
+    wheel: use === KEEP ? null : wheel,
     wing,
     lean,
     oriel,
@@ -713,7 +794,7 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
       !busy &&
       v[15]! < odds.porch &&
       !stilts,
-    chimney: form === HALL ? hearthOf(w, d, h.n * FH + rise) : chimney,
+    chimney: top === GABLE && !aloft ? hearthOf(w, d, highOf(h) + rise) : chimney,
     garden,
     mossy: trees > 3 || noise(h.x * 0.1, h.z * 0.1) > 0.7,
     busy,

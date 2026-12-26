@@ -92,6 +92,12 @@ materials, crafts, shops and services, homes. Leisure and the castle have button
 - [x] Plays at the theatre that several act in together (`src/life/plays.ts`), and the stage and the theatre as one: a
       stage for travelling musicians when it is small, then a house for the actors, and rows that rise around it under
       sails of linen when it is large (`theatreIn` in `src/core/makers.ts`)
+- [x] Castles put together of parts: any wall or roof can be built on, at any floor, and each part has a shape, a top and
+      openings of its own (`src/core/castle.ts`). Ring walls join them, can be raised, and have towers to choose and a
+      roof over the walk
+- [ ] The same for ordinary houses: bays, wings and galleries wherever one likes
+- [ ] People who go up the stairs of a castle, over its bridges and from the wall into its towers
+- [ ] Measure a large castle on the tablet
 - [ ] The post rider starts from the post office where there is one, and a fire is something that can happen
 - [ ] Stone is only used by the glassworks and the castle
 - [ ] A ship that sails in and out of the harbour, and is the one from the boatyard

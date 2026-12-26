@@ -116,6 +116,24 @@ export function guardThe(w: Stroke, houses: readonly { x: number; z: number }[])
   }
   if (sum > 0) w.flip = !w.flip;
 }
+/** The nearest place on a wall, and which way the wall goes there, if one is within reach */
+export function wallBy(walls: readonly Stroke[], x: number, z: number, reach: number) {
+  let far = reach,
+    out: { x: number; z: number; a: number } | null = null;
+  for (const w of walls) {
+    if (w.p.length < 2) continue;
+    const b = bones(w);
+    for (const [i, j] of stretches(b)) {
+      const [p, q] = [b.p[i]!, b.p[j]!],
+        [u, v] = [q[0] - p[0], q[1] - p[1]],
+        t = Math.max(0, Math.min(1, ((x - p[0]) * u + (z - p[1]) * v) / (u * u + v * v || 1))),
+        at: Pt = [p[0] + u * t, p[1] + v * t],
+        d = Math.hypot(at[0] - x, at[1] - z);
+      if (d < far) [far, out] = [d, { x: at[0], z: at[1], a: Math.atan2(-v, u) }];
+    }
+  }
+  return out;
+}
 /** The stretches, corner to corner */
 export const stretches = ({ p, closed }: Bones): [a: number, b: number][] =>
   p.flatMap((_, i): [number, number][] => (i + 1 < p.length ? [[i, i + 1]] : closed ? [[i, 0]] : []));

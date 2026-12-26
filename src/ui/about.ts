@@ -1,6 +1,7 @@
 import { openAir } from '../core/makers';
 import { DAIRY, FARM, FOLD, GROVE, HENS, PATCH, idOf, kindOf, type Good } from '../core/catalog';
 import { BASICS, NEED, NEEDED, SERVES, costOf, amuses, type Basic, type Need, type Much } from '../core/needs';
+import { built, isPart } from '../core/castle';
 import { BARN, HOME, INN, KEEP } from '../core/uses';
 import { CARTER, STOP, STOREHOUSE } from '../core/trades';
 import { crewOf } from '../core/fun';
@@ -42,7 +43,7 @@ import { busy, hasHours, isOpen, opensAt } from '../life/routine';
 import { season } from '../weather';
 import { growthOf } from '../core/crops';
 import { run } from '../state';
-import { HERDS, PARTS } from './builders';
+import { HERDS, partAs } from './builders';
 import { COIN, GOODS, LEAVING, PERSON, WANTS, face } from './goods';
 import { KINDS, SIGNS, svg, type Item } from './icons';
 import { DOES, NEEDS_ARE, coins, crowd, enough, filled, landNow, listed } from './words';
@@ -73,7 +74,7 @@ export const useOf = (h: House) => {
   const plan = plans.get(h.s);
   return h.u ?? (plan?.kind === 'barn' ? BARN : plan?.use || HOME);
 };
-export const inCastle = (h: House) => !!h.r || h.u === KEEP;
+export const inCastle = isPart;
 
 /** What is said about it: `now` is how it goes, `wrong` if that is not as it should be, and `more` is all the rest */
 export interface Told {
@@ -246,13 +247,12 @@ const says = (l: Line | null) => (l ? `${svg(l[0], 28)}<span>${l[1]}</span>` : '
 
 /** All there is to tell about a building, a place or a yard. Null when there is nothing by that seed. */
 export function about(seed: number): Told | null {
-  const h = st.houses.find((o) => o.s === seed),
+  const h = built().find((o) => o.s === seed),
     f = st.fun.find((o) => o.s === seed),
     y = st.yards.find((o) => o.s === seed);
   if (!h && !f && !y) return null;
   if (h && inCastle(h)) {
-    const wood = STYLES.indexOf(styleOf(h)) === 2,
-      [name, icon] = h.r ? (['Tower', KINDS.tower![+wood]![1]] as Item) : PARTS(wood)[h.f ?? 0]!;
+    const [name, icon] = partAs(h, STYLES.indexOf(styleOf(h)) === 2);
     return { name, icon, does: DOES[KEEP]!, now: '', wrong: false, more: '' };
   }
   const all = storesAt(seed),

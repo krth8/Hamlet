@@ -538,6 +538,53 @@ const boxed = (X: number, Z: number, H: number, wood: boolean, tower: boolean) =
     flag(X * 0.6, H + 0.3, 0);
   } else for (const u of [-1.25, 1.25]) door(F, u, 0.2, 0.7, LIT, 0.95);
 };
+/** Something round under a dome */
+const domed = (wood: boolean) => () => {
+  const c = wood ? LOG : STONE,
+    on1 = (a: number, y: number) => on(0, 0, 1.6, a, y);
+  turned(
+    0,
+    0,
+    [
+      [1.6, 0],
+      [1.6, 1.9],
+    ],
+    c,
+  );
+  for (const a of [-0.75, 0.55])
+    poly([on1(a, 0.7), on1(a + 0.3, 0.7), on1(a + 0.3, 1.3), on1(a + 0.15, 1.5), on1(a, 1.3)], LIT, M);
+  poly([on1(-0.3, 0), on1(0.1, 0), on1(0.1, 0.85), on1(-0.1, 1.1), on1(-0.3, 0.85)], WOOD, M);
+  turned(
+    0,
+    0,
+    [
+      [1.8, 1.9],
+      [1.8, 2.25],
+    ],
+    light(c, 0.15),
+  );
+  turned(
+    0,
+    0,
+    [
+      [1.6, 2.25],
+      [1.5, 2.75],
+      [1.2, 3.25],
+      [0.75, 3.6],
+      [0.2, 3.8],
+    ],
+    wood ? GRASS : BLUE,
+  );
+  turned(
+    0,
+    0,
+    [
+      [0.18, 3.75],
+      [0.18, 4.2],
+    ],
+    '#e0a040',
+  );
+};
 /** Long and tall, with a row of high windows under a steep roof */
 const greatHall = (wood: boolean) => () => {
   const [X, Z, H] = [1.35, 2.1, 1.9],
@@ -2677,6 +2724,8 @@ export const PICTURES = {
   logBlock: picture(boxed(1.9, 1.35, 2.2, true, false), 30, 22),
   hall: picture(greatHall(false), 38, 22),
   logHall: picture(greatHall(true), 38, 22),
+  domed: picture(domed(false), 32, 20),
+  logDomed: picture(domed(true), 32, 20),
   woodTower: picture(woodTower, 30, 18),
   woodKeep: picture(woodKeep, 32, 18),
   ofFrame: picture(cube('frame'), 34, 28),

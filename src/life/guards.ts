@@ -1,6 +1,6 @@
 import type { Pt } from '../core/types';
 import { rng } from '../core/math';
-import { GATE, beside, type Fort } from '../world/fort';
+import { GATE, beside, runs, type Fort } from '../world/fort';
 import type { Thing } from '../world/rules';
 import { run } from '../state';
 import { being, type Being, type Task } from './being';
@@ -59,9 +59,9 @@ export function guards(forts: Fort[], things: Thing[], old: Map<string, Being>):
         }
       });
       if (f.wood || side.len < 6.5 || out.length > 26 || i % 2) return;
-      // back and forth along the walk, as far as the first gatehouse
-      const first = side.gates.reduce((m, g) => Math.min(m, g.at - GATE), side.len - 1.6),
-        [lo, hi] = [1.9, first - 0.4];
+      // back and forth along the walk, from one tower to the next
+      const [from, to] = runs(f, side).reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a), [0, 0]),
+        [lo, hi] = [from + 0.5, to - 0.4];
       if (hi - lo < 2) return;
       const walk = (x: number, z: number) => {
         const t =

@@ -1,4 +1,25 @@
 import { flowing, round, rub, untangled } from '../core/bend';
+import {
+  BOX,
+  DOME,
+  EIGHT,
+  GABLE,
+  ROOF,
+  ROUND,
+  SPIRE,
+  TEETH,
+  family,
+  isAloft,
+  isPart,
+  patchOf,
+  raze,
+  settle,
+  spanOfPart,
+  sprout,
+  stand,
+  turrets,
+  unseen,
+} from '../core/castle';
 import { curve } from '../core/curves';
 import { askew, facing, lineUp, squared, wayBy } from '../core/facing';
 import { treeId, woodsOf } from '../core/forest';
@@ -12,15 +33,15 @@ import { localStyle, mark, st, undo, unmark } from '../core/village';
 import { MENU, type Branch } from '../core/catalog';
 import { JETTY, spanOf } from '../core/fun';
 import { WALLED } from '../core/made';
-import type { Fun, House, Lamp, Pt, Stroke } from '../core/types';
+import type { Fun, Hang, House, Lamp, Pt, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
 import { suit } from '../world/suit';
-import { BARN, BLOCK, GREAT, HALL, INN, KEEP } from '../core/uses';
-import { styleOf, world } from '../generators/plan';
+import { BARN, INN, KEEP } from '../core/uses';
+import { styleOf } from '../generators/plan';
 import { fittingRoof } from '../generators/shape';
 import { STYLES } from '../generators/style';
 import { grown, outline, within } from '../core/yards';
-import { guardThe } from '../core/walls';
+import { guardThe, wallBy } from '../core/walls';
 import { MAX } from '../render/lamps';
 import { U } from '../render/stage';
 import { dig } from '../sound';
@@ -71,16 +92,29 @@ export const kinds: Partial<Record<ToolName, number>> = {};
 export const trade: { use?: number } = {};
 /** What castles are built of */
 export const castle = { wood: false };
-/** What there is in a castle, in the order of CASTLE in ui/builders: walls first, then all that stands by itself */
-const ROUND = 1,
-  /** the size they have when they are only put down, and the least of each */
-  PIECES = [
-    { w: 2.8, d: 2.8, n: 4, f: BLOCK, least: 2.2 },
-    { w: 5.4, d: 4.4, n: 2, f: BLOCK, least: 2.2 },
-    { w: 7, d: 4.2, n: 2, f: HALL, least: 3 },
-    { w: 5.4, d: 5, n: 3, f: GREAT, least: 3.6 },
-  ],
-  SQUARE = 2;
+/** What there is in a castle, in the order of CASTLE in ui/builders: walls first, then the parts */
+const FIRST = 1;
+interface PieceKind {
+  form: number;
+  top: number;
+  /** the size it has when it is only put down, and the least it can be */
+  w: number;
+  d: number;
+  n: number;
+  least: number;
+  /** floors when it is built onto another part */
+  hung: number;
+  /** it comes with turrets and all */
+  whole?: boolean;
+}
+const PIECES: PieceKind[] = [
+  { form: ROUND, top: SPIRE, w: 2.6, d: 2.6, n: 3, least: 2, hung: 2 },
+  { form: BOX, top: TEETH, w: 2.8, d: 2.8, n: 4, least: 2.2, hung: 2 },
+  { form: BOX, top: TEETH, w: 5.4, d: 4.4, n: 2, least: 2.2, hung: 1 },
+  { form: BOX, top: GABLE, w: 7, d: 4.2, n: 2, least: 3, hung: 1 },
+  { form: BOX, top: TEETH, w: 5.4, d: 5, n: 3, least: 3.6, hung: 2, whole: true },
+  { form: EIGHT, top: DOME, w: 4.8, d: 4.8, n: 2, least: 2.6, hung: 1 },
+];
 const kind = () => kinds[tool.name] ?? 0;
 /** Left out when it is the ordinary one, to keep saves small */
 const chosen = () => {
@@ -100,12 +134,12 @@ export interface Action {
 }
 export interface Feedback {
   select(h: House | null): void;
-  /** look into a house, or no longer into any */
-  peek(h: House | null): void;
+  /** look into a house, or no longer into any. `spot` is the face of a castle that was tapped. */
+  peek(h: House | null, spot?: Hang): void;
   /** something else than a house was tapped, to be made into another kind */
   choose(t: Thing): void;
   /** the chosen line, pulled at a point */
-  pull(x: number, z: number): Action | null;
+  pull(x: number, z: number, q: Hit): Action | null;
   /** that cannot be done here. The reason is only spoken. */
   no(reason: string): void;
 }
@@ -116,7 +150,7 @@ const color = () => Math.floor(Math.random() * 4);
 const change = () => void (run.dirty = true);
 
 /** Something new that is in the village only while it can be where it is held, and is a ghost there otherwise */
-function newcomer<K extends 'houses' | 'bridges' | 'paths' | 'streams' | 'yards' | 'walls' | 'fun' | 'lamps'>(
+function newcomer<K extends 'houses' | 'aloft' | 'bridges' | 'paths' | 'streams' | 'yards' | 'walls' | 'fun' | 'lamps'>(
   key: K,
   it: (typeof st)[K][number],
   ui: Feedback,
@@ -198,11 +232,13 @@ function setBack(h: House) {
   if (!fitHouse(to)) Object.assign(h, { x: to.x, z: to.z });
 }
 
-function drawHouse(q0: Hit, ui: Feedback, great?: (typeof PIECES)[number], top?: Top): Action {
+function drawHouse(q0: Hit, ui: Feedback, great?: PieceKind): Action {
   const use = great ? KEEP : trade.use,
     barn = use === BARN;
   // in line with the house next to it, so the two can grow together, or with the path it stands at
-  const a0 = top?.h.a ?? lineUp(q0.x, q0.z) ?? looking(),
+  // and a part of a castle is put right on a wall that is close
+  const wall = great ? wallBy(st.walls, q0.x, q0.z, 2) : null,
+    a0 = wall?.a ?? lineUp(q0.x, q0.z) ?? looking(),
     c = Math.cos(a0),
     s = Math.sin(a0);
   const h: House = {
@@ -223,9 +259,10 @@ function drawHouse(q0: Hit, ui: Feedback, great?: (typeof PIECES)[number], top?:
   // a barn is bigger than a cottage
   if (barn) [h.w, h.d] = [6.4, 4];
   if (great) {
-    const { w, d, n, f } = great;
-    Object.assign(h, { w, d, n: Math.max(n, top ? top.h.n + 1 : 0), f });
+    const { w, d, n, top, form } = great;
+    Object.assign(h, { w, d, n, top }, form && { w: 0, d: 0, r: w / 2 }, form === EIGHT && { e: 1 });
   }
+  if (wall) Object.assign(h, { x: wall.x, z: wall.z });
   if (use === INN) Object.assign(h, { w: 6, d: 4.8, n: 2 });
   h.c = roofFor(h) ?? h.c;
   const it = newcomer('houses', h, ui);
@@ -238,6 +275,11 @@ function drawHouse(q0: Hit, ui: Feedback, great?: (typeof PIECES)[number], top?:
         v = s * dx + c * dz;
       if (!placed && Math.hypot(u, v) < 0.8) return;
       placed = true;
+      // what is round grows around where it was put
+      if (great?.form) {
+        h.r = clamp(Math.hypot(u, v), great.least / 2, 4.5);
+        return it.put(tryHouse(h));
+      }
       const least = great?.least ?? 2.2,
         most = great ? 13 : 9,
         w = clamp(Math.abs(u), least, most),
@@ -252,7 +294,7 @@ function drawHouse(q0: Hit, ui: Feedback, great?: (typeof PIECES)[number], top?:
     },
     end() {
       if (!placed) {
-        if (!top) setBack(h);
+        if (!wall) setBack(h);
         it.put(tryHouse(h));
       }
       if (!it.settle()) return false;
@@ -260,6 +302,12 @@ function drawHouse(q0: Hit, ui: Feedback, great?: (typeof PIECES)[number], top?:
       h.c = roofFor(h) ?? h.c;
       // it goes up when its size is settled
       h.born = now();
+      if (great?.whole) {
+        h.n = Math.max(2, h.n);
+        const all = turrets(h, seed);
+        for (const o of all) st.aloft.push({ ...o, born: now() });
+        settle();
+      }
       return true;
     },
     cancel: it.cancel,
@@ -268,60 +316,37 @@ function drawHouse(q0: Hit, ui: Feedback, great?: (typeof PIECES)[number], top?:
 
 /** The style of log houses, which wooden castles are built in too */
 const LOGS = 2;
-/** The corner of a box in a castle, which a tower is put right on */
-interface Top {
-  h: House;
-  x: number;
-  z: number;
-}
-function cornerBy(x: number, z: number): Top | undefined {
-  let best = 1.35,
-    found: Top | undefined;
-  for (const h of st.houses) {
-    if (h.r || h.u !== KEEP) continue;
-    for (const [a, b] of [
-      [1, 1],
-      [1, -1],
-      [-1, -1],
-      [-1, 1],
-    ] as const) {
-      const [u, v] = world(h, (a * h.w) / 2, (b * h.d) / 2),
-        d = Math.hypot(u - x, v - z);
-      // only one tower to a corner, and none where two boxes have grown together
-      if (d >= best || st.houses.some((o) => o !== h && outside(o, u, v) < 0.3)) continue;
-      best = d;
-      found = { h, x: u, z: v };
-    }
-  }
-  return found;
-}
-function drawTower(q0: Hit, ui: Feedback, top?: Top): Action {
-  const near = styleAt(q0.x, q0.z);
-  const h: House = {
-    x: q0.x,
-    z: q0.z,
-    w: 0,
-    d: 0,
-    r: 1.2,
-    a: top?.h.a ?? lineUp(q0.x, q0.z) ?? ct.yaw,
-    n: top ? top.h.n + 1 : 2,
-    s: seed(),
-    c: color(),
-    k: castle.wood ? LOGS : near === LOGS ? 1 : near,
-    y: 0,
-    born: now(),
-  };
-  const it = newcomer('houses', h, ui);
-  it.put(tryHouse(h));
+/** Something that grows out of the face of a castle that was pressed. Pulled, it reaches further out. */
+export function buildOn(host: House, spot: Hang, great: PieceKind, ui: Feedback): Action & { part: House } {
+  const h = sprout(spot, host, great.form, seed(), { top: great.top, n: great.hung, born: now() }),
+    it = newcomer(isAloft(h) ? 'aloft' : 'houses', h, ui),
+    patch = patchOf(spot, host),
+    put = () => {
+      Object.assign(h, stand(h.on!, h, host));
+      it.put(tryHouse(h));
+    };
+  put();
   let pulled = false;
   return {
+    part: h,
     move(q, moved) {
-      pulled ||= moved > 10;
-      if (!pulled) return;
-      h.r = clamp(Math.hypot(q.x - q0.x, q.z - q0.z), 1.1, 3);
-      // whole while it is pulled at, and up from the ground once let go of
+      if (!q.sight || !(pulled ||= moved > 10)) return;
+      // where the finger is, as high up as the face that was pressed
+      const { o, d } = q.sight,
+        t = (patch.y - o.y) / d.y,
+        x = o.x + d.x * t - patch.x,
+        z = o.z + d.z * t - patch.z;
+      if (t > 0 && Number.isFinite(t)) {
+        const far = spot.at === ROOF ? Math.hypot(x, z) * 2 : x * patch.out[0] + z * patch.out[2],
+          to = Math.round(far * 5) / 5,
+          [w, l] = spanOfPart(host);
+        if (h.r) h.r = clamp(to, 1.6, spot.at === ROOF ? Math.min(w, l) : 6) / 2;
+        else if (spot.at === ROOF) [h.w, h.d] = [clamp(to, 1.4, w), clamp(to, 1.4, l)];
+        else h.d = clamp(to, 1, 13);
+      }
+      // whole while it is pulled at, and goes up once let go of
       h.born = undefined;
-      it.put(tryHouse(h));
+      put();
     },
     end() {
       if (pulled) h.born = now();
@@ -330,8 +355,75 @@ function drawTower(q0: Hit, ui: Feedback, top?: Top): Action {
     cancel: it.cancel,
   };
 }
+/** The plainest of parts, for the arrow on a face */
+export const PLAIN: PieceKind[] = [BOX, EIGHT, ROUND].map((form) => ({
+  ...{ form, top: SPIRE, w: 3, d: 3, n: 2, least: 1.6 },
+  hung: form ? 2 : 1,
+}));
+/** Takes a part to another face of the castle, or down on the ground, with all that hangs on it */
+export function carryPart(h: House, q0: Hit, tap: () => void): Action {
+  const was = { ...h, on: h.on && { ...h.on } },
+    back = (o: House) => {
+      delete h.on;
+      Object.assign(h, o);
+      if (!h.on) delete h.on;
+      settle();
+    },
+    // as high up as it was taken hold of, so that it stays under the finger
+    high = q0.sight ? q0.sight.o.y + q0.sight.d.y * q0.far : 0,
+    under = ({ sight: s }: Hit): Pt | null => {
+      const t = s ? (high - s.o.y) / s.d.y : -1;
+      return s && t > 0 && t < 400 ? [s.o.x + s.d.x * t, s.o.z + s.d.z * t] : null;
+    },
+    from = under(q0) ?? [q0.x, q0.z];
+  let moving = false,
+    went = false,
+    last = { ...was };
+  return {
+    move(q, moved) {
+      if (!moving && moved <= 10) return;
+      if (!moving) for (const o of family(h)) unseen.add(o);
+      // the first look was at the part itself
+      if (!moving) return void (moving = true);
+      const now = { ...h, on: h.on && { ...h.on } };
+      if (q.h && q.spot) h.on = { ...q.spot };
+      else {
+        const to = was.on ? null : under(q);
+        delete h.on;
+        h.x = clamp(to ? was.x + to[0] - from[0] : q.x, -EDGE, EDGE);
+        h.z = clamp(to ? was.z + to[1] - from[1] : q.z, -EDGE, EDGE);
+        h.a = lineUp(h.x, h.z, h.s) ?? h.a;
+        h.y = levelOf(h);
+      }
+      settle();
+      if (!tryHouse(h)) back(now);
+      else {
+        lay();
+        last = { ...h, on: h.on && { ...h.on } };
+        went = true;
+      }
+      change();
+    },
+    end() {
+      unseen.clear();
+      if (!moving) tap();
+      if (wraith) sorry(wraith.need);
+      release();
+      if (went) back(last);
+      return went;
+    },
+    cancel() {
+      unseen.clear();
+      lay();
+      back(was);
+      change();
+    },
+  };
+}
+let sorry = (_: Need) => {};
 
 function grab(h: House, q0: Hit, ui: Feedback): Action {
+  if (isPart(h)) return carryPart(h, q0, () => ui.select(h));
   const ox = h.x - q0.x,
     oz = h.z - q0.z;
   // one that stands where none should is left to be moved any way at all
@@ -476,11 +568,17 @@ function erase(q0: Hit): Action {
     /** when it began on a line, only such lines are rubbed out */
     only: (typeof LINES)[number][0] | null = null;
   const total = () =>
-    st.lamps.length + st.fun.length + st.trees.length + st.houses.length + st.bridges.length - st.cut.length;
+    st.lamps.length +
+    st.fun.length +
+    st.trees.length +
+    st.houses.length +
+    st.aloft.length +
+    st.bridges.length -
+    st.cut.length;
   const things = (q: Hit) => {
     const before = total();
     if (q.h) {
-      if (removed === 0) st.houses = st.houses.filter((h) => h !== q.h);
+      if (removed === 0) raze(q.h);
       return total() !== before;
     }
     st.trees = st.trees.filter((t) => Math.hypot(t[0] - q.x, t[1] - q.z) > 1.2);
@@ -597,12 +695,12 @@ function draw(q0: Hit, key: 'streams' | 'paths' | 'yards' | 'walls' | 'bridges',
 }
 
 /** Does this tool take hold of a house that is there already? A wall may well start at one. */
-export const grabs = () => tool.name === 'house' || (tool.name === 'tower' && kind() >= ROUND);
+export const grabs = () => tool.name === 'house' || (tool.name === 'tower' && kind() >= FIRST);
 
 /** Start the current tool at a point. Null means the press should turn the camera instead. */
 export function begin(q: Hit, ui: Feedback): Action | null {
   const t = tool.name,
-    pulled = q.ok ? ui.pull(q.x, q.z) : null;
+    pulled = q.ok ? ui.pull(q.x, q.z, q) : null;
   if (pulled) {
     mark();
     return pulled;
@@ -611,26 +709,23 @@ export function begin(q: Hit, ui: Feedback): Action | null {
     // a tap opens the house, a drag turns the camera
     return null;
   }
-  // a tower goes on the corner of a box, also when that is what was pressed
-  const slim = t === 'tower' && (kind() === ROUND || kind() === SQUARE),
-    corner = slim && (!q.h || q.h.u === KEEP) ? cornerBy(...(q.wall ?? [q.x, q.z])) : undefined;
-  if (corner) q = { ...q, x: corner.x, z: corner.z, ok: true };
-  const onHouse = !corner && grabs() && q.h;
+  // the parts of a castle are built onto each other
+  const piece = t === 'tower' ? PIECES[kind() - FIRST] : undefined,
+    onto = piece && q.h && q.spot ? { host: q.h, spot: q.spot } : null,
+    onHouse = !onto && grabs() && q.h;
+  sorry = (need) => ui.no(LACKS[need]);
   if (!onHouse) ui.select(null);
   if (!onHouse && !q.ok) return null;
   mark();
   if (onHouse) return grab(onHouse, q, ui);
+  if (onto) return buildOn(onto.host, onto.spot, piece!, ui);
   switch (t) {
     case 'land':
       return land(q);
     case 'house':
       return drawHouse(q, ui);
     case 'tower':
-      return kind() === ROUND
-        ? drawTower(q, ui, corner)
-        : kind() >= SQUARE
-          ? drawHouse(q, ui, PIECES[kind() - SQUARE], corner)
-          : draw(q, 'walls', ui);
+      return piece ? drawHouse(q, ui, piece) : draw(q, 'walls', ui);
     case 'tree':
       return plant(q);
     case 'lamp':

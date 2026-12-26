@@ -117,6 +117,7 @@ const SHORT: Record<string, string> = {
   'Whatever suits the place': 'Any',
   'Castle wall': 'Wall',
   'Square tower': 'Square',
+  'Domed tower': 'Dome',
   'Great tower': 'Great tower',
   'Flower meadow': 'Meadow',
   'Sheep farm': 'Sheep',

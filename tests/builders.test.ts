@@ -98,7 +98,7 @@ describe('a wooden great tower', () => {
   const parts = (k: number) => {
     clearVillage();
     forgetChunks();
-    st.houses.push({ x: 0, z: 0, w: 6, d: 5, a: 0, n: 3, s: 5, c: 1, k, y: 0, u: KEEP });
+    st.houses.push({ x: 0, z: 0, w: 6, d: 5, a: 0, n: 3, s: 5, c: 1, k, y: 0, u: KEEP, top: 0 });
     buildParts();
     return { blocks: batches.block.count, beams: batches.stone.count };
   };

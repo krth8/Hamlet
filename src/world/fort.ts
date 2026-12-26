@@ -1,5 +1,8 @@
+import { isPart, roofAt } from '../core/castle';
 import { H, samp, trodden } from '../core/grid';
-import type { Pt, Stroke } from '../core/types';
+import { outside } from '../core/terrain';
+import type { House, Pt, Stroke } from '../core/types';
+import { st } from '../core/village';
 import { PALISADE, bones, stretches, type Bones } from '../core/walls';
 
 export interface Gate {
@@ -16,6 +19,8 @@ export interface Stretch {
   ya: number;
   yb: number;
   gates: Gate[];
+  /** how much of it is inside a part of the castle at either end */
+  in: [number, number];
 }
 export interface Corner {
   x: number;
@@ -26,6 +31,8 @@ export interface Corner {
   tower: boolean;
   /** which way it is turned, in line with the wall */
   a: number;
+  /** the wall ends in a part of the castle here, and that is all the tower it needs */
+  into?: true;
 }
 export interface Fort {
   wall: Stroke;
@@ -39,7 +46,38 @@ export interface Fort {
 export const GATE = 2,
   /** half of a tower at a corner */
   TOWER = 1.25;
-const HIGH = 2.8;
+export const HIGH = 2.8,
+  /** how much more a roof over the walk needs */
+  COVER = 1.75;
+const REACH = 2.2;
+/** What stands on the ground of a castle, near a place on a wall */
+const by = (x: number, z: number): House | undefined => {
+  let far = REACH,
+    out: House | undefined;
+  for (const h of st.houses) {
+    const d = isPart(h) ? outside(h, x, z) : Infinity;
+    if (d < far) [far, out] = [d, h];
+  }
+  return out;
+};
+/** A corner that is close to a part of the castle is in it, so that the wall and the castle are one */
+function into(b: Bones): { p: Pt[]; held: (House | undefined)[] } {
+  const held = b.p.map((q) => by(...q)),
+    p = b.p.map((q, i): Pt => {
+      const h = held[i];
+      if (!h) return q;
+      const l = Math.hypot(h.x - q[0], h.z - q[1]) || 1,
+        [u, v] = [(h.x - q[0]) / l, (h.z - q[1]) / l];
+      let t = 0;
+      while (t < l && outside(h, q[0] + u * t, q[1] + v * t) > -0.5) t += 0.1;
+      return [q[0] + u * t, q[1] + v * t];
+    });
+  // never two in one place
+  const keep = p.map(
+    (q, i) => !i || !held[i] || held[i] !== held[i - 1] || Math.hypot(q[0] - p[i - 1]![0], q[1] - p[i - 1]![1]) > 1,
+  );
+  return { p: p.filter((_, i) => keep[i]), held: held.filter((_, i) => keep[i]) };
+}
 
 /** The least from a corner to the middle of a gate. A tower may lean on the gatehouse, but not stand in the way. */
 const ROOM = 2.55;
@@ -112,7 +150,10 @@ function open(b: Bones): Bones {
 }
 /** How a drawn wall stands on the ground as it is now, and where paths go through it */
 export function fort(wall: Stroke): Fort {
-  const b = widen(open(widen(open(bones(wall))))),
+  const lines = widen(open(widen(open(bones(wall))))),
+    { p: points, held } = into(lines),
+    b: Bones = { p: points, closed: lines.closed && points.length > 2 },
+    high = HIGH + (wall.high ?? 0),
     wood = wall.k === PALISADE,
     around = ([x, z]: Pt, r: number) =>
       [0, 1, 2, 3, 4, 5, 6, 7].map((k) => samp(H, x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r)),
@@ -131,8 +172,9 @@ export function fort(wall: Stroke): Fort {
         x: p[0],
         z: p[1],
         low: Math.min(...g),
-        top: Math.max(...g) + HIGH,
-        tower: turn > 0.5 || (turn < 0.02 && !wood),
+        top: Math.max(...g) + high,
+        tower: !held[i] && (turn > 0.5 || (turn < 0.02 && !wood)),
+        ...(held[i] && { into: true as const }),
         a: Math.atan2(p[1] - on[1], on[0] - p[0]),
       };
     }),
@@ -147,7 +189,7 @@ export function fort(wall: Stroke): Fort {
         const t = s / n;
         short = Math.max(
           short,
-          samp(H, p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t) + HIGH - 0.6 - (p.top + (q.top - p.top) * t),
+          samp(H, p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t) + high - 0.6 - (p.top + (q.top - p.top) * t),
         );
       }
       p.top += short;
@@ -157,7 +199,17 @@ export function fort(wall: Stroke): Fort {
     const [p, q] = [corners[i]!, corners[j]!],
       len = Math.hypot(q.x - p.x, q.z - p.z),
       gates: Gate[] = [],
-      room = Math.min(len / 2, GATE + TOWER * 0.8);
+      room = Math.min(len / 2, GATE + TOWER * 0.8),
+      hidden = (h: House | undefined, from: number, way: number) => {
+        let t = 0;
+        while (
+          h &&
+          t < len / 2 &&
+          outside(h, p.x + ((q.x - p.x) * (from + way * t)) / len, p.z + ((q.z - p.z) * (from + way * t)) / len) < 0
+        )
+          t += 0.1;
+        return t;
+      };
     if (len > ROOM * 2) {
       for (const w of ways([p.x, p.z], [q.x, q.z])) {
         const at = Math.max(room, Math.min(len - room, w.at));
@@ -166,7 +218,15 @@ export function fort(wall: Stroke): Fort {
           gates.push({ at, y: samp(H, p.x + ((q.x - p.x) * at) / len, p.z + ((q.z - p.z) * at) / len) });
       }
     }
-    return { a: [p.x, p.z], b: [q.x, q.z], len, ya: p.top, yb: q.top, gates };
+    return {
+      a: [p.x, p.z],
+      b: [q.x, q.z],
+      len,
+      ya: p.top,
+      yb: q.top,
+      gates,
+      in: [hidden(held[i], 0, 1), hidden(held[j], len, -1)],
+    };
   });
   return { wall, wood, closed: b.closed, p: b.p, corners, sides };
 }
@@ -176,3 +236,34 @@ export const beside = (s: Stretch, along: number, out: number): Pt => {
     v = (s.b[1] - s.a[1]) / s.len;
   return [s.a[0] + u * along - v * out, s.a[1] + v * along + u * out];
 };
+
+/** The free runs along the walk of a stretch: between its towers, its gatehouses and whatever of the castle stands on it */
+export function runs(f: Fort, s: Stretch): [number, number][] {
+  const end = (p: Pt) => (f.corners.some((c) => c.tower && c.x === p[0] && c.z === p[1]) ? TOWER : 0),
+    stop: [number, number][] = [
+      [-1, Math.max(end(s.a), s.in[0])],
+      ...s.gates.map((g): [number, number] => [g.at - GATE, g.at + GATE]),
+      [s.len - Math.max(end(s.b), s.in[1]), s.len + 1],
+    ];
+  const y = Math.min(s.ya, s.yb);
+  for (const h of st.houses) {
+    if (!isPart(h) || roofAt(h) < y) continue;
+    let from: number | null = null;
+    for (let t = 0; t <= s.len; t += 0.25) {
+      const on = outside(h, ...beside(s, t, 0)) < 0.4;
+      if (on) from ??= t;
+      if (from !== null && (!on || t + 0.25 > s.len)) {
+        stop.push([from, t]);
+        from = null;
+      }
+    }
+  }
+  stop.sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  let at = 0;
+  for (const [a, b] of stop) {
+    if (a > at) out.push([at, a]);
+    at = Math.max(at, b);
+  }
+  return out;
+}

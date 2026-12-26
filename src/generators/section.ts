@@ -1,4 +1,5 @@
 import { Matrix4, Vector3 } from 'three/webgpu';
+import { highOf, spanOfPart } from '../core/castle';
 import type { Fun, House } from '../core/types';
 import { setKnife, type Knife, type PartName } from './parts';
 import { body, type Plan, type Side } from './plan';
@@ -14,11 +15,14 @@ export const section: {
   sides: Side[];
   front: Side;
   since: number;
+  /** what stands in the way of looking in, and is not drawn meanwhile */
+  aside: readonly House[];
   /** which way the camera was turned when it was opened */
   yaw?: number;
 } = {
   h: null,
   f: null,
+  aside: [],
   sides: [0],
   front: 0,
   since: -99,
@@ -157,7 +161,7 @@ function knife({ h, sides, eaves, cut, beside, pad }: Shell): Knife {
       return out;
     }
     // the filling under the tiles of a pointed roof
-    if ((t === 'cone' || t === 'spire') && size[0]! > 1.6) return [];
+    if ((t === 'cone' || t === 'spire' || t === 'dome' || t === 'onion') && size[0]! > 1.6) return [];
     for (const { n, d: wall, out, more } of planes) {
       // the foot of a roof hangs lower than the top of the wall
       const d = y > eaves || (place && (t === 'tile' || t === 'turf')) ? wall - more : wall;
@@ -205,6 +209,17 @@ export function carve(h: House, p: Plan, make: () => void) {
   );
   make();
   setKnife(null);
+  // the walls of what is out of the way
+  for (const o of section.aside) {
+    const [w, d] = spanOfPart(o),
+      k = o.r ? Math.SQRT1_2 : 1;
+    ghosts.push(
+      new Matrix4()
+        .makeRotationY(o.a)
+        .scale(V.set(w * k, highOf(o), d * k))
+        .setPosition(o.x, o.y + highOf(o) / 2, o.z),
+    );
+  }
 }
 /** The same for a place with rooms */
 export function carveRooms(shells: Shell[], make: () => void) {

@@ -3,8 +3,23 @@ import * as T from 'three/webgpu';
 import { bezier } from '../src/core/math';
 import { startLand } from '../src/core/scenes';
 import { rebuildGround } from '../src/core/terrain';
-import type { House } from '../src/core/types';
-import { BLOCK, GREAT, HALL, KEEP } from '../src/core/uses';
+import type { Hang, House } from '../src/core/types';
+import {
+  DOME,
+  EIGHT,
+  GABLE,
+  ONION,
+  ROOF,
+  SIDE,
+  SPIRE,
+  TEETH,
+  built,
+  outlineOf,
+  raze,
+  roofAt,
+  sprout,
+} from '../src/core/castle';
+import { KEEP } from '../src/core/uses';
 import { clearVillage, st } from '../src/core/village';
 import { buildParts, forgetChunks, plans } from '../src/generators/build';
 import { batches } from '../src/generators/parts';
@@ -84,46 +99,71 @@ describe('doors', () => {
   });
 });
 describe('a castle put together by hand', () => {
-  it('takes towers on its corners, higher than the box, and only one on each', () => {
+  const on = (h: House, more: Partial<Hang> = {}): Hang => ({ on: h.s, at: SIDE, t: 0, u: 0, f: 0, ...more }),
+    grow = (kind: number, h: House, spot: Partial<Hang>) => {
+      tool.name = 'tower';
+      kinds.tower = kind;
+      const was = [...built()];
+      begin({ ...at(h.x, h.z, h), spot: on(h, spot) }, ui)?.end();
+      build();
+      return built().find((o) => !was.some((q) => q.s === o.s))!;
+    };
+  it('grows out of any face, on the ground and further up', () => {
     const box = put(3, 0, 0)!;
-    expect([box.u, box.f]).toEqual([KEEP, BLOCK]);
+    expect([box.u, box.top]).toEqual([KEEP, TEETH]);
+    const low = grow(1, box, { u: box.w / 2 }),
+      high = grow(4, box, { t: Math.PI, f: 1 }),
+      top = grow(1, box, { at: ROOF });
+    expect([low.r! > 0, high.top, outlineOf(top)]).toEqual([true, GABLE, 2]);
+    expect(st.houses).toEqual([box, low]);
+    expect(st.aloft).toEqual([high, top]);
+    expect(high.y).toBeCloseTo(box.y + 1.95, 5);
+    expect(top.y).toBeCloseTo(roofAt(box), 5);
+    // it reaches out from the wall, on the other side
     const c = Math.cos(box.a),
       s = Math.sin(box.a),
-      corner = [box.x + (c * box.w) / 2 + (s * box.d) / 2, box.z - (s * box.w) / 2 + (c * box.d) / 2] as const;
-    const round = put(1, corner[0] - 0.5, corner[1] - 0.3, box)!;
-    expect(round.r).toBeGreaterThan(1);
-    expect(Math.hypot(round.x - corner[0], round.z - corner[1])).toBeLessThan(0.01);
-    expect(round.n).toBeGreaterThan(box.n);
-    // it is full now, so the box is taken hold of instead
-    put(2, corner[0], corner[1], box);
-    expect(st.houses).toHaveLength(2);
-    const square = put(2, 2 * box.x - corner[0], 2 * box.z - corner[1], box)!;
-    expect(st.houses).toHaveLength(3);
-    expect([square.f, square.a]).toEqual([BLOCK, box.a]);
-  });
-  it('is sound in stone and wood, in every size', () => {
-    for (const k of [1, 2])
-      for (const f of [GREAT, BLOCK, HALL])
-        [2.2, 5, 13].forEach((w, i) =>
-          st.houses.push({
-            x: -36 + i * 18 + k,
-            z: f * 18 - 20 + k * 40 - 60,
-            w,
-            d: 9 - w * 0.5,
-            a: i,
-            n: 1 + i * 3,
-            s: 90 + k * 9 + f * 3 + i,
-            c: i,
-            k,
-            y: 0,
-            u: KEEP,
-            f,
-          }),
-        );
+      out = s * (high.x - box.x) + c * (high.z - box.z);
+    expect(out).toBeLessThan(-box.d / 2);
+    // all follow the one that carries them, and one that sinks to the ground stands on it
+    box.x += 5;
+    box.n = 1;
     build();
-    for (const h of st.houses) expect(plans.get(h.s)!.form).toBe(h.f);
-    for (const b of Object.values(batches))
-      for (let i = 0; i < b.count * 16; i++) if (!Number.isFinite(b.matrix[i])) throw new Error('broken part');
+    expect(st.houses).toEqual([box, low, high]);
+    expect(top.x).toBeCloseTo(box.x, 5);
+    expect(high.y).toBeCloseTo(box.y, 5);
+    raze(box);
+    build();
+    expect(built()).toEqual([]);
+  });
+  it('is sound in stone and wood, in every shape and size', () => {
+    for (const k of [0, 1, 2]) {
+      clearVillage();
+      for (const form of [0, EIGHT, 2])
+        for (const top of [TEETH, SPIRE, DOME, ONION, GABLE])
+          [2.2, 7].forEach((w, i) => {
+            const h: House = {
+              ...{
+                x: -40 + top * 18 + i * 8,
+                z: form * 26 - 26,
+                a: i,
+                y: 0,
+                n: 1 + i * 2,
+                s: 90 + form * 100 + top * 10 + i,
+              },
+              ...(form ? { w: 0, d: 0, r: w / 2 } : { w, d: 9 - w * 0.5 }),
+              ...(form === EIGHT ? { e: 1 as const } : {}),
+              ...{ c: top % 4, k, u: KEEP, top, open: (top + i) % 3 },
+            };
+            st.houses.push(h);
+            if (i)
+              for (const [q, f] of [0, 1, 2].entries())
+                st.aloft.push(sprout(on(h, { t: q * 1.6, f: 1 + (q % 2) }), h, f, h.s * 10 + q, f ? {} : { d: 4 }));
+          });
+      build();
+      for (const h of built()) expect(plans.get(h.s)!.part!.top, `${h.s}`).toBe(h.r && h.top === GABLE ? SPIRE : h.top);
+      for (const b of Object.values(batches))
+        for (let i = 0; i < b.count * 16; i++) if (!Number.isFinite(b.matrix[i])) throw new Error('broken part');
+    }
   });
   it('has a gate where a path goes through, with a grille that is let down for the night', () => {
     st.paths.push({
@@ -134,7 +174,7 @@ describe('a castle put together by hand', () => {
       ],
       s: 3,
     } as (typeof st.paths)[0]);
-    st.houses.push({ x: 0, z: 0, w: 5.4, d: 4.4, a: 0, n: 2, s: 8, c: 0, k: 1, y: 0, u: KEEP, f: BLOCK });
+    st.houses.push({ x: 0, z: 0, w: 5.4, d: 4.4, a: 0, n: 2, s: 8, c: 0, k: 1, y: 0, u: KEEP, top: TEETH });
     build();
     expect(plans.get(8)!.pass).toBeTruthy();
     expect(batches.grille.count).toBe(1);

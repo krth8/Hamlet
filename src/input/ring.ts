@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import { isAloft } from '../core/castle';
 import { H, samp } from '../core/grid';
 import type { House, Pt } from '../core/types';
 import { world } from '../generators/plan';
@@ -30,7 +31,8 @@ scene.add(outline);
 export function showOutline(h: House | null) {
   outline.visible = !!h;
   if (!h) return;
-  const w = h.w / 2 + 0.45,
+  const up = isAloft(h),
+    w = h.w / 2 + 0.45,
     d = h.d / 2 + 0.45,
     r = (h.r ?? 0) + 0.45;
   for (let i = 0; i <= STEPS; i++) {
@@ -42,10 +44,36 @@ export function showOutline(h: House | null) {
       u = h.r ? c * k : Math.max(-w, Math.min(w, c * k)),
       v = h.r ? s * k : Math.max(-d, Math.min(d, s * k)),
       [x, z] = world(h, u, v);
-    outlinePos.setXYZ(i, x, Math.max(0, samp(H, x, z)) + 0.1, z);
+    // up in the air it goes around its floor
+    outlinePos.setXYZ(i, x, up ? h.y + 0.05 : Math.max(0, samp(H, x, z)) + 0.1, z);
   }
   outline.geometry.setDrawRange(0, STEPS + 1);
   outlinePos.needsUpdate = true;
+}
+
+/** The place on a castle that something new would grow out of */
+const patch = new T.Mesh(
+  new T.PlaneGeometry(1, 1),
+  new T.MeshBasicMaterial({
+    color: 0xf0a63a,
+    transparent: true,
+    opacity: 0.6,
+    side: T.DoubleSide,
+    depthWrite: false,
+    fog: false,
+  }),
+);
+patch.renderOrder = 8;
+patch.visible = false;
+scene.add(patch);
+export function showPatch(
+  p: { x: number; y: number; z: number; a: number; w: number; h: number; flat: boolean } | null,
+) {
+  patch.visible = !!p;
+  if (!p) return;
+  patch.position.set(p.x, p.y, p.z);
+  patch.rotation.set(p.flat ? -Math.PI / 2 : 0, p.a, 0, 'YXZ');
+  patch.scale.set(p.w, p.h, 1);
 }
 
 /** A line along or around something else that is chosen */

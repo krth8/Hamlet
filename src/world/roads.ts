@@ -1,6 +1,7 @@
 import { floors, solids } from '../core/fun';
 import { about, forgetAbout, gates } from './about';
 import { TOWER, beside, type Fort } from './fort';
+import { pillars } from '../core/castle';
 import { curve } from '../core/curves';
 import { H, W, groundAt, samp, trodden } from '../core/grid';
 import { outside } from '../core/terrain';
@@ -170,6 +171,7 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
       }
   }
 
+  for (const h of st.aloft) for (const [x, z] of pillars(h)) fences.add({ x, z });
   for (const f of st.fun) {
     for (const q of floors(f)) raised.add(q);
     for (const [x, z] of solids(f)) fences.add({ x, z });

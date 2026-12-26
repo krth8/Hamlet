@@ -1,6 +1,8 @@
 import { FENCE, FIELD } from '../core/yards';
 import { CATALOG, MENU, idOf, isPlace, kindOf, type Kind, type Menu } from '../core/catalog';
+import { DOME, GABLE, ONION, SIDE, carryOf, crownOf, isAloft } from '../core/castle';
 import { WALLED } from '../core/made';
+import type { House } from '../core/types';
 import { BARN, CHAPEL, HOME, MILL } from '../core/uses';
 import type { SculptMode } from '../core/sculpt';
 import { TABS, bench, castle, kinds, tool, trade, type Group, type Tab, type ToolName } from '../input/tools';
@@ -61,13 +63,22 @@ const CASTLE: [name: string, stone: string, wood: string][] = [
   ['Castle wall', P.wall, P.palisade],
   ['Tower', P.tower, P.woodTower],
   ['Square tower', P.squareTower, P.logTower],
-  ['Block', P.block, P.logBlock],
+  ['Keep', P.block, P.logBlock],
   ['Hall', P.hall, P.logHall],
   ['Great tower', P.keep, P.woodKeep],
+  ['Domed tower', P.domed, P.logDomed],
 ];
-/** What a box in a castle can be made into, in the order of core/uses */
-export const PARTS = (wood: boolean): Item[] =>
-  [CASTLE[5]!, CASTLE[3]!, CASTLE[4]!].map(([name, ...by]) => [name, by[+wood]!]);
+/** What a part of a castle is called, and its picture */
+export function partAs(h: House, wood: boolean): Item {
+  const small = Math.min(h.w, h.d) < 3.4,
+    top = crownOf(h),
+    as = (k: number, name?: string): Item => [name ?? CASTLE[k]![0], CASTLE[k]![wood ? 2 : 1]];
+  if (carryOf(h)?.how === 'span') return as(0, 'Bridge');
+  if (top === DOME || top === ONION) return as(6);
+  if (h.r) return as(1, h.on && isAloft(h) ? 'Turret' : undefined);
+  if (h.on?.at === SIDE && isAloft(h) && h.d < 2.6) return as(top === GABLE ? 4 : 3, 'Bay');
+  return as(top === GABLE ? 4 : small ? 2 : 3);
+}
 
 const use = (t: ToolName) => void (tool.name = t),
   /** a kind of what a tool makes */

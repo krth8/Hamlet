@@ -2,15 +2,13 @@ import type { Matrix4 } from 'three/webgpu';
 import { rim } from '../core/fun';
 import { H, W, samp } from '../core/grid';
 import type { Fun, House, Lamp, Pt, Stroke } from '../core/types';
-import { KEEP } from '../core/uses';
 import { curve } from '../core/curves';
 import { localStyle, st } from '../core/village';
 import { bridge } from '../generators/bridge';
 import { wooden } from '../generators/build';
-import { keep } from '../generators/castle';
 import { house } from '../generators/house';
+import { part } from '../generators/part';
 import { plan, world } from '../generators/plan';
-import { tower } from '../generators/tower';
 import { yard } from '../generators/yard';
 import { fun } from '../generators/fun';
 import { lamp } from '../generators/lamp';
@@ -101,14 +99,7 @@ export function hauntHouse(h: House, need: Need, y: number, fits: (o: House) => 
           ].map(([u, v]) => world(o, u!, v!))
         : null;
     });
-  show(
-    need,
-    h.x,
-    h.z,
-    () => (h.r ? tower(ghost, p, 1) : p.use === KEEP ? keep(ghost, p, 1) : house(ghost, p, 1)),
-    there,
-    y,
-  );
+  show(need, h.x, h.z, () => (p.part ? part(ghost, p, 1) : house(ghost, p, 1)), there, y);
 }
 /** A bridge, a fence or a field. The sign is over its middle. */
 export function hauntLine(key: string, f: Stroke, need: Need) {

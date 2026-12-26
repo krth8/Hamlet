@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { noise } from '../core/math';
 import { changedFrom } from '../generators/build';
-import { batches, partNames, type PartName } from '../generators/parts';
+import { BULBS, batches, partNames, type PartName } from '../generators/parts';
 import { FLAT, UNIT } from '../generators/masonry';
 import { ajar, gates } from '../life/doors';
 import { touch } from '../state';
@@ -695,6 +695,12 @@ const clad = (kind: 'wall' | 'slab' | 'drum' | 'spire'): Look => ({
   },
 });
 const box = () => new T.BoxGeometry(1, 1, 1);
+/** A round roof, one high around its middle */
+const bulb = (k: keyof typeof BULBS) =>
+  new T.LatheGeometry(
+    BULBS[k].map(([x, y]) => new T.Vector2(Math.max(0.001, x), y - 0.5)),
+    20,
+  );
 /** Shape, shader and how it glints */
 const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
   stone: [box(), bevel, [0.1, 18]],
@@ -721,6 +727,8 @@ const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
   grille: [grille(), drawn, [0.14, 18]],
   turf: [box(), sod, [0.2, 14, 0.8]],
   sward: [meadow(), blades, [0.2, 14, 1]],
+  dome: [bulb('dome'), clad('spire'), [0.26, 24]],
+  onion: [bulb('onion'), clad('spire'), [0.26, 24]],
 };
 /** Tree crowns are the heaviest shapes, so from afar they use rounder numbers. */
 const crown = shapes.leaf[0],

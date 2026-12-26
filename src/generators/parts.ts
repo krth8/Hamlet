@@ -26,7 +26,9 @@ export type PartName =
   | 'door'
   | 'grille'
   | 'turf'
-  | 'sward';
+  | 'sward'
+  | 'dome'
+  | 'onion';
 /** A flat array of one kind of building part. The renderer draws it directly; generators only fill it. */
 export class Batch {
   count = 0;
@@ -70,6 +72,28 @@ export const batches: Record<PartName, Batch> = {
   // earth with grass on top, and a patch of tufts to stand on it, one wide and deep. Both have the colours of the ground
   turf: new Batch(3000),
   sward: new Batch(12000),
+  // round roofs with tiles painted on: seen from afar, and what lies under the tiles up close
+  dome: new Batch(300),
+  onion: new Batch(300),
+};
+/** Round roofs from their foot to their top: how far out, where 0.5 is the wall under them, and how high */
+export const BULBS: Record<'dome' | 'onion', [out: number, up: number][]> = {
+  dome: Array.from({ length: 13 }, (_, i) => [
+    Math.cos((i / 12) * (Math.PI / 2)) * 0.5,
+    Math.sin((i / 12) * (Math.PI / 2)),
+  ]),
+  onion: [
+    [0.44, 0],
+    [0.53, 0.06],
+    [0.58, 0.15],
+    [0.57, 0.27],
+    [0.49, 0.39],
+    [0.36, 0.5],
+    [0.23, 0.6],
+    [0.13, 0.71],
+    [0.06, 0.84],
+    [0, 1],
+  ],
 };
 export const partNames = Object.keys(batches) as PartName[];
 

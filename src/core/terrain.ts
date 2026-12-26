@@ -20,6 +20,7 @@ import {
   way,
 } from './grid';
 import { mix, noise, rng, ss } from './math';
+import { settle } from './castle';
 import { curve } from './curves';
 import { st } from './village';
 import type { Fun, House, Pt, Stroke, Yard } from './types';
@@ -602,6 +603,7 @@ export const idle = (t: number) => done[t]!.endsWith('|');
 
 /** Village and sculpted ground to finished ground. Only tiles where something changed are redone; they are returned. */
 export function rebuildGround(): number[] {
+  settle();
   const why: string[] = Array(TILES).fill('');
   /** What shapes the ground, the tiles it reaches, and a text that changes when it does */
   const list = <V>(
@@ -706,5 +708,7 @@ export function rebuildGround(): number[] {
     }
   for (const w of walls) if (affected(w)) clearFor(w.item);
   for (const p of paths) if (affected(p)) tread(p.item);
+  // those further up follow the ground that the others stand on now
+  settle();
   return changed;
 }

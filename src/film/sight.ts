@@ -5,6 +5,7 @@ import { outside } from '../core/terrain';
 import type { Fun, House } from '../core/types';
 import { from, hutOf, isBuilt } from '../core/fun';
 import { tradeOf } from '../core/trades';
+import { built } from '../core/castle';
 import { st } from '../core/village';
 import { plans, world } from '../generators/build';
 import { stands } from '../generators/trees';
@@ -16,7 +17,7 @@ import { aimAt, eyeOf, type Rig } from './rig';
 export interface Scene {
   x: number;
   z: number;
-  houses: { h: House; top: number }[];
+  houses: { h: House; low: number; top: number }[];
   /** trees and boulders: round, and free under `low` */
   round: { x: number; z: number; r: number; low: number; top: number }[];
   walls: { ax: number; az: number; bx: number; bz: number; r: number; top: number }[];
@@ -42,16 +43,28 @@ export function survey(x: number, z: number, reach: number): Scene {
     x,
     z,
     round,
-    houses: st.houses
+    houses: built()
       .filter((h) => by(h, 8))
-      .map((h) => ({ h, top: h.y + h.n * FH + (plans.get(h.s)?.rise ?? 1.5) + 0.3 })),
+      .map((h) => ({
+        h,
+        // one can go under what hangs out
+        low: st.aloft.includes(h) ? h.y - 0.6 : -99,
+        top: h.y + h.n * FH + (plans.get(h.s)?.rise ?? 1.5) + 0.3,
+      })),
     walls: world.place.forts
       .flatMap((f) => [
         ...f.sides.map((s) => ({
           ...{ ax: s.a[0], az: s.a[1], bx: s.b[0], bz: s.b[1], r: 0.8 },
-          top: Math.max(s.ya, s.yb) + 1.2,
+          top: Math.max(s.ya, s.yb) + (f.wall.roof ? 3 : 1.2),
         })),
-        ...f.corners.map((c) => ({ ax: c.x, az: c.z, bx: c.x, bz: c.z, r: 1.7, top: c.top + 2.4 })),
+        ...f.corners.map((c) => ({
+          ax: c.x,
+          az: c.z,
+          bx: c.x,
+          bz: c.z,
+          r: 1.7,
+          top: c.top + (f.wall.roof ? 4.2 : 2.4) + (f.wall.top ? 3 : 0),
+        })),
       ])
       .concat(st.fun.filter((f) => by(f, 6)).flatMap(backOf)),
   };
@@ -71,7 +84,12 @@ function backOf(f: Fun): Scene['walls'] {
 /** Is there something at a point, or closer to it than `room`? */
 function solid(s: Scene, x: number, y: number, z: number, room: number, but?: House) {
   if (y < Math.max(0, groundAt(x, z)) + room * 0.6) return true;
-  if (s.houses.some(({ h, top }) => h !== but && y < top + room * 0.5 && outside(h, x, z) < room)) return true;
+  if (
+    s.houses.some(
+      ({ h, low, top }) => h !== but && y < top + room * 0.5 && y > low - room * 0.5 && outside(h, x, z) < room,
+    )
+  )
+    return true;
   if (s.round.some((o) => y > o.low - room && y < o.top + room && Math.hypot(o.x - x, o.z - z) < o.r + room))
     return true;
   return s.walls.some((w) => {

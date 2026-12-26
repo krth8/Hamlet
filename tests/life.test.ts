@@ -643,7 +643,7 @@ describe('castles', () => {
   });
   it('build a great tower of any size', () => {
     [3.6, 5, 9].forEach((w, i) =>
-      st.houses.push(house(-20 + i * 14, 0, { w, d: 9 - w * 0.6, n: 1 + i * 2, u: KEEP, k: i })),
+      st.houses.push(house(-20 + i * 14, 0, { w, d: 9 - w * 0.6, n: 1 + i * 2, u: KEEP, top: 0, k: i })),
     );
     build();
     for (const h of st.houses) expect(plans.get(h.s)!.use).toBe(KEEP);
