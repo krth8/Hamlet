@@ -1,5 +1,4 @@
 import * as T from 'three/webgpu';
-import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
 import { S, TILE } from '../core/grid';
 import { touch } from '../state';
 import { askew, fb, grassC, vn } from './glsl';
@@ -53,13 +52,13 @@ try {
 const rt = (o: T.RenderTargetOptions = {}) =>
   new T.RenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false, ...o });
 /**
- * How edges are made smooth. Four samples of everything are the best and cost the most: 6 of 30 ms on the tablet. It is
- * chosen as the page opens, since pictures with one and four samples are read in different ways.
+ * How edges are made smooth. Four samples of everything are the sharpest in motion, and cost 3 ms a frame more on the
+ * tablet than one sample that is moved a little each frame and gathered over time, so there it is the latter. Chosen as
+ * the page opens, since pictures with one and four samples are read in different ways.
  */
-export const EDGES = ['four samples', 'none', 'FXAA', 'SMAA', 'TAA'] as const;
-const edges = Math.min(4, Math.max(0, Math.round(Number(localStorage.getItem('lysningen-edges')) || 0)));
+const gathers = !!Number(localStorage.getItem('lysningen-taa') ?? touch);
 // only what the four samples come to is used, so a tablet need not write each of them to memory
-const rS = rt({ depthBuffer: true, samples: edges ? 1 : 4, storeMultisampledColorBuffer: false }),
+const rS = rt({ depthBuffer: true, samples: gathers ? 1 : 4, storeMultisampledColorBuffer: false }),
   rA = rt(),
   rA2 = rt(),
   rC = rt(),
@@ -522,52 +521,17 @@ const pUp = up
     });
   })
   .reverse();
-const grainy = shared(edges > 1 ? 0 : 0.018),
+const grainy = shared(gathers ? 0 : 0.018),
   /** the finished picture, before its edges are smoothed */
   rF = rt({ type: T.UnsignedByteType }),
   past = [rt(), rt()],
   old = shared(new T.Matrix4()),
   /** how much of the new picture is taken in, all of it when there is no old one */
   fresh = shared(1);
-const LUMA = vec3(0.299, 0.587, 0.114);
 const noise = (): Bit =>
   ign(screenCoordinate.xy.add(U.t.mul(60).mod(64).mul(5.6)))
     .sub(0.5)
     .mul(0.018);
-/** Blurs along edges found by how bright the points around are */
-const pFXAA = pass(null, (u) => {
-  const at = (x: number, y: number) => see(rF, u.add(vec2(x, y).mul(px))).rgb,
-    c = at(0, 0).toVar(),
-    m = dot(c, LUMA).toVar(),
-    [nw, ne, sw, se] = [at(-0.5, -0.5), at(0.5, -0.5), at(-0.5, 0.5), at(0.5, 0.5)].map((q) => dot(q, LUMA).toVar()),
-    low = min(m, min(min(nw, ne), min(sw, se))).toVar(),
-    high = max(m, max(max(nw, ne), max(sw, se))).toVar();
-  If(high.sub(low).greaterThan(max(0.04, high.mul(0.1))), () => {
-    const way = vec2(sw.add(se).sub(nw.add(ne)), nw.add(sw).sub(ne.add(se))).toVar(),
-      little = nw
-        .add(ne)
-        .add(sw)
-        .add(se)
-        .mul(0.03)
-        .max(1 / 128),
-      k = float(1).div(min(abs(way.x), abs(way.y)).add(little)),
-      d = clamp(way.mul(k), -8, 8).mul(px).toVar(),
-      by = (t: number) => see(rF, u.add(d.mul(t))).rgb,
-      a = by(-1 / 6)
-        .add(by(1 / 6))
-        .mul(0.5)
-        .toVar(),
-      b = a
-        .mul(0.5)
-        .add(by(-0.5).add(by(0.5)).mul(0.25))
-        .toVar(),
-      l = dot(b, LUMA);
-    c.assign(select(l.lessThan(low).or(l.greaterThan(high)), a, b));
-  });
-  return vec4(c.add(noise()), 1);
-});
-const smooth: Bit = smaa(texture(rF.texture)),
-  pSMAA = pass(null, () => vec4(smooth.rgb.add(noise()), 1));
 /** The old picture between its points, with a curve that keeps it sharp. Straight lines blur it more for each frame. */
 const crisp = (from: T.RenderTarget, q: Bit): Bit => {
   const at = q.mul(whole).toVar(),
@@ -650,18 +614,15 @@ const ASKEW = Array.from({ length: 8 }, (_, i) =>
   }),
 );
 let taken = 0;
-/** A new one shows once the page has opened again */
-const setEdges = (to: number) => {
-  localStorage.setItem('lysningen-edges', String(to));
-};
+/** 0 is four samples. It shows once the page has opened again. */
 export const edgeKnobs = [
   {
-    name: 'way 0-4',
+    name: 'TAA 0-1',
     min: 0,
-    max: 4,
+    max: 1,
     step: 1,
-    get: () => Number(localStorage.getItem('lysningen-edges')) || 0,
-    set: setEdges,
+    get: () => Number(localStorage.getItem('lysningen-taa') ?? touch),
+    set: (to: number) => localStorage.setItem('lysningen-taa', String(to)),
   },
 ];
 const drawLast = (u: Bit) => {
@@ -729,8 +690,7 @@ export function sizePost() {
   PH = v.y;
   const z = (t: T.RenderTarget, k: number) => t.setSize(Math.max(2, Math.ceil(PW / k)), Math.max(2, Math.ceil(PH / k)));
   z(rS, 1);
-  if (edges > 1) z(rF, 1);
-  if (edges === 4) past.forEach((t) => z(t, 1));
+  if (gathers) [rF, ...past].forEach((t) => z(t, 1));
   fresh.value = 1;
   z(rC, 1);
   z(rA, 2);
@@ -763,13 +723,13 @@ export function draw(dt: number) {
   line.value = FX.line;
   cm.value.copy(cam.matrixWorld);
   ease.value = 1 - Math.exp(-dt * 5);
-  if (edges === 4) {
+  if (gathers) {
     const [x, y] = ASKEW[taken++ % 8]!;
     cam.setViewOffset(PW, PH, x!, y!, PW, PH);
   }
   R3.setRenderTarget(rS);
   R3.render(scene, cam);
-  if (edges === 4) cam.clearViewOffset();
+  if (gathers) cam.clearViewOffset();
   turn = 1 - turn;
   pFocus[turn]!();
   near.value = focus[turn]!.texture;
@@ -796,16 +756,12 @@ export function draw(dt: number) {
   pAir();
   if (FX.dof > 0.01) pDof();
   if (FX.glow > 0.01) for (const p of [...pDown, ...pUp]) p();
-  if (edges < 2) return pLast();
+  if (!gathers) return pLast();
   pFine();
-  if (edges === 2) pFXAA();
-  else if (edges === 3) pSMAA();
-  else {
-    pTAA[taken % 2]!();
-    pGathered[taken % 2]!();
-    fresh.value = 0;
-    (old.value as T.Matrix4).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-  }
+  pTAA[taken % 2]!();
+  pGathered[taken % 2]!();
+  fresh.value = 0;
+  (old.value as T.Matrix4).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
 }
 
 const painting = new T.RenderTarget(touch ? 768 : 1024, touch ? 768 : 1024, { depthBuffer: false }),

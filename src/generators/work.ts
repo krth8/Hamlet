@@ -421,23 +421,15 @@ export const WORK: Record<number, (f: Fun, r: Rand, up: Up, pole: Pole) => void>
       }
     }
     // earth and grass on top of it
-    for (let i = 0, n = 9 + gradeOf(f) * 2; i < n; i++) {
+    for (let i = 0, n = 6 + gradeOf(f); i < n; i++) {
       const t = (i + 0.5) / n - 0.5,
-        x = u + t * (w + 0.2),
-        z = v - 1.15 - r() * 0.25 + Math.abs(t) * 0.7;
-      put(
-        'leaf',
-        x,
-        up(x, z) + (t > -0.28 && t < 0.12 ? 1.5 : 1.95) - Math.abs(t) * 0.7,
-        z,
-        0.85,
-        0.34,
-        0.8,
-        pick(['#86a34b', '#7c9a3f', '#93ab57'], r),
-        0.4,
-        0,
-        r() * 6,
-      );
+        wide = w - 0.45,
+        x = u + t * wide,
+        z = v - 1.4 + Math.abs(t) * 0.75,
+        // it lies on the upper course, and on the one below where that is cut away
+        y = up(x, z) + (t > -0.28 && t < 0.12 ? 1.66 : 2.14) + r() * 0.05;
+      put('turf', x, y, z, wide / n + 0.12, 0.3, 1.12, '#ffffff', 0.4, 0, -t * 0.7);
+      put('sward', x, y + 0.14, z, wide / n, 0.8 + r() * 0.5, 1.05, '#ffffff', 0.4, 0, -t * 0.7);
     }
     // rubble, and blocks that wait
     for (let i = 0; i < 16; i++) {

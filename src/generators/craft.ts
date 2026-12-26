@@ -246,7 +246,7 @@ export function gable(
     const way = X ? (e > 0 ? 0 : Math.PI) : e * HALF;
     if (turf) {
       const [rx, ry, rz] = downhill(way, lean);
-      put('turf', mx, my + 0.05, mz, L, 0.26, slope, '#ffffff', 0, rx, ry, rz);
+      put('turf', mx, my + 0.05, mz, L, 0.26, slope, '#ffffff', rx, ry, rz);
       const a = Math.max(1, Math.round(L / 0.8)),
         b = Math.max(1, Math.round(slope / 0.8));
       for (let i = 0; !far && i < a * b; i++) {
@@ -262,7 +262,6 @@ export function gable(
           0.8 + r() * 0.5,
           slope / b,
           r() < 0.22 ? ['#f3d35e', '#f3efe2', '#d98aa0'][i % 3]! : '#ffffff',
-          0,
           rx,
           ry,
           rz,

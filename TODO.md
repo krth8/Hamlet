@@ -32,11 +32,13 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
       a little at a time. On a computer slowed down four times the slowest 1 % of frames went from 84 to 32 ms.
 - [x] Simpler shaders at a distance: noise finer than a pixel is left out (`faint` in `render/parts.ts`), the grass
       further off is painted once for all land (`afar` in `render/glsl.ts`), and baked AO is looked up only in its block.
-- [ ] Measure both of these on the tablet.
-- [ ] What is left with a full village: 4× MSAA 6–7 ms of 30, and resolution. The size of the shadow map costs nothing.
-      Other ways are under `Edges` at `#dev` (after a reload). FXAA and SMAA break up the thin ink lines. TAA is as good
-      or better when still and a little softer in motion, on people most. Measure what each costs on the tablet, choose
-      one, and take the others out.
+- [x] Both measured on the tablet, warm, 89 houses: 24 → 35 frames a second with the camera moving, the slowest 1 % of
+      frames 196 → 54 ms. The shaders save 2–3 ms of 24 when looking out over the land, and nothing close by.
+- [x] Edges are smoothed over time (TAA) on touch screens and with 4× MSAA elsewhere: 3 ms a frame less, 44 → 47 frames
+      a second. `Edges` at `#dev` has the other one after a reload. FXAA and SMAA broke up the thin ink lines.
+- [x] Roofs of turf have the grass of the ground (`turf` and `sward` in `render/parts.ts`), with far fewer parts.
+- [ ] What is left with a full village is pixels: resolution and shaders. All triangles together cost 0–3 ms of 24, so
+      fewer of them far off is not worth it. The size of the shadow map costs nothing.
 - [ ] Set light, shadows and fog by what the player finds with the knobs at `#dev` (`copy all` gives them all).
 - [ ] The same measurement in the screensaver.
 - [ ] Lighter post effects on touch screens: occlusion, depth of field and glow together cost about 9 frames a second.
