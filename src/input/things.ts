@@ -31,7 +31,7 @@ import {
   plot,
   rim,
 } from '../core/fun';
-import { SIDES, across as size, altered, pulled } from '../core/size';
+import { SIDES, across as size, altered, begun, pulled } from '../core/size';
 import { world } from '../generators/build';
 import { herdIn } from '../world/rules';
 import { brookBy, harbour, slips } from '../world/waters';
@@ -500,7 +500,7 @@ function trim(f: Fun): Fun {
   if (!spanOf(f)) {
     delete f.w;
     delete f.d;
-  }
+  } else if (!f.w) Object.assign(f, begun(spanOf(f)));
   return f;
 }
 /** It is changed to what it would be if there is room for that, and else a ghost shows it and what it lacks */

@@ -1,7 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { MENU, menuOf } from '../src/core/catalog';
 import { B, H, N, W, at, opened, samp, touched } from '../src/core/grid';
+import { PLAYHOUSE, openAir } from '../src/core/makers';
 import { startLand } from '../src/core/scenes';
+import { sizeIn } from '../src/core/size';
 import { rebuildGround } from '../src/core/terrain';
+import { THEATRE } from '../src/core/trades';
 import type { House, Pt } from '../src/core/types';
 import { clearVillage, st } from '../src/core/village';
 import { buildParts, forgetChunks } from '../src/generators/build';
@@ -55,6 +59,16 @@ beforeEach(() => {
   buildParts();
 });
 
+it('puts a theatre down as a tiny stage, while one that says nothing of its size has a house', () => {
+  const menu = menuOf({ k: THEATRE });
+  tool.name = menu;
+  kinds[menu] = MENU[menu].indexOf(THEATRE);
+  begin({ x: 0, z: 0, ok: true, h: null } as never, ui)!.end();
+  const f = st.fun[0]!;
+  expect(sizeIn(PLAYHOUSE, f)).toEqual([PLAYHOUSE.w[1], PLAYHOUSE.d[1]]);
+  expect(openAir(f)).toBe(true);
+  expect(openAir({ k: THEATRE })).toBe(false);
+});
 it('lets houses stand on land, over the shore and against each other, but nowhere they cannot be', () => {
   expect(fitHouse(house(0, 0))).toBeNull();
   expect(fitHouse(house(7, 0))).toBeNull();

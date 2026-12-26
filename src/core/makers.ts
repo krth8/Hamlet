@@ -86,7 +86,8 @@ export const bootIn = withYard(BOOT, LEG.u, 2, 4, 5),
   });
 
 /* ---- theatre ---- */
-export const PLAYHOUSE = span([12, 4.4, 18], [11, 5, 15]);
+/** It begins as a tiny stage in the open air */
+export const PLAYHOUSE: Span = { ...span([12, 4.4, 18], [11, 5, 15]), first: [4.4, 5] };
 /** How high the boards are */
 export const BOARDS = 0.75,
   /** the same in the open air */

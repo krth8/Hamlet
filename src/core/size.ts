@@ -7,9 +7,11 @@ import type { Fun, House, Pt } from './types';
  * says how small and how large it can be with a Span. What is one single thing, like a fountain, has steps instead.
  */
 export interface Span {
-  /** as it is when it is put down, the least and the most */
+  /** as it is when nothing else is said, the least and the most */
   w: [usual: number, least: number, most: number];
   d: [usual: number, least: number, most: number];
+  /** as large as it is put down, when that is not the usual */
+  first?: Pt;
   /** how far ahead of where it stands the middle of it is, however large */
   ahead?: number;
   /** what the two steps were that it had before, in villages from then, and where the middle of them was */
@@ -20,6 +22,8 @@ export const sizeIn = (s: Span, f: Sized): [w: number, d: number] =>
   f.w && f.d
     ? [clamp(f.w, s.w[1], s.w[2]), clamp(f.d, s.d[1], s.d[2])]
     : ((s.was[(f.g ?? 0) - 1]?.slice(0, 2) as Pt | undefined) ?? [s.w[0], s.d[0]]);
+/** One that has just come begins as large as this, and is pulled larger from there */
+export const begun = (s?: Span): Pick<Fun, 'w' | 'd'> => (s?.first ? { w: s.first[0], d: s.first[1] } : {});
 /** One from when it grew in steps is as wide and deep as it was then, on the same land */
 export function measured(f: Fun, s: Span): Fun {
   const [w, d, side = 0, ahead = s.ahead ?? 0] = s.was[(f.g ?? 0) - 1] ?? [];

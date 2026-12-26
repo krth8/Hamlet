@@ -6,10 +6,11 @@ import { B, EDGE, H, W, pathAt, samp, tilesNear } from '../core/grid';
 import { fitHouse, fitLine, levelOf } from './fits';
 import { hauntHouse, hauntLamp, hauntLine, lay, release, sigh, wraith, type Need } from './wraith';
 import { clamp, noise } from '../core/math';
+import { begun } from '../core/size';
 import { sculpt, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
 import { MENU, type Branch } from '../core/catalog';
-import { JETTY } from '../core/fun';
+import { JETTY, spanOf } from '../core/fun';
 import { WALLED } from '../core/made';
 import type { Fun, House, Lamp, Pt, Stroke } from '../core/types';
 import { outside } from '../core/terrain';
@@ -440,7 +441,7 @@ function pitch(q0: Hit, ui: Feedback): Action {
   const what = chosen(),
     // of the same as houses are, when something was chosen for those
     m = kinds.house && WALLED.has(what.k ?? 0) ? { m: kinds.house } : {},
-    f: Fun = { x: 0, z: 0, a: 0, s: seed(), ...what, ...m, born: now() },
+    f: Fun = { x: 0, z: 0, a: 0, s: seed(), ...what, ...begun(spanOf(what)), ...m, born: now() },
     turn = looking();
   const it = newcomer('fun', f, ui),
     put = (q: Hit) => it.put(tryAt(f, q.x, q.z, facing(f, q.x, q.z, turn) ?? turn));
