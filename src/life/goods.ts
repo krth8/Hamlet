@@ -183,12 +183,19 @@ const stock = new Map<string, number>(),
 
 export const has = (s: Store, g: Good) => stock.get(key(s, g)) ?? 0;
 export const makes = (s: Store): Good | undefined => kindOf(s.use)?.good;
+/** That, and what comes with it by itself */
+export function gives(s: Store): Good[] {
+  const { good, also } = kindOf(s.use) ?? {};
+  return [...(good ? [good] : []), ...(also ? [also] : [])];
+}
+/** All that somebody here makes */
+let made = new Set<Good>();
 const isStore = (s: Store) => s.use === idOf(STOREHOUSE);
 export function wants(s: Store): Good[] {
   // a storehouse takes whatever is made here
-  if (isStore(s)) return [...new Set(stores.flatMap((o) => makes(o) ?? []))];
+  if (isStore(s)) return [...made];
   const o = kindOf(s.use);
-  return [...(o?.of ?? []), ...(o?.uses ?? [])];
+  return [...(o?.of ?? []), ...(o?.uses ?? []), ...(o?.more ?? []).filter((g) => made.has(g))];
 }
 export const room = (s: Store) => Math.round((isStore(s) ? STOCK : ROOM) * (s.much ?? 1));
 export const add = (s: Store, g: Good, n: number) =>
@@ -223,11 +230,9 @@ export function mood(): number {
 export function open(l: Store[]) {
   const old = stores;
   stores = l;
-  for (const s of l) {
-    const g = makes(s);
-    // there is always a little to begin with
-    if (g && !stock.has(key(s, g))) add(s, g, 2);
-  }
+  made = new Set(l.flatMap(gives));
+  // there is always a little to begin with
+  for (const s of l) for (const g of gives(s)) if (!stock.has(key(s, g))) add(s, g, 2);
   const now = (s?: Store) => s && l.find((o) => o.h.s === s.h.s && o.use === s.use);
   if (!old.length) return;
   trips = trips.filter((t) => {
@@ -305,6 +310,7 @@ const newcomers = (h: Pick<Home, 's' | 'adults' | 'kids'>, afar: boolean): Life 
 });
 export function forgetGoods() {
   stores = [];
+  made = new Set();
   homes = [];
   trips = [];
   rounds = [];
@@ -390,7 +396,7 @@ function make() {
       // those who sit down drink something, the more of them there is room for
       if (s.seats && s.staff && all > 0) for (const g of BASICS.drink.of) add(s, g, -(s.seats * DRUNK) / 2 / DAY);
       const n = (((UPKEEP[s.use] ?? 0) * (s.much ?? 1)) / DAY) * +(all > 0);
-      if (n) for (const g of uses) add(s, g, -n);
+      if (n) for (const g of wants(s)) add(s, g, -n);
       continue;
     }
     const grows = o.grows && run.winter ? (yearMode() === 'auto' ? 0 : GLASS) : 1,
@@ -399,11 +405,9 @@ function make() {
       eased = uses.every((g) => has(s, g) > 0) ? 1 : 0.5,
       // and those who are miserable do not do much
       keen = realm.mode === 'life' ? 0.5 + 0.5 * Math.min(1, (lives.get(s.h.s)?.well ?? 1) / 0.5) : 1,
-      n = Math.min(
-        (all * grows * hands * eased * keen * (s.much ?? 1)) / MAKING,
-        room(s) - has(s, o.good),
-        ...of.map((g) => has(s, g)),
-      );
+      most = (all * grows * hands * eased * keen * (s.much ?? 1)) / MAKING,
+      n = Math.min(most, room(s) - has(s, o.good), ...of.map((g) => has(s, g)));
+    if (o.also) add(s, o.also, most);
     if (n <= 0) continue;
     for (const g of of) add(s, g, -n);
     for (const g of uses) add(s, g, -n / 5);
@@ -413,7 +417,7 @@ function make() {
 /** Whether something can be had there for a household */
 const sells = (s: Store, g: Good) =>
     has(s, g) >= 1 &&
-    (makes(s) === g || isStore(s) || ((kindOf(s.use)?.branch === 'serve' || s.use === INN) && !UPKEEP[s.use])),
+    (gives(s).includes(g) || isStore(s) || ((kindOf(s.use)?.branch === 'serve' || s.use === INN) && !UPKEEP[s.use])),
   /** as many metres further away: one goes to a shop, rather than to the baker, rather than out to the farm */
   detour = (s: Store) => {
     const by = kindOf(s.use)?.branch;
@@ -481,11 +485,11 @@ function haul() {
     if (trips.some((t) => t.to === s && t.g === g)) continue;
     let from: Store | undefined,
       best = Infinity,
-      made = false;
+      here = false;
     for (const q of stores) {
-      const maker = makes(q) === g;
+      const maker = gives(q).includes(g);
       if (q === s || !(maker || (isStore(q) && !isStore(s))) || !reach(q.way, s.way)) continue;
-      made ||= maker;
+      here ||= maker;
       if (has(q, g) < (isStore(s) ? room(q) * 0.7 : 1) || (out.get(q) ?? 0) > 1 + (q.staff ?? 1)) continue;
       const d = far(q.way, s.way);
       if (d < best) [best, from] = [d, q];
@@ -521,7 +525,7 @@ function haul() {
       });
     } else if (!isStore(s) && orders < most && have < room(s) * 0.3) {
       // those who are supposed to make it get a while to do so
-      if (made && (dry.get(key(s, g)) ?? 0) < 150) continue;
+      if (here && (dry.get(key(s, g)) ?? 0) < 150) continue;
       if (!pays(price(g) * CARGO * (harbours() ? 1.3 : DEAR))) continue;
       orders++;
       send({ kind: 'import', g, n: CARGO, to: s, long: (harbours() ? 60 : 90) + hash(s.h.s, count) * 60 });
@@ -532,13 +536,14 @@ function haul() {
 function sell() {
   if (!about() || trips.filter((t) => t.kind === 'export').length > 1 + harbours() * 2) return;
   const full = stores
-    .filter((s) => makes(s) && has(s, makes(s)!) > room(s) * 0.9 && !trips.some((t) => t.from === s))
+    .filter((s) => !trips.some((t) => t.from === s))
+    .flatMap((from) => gives(from).map((g) => ({ from, g })))
+    .filter(({ from, g }) => has(from, g) > room(from) * 0.9)
     // not the same one each time
-    .sort((a, b) => hash(a.h.s, clock) - hash(b.h.s, clock))[0];
+    .sort((a, b) => hash(a.from.h.s, clock) - hash(b.from.h.s, clock))[0];
   if (!full) return;
-  const g = makes(full)!;
-  add(full, g, -CARGO);
-  send({ kind: 'export', g, n: CARGO, from: full, long: 90 });
+  add(full.from, full.g, -CARGO);
+  send({ kind: 'export', ...full, n: CARGO, long: 90 });
 }
 /** Out for what there is little of at home */
 function shop() {

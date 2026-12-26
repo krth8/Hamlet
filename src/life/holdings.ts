@@ -59,7 +59,7 @@ import { act, bring, fetch, into, job, type Job, type P3 } from './jobs';
 /** What those in core/holdings do all day, and what moves there without them. A part of life/trades. */
 
 /** Some of many, spread over them all */
-const some = <T>(l: T[], n: number): T[] => l.filter((_, i) => i % Math.max(1, Math.ceil(l.length / n)) === 0);
+export const some = <T>(l: T[], n: number): T[] => l.filter((_, i) => i % Math.max(1, Math.ceil(l.length / n)) === 0);
 /** Up something, a while there and down again */
 const up = (foot: P3, top: P3, face: Pt, what: Parameters<typeof act>[0], time: number, much = 1): Job =>
   job(
@@ -72,7 +72,7 @@ const up = (foot: P3, top: P3, face: Pt, what: Parameters<typeof act>[0], time: 
     much,
   );
 /** At a row of things in a yard, from the front of it */
-const at = ([u, v]: Pt, by = 0.7): [Pt, Pt] => [
+export const at = ([u, v]: Pt, by = 0.7): [Pt, Pt] => [
   [u, v + by],
   [u, v],
 ];
@@ -341,7 +341,11 @@ export function bayOf(f: Fun, n: number): { horse: Pt; by: Pt } | null {
     u = bays[n];
   return u === undefined ? null : { horse: [u, axle + SHAFTS], by: [u + 0.8, front + 0.35] };
 }
-export const LOOKS: Record<number, { dress: Look[]; coat?: string }> = {
+export interface Looks {
+  dress: Look[];
+  coat?: string;
+}
+export const LOOKS: Record<number, Looks> = {
   [HOPS]: { dress: ['hat', 'dress', 'cap'] },
   [MALTHOUSE]: { dress: ['cap', 'smith', 'dress'], coat: '#d8c08c' },
   [APIARY]: { dress: ['hat', 'hat', 'dress'], coat: '#f1e7cf' },

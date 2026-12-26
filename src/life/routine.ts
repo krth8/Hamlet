@@ -2,7 +2,7 @@ import { clock as sun, dayMode, HOUR } from '../clock';
 import { idOf } from '../core/catalog';
 import { CAMP } from '../core/fun';
 import { clamp, hash, mix } from '../core/math';
-import { BATH, FOUNTAIN, LIBRARY, MARKET, SCHOOL } from '../core/trades';
+import { BATH, FOUNTAIN, LIBRARY, MARKET, SCHOOL, THEATRE } from '../core/trades';
 import { BAKERY, FLORIST, INN, isPub, PUB, SHOP } from '../core/uses';
 import { run } from '../state';
 
@@ -30,6 +30,11 @@ const COMMON: Hours = [
   WATCH: Hours = [
     [19.6, 24],
     [0, 5.4],
+  ],
+  /** those who are on the boards in the evening rehearse before noon */
+  PLAYS: Hours = [
+    [10, 12.4],
+    [15.4, 20.7],
   ],
   LESSONS: Hours = [[8.3, 12.6]],
   /** one alone, two who take turns with one there a little before the other goes, and those who come on top of that */
@@ -60,6 +65,7 @@ const COMMON: Hours = [
   };
 /** When each of those at a place of trade is there. While the light stands still at day, a pub is open by day too. */
 function shifts(use: number | undefined, { n, of }: Turn = { n: 0, of: 1 }): Hours {
+  if (use === idOf(THEATRE)) return PLAYS;
   const l =
     use === undefined || (isPub(use) && dayMode() === 'day')
       ? COUNTER
@@ -196,6 +202,18 @@ const DRINKS: Curve = [
         [17, 1],
         [20, 0.9],
         [22, 0.2],
+      ],
+    ],
+    [
+      idOf(THEATRE),
+      [
+        [8, 0.25],
+        [11, 0.4],
+        [13, 0.2],
+        [15.5, 0.4],
+        [18, 1],
+        [20.4, 1],
+        [21, 0],
       ],
     ],
     [

@@ -429,6 +429,15 @@ function tub(x: number, z: number, y: number, h: number, ra: number, rb: number,
     }
   }
 }
+/** The same without a seam, for what is not built of stones at all: wax, or leather. In pieces, so that it can be cut. */
+export function smooth(x: number, z: number, y: number, h: number, ra: number, rb: number, color: Tint) {
+  if (chosen) return drum(x, z, y, h, ra, rb, color);
+  const rows = Math.max(1, Math.round(h / (far ? 1.2 : 0.45)));
+  for (let i = 0; i < rows; i++) {
+    const R = 2 * (ra + ((rb - ra) * (i + 0.5)) / rows);
+    put('cyl', x, y + ((i + 0.5) / rows) * h, z, R, h / rows + 0.01, R, one(color));
+  }
+}
 /** A round wall of stones that may be wider below than above */
 export function drum(
   x: number,

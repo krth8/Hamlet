@@ -11,7 +11,7 @@ interface Mark {
   ink: number;
   stroke?: string;
 }
-const TAU = Math.PI * 2;
+export const TAU = Math.PI * 2;
 /** How thick lines are around a thing, between its parts, and within those, on a picture 128 wide */
 export const [O, M, S] = [3.1, 2, 1.4];
 

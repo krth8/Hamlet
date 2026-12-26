@@ -8,6 +8,7 @@ import {
   BOATYARD,
   BREWERY,
   CARTER,
+  CHANDLER,
   CARTWRIGHT,
   CHARCOAL,
   DOCTOR,
@@ -43,6 +44,7 @@ import { outside } from '../core/terrain';
 import { being, give, type Act, type Being, type Kit, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
 import { JOBS_IN, LOOKS, bayOf, scenery, stir } from './holdings';
+import { JOBS_AT, WEARS, WICK, wickOf } from './makers';
 import type { Trip } from './goods';
 import { berth, hands, kitFor, loads, rolling } from './porters';
 import { drive } from './carts';
@@ -358,7 +360,8 @@ const LAID: Record<number, (f: Fun, all: Job[]) => Job[]> = {
   },
 };
 const jobsOf = (f: Fun): Job[] => {
-  if (JOBS_IN[f.k ?? 0]) return JOBS_IN[f.k ?? 0]!(f);
+  const jobs = JOBS_IN[f.k ?? 0] ?? JOBS_AT[f.k ?? 0];
+  if (jobs) return jobs(f);
   const all = JOBS[f.k ?? 0] ?? [];
   return LAID[f.k ?? 0]?.(f, all) ?? all;
 };
@@ -402,6 +405,8 @@ interface Hand {
   row: number;
   todo: Task[];
   at: Job | null;
+  /** and what they did last */
+  was?: Job;
   /** what is left of it */
   steps: Step[];
   /** for those who go home again: how many seconds until they are done for now */
@@ -519,11 +524,14 @@ function next(y: Yard, h: Hand): Task {
       return h.todo.shift()!;
     }
   }
-  const list = y.jobs.filter((j) => free(y, h, j));
+  // and whoever has been in for a while does something else first, if there is anything
+  const all = y.jobs.filter((j) => free(y, h, j)),
+    out = h.was?.steps.every((s) => s.inside) ? all.filter((j) => j !== h.was) : all,
+    list = out.length ? out : all;
   let k = r() * list.reduce((n, j) => n + (j.much ?? 1), 0);
   const j = list.find((o) => (k -= o.much ?? 1) < 0);
   if (!j) return { ...indoors(y, h, 3 + r() * 5), hold: () => !ready(y, h) && h.left?.() !== 0 };
-  h.at = j;
+  h.at = h.was = j;
   h.steps = j.steps.slice(1);
   const first = j.steps[0]!;
   if (first.made) h.todo.push(then(() => made(y, first.made!)));
@@ -715,6 +723,7 @@ function props(y: Yard) {
       return thing('blaze', x, z, f.a, () => ({ x, y: foot + high, z }), '#fff', size);
     };
   if (f.k === SMELTER) return FURNACES.slice(0, 1 + gradeOf(f)).map((u) => fire([u - 0.4, 0], 5.2, 0.85));
+  if (f.k === CHANDLER) return [fire(wickOf(f), WICK, 1)];
   if (f.k === LOOKOUT) return [fire([2.9, 1.6], 1.95, 0.8)];
   if (f.k === HARBOUR) {
     const [x, z] = place(y, [-0.3, QUAY.berth + 0.15]),
@@ -771,7 +780,8 @@ function found(f: Fun, sig: string): Yard {
   };
   y.props = props(y);
   for (const k of rolling) if (k.startsWith(f.s + ':')) rolling.delete(k);
-  const dress = DRESS[f.k!] ?? LOOKS[f.k!]?.dress ?? ['cap'];
+  const looks = LOOKS[f.k!] ?? WEARS[f.k!],
+    dress = DRESS[f.k!] ?? looks?.dress ?? ['cap'];
   for (let i = 0; i < crewOf(f); i++) {
     const h = { n: i, row: 0, todo: [], at: null, steps: [] } as unknown as Hand;
     if (y.cells.length > 1) h.row = Math.floor(i / whole(f.k!));
@@ -785,7 +795,7 @@ function found(f: Fun, sig: string): Yard {
       z,
       a: f.a,
       size: 0.94 + r() * 0.14,
-      tints: [COATS[f.k!] ?? LOOKS[f.k!]?.coat ?? pick(CLOTH, r), pick(HEADS, r), pick(SKIN, r)],
+      tints: [COATS[f.k!] ?? looks?.coat ?? pick(CLOTH, r), pick(HEADS, r), pick(SKIN, r)],
       next: () => next(y, h),
     });
     // out through the door, one after the other

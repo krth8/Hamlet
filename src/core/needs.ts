@@ -15,7 +15,7 @@ export const BASICS: Record<Basic, { of: Good[]; day: number }> = {
   food: { of: ['bread', 'fish', 'meat', 'cheese', 'eggs', 'milk', 'fruit', 'greens'], day: 1 },
   heat: { of: ['wood', 'charcoal'], day: 0.3 },
   drink: { of: ['beer', 'wine'], day: 0.25 },
-  wares: { of: ['cloth', 'pots', 'chests', 'tools', 'honey'], day: 0.15 },
+  wares: { of: ['cloth', 'pots', 'chests', 'tools', 'honey', 'clothes', 'shoes', 'candles', 'glass'], day: 0.15 },
 };
 export const BASIC = Object.keys(BASICS) as Basic[];
 
@@ -63,6 +63,8 @@ export const UPKEEP: Record<number, number> = {
   [idOf(T.BOATYARD)]: 5,
   // what the horses eat
   [idOf(T.CARTER)]: 2,
+  // light on the stage
+  [idOf(T.THEATRE)]: 3,
 };
 
 /** On foot, so many metres are no trouble, and so many more on top of that are as much as anybody can stand */

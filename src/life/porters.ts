@@ -19,6 +19,8 @@ const HEAVY = new Set<Good>([
     'chests',
     'grapes',
     'milk',
+    'hides',
+    'glass',
   ]),
   LONG = new Set<Good>(['wood', 'planks']);
 export const kitFor = (g: Good, home = false): Kit =>

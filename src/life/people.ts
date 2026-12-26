@@ -57,7 +57,7 @@ import { clock as sun, dayMode } from '../clock';
 import { idOf } from '../core/catalog';
 import { atBreak, before, busy, early, hourOf, seatsNow, shiftLeft, upLate, type Job, type Turn } from './routine';
 import { helpAt, lend, lends, unlend } from './trades';
-import { clockIn, clockOut, clocked, crewKey, keepCrews, ownCrews, stowed } from './crews';
+import { clockIn, clockOut, clocked, crewKey, keepCrews, ownCrews, stowed, useAt } from './crews';
 import { FOUNTAIN, LOOKOUT, MARKET, PAVILION, SCHOOL, tradeOf } from '../core/trades';
 import { workStores } from './work';
 import { lift } from './coach';
@@ -180,7 +180,7 @@ const workOf = (p: Person): Job | null =>
       : p.land.length
         ? ['land']
         : p.helps !== null
-          ? [watches(p) ? 'watch' : 'helper']
+          ? [watches(p) ? 'watch' : 'helper', useAt(p.helps)]
           : null;
 /** Whose door someone is right inside of */
 export const doorAt = (b: Being) => doors.find((d) => d.into && Math.hypot(d.into[0] - b.x, d.into[1] - b.z) < 0.6);

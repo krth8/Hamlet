@@ -18,6 +18,7 @@ import {
   turned,
   type At,
 } from './draw';
+import { MADE } from './makers';
 import { bush, door, fir, flag, flame, front, gabled, ground, pane, rect } from './pictures';
 
 /** The places of core/trades, each by the one thing it is known by */
@@ -1724,6 +1725,7 @@ function stop() {
 }
 
 export const PLACES = {
+  ...MADE,
   stop: picture(stop, 12, 12),
   carousel: picture(carousel, 20, 16),
   fountain: picture(fountain, 20, 24),

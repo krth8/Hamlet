@@ -1,5 +1,6 @@
 import type { Place } from './fun';
 import { FIT, HOLDINGS } from './holdings';
+import { FITTED, MAKERS } from './makers';
 import { along, box, busy, calls, moved, ring, type Disc, type Land, type Trade } from './lay';
 import {
   ALLEYS,
@@ -60,6 +61,7 @@ export const CAROUSEL = 10,
   /** the numbers up to this, and the next one, are in core/holdings */
   STOP = 49;
 export * from './holdings';
+export * from './makers';
 export type { Land, Trade };
 
 /** Hedges, seen from above with the way in at the foot */
@@ -726,6 +728,7 @@ export const TRADES: Record<number, Trade> = {
     tall: [4, 1.7, -1, -0.8],
   },
   ...HOLDINGS,
+  ...MAKERS,
 };
 
 /** Those of which there are simply more, side by side and behind each other */
@@ -780,6 +783,7 @@ const FITS: Record<number, Sizes> = {
   [BARRACKS]: barracks,
   [HOSPITAL]: hospital,
   ...FIT,
+  ...FITTED,
 };
 
 /** What else changes with each step */

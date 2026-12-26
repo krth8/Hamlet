@@ -46,6 +46,7 @@ import { BURNS, frame, put, setBorn, setLeast } from './parts';
 import { PLACES } from './places';
 import { STONE } from './style';
 import { HELD } from './holdings';
+import { MADE } from './makers';
 import { SPARE, TRADESMEN } from './trades';
 import { WORK, tide } from './work';
 
@@ -873,7 +874,7 @@ function one(f: Fun, y: number, lod: number, nth = 0) {
   frame(f.x, y, f.z, f.a);
   setMade(madeOf(f));
   const up = (u: number, v: number) => samp(H, ...from(f, u, v)) - y;
-  const by = PLACES[f.k ?? 0] ?? TRADESMEN[f.k ?? 0] ?? HELD[f.k ?? 0];
+  const by = PLACES[f.k ?? 0] ?? TRADESMEN[f.k ?? 0] ?? HELD[f.k ?? 0] ?? MADE[f.k ?? 0];
   if (by) {
     // there are three colours of each
     craft(f.s, lod, nth % 3);

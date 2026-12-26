@@ -21,6 +21,7 @@ import {
   empty,
   left,
   lifeOf,
+  gives,
   makes,
   people,
   posts,
@@ -159,7 +160,7 @@ function trade(s: Store) {
     rows = (l: Good[]) => l.map((g) => bar(GOODS[g][0], GOODS[g][1], share(g), share(g) < 0.12)).join('');
   if (into.length > 3 || store)
     return part(store ? 'In store' : 'Sells', chips(into.map((g) => chip(GOODS[g], share(g) < 0.05)).join('')));
-  return part(out ? 'Needs' : 'Uses', rows(into)) + (out ? part('Makes', rows([out])) : '');
+  return part(out ? 'Needs' : 'Uses', rows(into)) + (out ? part('Makes', rows(gives(s))) : '');
 }
 
 /** Those passing through, and those who live there and work in the village */
@@ -275,7 +276,7 @@ export function about(seed: number): Told | null {
     };
   }
   const id = use!,
-    gives = (Object.keys(SERVES) as Need[]).filter((k) => SERVES[k]![id]),
+    good = (Object.keys(SERVES) as Need[]).filter((k) => SERVES[k]![id]),
     mine = all.find((s) => s.use === id),
     crew = f ? crewOf(f) : 0,
     // in life they are of those who live in the village, and there may be too few of them
@@ -284,9 +285,9 @@ export function about(seed: number): Told | null {
     home = id === HOME,
     theirs = h ? family(h.s) : { now: null, wrong: null },
     others = all.filter((s) => s !== mine);
-  if (amuses(id)) gives.push('fun');
-  if (id === idOf(STOP)) gives.push('travel');
-  if (id === idOf(CARTER)) gives.push('deliveries');
+  if (amuses(id)) good.push('fun');
+  if (id === idOf(STOP)) good.push('travel');
+  if (id === idOf(CARTER)) good.push('deliveries');
   const coming = !!dueIn(seed),
     wrong = coming
       ? null
@@ -325,7 +326,7 @@ export function about(seed: number): Told | null {
           })
           .join(''),
       ) +
-      part('Good for', chips(gives.map((k) => chip([NEEDS_ARE[k], WANTS[k][1]])).join(''))) +
+      part('Good for', chips(good.map((k) => chip([NEEDS_ARE[k], WANTS[k][1]])).join(''))) +
       (cost
         ? `<section><div class="say">${svg(COIN[1], 27)}<span>Costs ${coins(cost)} a day</span></div></section>`
         : '') +

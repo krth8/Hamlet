@@ -23,7 +23,8 @@ export const HOPS = 36,
   WASHHOUSE = 48,
   CARTER = 50;
 
-const EDGE = 0.45,
+/** The tools they are laid out with, for core/makers as well */
+export const EDGE = 0.45,
   /** From one to another with at least so much between them, or none if there is no room at all */
   line = (from: number, to: number, step: number): number[] => {
     if (to < from - 1e-6) return [];
@@ -34,30 +35,33 @@ const EDGE = 0.45,
   span = (w: Span['w'], d: Span['d']): Span => ({ w, d, was: [] }),
   most = (n: number, all: number) => Math.min(all, Math.floor(n));
 
-/** A house in the corner at the back, and rows of things beside it and before it, but not in the way to its door */
+/**
+ * A house in the corner at the back, and rows of things beside it and before it, but not in the way to its door, which
+ * can be so far to the side of its middle
+ */
 export interface Yard {
   at: Pt;
   /** where its front wall is */
   front: number;
   cells: Pt[];
 }
-function yardIn(w: number, d: number, [hw, hd]: Pt): Yard {
+export function yardIn(w: number, d: number, [hw, hd]: Pt, door = 0, [su, sv]: Pt = [2.1, 1.7]): Yard {
   const at: Pt = [-w / 2 + hw / 2 + EDGE, -d / 2 + hd / 2 + EDGE],
     [front, right] = [at[1] + hd / 2, at[0] + hw / 2];
   return {
     at,
     front,
     cells: [
-      ...grid(line(right + 1.5, w / 2 - 0.8, 2.1), line(-d / 2 + 0.8, d / 2 - 0.8, 1.7)),
+      ...grid(line(right + 1.5, w / 2 - 0.8, su), line(-d / 2 + 0.8, d / 2 - 0.8, sv)),
       ...grid(
-        line(-w / 2 + 0.8, right, 2.1).filter((u) => Math.abs(u - at[0]) > 1.1),
-        line(front + 2, d / 2 - 0.8, 1.7),
+        line(-w / 2 + 0.8, right, su).filter((u) => Math.abs(u - at[0] - door) > 1.1),
+        line(front + 2, d / 2 - 0.8, sv),
       ),
     ],
   };
 }
 /** What stands in such a row cannot be walked through */
-const rows = (cells: Pt[]): Pt[] => cells.flatMap(([u, v]) => [-0.45, 0, 0.45].map((e): Pt => [u + e, v]));
+export const rows = (cells: Pt[]): Pt[] => cells.flatMap(([u, v]) => [-0.45, 0, 0.45].map((e): Pt => [u + e, v]));
 
 /* ---- hop garden ---- */
 export const POLES = span([8.6, 7, 20], [7.8, 6.6, 15]);
@@ -158,7 +162,7 @@ export const CHALET: Pt = [5, 3.6],
   /** the part of the hall of a sawmill that has walls */
   FILING = 2.3,
   OFFICE: Pt = [4.8, 3.4];
-const working = (n: number, cells: Pt[], per: number, all: number) => n + most(cells.length / per, all);
+export const working = (n: number, cells: Pt[], per: number, all: number) => n + most(cells.length / per, all);
 export const dairyIn = (w: number, d: number) => {
     const y = yardIn(w, d, CHALET);
     return { ...y, crew: working(2, y.cells, 7, 3) };
@@ -288,15 +292,15 @@ export function cartsIn(w: number, d: number) {
   };
 }
 
-type Fit = (w: number, d: number) => Partial<Trade>;
-const disc = ([u, v]: Pt, r: number): Disc => [u, v, r],
+export type Fit = (w: number, d: number) => Partial<Trade>;
+export const disc = ([u, v]: Pt, r: number): Disc => [u, v, r],
   /** a box with a little more than what is seen of it, as walls are thick */
   solid = (b: Box, more = 0.1): Box => ({ ...b, w: b.w + more, d: b.d + more }),
   house = (at: Pt, [w, d]: Pt): Box => box(at[0], at[1], w + 0.1, d + 0.1),
   path = (door: Pt, wide = 2): Box => box(door[0], door[1] + 0.2, wide, 1.2),
   /** a yard where people go back and forth, with a house in its corner */
-  yard = (o: Yard & { crew: number }, size: Pt, usual: number): Partial<Trade> & { door: Pt } => {
-    const door: Pt = [o.at[0], o.front + 0.4];
+  yard = (o: Yard & { crew: number }, size: Pt, usual: number, off = 0): Partial<Trade> & { door: Pt } => {
+    const door: Pt = [o.at[0] + off, o.front + 0.4];
     return {
       walls: [house(o.at, size)],
       posts: rows(o.cells),
@@ -535,9 +539,16 @@ const SPANS: Record<number, Span> = {
   [WASHHOUSE]: LAUNDRY,
   [CARTER]: HAULAGE,
 };
-export const HOLDINGS: Record<number, Trade> = Object.fromEntries(
-  Object.entries(SPANS).map(([k, s]): [number, Trade] => {
-    const [w, d] = [s.w[0], s.d[0]];
-    return [+k, { span: s, land: [w, d, 0], lure: LURES[+k], bare: [], tall: [3, 1], ...FIT[+k]!(w, d) }];
-  }),
-);
+/** All there is to know of each of them, as large as it is when it is put down */
+export const asTrades = (
+  spans: Record<number, Span>,
+  fit: Record<number, Fit>,
+  lures: Record<number, Trade['lure']>,
+): Record<number, Trade> =>
+  Object.fromEntries(
+    Object.entries(spans).map(([k, s]): [number, Trade] => {
+      const [w, d] = [s.w[0], s.d[0]];
+      return [+k, { span: s, land: [w, d, 0], lure: lures[+k], bare: [], tall: [3, 1], ...fit[+k]!(w, d) }];
+    }),
+  );
+export const HOLDINGS = asTrades(SPANS, FIT, LURES);

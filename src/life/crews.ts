@@ -1,3 +1,5 @@
+import { idOf } from '../core/catalog';
+import { st } from '../core/village';
 import { run } from '../state';
 import type { Being } from './being';
 import { realm } from './goods';
@@ -20,13 +22,15 @@ const key = (place: number, n: number) => place + ':' + n,
 /** Posts of those who live here but are not drawn, since there are too many of them */
 let unseen = new Set<string>();
 
+/** What a place is in the catalog, since not all of them have the same hours */
+export const useAt = (place: number) => idOf(st.fun.find((f) => f.s === place)?.k ?? 0);
 export const ownCrews = () => realm.mode !== 'life';
 /** Seconds that somebody is still at work as the nth at a place: zero when nobody is, and no end where they live there */
 export function leftAt(place: number, n: number): number {
   if (ownCrews()) return Infinity;
   const s = on.get(key(place, n));
   if (s) return s.b.leaving ? 0 : s.left();
-  return unseen.has(key(place, n)) && run.light !== 2 ? shiftLeft(place + n, 'helper') : 0;
+  return unseen.has(key(place, n)) && run.light !== 2 ? shiftLeft(place + n, 'helper', useAt(place)) : 0;
 }
 /** Whoever is seen at work there */
 export const staffed = (place: number, n: number, b: Being) => void hands.set(key(place, n), b);

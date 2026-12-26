@@ -138,9 +138,9 @@ const storeOf = (f: Fun): Store | undefined => stores.find((s) => s.h.s === f.s 
 export const workStores = (): Store[] =>
   st.fun.flatMap((f): Store[] => {
     const use = idOf(f.k ?? 0),
-      { good, uses } = kindOf(use) ?? {},
+      { good, uses, more } = kindOf(use) ?? {},
       [w, d = 0, ahead = 0, side = 0] = landOf(f);
-    if (!good && !uses) return [];
+    if (!good && !uses && !more) return [];
     const much = tradeOf(f)?.much ?? 1 + gradeOf(f) / 2;
     const by = f.k === MARKET ? from(f, 0, ahead + d / 2 + 0.4) : doorOf(f);
     let way = spot(...by, 30);

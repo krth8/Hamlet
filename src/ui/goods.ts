@@ -166,6 +166,58 @@ export const GOODS: Record<Good, Item> = {
     p('m3 23 20-4 6 4-20 5ZM3 16l20-4 6 4-20 5ZM3 9l20-4 6 4-20 5Z', '#deb27a') +
       p('m10 10 9-2M10 17l9-2', 'none', 'stroke-width="1.3"'),
   ],
+  hides: [
+    'Hides',
+    p('M13 3h6l1 4 6-2 3 4-5 4 1 8 4 4-4 4-6-3-3 3-3-3-6 3-4-4 4-4 1-8-5-4 3-4 6 2Z', '#c98a55') +
+      p('M16 9v13M12 13l-1 6M20 13l1 6', 'none', 'stroke-width="1.3"'),
+  ],
+  leather: [
+    'Leather',
+    p('M8 8h17c3 0 4 3 4 6v13H12c-2 0-3-2-3-4Z', '#a65f38') +
+      disc(8, 13, 5.5, '#c98a55') +
+      p('M8 13c1-2-2-3-3-1s1 4 4 3', 'none', 'stroke-width="1.3"') +
+      p('M14 23.500h11', 'none', 'stroke-width="1.3" stroke-dasharray="2.500 2"'),
+  ],
+  shoes: [
+    'Shoes',
+    p('M9 4h10v12c2 2 8 2 10 6v4H8c0-8 2-14 1-22Z', '#8f5636') +
+      p('M8 26h21v3H8Z', '#4d3a30') +
+      p('M9 8h10', 'none', 'stroke="#e3c08a" stroke-width="3"') +
+      p('M15 13h4M15 17h5', 'none', 'stroke-width="1.6"'),
+  ],
+  clothes: [
+    'Clothes',
+    p('M12 4h8l3 9-1 2 6 13H4l6-13-1-2Z', '#6f98ab') +
+      p('M12 4c1 4 7 4 8 0', CREAM) +
+      p('M9.5 14h13', 'none', `stroke="${GOLD}" stroke-width="3"`) +
+      p('M13 19l-2 8M19 19l2 8', 'none', 'stroke-width="1.3"'),
+  ],
+  wax: [
+    'Wax',
+    p('M4 14 16 8l12 6v9l-12 6-12-6Z', '#e9b93f') +
+      p('M4 14l12 6 12-6M16 20v9') +
+      p('m16 10.500 4 2v3l-4 2-4-2v-3Z', CREAM, 'stroke-width="1.3"'),
+  ],
+  candles: [
+    'Candles',
+    [
+      [5, 14],
+      [13, 10],
+      [21, 16],
+    ]
+      .map(
+        ([x, y]) =>
+          p(`M${x} ${y}h6v${29 - y!}h-6Z`, CREAM) +
+          p(`M${x! + 3} ${y! - 1}c-3-2-1-4 0-7 1 3 3 5 0 7Z`, '#eda03c', 'stroke-width="1.3"'),
+      )
+      .join(''),
+  ],
+  glass: [
+    'Glass',
+    p('M5 4h13c0 7-1 11-5 12v9c3 0 4 1 5 3H5c1-2 2-3 5-3v-9C6 15 5 11 5 4Z', '#9ccfc6') +
+      p('M22 9h5v5c3 2 3 4 3 6v8H19v-8c0-2 0-4 3-6Z', '#5d93b4') +
+      p('M8 7c0 3 1 5 2 6', 'none', 'stroke="#fff" stroke-width="1.6"'),
+  ],
 };
 export const FLAME =
   p('M16 3c1 6 9 9 9 17a9 9 0 0 1-18 0c0-4 2-6 4-8 0 3 1 4 2 5 2-4 1-9 3-14Z', '#e2703a') +

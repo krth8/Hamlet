@@ -72,7 +72,7 @@ is slow (`adapt` in `src/main.ts`), three levels of detail (`src/lod.ts`).
 
 ## Now: more to build
 
-39 new places are in. `src/core/catalog.ts` says what each is for and what it makes, `src/core/trades.ts` how it is laid
+45 new places are in. `src/core/catalog.ts` says what each is for and what it makes, `src/core/trades.ts` how it is laid
 out, `src/generators/places.ts` and `trades.ts` what they look like, `src/life/trades.ts` what their people do, and
 `src/generators/rooms.ts` what is inside. The last 13 (what beer, wine, cheese and pots are made of, and town hall, post,
 fire station and wash house) are in files of their own: `core/`, `generators/` and `life/holdings.ts`, and `halls.ts`. Buildings are on four shelves: raw
@@ -85,10 +85,13 @@ materials, crafts, shops and services, homes. Leisure and the castle have button
 - [ ] Growing costs money or goods, once there are any
 - [x] Every place catches the line of the path, or of what is next to it, when it is turned, and stops where there is no
       room (`turning` in `src/input/things.ts`)
-- [ ] More that a society needs: tannery and shoemaker (hides from the hunter), tailor (cloth), chandler (wax from the
-      bees), brickworks (clay), glassworks, a theatre
+- [x] More that a society needs: tannery and shoemaker (hides from the hunter), tailor (cloth), chandler (wax from the
+      bees), glassworks (stone and charcoal), and a theatre lit by candles: `core/`, `generators/` and `life/makers.ts`,
+      and `parlours.ts` for their rooms
+- [ ] A brickworks (clay), and glass and bricks as something that better houses are built of
+- [ ] Plays at the theatre that several act in together, as the show on the stage does (`src/life/shows.ts`)
 - [ ] The post rider starts from the post office where there is one, and a fire is something that can happen
-- [ ] Goods still without a use: stone but for the castle
+- [ ] Stone is only used by the glassworks and the castle
 - [ ] A ship that sails in and out of the harbour, and is the one from the boatyard
 - [x] Shop, weaver and potter with a look of their own (`src/generators/looks.ts`)
 - [x] Simpler panels with a few words, one at a time, and a pencil before anything is changed

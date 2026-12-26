@@ -1,5 +1,6 @@
 import { FISHERY, LOGGING, QUARRY } from './fun';
 import { HOLDINGS } from './holdings';
+import { MAKERS } from './makers';
 import * as T from './trades';
 import type { Fun } from './types';
 
@@ -15,6 +16,6 @@ export const WALLED: ReadonlySet<number> = new Set([
   ...[FISHERY, LOGGING, QUARRY],
   ...[T.WINDMILL, T.WATERMILL, T.STOREHOUSE, T.HUNTER, T.BREWERY, T.HERBS, T.DOCTOR, T.HOSPITAL, T.SCHOOL, T.LIBRARY],
   ...[T.BARRACKS, T.HARBOUR, T.BOATYARD, T.CARTWRIGHT, T.BATH],
-  ...Object.keys(HOLDINGS).map(Number),
+  ...Object.keys({ ...HOLDINGS, ...MAKERS }).map(Number),
 ]);
 export const madeOf = (f: Pick<Fun, 'k' | 'm'>) => (WALLED.has(f.k ?? 0) ? (f.m ?? 0) : 0);

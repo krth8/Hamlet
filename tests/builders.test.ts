@@ -77,8 +77,9 @@ describe('the catalog', () => {
         .sort((a, b) => a - b),
     ).toEqual([...Array(10).keys(), ...Object.keys(TRADES).map(Number)]);
     for (let u = BARN; u <= INN; u++) expect(kindOf(u), `use ${u}`).toBeDefined();
-    const made = new Set(CATALOG.filter((o) => !o.hidden || o.id < 0).map((o) => o.good));
-    for (const o of CATALOG) for (const g of [...(o.of ?? []), ...(o.uses ?? [])]) expect(made, g).toContain(g);
+    const made = new Set(CATALOG.filter((o) => !o.hidden || o.id < 0).flatMap((o) => [o.good, o.also]));
+    for (const o of CATALOG)
+      for (const g of [...(o.of ?? []), ...(o.uses ?? []), ...(o.more ?? [])]) expect(made, g).toContain(g);
   });
   it('sorts by what goes in and what comes out', () => {
     for (const o of CATALOG) {

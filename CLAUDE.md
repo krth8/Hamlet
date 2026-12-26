@@ -65,7 +65,8 @@ What is next is in `TODO.md`: keep it up to date.
 - Villages are plain data in `st` (`src/core/village.ts`). A seed `s` is what identifies a thing.
 - `src/core/catalog.ts` is the one list of all buildings: which shelf each is on, and what it makes out of what. Raw
   materials come out of nothing, crafts make something out of them, and shops and services use it up. A new building
-  goes in there first, and the menu, the goods and the carts follow.
+  goes in there first, and the menu, the goods and the carts follow. `also` is what comes with the rest by itself (hides,
+  wax): ask `gives` for all that somebody makes. `more` is what a shop only keeps when somebody here makes it.
 - What has room in it is pulled larger by each side, houses and places alike: `src/core/size.ts` is the standard, and what
   is inside follows from width and depth (`src/core/plots.ts`). Only what is one single thing grows in steps (`g`).
 - All that has walls can be made of timber frame, stone or logs, houses and places alike (`src/core/made.ts`). A place

@@ -45,7 +45,14 @@ export type Good =
   | 'milk'
   | 'clay'
   | 'barrels'
-  | 'planks';
+  | 'planks'
+  | 'hides'
+  | 'leather'
+  | 'shoes'
+  | 'clothes'
+  | 'wax'
+  | 'candles'
+  | 'glass';
 
 /** Every sort of building has one number: a house that of its use, and a place in core/fun that of its kind and this */
 const PLACE = 100;
@@ -64,8 +71,12 @@ export interface Kind {
   /** what it makes, and what that takes */
   good?: Good;
   of?: Good[];
+  /** and what comes with that by itself */
+  also?: Good;
   /** what is sold or used up there */
   uses?: Good[];
+  /** and this too, once somebody here makes it. Nobody sends for it from far away. */
+  more?: Good[];
   /** nothing comes of it in the snow */
   grows?: boolean;
   /** for land: its kind in core/yards */
@@ -88,9 +99,9 @@ export const CATALOG: Kind[] = [
     { id: HENS, good: 'eggs', hidden: true },
     { id: idOf(T.HOPS), good: 'hops', grows: true },
     { id: idOf(T.VINEYARD), good: 'grapes', grows: true },
-    { id: idOf(T.APIARY), good: 'honey', grows: true },
+    { id: idOf(T.APIARY), good: 'honey', also: 'wax', grows: true },
     { id: idOf(T.HERBS), good: 'herbs', grows: true },
-    { id: idOf(T.HUNTER), good: 'meat' },
+    { id: idOf(T.HUNTER), good: 'meat', also: 'hides' },
     { id: idOf(FISHERY), good: 'fish' },
     { id: idOf(LOGGING), good: 'wood' },
     { id: idOf(QUARRY), good: 'stone' },
@@ -108,7 +119,12 @@ export const CATALOG: Kind[] = [
     { id: idOf(T.BREWERY), good: 'beer', of: ['malt', 'hops'], uses: ['barrels'] },
     { id: idOf(T.WINERY), good: 'wine', of: ['grapes'], uses: ['barrels'] },
     { id: U.WEAVER, good: 'cloth', of: ['wool'] },
+    { id: idOf(T.TAILOR), good: 'clothes', of: ['cloth'] },
+    { id: idOf(T.TANNERY), good: 'leather', of: ['hides'] },
+    { id: idOf(T.SHOEMAKER), good: 'shoes', of: ['leather'] },
+    { id: idOf(T.CHANDLER), good: 'candles', of: ['wax'] },
     { id: U.POTTER, good: 'pots', of: ['clay'] },
+    { id: idOf(T.GLASSWORKS), good: 'glass', of: ['stone', 'charcoal'] },
     { id: idOf(T.SAWMILL), good: 'planks', of: ['wood'] },
     { id: U.JOINER, good: 'chests', of: ['planks'] },
     { id: idOf(T.COOPER), good: 'barrels', of: ['planks'] },
@@ -120,7 +136,11 @@ export const CATALOG: Kind[] = [
     { id: idOf(T.STOREHOUSE) },
   ]),
   ...by('serve', [
-    { id: U.SHOP, uses: ['bread', 'milk', 'cheese', 'eggs', 'honey', 'cloth', 'pots', 'chests', 'tools'] },
+    {
+      id: U.SHOP,
+      uses: ['bread', 'milk', 'cheese', 'eggs', 'honey', 'cloth', 'pots', 'chests', 'tools'],
+      more: ['clothes', 'shoes', 'candles', 'glass'],
+    },
     { id: idOf(T.MARKET), uses: ['greens', 'fruit', 'grapes', 'cheese', 'eggs', 'meat', 'honey', 'pots'] },
     { id: U.FISHER, uses: ['fish'] },
     { id: U.FLORIST },
@@ -156,7 +176,8 @@ export const CATALOG: Kind[] = [
       T.BALLOON,
       T.MAZE,
       T.BATH,
-    ].map((k) => ({ id: idOf(k) })),
+      T.THEATRE,
+    ].map((k) => ({ id: idOf(k), ...(k === T.THEATRE && { more: ['candles'] }) })),
   ),
   ...by('watch', [
     { id: idOf(T.BARRACKS), uses: ['tools'] },

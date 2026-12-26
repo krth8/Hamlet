@@ -10,12 +10,12 @@ import {
   muchOf,
   dueIn,
   empty,
+  gives,
   homes,
   idle,
   late,
   leaves,
   lifeOf,
-  makes,
   people,
   posts,
   present,
@@ -97,7 +97,7 @@ export function shortages(): { good: Good; n: number }[] {
   for (const s of stores) for (const g of stateOf(s).lacks) if (!late(s, g)) all.set(g, (all.get(g) ?? 0) + 1);
   const waits = new Set(
     [...all.keys()].filter((g) => {
-      const by = stores.filter((s) => makes(s) === g);
+      const by = stores.filter((s) => gives(s).includes(g));
       return by.length && by.every((s) => stateOf(s).lacks.some((o) => kindOf(s.use)!.of?.includes(o)));
     }),
   );
@@ -124,7 +124,7 @@ export function remedies(need: Need): number[] {
 }
 /** Where a good comes from: what makes it, or the barn that goes with the animals */
 export const makerOf = (g: Good) => {
-  const o = CATALOG.find((q) => q.good === g && !q.hidden);
+  const o = CATALOG.find((q) => (q.good === g || q.also === g) && !q.hidden);
   return o ? o.id : BARN;
 };
 /** How many there is work for, and how many of those places are taken */

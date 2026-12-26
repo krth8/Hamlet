@@ -1,6 +1,6 @@
 import { st } from '../core/village';
 import { ARCHERY, CAMP, JETTY, MAYPOLE, PICNIC, PLAYGROUND, STAGE } from '../core/fun';
-import { BALLOON, BATH, CAROUSEL, FOUNTAIN, HARBOUR, MARKET, MAZE, PAVILION, SKITTLES } from '../core/trades';
+import { BALLOON, BATH, CAROUSEL, FOUNTAIN, HARBOUR, MARKET, MAZE, PAVILION, SKITTLES, THEATRE } from '../core/trades';
 import { EDGE } from '../core/grid';
 import { bedsIn, roomsIn } from './census';
 import { pick } from '../core/math';
@@ -57,6 +57,7 @@ const PARTY: Record<number, number> = {
   [BATH]: 3,
   [MARKET]: 5,
   [HARBOUR]: 2,
+  [THEATRE]: 7,
 };
 
 function next(b: Being): Task {
