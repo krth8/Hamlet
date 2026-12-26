@@ -58,6 +58,7 @@ export const ACTS = [
   'mow',
   'rake',
   'pitch',
+  'sled',
 ] as const;
 export type Act = (typeof ACTS)[number];
 /** What someone has in the right hand. The order is known to render/figures, which has the shape of each. */
@@ -95,6 +96,7 @@ export const KITS = [
   'fork',
   'forkful',
   'pumpkin',
+  'gift',
 ] as const;
 export type Kit = (typeof KITS)[number];
 /** Long ones are carried over the shoulder, and the others hang from the hand */
@@ -213,7 +215,15 @@ export type Look =
   | 'pumpkins'
   | 'bale'
   | 'tub'
-  | 'towel';
+  | 'towel'
+  // and through the winter: life/shovel, life/sledge, life/garlands and life/bazaar
+  | 'drift'
+  | 'sledge'
+  | 'garland'
+  | 'yule'
+  | 'booth'
+  | 'brazier'
+  | 'gifts';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
 export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
 export type Say = (typeof SAYS)[number];

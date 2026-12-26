@@ -11,7 +11,10 @@ export const TILE = 56,
   TILES = SIDE * SIDE,
   S = TILE * SIDE,
   N = CELLS * SIDE + 1,
-  C = TILE / CELLS;
+  C = TILE / CELLS,
+  /** cells of the map of what is cleared of snow: so many a tile, and all of them */
+  LANE = 76,
+  LANES = LANE * SIDE;
 const NN = N * N;
 /** How far from the middle things can be placed */
 export const EDGE = 244;

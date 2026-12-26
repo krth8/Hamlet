@@ -5,6 +5,7 @@ import { floorAt } from '../world/roads';
 import { beings } from '../life/life';
 import { RELEASE, THROW } from '../life/toys';
 import { BLOWS } from '../life/rugs';
+import { SAG } from '../life/garlands';
 import { DRAW, LOOSE } from '../life/leisure';
 import { indoors } from '../life/indoors';
 import { touch } from '../state';
@@ -56,6 +57,7 @@ import {
   spot,
   sqrt,
   ss,
+  step,
   texture,
   varyingProperty,
   vec2,
@@ -160,6 +162,13 @@ const THINGS = new Set<Shape>([
     'bale',
     'tub',
     'towel',
+    'drift',
+    'sledge',
+    'garland',
+    'yule',
+    'booth',
+    'brazier',
+    'gifts',
   ]),
   /** the only things with a shadow */
   SHADED = new Set<Look>([
@@ -176,6 +185,10 @@ const THINGS = new Set<Shape>([
     'pyre',
     'stall',
     'bale',
+    'sledge',
+    'yule',
+    'booth',
+    'gifts',
   ]),
   /** too small or too far up to be seen from as far as a swing or a fire */
   LITTLE = new Set<Look>([
@@ -197,7 +210,11 @@ const THINGS = new Set<Shape>([
     'towel',
     'tub',
     'pumpkins',
+    'sledge',
+    'gifts',
   ]),
+  /** with candles and lanterns that are brighter in the dark */
+  GLOWS = new Set<Shape>(['yule', 'booth', 'brazier']),
   ANIMALS = new Set<Shape>([
     'dog',
     'cat',
@@ -230,6 +247,42 @@ function still(look: Shape) {
     ),
   );
   const p = vec3(positionGeometry).toVar();
+  if (GLOWS.has(look) || look === 'garland')
+    lit.assign(
+      step(0.5, attribute('aLimb', 'vec4').z)
+        .mul(mix(0.16, look === 'garland' ? 1.9 : 1, U.night))
+        .mul(
+          sin(U.t.mul(2.3).add(p.y.mul(31)).add(p.x.mul(17)))
+            .mul(0.16)
+            .add(0.9),
+        ),
+    );
+  if (look === 'garland') {
+    // `step` is how long it is, and in the hundreds how much of it is up. Every part knows how far along it is.
+    const t = attribute('aLimb', 'vec4').x.toVar(),
+      k = attribute('iM', 'vec4').x.toVar(),
+      up = floor(k.div(100)).div(100).toVar(),
+      long = k.sub(floor(k.div(100)).mul(100));
+    p.assign(
+      select(
+        t.greaterThan(up),
+        vec3(0),
+        p.add(
+          vec3(
+            0,
+            t
+              .mul(t.oneMinus())
+              .mul(long)
+              .mul(-4 * SAG),
+            t.mul(long),
+          ),
+        ),
+      ),
+    );
+  }
+  if (look === 'sledge')
+    // the rope is in the hand of whoever pulls it, or of whoever sits there
+    p.addAssign(vec3(0, 0.06, -0.62).mul(attribute('aLimb', 'vec4').x).mul(attribute('iM', 'vec4').x));
   if (look === 'blaze') {
     // flames lick upwards, each in its own time
     const high = ss(0.1, 0.8, p.y).toVar(),
@@ -396,6 +449,11 @@ const moving = (look: Shape) => () => {
     If(act.equal(12), () => {
       be.assign(busy.mul(-1.45));
       beyond.assign(busy.mul(select(limb.equal(LEG), 0.12, 0.5)));
+    });
+    // straight out in front on a sledge
+    If(is('sled'), () => {
+      be.assign(busy.mul(e.mul(0.05).sub(1.38)));
+      beyond.assign(busy.mul(0.3));
     });
     If(act.equal(13), () => be.assign(sin(t.mul(6)).mul(e).mul(0.4)));
     If(act.equal(14), () => be.subAssign(e.mul(0.16).mul(busy)));
@@ -579,6 +637,7 @@ const moving = (look: Shape) => () => {
           .add(select(right, 0.55, 0.85)),
       );
       doing('lean', 1.35);
+      doing('sled', sin(t.mul(9)).mul(0.05).add(1.2));
       // and about the house
       doing(
         'draw',
@@ -794,6 +853,7 @@ const moving = (look: Shape) => () => {
         .mul(-0.36)
         .add(0.34),
     );
+    leans('sled', sin(t.mul(3)).mul(0.05).sub(0.14));
     leans('beat', sin(t.mul(BLOWS)).mul(0.05).add(0.1));
     leans('water', 0.2);
     leans('draw', sin(t.mul(3.6)).mul(0.08).add(0.25));
@@ -902,7 +962,7 @@ const moving = (look: Shape) => () => {
       ),
     );
   }
-  If(act.equal(12), () => q.y.subAssign(busy.mul(0.3)));
+  If(act.equal(12).or(is('sled')), () => q.y.subAssign(busy.mul(0.3)));
   // a skip in the step
   If(act.equal(16), () => q.y.addAssign(abs(sin(stride)).mul(min(speed, 1)).mul(0.07)));
   const nowhere = () => q.assign(vec3(0, 0.6, 0));
@@ -1002,6 +1062,8 @@ const OWN = new Set<Shape>([
   'hull',
   'ship',
   'snowman',
+  'garland',
+  'sledge',
   'wash',
   'kite',
   'rider',
@@ -1028,9 +1090,11 @@ const alike = new Map<string, T.Material>();
 const keyOf = (look: Shape) =>
   OWN.has(look)
     ? look
-    : THINGS.has(look)
-      ? 'thing'
-      : JSON.stringify([ANIMALS.has(look), CALM[look], HOP[look], EAT[look], LOW[look]]);
+    : GLOWS.has(look)
+      ? 'glows'
+      : THINGS.has(look)
+        ? 'thing'
+        : JSON.stringify([ANIMALS.has(look), CALM[look], HOP[look], EAT[look], LOW[look]]);
 const materialOf = (look: Shape) => {
   const key = keyOf(look);
   let m = alike.get(key);
@@ -1220,6 +1284,10 @@ const SMALL = new Set<Look>([
     pyre: [2.6, 2.6],
     stall: [2.1, 1.5],
     bale: [1, 0.7],
+    sledge: [0.5, 0.9],
+    yule: [2.6, 2.6],
+    booth: [2.2, 1.6],
+    gifts: [1.1, 0.9],
     bird: [0.3, 0.3],
     moth: [0.12, 0.12],
     stork: [0.4, 0.6],
@@ -1256,7 +1324,18 @@ export function drawCreatures() {
     // they may be up on a roof or in a window
     const pose = b.pose?.(b, U.t.value);
     ball.center.set(b.x, (pose?.y ?? groundAt(b.x, b.z)) + 0.8 + (b.up ?? 0), b.z);
-    ball.radius = b.look === 'balloon' ? 9 : b.look === 'ship' ? 6 : b.look === 'hull' ? 3.2 : 2.2;
+    ball.radius =
+      b.look === 'balloon'
+        ? 9
+        : b.look === 'ship'
+          ? 6
+          : b.look === 'hull'
+            ? 3.2
+            : b.look === 'garland'
+              ? 6
+              : b.look === 'yule'
+                ? 4
+                : 2.2;
     if (!view.intersectsSphere(ball)) continue;
     const swims = b.look === 'duck',
       y = pose

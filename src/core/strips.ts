@@ -78,10 +78,14 @@ export function strips(n: number, budget: number) {
       if (tile !== undefined) for (let i = jobs.length; i--;) if (jobs[i]!.tile === tile) jobs.splice(i, 1);
       add(r, true, now + wait, tile);
     },
+    /** A little of it is not quite as it was: paint it again soon, and look it up meanwhile */
+    again(r: Rect) {
+      add(r, false);
+    },
     /** The light or the season has moved on a little: paint it all again, but look it up meanwhile */
     refresh() {
       if (!win) return;
-      if (jobs.some((j) => !j.hard)) again = true;
+      if (jobs.some((j) => !j.hard && j.r[2] - j.r[0] === n)) again = true;
       else add(win, false);
     },
     /** What to paint this frame */
@@ -105,7 +109,7 @@ export function strips(n: number, budget: number) {
           j.r = [j.r[0], j.r[1] + rows, j.r[2], j.r[3]];
           left -= rows * w;
         }
-      if (again && !jobs.some((j) => !j.hard)) {
+      if (again && !jobs.some((j) => !j.hard && j.r[2] - j.r[0] === n)) {
         again = false;
         if (win) add(win, false);
       }

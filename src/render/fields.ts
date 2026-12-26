@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
-import { CELLS, H, N, SIDE, TILES, at, band, mask, opened } from '../core/grid';
+import { CELLS, H, LANE, LANES, N, SIDE, TILES, at, band, mask, opened } from '../core/grid';
 import { wild } from '../core/wild';
+import { cleared } from '../life/shovel';
 import { U } from './stage';
 import { texture } from './tsl';
 
@@ -12,13 +13,14 @@ const L = CELLS + 1,
   R = L + 2,
   heights = new Float32Array(R * R * TILES),
   wear = new Uint8Array(L * L * TILES * 4),
-  known = new Uint8Array(TILES);
+  /** two things in one, since a shader can only have so many pictures: how clear of snow the streets are, and which tiles are open */
+  lanes = new Uint8Array(LANES * LANES * 2);
 const texH = new T.DataArrayTexture(heights, R, R, TILES),
   texM = new T.DataArrayTexture(wear, L, L, TILES),
-  texO = new T.DataTexture(known, SIDE, SIDE, T.RedFormat);
+  texO = new T.DataTexture(lanes, LANES, LANES, T.RGFormat);
 texH.format = T.RedFormat;
 texH.type = T.FloatType;
-texM.magFilter = texM.minFilter = T.LinearFilter;
+texM.magFilter = texM.minFilter = texO.magFilter = texO.minFilter = T.LinearFilter;
 for (const t of [texH, texM, texO]) t.needsUpdate = true;
 U.H = texture(texH);
 U.M = texture(texM);
@@ -40,8 +42,15 @@ function corner(i: number, j: number) {
 }
 /** Another landscape */
 export const forgetFields = () => beyond.clear();
+/** Somebody has cleared a street, or snow has covered it again */
+export function sendLanes() {
+  for (let k = 0; k < cleared.length; k++) lanes[k * 2] = cleared[k]!;
+  texO.needsUpdate = true;
+}
 export function sendTile(t: number) {
-  known[t] = opened[t]! * 255;
+  for (let j = 0; j < LANE; j++)
+    for (let i = 0; i < LANE; i++)
+      lanes[((Math.floor(t / SIDE) * LANE + j) * LANES + (t % SIDE) * LANE + i) * 2 + 1] = opened[t]! * 255;
   texO.needsUpdate = true;
   if (!opened[t]) return;
   const i0 = (t % SIDE) * CELLS,

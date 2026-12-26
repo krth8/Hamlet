@@ -53,6 +53,9 @@ export const hayAt = (t: number) => ({
 
 /** Times of the year when animals come and go: storks, the young of the herds, the young of the storks, and off again */
 export const TIMES = { storks: 0.1, young: [0.15, 0.22, 0.3], chicks: 0.3, fledged: 1.7, gone: 2.6 } as const;
-const PASSES = [TIMES.storks, ...TIMES.young, TIMES.fledged, TIMES.gone];
+/** When the Christmas tree stands there and lights hang over the streets */
+export const YULE = [3.1, 3.87] as const;
+export const yule = (year: number) => year >= YULE[0] && year < YULE[1];
+const PASSES = [...YULE, TIMES.storks, ...TIMES.young, TIMES.fledged, TIMES.gone];
 /** A number that changes when any of them has passed */
 export const passed = (year: number) => PASSES.filter((t) => year >= t).length;

@@ -1,4 +1,4 @@
-import { C, CELLS, S, SIDE, TILE } from '../core/grid';
+import { C, CELLS, LANE, S, SIDE, TILE } from '../core/grid';
 import { COARSE, NEAR } from '../core/wild';
 import { U } from './stage';
 import {
@@ -119,7 +119,14 @@ export const open = (w: Bit): Bit => {
   const t = tileAt(w).toVar();
   return select(
     min(t.x, t.y).greaterThanEqual(0).and(max(t.x, t.y).lessThan(SIDE)),
-    textureLoad(U.O, ivec2(clamp(t, 0, SIDE - 1))).r.greaterThan(0.5),
+    textureLoad(
+      U.O,
+      ivec2(
+        clamp(t, 0, SIDE - 1)
+          .mul(LANE)
+          .add(LANE / 2),
+      ),
+    ).g.greaterThan(0.5),
     bool(false),
   );
 };
@@ -179,6 +186,8 @@ export const mAt = (w: Bit): Bit => {
     .depth(int(t.y.mul(SIDE).add(t.x)))
     .level(0);
 };
+/** 1 where somebody has cleared the street of snow, 0 where it lies as it fell */
+export const swept = (w: Bit): Bit => texture(U.O, w.div(S).add(0.5)).level(0).r;
 /** Grass colour, as its root, with a noise beside it: from the painting around the camera */
 export const painted = (w: Bit): Bit => texture(U.G, w.sub(U.gc).div(TILE).add(0.5)).level(0);
 /** The same for all land there is, painted once and coarser: for what is further away */

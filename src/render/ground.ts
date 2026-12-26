@@ -2,13 +2,14 @@ import * as T from 'three/webgpu';
 import { C, CELLS, H, N, S, SIDE, TILE, TILES, mask, middle, opened } from '../core/grid';
 import { strips, wrap } from '../core/strips';
 import { touch } from '../state';
-import { sendTile } from './fields';
-import { afar, askew, cob, drop, drops, fb, grassC, h21, hAt, lawn, mAt, node, run, vn } from './glsl';
+import { sendLanes, sendTile } from './fields';
+import { afar, askew, cob, drop, drops, fb, grassC, h21, hAt, lawn, mAt, node, run, swept, vn } from './glsl';
 import { grain } from './grain';
 import { aoAt, baked } from './bake';
 import { wither } from './fall';
 import { gloss, own, patch, shine, tilt } from './patch';
 import { SNOW, bare, charted } from './snow';
+import { shovelled, takeShovelled } from '../life/shovel';
 import { R3, U, cam, scene } from './stage';
 import {
   type Bit,
@@ -253,14 +254,17 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
     // winter: thin where people walk and where it is steep, and none by the water's edge
     const white = float(0).toVar();
     If(U.snow.greaterThan(0), () => {
+      // streets are trodden, and bare only where somebody has cleared them. What they threw aside lies along the edge.
+      const street = ss(0.5, 1, m.r.add(wob.mul(0.5))).toVar(),
+        dug = (start ? ss(0.25, 0.75, swept(p).add(wob.mul(0.3))) : float(0)).toVar(),
+        bank = ss(0.03, 0.2, m.r)
+          .mul(ss(0.62, 0.35, m.r.add(wob.mul(0.3))))
+          .mul(dug)
+          .toVar();
       white.assign(
         ss(0.52, 0.74, n.y.add(wob.mul(0.25)))
           .mul(ss(0.12, 0.4, up.add(wob.mul(0.5))))
-          .mul(
-            ss(0.5, 1, m.r.add(wob.mul(0.5)))
-              .mul(-0.72)
-              .add(1),
-          )
+          .mul(street.mul(mix(0.24, 0.93, dug)).oneMinus())
           .mul(mud.oneMinus())
           .mul(bare(at))
           .mul(ss(0, 0.6, U.snow.mul(1.6).sub(q))),
@@ -268,8 +272,10 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
       const drift = mix(
         SNOW.mul(vec3(0.76, 0.83, 0.93)),
         SNOW.mul(1.05),
-        ss(0.36, 0.62, q.mul(0.4).add(vn(askew(p, 0.24)).mul(0.6))),
-      );
+        ss(0.36, 0.62, q.mul(0.4).add(vn(askew(p, 0.24)).mul(0.6))).max(bank),
+      ).toVar();
+      // feet leave it grey and blue
+      drift.mulAssign(mix(vec3(1), vec3(0.8, 0.85, 0.92), street.mul(q.mul(0.6).add(0.4))));
       // what still shows of the grass has withered
       col.assign(
         mix(
@@ -470,10 +476,15 @@ const L = CELLS + 1,
 /** Tiles whose paths, wear or heights changed since they were last painted */
 const dirty = new Set<number>();
 let frame = 0,
+  /** the number the shovelled streets had when they were last painted */
+  dug = 0,
   weather = '',
   ready = false;
 /** Paint what came into view, what was changed a while ago, or all of it slowly when the season or weather has moved on */
 export function keepGround() {
+  const news = dug !== shovelled;
+  if (news) sendLanes();
+  dug = shovelled;
   if (!PAINT) return;
   const g = U.gc.value;
   if (g.x > 1e5) return;
@@ -496,6 +507,18 @@ export function keepGround() {
   }
   dirty.clear();
   ready = true;
+  if (news) {
+    const { where, everywhere } = takeShovelled();
+    if (everywhere) plan.refresh();
+    else
+      for (const [x, z] of where)
+        plan.again([
+          Math.floor((x - 2.6) / TX),
+          Math.floor((z - 2.6) / TX),
+          Math.ceil((x + 2.6) / TX),
+          Math.ceil((z + 2.6) / TX),
+        ]);
+  }
   const r = (x: number) => Math.round(x * 50),
     now = [
       r(U.fall.value),

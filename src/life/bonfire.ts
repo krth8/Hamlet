@@ -7,6 +7,7 @@ import { groundAt } from '../core/grid';
 import { hash } from '../core/math';
 import { give, out, type Being, type Party, type Task } from './being';
 import type { Chore } from './chores';
+import { shed } from './lights';
 import { homeOf, isChild, isFree, join, residents } from './people';
 import { isOpen, prop, seek } from './props';
 
@@ -42,10 +43,6 @@ let now: Bonfire | null = null,
   next = 0,
   look = 2;
 export const bonfire = (): Bonfire | null => now;
-/** A number that is another one each time a fire is lit or has gone out, for those who draw light and smoke */
-export let flames = 0;
-let alight: { s: number; x: number; z: number; at: () => [number, number, number] }[] = [];
-export const glow = () => alight;
 const summer = () => run.year >= MIDSUMMER[0] && run.year < MIDSUMMER[1];
 
 /** Looking for a place, a little at a time */
@@ -216,19 +213,20 @@ function kindle(f: Bonfire) {
   const [x, z] = f.at,
     y = groundAt(x, z);
   // as much light as several lamps, all the way around
-  alight = [0, 1, 2].map((k) => ({
-    ...{ s: f.pyre.s + 0.25 + k * 1000, x, z },
-    at: () => [x + Math.cos(k * 2.094) * 0.5, y + 1.7 + k * 0.3, z + Math.sin(k * 2.094) * 0.5],
-  }));
-  flames++;
+  shed(
+    'bonfire',
+    [0, 1, 2].map((k) => ({
+      ...{ s: f.pyre.s + 0.25 + k * 1000, x, z, fire: !k },
+      at: () => [x + Math.cos(k * 2.094) * 0.5, y + 1.7 + k * 0.3, z + Math.sin(k * 2.094) * 0.5],
+    })),
+  );
   for (const b of f.guests) if (out(b)) b.say = { what: 'heart', time: 2 };
 }
 function end(f: Bonfire) {
   if (f.phase === 'over') return;
   Object.assign(f, { phase: 'over', since: 0 });
   next = run.time + DAY * 1.6;
-  if (alight.length) flames++;
-  alight = [];
+  shed('bonfire', []);
 }
 export function keepBonfire(): Being[] {
   fresh = [];
@@ -243,8 +241,7 @@ export function forgetBonfire() {
   fresh = [];
   next = 0;
   look = 2;
-  if (alight.length) flames++;
-  alight = [];
+  shed('bonfire', []);
 }
 export function stepBonfire(all: Being[], dt: number) {
   if (!summer()) next = 0;

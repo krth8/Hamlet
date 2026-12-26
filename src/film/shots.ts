@@ -14,7 +14,8 @@ import { venues } from '../life/leisure';
 import { beings } from '../life/life';
 import { weddings } from '../life/wedding';
 import { bonfire } from '../life/bonfire';
-import { harvest } from '../life/harvest';
+import { bazaar } from '../life/bazaar';
+import { hills, sledging } from '../life/sledge';
 import { run } from '../state';
 import { view } from '../view';
 import type { Rig } from './rig';
@@ -292,9 +293,12 @@ function event(): Shot | null {
     );
   }
   const fire = bonfire(),
-    fair = harvest();
+    fair = bazaar(),
+    [hill] = hills();
   if (fire?.phase === 'burn') all.push(() => around('close', 'bonfire', fire.at, 14, 0.3, 0.5));
-  if (fair?.open && fair.stalls.some((s) => s.b)) all.push(() => around('close', 'harvest', fair.at, 14, 0.36, 0.5));
+  if (fair?.open && fair.stalls.some((s) => s.b)) all.push(() => around('close', fair.kind, fair.at, 14, 0.36, 0.5));
+  if (hill && sledging())
+    all.push(() => around('close', 'sledges', hill.line[Math.floor(hill.line.length * 0.6)]!, 14, 0.36, 0.5));
   if (market.until > run.time + 9) all.push(() => around('close', 'market', market.at, 11, 0.34, 0.5));
   for (const v of venues)
     if (v.show?.phase === 'play')

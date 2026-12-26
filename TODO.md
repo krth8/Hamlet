@@ -145,10 +145,12 @@ Those who are seen with a basket or a cart only show what is written there. `tes
       sheaves and stubble. Orchards bloom and are picked, calves and lambs are born, storks come and go, rugs are beaten
 - [x] Summer and autumn: haymaking with haystacks, more bathing, a bonfire at midsummer; leaves raked into heaps that
       children jump in, a market with pumpkins and apples
-- [ ] Winter: streets cleared of snow, sledges on the slopes, a Christmas market with a tree and lights
+- [x] Winter: streets cleared of snow with shovels (`src/life/shovel.ts`), sledging where the land falls away
+      (`sledge.ts`), a Christmas market around a tree (`bazaar.ts`) and lights across the streets (`garlands.ts`).
 - [ ] Vineyard, hops and herbs still look the same all year
-- [ ] When a season turns everybody is settled anew at once (`settle` in `src/life/life.ts`), 20 to 55 ms on a PC: spread it
-- [ ] More feasts: weddings, the bonfire and the harvest market are there
+- [x] When only the season turns nobody is settled anew (`turned` in `src/life/life.ts`): no more halts of 20 to 55 ms.
+- [ ] Measure the seasons on the tablet: the map of what is shovelled, and the lights over the streets.
+- [ ] More feasts: weddings, the bonfire, the harvest and the Christmas market are there
 
 ## Later
 

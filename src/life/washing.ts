@@ -1,4 +1,5 @@
 import { groundAt } from '../core/grid';
+import { yule } from '../core/crops';
 import { hash } from '../core/math';
 import { outside } from '../core/terrain';
 import type { House } from '../core/types';
@@ -169,7 +170,7 @@ export function keepWash(): Being[] {
     if (was) return was;
     const o = hang(a, b, hs, key);
     // when we come to a village some of it is out already
-    if (first && run.light < 2 && !run.rain && hash(Math.round(a.x * 9), Math.round(a.z * 9)) < 0.6)
+    if (first && run.light < 2 && !run.rain && !yule(run.year) && hash(Math.round(a.x * 9), Math.round(a.z * 9)) < 0.6)
       Object.assign(o, { out: o.full, wait: 20 + r() * 80 });
     return o;
   });
@@ -190,7 +191,8 @@ export const mustTakeIn = (house: number) => lines.some((l) => l.hs[0] === house
 export const washing = (): readonly Line[] => lines;
 export function stepWash(beings: Being[], dt: number) {
   clock += dt;
-  const bad = run.rain || run.light === 2;
+  // garlands hang there before Christmas
+  const bad = run.rain || run.light === 2 || yule(run.year);
   for (const o of lines) {
     // nobody leaves it out in the rain, though it may take them a moment to notice
     if (bad && o.out && !o.way) o.wait = Math.min(o.wait, 1 + (o.long % 1) * 6);

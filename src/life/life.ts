@@ -29,7 +29,10 @@ import { forgetRugs, keepRugs, stepRugs } from './rugs';
 import { forgetHay, keepHay, stepHay } from './hay';
 import { forgetLeaves, keepLeaves, stepLeaves } from './leaves';
 import { forgetBonfire, keepBonfire, stepBonfire } from './bonfire';
-import { forgetHarvest, keepHarvest, stepHarvest } from './harvest';
+import { forgetBazaar, keepBazaar, stepBazaar } from './bazaar';
+import { forgetGarlands, keepGarlands, stepGarlands } from './garlands';
+import { forgetShovel, keepShovel, stepShovel } from './shovel';
+import { forgetSledges, keepSledges, stepSledges } from './sledge';
 import { forgetBathing, keepBathing, stepBathing } from './bathing';
 import { passed } from '../core/crops';
 import { forgetSills, stepSills } from './sill';
@@ -39,7 +42,7 @@ import { forgetWeddings, keepWeddings, stepWeddings } from './wedding';
 import { forgetSweep, keepSweep, stepSweep } from './sweep';
 import { keepStorks } from './storks';
 import { forgetPost, keepPost, stepPost } from './post';
-import { folk, greet, isHere, meet, mount } from './people';
+import { folk, greet, homeOf, isHere, meet, mount } from './people';
 import { forgetHerds, herds as flocks, startle, stepHerds } from './herds';
 
 /** Everyone in the landscape. Nothing here is saved: the village says who there should be. */
@@ -49,18 +52,46 @@ let wait = Infinity,
   known = '',
   /** whose number `moved` was then */
   seen = -1,
+  snowy = false,
   /** and how much of what comes and goes with the year had done so */
   come = -1;
 /** The village may have changed. While something is being drawn it does so all the time, so wait until it is quiet. */
 export const unsettle = () => void (wait = 0.3);
-/** All that matters to those who live there */
-const sign = () => JSON.stringify({ ...st, trees: st.trees.length, cut: st.cut.length }) + version.join() + run.winter;
+/** All that is built, which is all that matters to those who live there */
+const sign = () => JSON.stringify({ ...st, trees: st.trees.length, cut: st.cut.length }) + version.join();
+/** The year went on a little: only the animals that come and go with it are others than they were */
+function turned() {
+  const { herds, things } = world,
+    old = new Map(beings.filter((b) => !b.leaving).map((b) => [b.id, b])),
+    own = (b: Being) => b.id.startsWith('sk') || /^s\d/.test(b.id),
+    now = [
+      ...keepStorks(old),
+      ...flocks(
+        herds,
+        things,
+        old,
+        beings.filter((b) => !b.leaving && homeOf(b)),
+      ),
+    ],
+    ids = new Set(now.map((b) => b.id)),
+    gone = beings.filter((b) => own(b) && (b.leaving || !ids.has(b.id)));
+  for (const b of gone) b.leaving = true;
+  // what hangs across the streets does so for a part of the winter
+  const lines = keepGarlands();
+  beings = [...beings.filter((b) => !own(b) && !lines.includes(b)), ...lines, ...now, ...gone];
+}
 /** Some may move in and others leave */
 export function settle() {
   wait = Infinity;
-  const sig = sign();
-  if (sig === known && moved === seen && come === passed(run.year)) return;
+  const sig = sign(),
+    cold = run.winter === snowy;
+  if (sig === known && moved === seen && cold) {
+    if (come !== passed(run.year)) turned();
+    come = passed(run.year);
+    return;
+  }
   come = passed(run.year);
+  snowy = run.winter;
   // when it is only that somebody moved in or out, all the ways are as they were
   const same = sig === known;
   known = sig;
@@ -73,7 +104,8 @@ export function settle() {
   }
   const moving = chartFun(old),
     // before people make plans that go there
-    set = [...keepHay(herds, same), ...keepLeaves(), ...keepBonfire(), ...keepHarvest(), ...keepBathing(same)];
+    set = [...keepHay(herds, same), ...keepLeaves(), ...keepBonfire(), ...keepBazaar(), ...keepBathing(same)];
+  set.push(...keepShovel(same), ...keepSledges(same));
   const living = folk(place, things, old, herds),
     now = [
       ...moving,
@@ -91,6 +123,7 @@ export function settle() {
       ...pets(old, living.filter(isHere)),
       ...keepChurch(things, old),
       ...keepWash(),
+      ...keepGarlands(),
       ...keepWeddings(),
       ...keepSweep(old),
       ...keepStorks(old),
@@ -125,7 +158,10 @@ export function forgetBeings() {
   forgetHay();
   forgetLeaves();
   forgetBonfire();
-  forgetHarvest();
+  forgetBazaar();
+  forgetShovel();
+  forgetSledges();
+  forgetGarlands();
   forgetBathing();
   forgetSites();
   forgetCarts();
@@ -160,7 +196,10 @@ export function stepLife(dt: number) {
   stepHay(beings, dt);
   stepLeaves(beings, dt);
   stepBonfire(beings, dt);
-  stepHarvest(beings, dt);
+  stepBazaar(beings, dt);
+  stepShovel(beings, dt);
+  stepSledges(beings, dt);
+  stepGarlands(beings, dt);
   stepBathing(beings);
   stepSites(beings, dt);
   stepMovers();

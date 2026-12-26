@@ -2075,6 +2075,406 @@ function towel() {
   for (let i = 0; i < 7; i++) f.add(box(0, 0.025, -0.6 + i * 0.2, 0.62, 0.02, 0.2), i % 2 ? 2 : 1);
   return f;
 }
+/* ---- winter ---- */
+const WHITE = '#dfe9f6',
+  /** the limb of what glows, see GLOWS in render/creatures */
+  LIT: Joint = [1, 0, 0],
+  FLAME = '#ffd98a';
+/** Snow thrown aside from the street */
+function drift() {
+  const f = new Figure(0.045);
+  for (const [x, z, w, h] of [
+    [0, 0, 0.52, 0.36],
+    [0.1, 0.5, 0.4, 0.26],
+    [-0.08, -0.48, 0.42, 0.24],
+    [0.22, -0.12, 0.34, 0.2],
+  ] as const)
+    f.add(
+      up(
+        [
+          [-0.06, w, w * 1.1, x, z],
+          [h * 0.45, w * 0.84, w * 0.94, x, z],
+          [h * 0.85, w * 0.5, w * 0.58, x, z],
+          [h, w * 0.18, w * 0.2, x, z],
+        ],
+        9,
+      ),
+      WHITE,
+    );
+  // lumps off the shovel
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.399,
+      d = 0.5 + hash(i, 1) * 0.35,
+      s = 0.05 + hash(i, 2) * 0.05,
+      [x, z] = [Math.sin(a) * d * 0.8, Math.cos(a) * d * 1.2];
+    f.add(
+      up(
+        [
+          [-0.02, s, s, x, z],
+          [s, s * 1.05, s * 0.95, x, z],
+          [s * 1.7, s * 0.4, s * 0.4, x, z],
+        ],
+        5,
+      ),
+      WHITE,
+      undefined,
+      0.01,
+    );
+  }
+  return f;
+}
+/** Two runners that turn up in front, and boards across. The rope goes to a hand ahead of it, and `y` is how far along. */
+function sledge() {
+  const f = new Figure(0.002);
+  for (const e of [-0.16, 0.16]) {
+    const run: Corner[] = [
+      [e, 0.02, -0.42],
+      [e, 0.015, 0.28],
+      [e, 0.06, 0.4],
+      [e, 0.15, 0.45],
+    ];
+    for (let i = 0; i < 3; i++) f.add(rod(run[i]!, run[i + 1]!, 0.021), '#6f5236');
+    for (const z of [-0.3, 0, 0.26]) f.add(rod([e, 0.02, z], [e * 0.9, 0.14, z], 0.016), '#8c6a43');
+  }
+  for (const x of [-0.14, -0.047, 0.047, 0.14]) f.add(box(x, 0.15, -0.05, 0.082, 0.022, 0.74), 1);
+  f.add(rod([-0.17, 0.15, 0.45], [0.17, 0.15, 0.45], 0.018), '#8c6a43');
+  const n = 5,
+    at = (i: number): Corner => [0, 0.15 + 0.3 * (i / n) - 0.09 * Math.sin((i / n) * 3.14), 0.45 + 0.42 * (i / n)];
+  for (let i = 0; i < n; i++) f.add(rod(at(i), at(i + 1), 0.009, 0.009, 3), '#cdb98f', [0, (i + 0.5) / n, 0], 0);
+  return f;
+}
+/** Beads on a green cord. Each part sits where it hangs from, and `y` is how far along it is, see render/creatures. */
+function garland() {
+  const f = new Figure(0),
+    n = 34;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n,
+      e = i % 2 ? 1 : -1;
+    // fir twigs that hide the cord between the lights
+    f.add(rod([0, 0.012, -0.19], [0, 0.012, 0.19], 0.026, 0.026, 4), '#3f6240', [0, t, 0]);
+    for (const k of [-0.1, 0.02, 0.12])
+      f.add(rod([0, 0.012, k], [e * 0.085, -0.07, k + 0.05], 0.026, 0.005, 3), '#4c7449', [0, t, 0]);
+    f.add(rod([0, 0, 0], [0, -0.06, 0], 0.008, 0.008, 3), '#5b4a38', [0, t, 0]);
+    f.add(
+      up(
+        [
+          [-0.17, 0.016],
+          [-0.125, 0.054],
+          [-0.06, 0.026],
+        ],
+        6,
+      ),
+      i % 5 === 2 ? '#ffb27a' : FLAME,
+      [0, t, 1],
+    );
+    // a red bow now and then
+    if (i % 6 === 3)
+      for (const k of [-1, 1]) f.add(rod([0, 0, 0], [k * 0.11, 0.045, 0.02], 0.016, 0.05, 4), '#b5432f', [0, t, 0]);
+  }
+  return f;
+}
+/** A tall fir with snow on its boughs, candles, balls, a star, and parcels at its foot */
+function yule() {
+  const f = new Figure(0.012),
+    tiers = 6;
+  f.add(rod([0, -0.1, 0], [0, 0.7, 0], 0.13, 0.11, 7), '#6a4a33', undefined, 0);
+  for (let i = 0; i < tiers; i++) {
+    const y = 0.45 + i * 0.56,
+      w = 1.2 - i * 0.175,
+      high = 0.95;
+    // boughs end in points, every other one a little lower
+    const n = 16,
+      ring = (h: number, out: number, jag: number) =>
+        round(n, (s, c) => {
+          const k = Math.round((Math.atan2(s, c) / 6.283) * n - 0.5),
+            q = k % 2 ? out : out * (1 - jag);
+          return v3(s * q, y + h + (k % 2 ? -0.09 : 0) * jag * 4, c * q);
+        });
+    f.add(rings([ring(0, w, 0.2), ring(high * 0.5, w * 0.5, 0.1), ring(high, 0.03, 0)]), i % 2 ? '#3f6b46' : '#38623f');
+    // snow lies on the tips
+    for (let k = 0; k < n; k++) {
+      if (!(k % 2) || hash(i, k) > 0.7) continue;
+      const a = ((k + 0.5) / n) * 6.283,
+        long = 0.3 + hash(i, k + 5) * 0.22,
+        /** out from the trunk and to the side, right on top of the bough */
+        on = (far: number, side: number): Corner => {
+          const d = w * far;
+          return [
+            Math.sin(a) * d + Math.cos(a) * side,
+            y - 0.05 + (1 - far) * high + 0.02,
+            Math.cos(a) * d - Math.sin(a) * side,
+          ];
+        };
+      f.add(plate([on(1.03, 0), on(0.9, 0.09), on(1 - long, 0.03), on(1 - long, -0.03), on(0.9, -0.09)], 0.03), WHITE);
+    }
+    const many = 9 - i;
+    for (let k = 0; k < many; k++) {
+      const a = ((k + (i % 2 ? 0.25 : 0.75)) / many) * 6.283,
+        [s, c] = [Math.sin(a), Math.cos(a)],
+        [x, z] = [s * w * 0.93, c * w * 0.93];
+      if (k % 2) {
+        // a ball under the bough
+        f.add(
+          up(
+            [
+              [y - 0.15, 0.03, 0.03, x, z],
+              [y - 0.08, 0.068, 0.068, x, z],
+              [y - 0.01, 0.03, 0.03, x, z],
+            ],
+            7,
+          ),
+          ['#c23b2e', '#e2b14a', '#c23b2e', '#e8e3d6'][(i + k) % 4]!,
+          undefined,
+          0,
+        );
+      } else {
+        f.add(rod([x, y + 0.03, z], [x, y + 0.14, z], 0.02, 0.02, 5), '#f6eeda', undefined, 0);
+        f.add(
+          up(
+            [
+              [y + 0.135, 0.012, 0.012, x, z],
+              [y + 0.175, 0.034, 0.034, x, z],
+              [y + 0.25, 0.004, 0.004, x, z],
+            ],
+            5,
+          ),
+          FLAME,
+          LIT,
+          0,
+        );
+      }
+    }
+  }
+  // the star, flat and seen from both sides
+  const top = 0.45 + (tiers - 1) * 0.56 + 1.12;
+  for (const turn of [0, 1.571]) {
+    const arm = (k: number, d: number): Corner => {
+      const a = (k / 10) * 6.283;
+      return [Math.sin(a) * d * Math.cos(turn), top + Math.cos(a) * d, Math.sin(a) * d * Math.sin(turn)];
+    };
+    for (let k = 0; k < 10; k += 2)
+      f.add(plate([arm(k, 0.24), arm(k + 1, 0.1), arm(k + 9, 0.1)], 0.012), FLAME, LIT, 0);
+    for (let k = 1; k < 10; k += 2) f.add(plate([arm(k, 0.1), arm(k + 2, 0.1), [0, top, 0]], 0.012), FLAME, LIT, 0);
+  }
+  return f;
+}
+/** A parcel with a ribbon both ways */
+function parcel(
+  f: Figure,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  paint: Paint,
+  tie: string,
+) {
+  f.add(box(x, y + h / 2, z, w, h, d), paint, undefined, 0.002);
+  f.add(box(x, y + h / 2 + 0.004, z, w * 1.02, h * 1.01, 0.04), tie, undefined, 0);
+  f.add(box(x, y + h / 2 + 0.004, z, 0.04, h * 1.01, d * 1.02), tie, undefined, 0);
+  for (const e of [-1, 1]) f.add(rod([x, y + h, z], [x + e * 0.08, y + h + 0.06, z], 0.014, 0.026), tie, undefined, 0);
+}
+function gifts() {
+  const f = new Figure(0.003);
+  parcel(f, 0, 0, 0, 0.5, 0.34, 0.42, '#a8392f', '#f1dfae');
+  parcel(f, 0.46, 0, 0.12, 0.32, 0.24, 0.34, '#3f6b4a', '#e6c25e');
+  parcel(f, -0.42, 0, 0.1, 0.3, 0.3, 0.3, '#456a7c', '#f1dfae');
+  parcel(f, 0.04, 0.35, 0.02, 0.3, 0.2, 0.26, '#d9a94f', '#a8392f');
+  parcel(f, -0.12, 0, 0.42, 0.26, 0.16, 0.22, '#e8dcc0', '#a8392f');
+  return f;
+}
+/** An iron basket on three legs, with embers in it */
+function brazier() {
+  const f = new Figure(0.004);
+  for (let k = 0; k < 3; k++) {
+    const a = k * 2.094;
+    f.add(
+      rod([Math.sin(a) * 0.34, 0, Math.cos(a) * 0.34], [Math.sin(a) * 0.2, 0.52, Math.cos(a) * 0.2], 0.022),
+      '#3a3b40',
+    );
+  }
+  for (const [y, w] of [
+    [0.4, 0.2],
+    [0.72, 0.33],
+  ] as const)
+    f.add(
+      up(
+        [
+          [y, w],
+          [y + 0.035, w + 0.01],
+        ],
+        10,
+      ),
+      '#3a3b40',
+    );
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * 6.283;
+    f.add(
+      rod([Math.sin(a) * 0.2, 0.42, Math.cos(a) * 0.2], [Math.sin(a) * 0.33, 0.74, Math.cos(a) * 0.33], 0.015),
+      '#3a3b40',
+    );
+  }
+  f.add(
+    up(
+      [
+        [0.44, 0.18],
+        [0.62, 0.26],
+        [0.7, 0.12],
+      ],
+      9,
+    ),
+    '#e2672c',
+    LIT,
+    0.03,
+  );
+  for (let k = 0; k < 4; k++) {
+    const a = k * 1.571 + 0.4;
+    f.add(
+      rod([Math.sin(a) * 0.24, 0.62, Math.cos(a) * 0.24], [-Math.sin(a) * 0.1, 0.84, -Math.cos(a) * 0.1], 0.04),
+      '#5b4536',
+    );
+  }
+  return f;
+}
+/** A small hut with snow on its roof, a lantern and fir twigs. Hearts of gingerbread hang in it. It looks towards +z. */
+function booth() {
+  const f = new Figure(0.005),
+    wood = '#8a633f',
+    dark = '#6f4e33';
+  for (const x of [-0.92, 0.92])
+    for (const z of [-0.5, 0.42]) f.add(rod([x, 0, z], [x, z > 0 ? 1.66 : 1.7, z], 0.04, 0.036), dark);
+  // boards at the back and the sides
+  for (let i = 0; i < 7; i++) f.add(box(-0.78 + i * 0.26, 0.85, -0.52, 0.245, 1.7, 0.03), i % 2 ? wood : '#7d5939');
+  for (const e of [-0.94, 0.94])
+    for (let i = 0; i < 3; i++) f.add(box(e, 0.42, -0.36 + i * 0.27, 0.03, 0.84, 0.25), i % 2 ? wood : '#7d5939');
+  f.add(box(0, 0.6, 0.16, 1.9, 0.05, 0.6), '#b98d5c');
+  // a cloth over the front, with a border
+  f.add(box(0, 0.36, 0.44, 1.84, 0.46, 0.03), 1);
+  for (let i = 0; i < 9; i++)
+    f.add(
+      plate(
+        [
+          [-0.92 + i * 0.2044, 0.6, 0.465],
+          [-0.82 + i * 0.2044, 0.47, 0.468],
+          [-0.72 + i * 0.2044, 0.6, 0.465],
+        ].reverse() as unknown as Corner[],
+        0.006,
+      ),
+      '#f4ead2',
+      undefined,
+      0,
+    );
+  // the roof, and a thick cover of snow
+  for (const e of [-1, 1]) {
+    const side = (y: number, out: number, thick: number, paint: Paint, rough: number) =>
+      f.add(
+        plate(
+          e > 0
+            ? [
+                [-1.08, y, out],
+                [1.08, y, out],
+                [1.08, y + 0.5, -0.05],
+                [-1.08, y + 0.5, -0.05],
+              ]
+            : [
+                [1.08, y, -out - 0.1],
+                [-1.08, y, -out - 0.1],
+                [-1.08, y + 0.5, -0.05],
+                [1.08, y + 0.5, -0.05],
+              ],
+          thick,
+        ),
+        paint,
+        undefined,
+        rough,
+      );
+    side(1.62, 0.74, 0.025, dark, 0);
+    side(1.7, 0.72, 0.05, WHITE, 0.03);
+  }
+  for (let i = 0; i < 12; i++) {
+    const x = -1.02 + i * 0.185;
+    // icicles
+    if (hash(i, 8) < 0.6)
+      f.add(rod([x, 1.62, 0.74], [x, 1.5 - hash(i, 9) * 0.1, 0.74], 0.018, 0.003, 4), '#cfe2f2', undefined, 0);
+  }
+  // twigs along the front
+  for (let i = 0; i < 18; i++) {
+    const x = -0.94 + i * 0.11;
+    f.add(rod([x, 1.56, 0.5], [x + 0.09, 1.47 - (i % 3) * 0.02, 0.54], 0.035, 0.006, 4), i % 2 ? '#3f6b46' : '#4c7a50');
+  }
+  // gingerbread hearts on strings
+  for (let i = 0; i < 5; i++) {
+    const x = -0.6 + i * 0.3 + (i > 2 ? 0.05 : 0),
+      y = 1.24 - (i % 2) * 0.08;
+    f.add(rod([x, 1.55, 0.36], [x, y + 0.08, 0.36], 0.005), '#efe6d2', undefined, 0);
+    f.add(
+      plate(
+        [
+          [x, y - 0.1, 0.36],
+          [x + 0.1, y + 0.03, 0.36],
+          [x + 0.05, y + 0.09, 0.36],
+          [x, y + 0.055, 0.36],
+          [x - 0.05, y + 0.09, 0.36],
+          [x - 0.1, y + 0.03, 0.36],
+        ],
+        0.014,
+      ),
+      i % 2 ? 2 : '#9a5f35',
+      undefined,
+      0,
+    );
+  }
+  // on the counter: candles, a tray of buns and something in jars
+  for (let i = 0; i < 5; i++) {
+    const [x, z, h] = [-0.74 + i * 0.1, 0.12 + (i % 2) * 0.12, 0.12 + hash(i, 4) * 0.08];
+    f.add(
+      rod([x, 0.62, z], [x, 0.62 + h, z], 0.028, 0.026, 6),
+      ['#f3ead6', '#b5432f', '#f3ead6'][i % 3]!,
+      undefined,
+      0,
+    );
+    f.add(rod([x, 0.62 + h, z], [x, 0.7 + h, z], 0.02, 0.003, 5), FLAME, LIT, 0);
+  }
+  f.add(box(0.05, 0.645, 0.18, 0.6, 0.04, 0.4), '#c29a66');
+  for (let k = 0; k < 12; k++) {
+    const [x, z] = [-0.16 + (k % 4) * 0.14, 0.06 + Math.floor(k / 4) * 0.12];
+    f.add(
+      up(
+        [
+          [0.66, 0.05, 0.045, x, z],
+          [0.69, 0.056, 0.05, x, z],
+          [0.72, 0.025, 0.02, x, z],
+        ],
+        6,
+      ),
+      k % 3 ? 2 : '#d9a45e',
+      undefined,
+      0,
+    );
+  }
+  for (let i = 0; i < 3; i++) {
+    const x = 0.5 + i * 0.16;
+    f.add(
+      up(
+        [
+          [0.625, 0.06, 0.06, x, 0.16],
+          [0.75, 0.062, 0.062, x, 0.16],
+          [0.79, 0.04, 0.04, x, 0.16],
+        ],
+        7,
+      ),
+      ['#a8392f', '#d9a94f', '#6d7f45'][i]!,
+      undefined,
+      0,
+    );
+  }
+  // the lantern
+  f.add(rod([0.82, 1.58, 0.5], [0.82, 1.46, 0.52], 0.01), '#3a3b40', undefined, 0);
+  f.add(box(0.82, 1.38, 0.52, 0.1, 0.13, 0.1), FLAME, LIT, 0);
+  for (const y of [1.305, 1.455]) f.add(box(0.82, y, 0.52, 0.13, 0.025, 0.13), '#3a3b40', undefined, 0);
+  return f;
+}
 /** Off a barrel. It rolls along z. */
 function hoop() {
   const f = new Figure(0),
@@ -3064,6 +3464,13 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   bale: () => bale().done(),
   tub: () => tub().done(),
   towel: () => towel().done(),
+  drift: () => drift().done(),
+  sledge: () => sledge().done(),
+  garland: () => garland().done(),
+  yule: () => yule().done(),
+  booth: () => booth().done(),
+  brazier: () => brazier().done(),
+  gifts: () => gifts().done(),
   stork: () =>
     fowl({
       leg: 0.34,
@@ -3753,6 +4160,14 @@ const KIT: Record<Kit, (add: Add) => void> = {
       );
     }
   },
+  // a parcel under the arm, tied with a ribbon
+  gift(add) {
+    add(box(HX, HY + 0.02, AHEAD + 0.05, 0.17, 0.15, 0.24), '#b5432f');
+    add(box(HX, HY + 0.02, AHEAD + 0.05, 0.176, 0.156, 0.04), '#f1dfae');
+    add(box(HX, HY + 0.02, AHEAD + 0.05, 0.035, 0.156, 0.246), '#f1dfae');
+    for (const e of [-1, 1])
+      add(rod([HX, HY + 0.1, AHEAD + 0.05], [HX + e * 0.05, HY + 0.14, AHEAD + 0.05], 0.012, 0.018), '#f1dfae');
+  },
   crook(add) {
     add(rod([HX, HY - 0.42, AHEAD], [HX, HY + 0.62, AHEAD], 0.017, 0.015), STICK);
     const bow: Corner[] = [
@@ -3765,7 +4180,7 @@ const KIT: Record<Kit, (add: Add) => void> = {
     for (let i = 0; i < 4; i++) add(rod(bow[i]!, bow[i + 1]!, 0.017, 0.016), '#b58a5e');
   },
 };
-const HANGING = new Set<Kit>(['bucket', 'can', 'basket', 'fish', 'crook', 'flowers', 'game', 'bag', 'pumpkin']);
+const HANGING = new Set<Kit>(['gift', 'bucket', 'can', 'basket', 'fish', 'crook', 'flowers', 'game', 'bag', 'pumpkin']);
 /** Everything that can be held, in one shape. Which of them it is comes last in `aLimb`, and all others are hidden. */
 export function kits() {
   const f = new Figure(0),

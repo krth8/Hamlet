@@ -27,7 +27,10 @@ import { reading, news } from './post';
 import { haying } from './hay';
 import { heapBy, raking } from './leaves';
 import { bonfire, stacking } from './bonfire';
-import { harvest, shopping } from './harvest';
+import { bazaar, shopping } from './bazaar';
+import { shovelling } from './shovel';
+import { putAway, sleigh } from './sledge';
+import { decking } from './garlands';
 import { bathing, isBathing } from './bathing';
 import { panes } from '../generators/fittings';
 import { harness, plod, unharness, type Team } from './plough';
@@ -746,7 +749,17 @@ const visit: Errand = (b, p, from) => {
   gatherWood: Errand = (b, p, from) => (p.child ? null : bring(b, p, p.home, from === p.home ? stacking(from) : null)),
   /** out in the lake */
   dip: Errand = (b, p, from) => bring(b, p, from, bathing(b, p.child, from)),
-  /** at the market when the harvest is in */
+  /** the streets, when snow has fallen */
+  shovel: Errand = (b, p, from) => (p.child ? null : bring(b, p, from, shovelling(p.home))),
+  /** lights over the streets before Christmas */
+  deck: Errand = (b, p, from) => (p.child ? null : bring(b, p, from, decking(p.home))),
+  /** to the hill with the sledge, which is at home */
+  sledge: Errand = (b, p, from) => {
+    const tasks = from === p.home ? bring(b, p, from, sleigh(b, from)) : null;
+    if (!tasks) putAway(b);
+    return tasks;
+  },
+  /** at the market when the harvest is in, and before Christmas */
   browse: Errand = (b, p, from) => {
     const c = shopping(from, p.child),
       tasks = bring(b, p, from, c);
@@ -926,10 +939,12 @@ const HELP: [Act, Kit][] = [
 ];
 /** What the time of the year has to offer, in the light of day. Those at work now and then get away for it. */
 function ofSeason(p: Person, on: boolean, day: boolean): Errand | null {
-  if (!day) return null;
   const { year } = run,
     some = (free: number, busy: number) => r() < (on ? busy : free);
-  if (harvest()?.open && some(0.6, 0.12)) return browse;
+  if (bazaar()?.open && !night() && some(0.6, 0.12)) return browse;
+  if (!day) return null;
+  if (run.winter)
+    return p.child ? (some(0.5, 0) ? sledge : null) : some(0.3, 0.05) ? (r() < 0.35 ? deck : shovel) : null;
   if (p.child) {
     if (run.autumn && some(0.45, 0) && heapBy(p.home.x, p.home.z, 38)) return play;
     return year >= 1 && year < 2 && some(0.16, 0) ? dip : null;

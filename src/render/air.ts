@@ -8,7 +8,7 @@ import { plans } from '../generators/build';
 import { dark } from '../generators/fittings';
 import { body, world } from '../generators/plan';
 import { st } from '../core/village';
-import { glow } from '../life/bonfire';
+import { glow } from '../life/lights';
 import { touch } from '../state';
 import { roofsChanged } from './snow';
 import { U, scene } from './stage';
@@ -308,7 +308,7 @@ export function air() {
     for (let i = 0; i < PUFF; i++) a.setXYZ(n * PUFF + i, x, y + 0.55, z);
     n++;
   }
-  for (const f of glow().slice(0, 1)) {
+  for (const f of glow().filter((l) => l.fire)) {
     if (n >= 60) break;
     const [x, y, z] = f.at();
     for (let i = 0; i < PUFF; i++) a.setXYZ(n * PUFF + i, x, y + 1.3, z);

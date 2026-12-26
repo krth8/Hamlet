@@ -1,7 +1,8 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { W, H, samp } from '../src/core/grid';
-import { bonfire, glow } from '../src/life/bonfire';
-import { harvest } from '../src/life/harvest';
+import { bonfire } from '../src/life/bonfire';
+import { glow } from '../src/life/lights';
+import { bazaar } from '../src/life/bazaar';
 import { hayfields } from '../src/life/hay';
 import { leafHeaps } from '../src/life/leaves';
 import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
@@ -127,8 +128,8 @@ describe('autumn', () => {
   });
   it('has a market with people from the village behind the stalls and before them', () => {
     at(2.4);
-    pass(240, undefined, () => !!harvest()?.stalls.every((s) => s.b));
-    const f = harvest()!;
+    pass(240, undefined, () => !!bazaar()?.stalls.every((s) => s.b));
+    const f = bazaar()!;
     expect(f.stalls.filter((s) => s.b).length).toBeGreaterThan(1);
     const seen = new Set<string>(),
       bought = new Set<string>();
@@ -143,7 +144,7 @@ describe('autumn', () => {
     expect(bought.size).toBeGreaterThan(0);
     at(2.4, 1);
     pass(20);
-    expect(harvest()).toBeNull();
+    expect(bazaar()).toBeNull();
     expect(beings.some((b) => b.look === 'stall' && !b.leaving)).toBe(false);
   });
 });

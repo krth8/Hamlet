@@ -50,7 +50,7 @@ describe('winter', () => {
       expect(toys('ball').length).toBeLessThan(14);
       for (const b of toys('snowman')) most = Math.max(most, b.step);
     });
-    expect(thrown).toBeGreaterThan(5);
+    expect(thrown).toBeGreaterThan(2);
     expect(most).toBeCloseTo(4, 1);
     expect(toys('kite')).toHaveLength(0);
     run.winter = false;

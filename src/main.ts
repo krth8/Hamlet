@@ -13,7 +13,7 @@ import { pick } from './render/herd';
 import { detailRocks } from './render/rocks';
 import { drawWraith } from './render/wraith';
 import { drawCreatures, meetCreature } from './render/creatures';
-import { flames } from './life/bonfire';
+import { flames } from './life/lights';
 import { beings, lights, stepLife } from './life/life';
 import { stepSound } from './sound';
 import { stepSection } from './render/section';
