@@ -1,4 +1,5 @@
 import { MOST_TAX } from '../core/needs';
+import { idOf } from '../core/catalog';
 import { HOME } from '../core/uses';
 import { budget, idle, mood, people, realm } from '../life/goods';
 import { fair, makerOf, missing, needsNow, remedies, shortages, work } from '../life/troubles';

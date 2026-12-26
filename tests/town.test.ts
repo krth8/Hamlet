@@ -214,7 +214,7 @@ describe('a town', () => {
     expect(homes.every((h) => !wantsOf(h.s).includes('food'))).toBe(true);
   });
   it('has somebody behind every counter, also those who live next door', () => {
-    raiseTown(20);
+    raiseTown(26);
     const all = stores.filter((s) => s.jobs);
     expect(all.length).toBeGreaterThan(6);
     for (const s of all) expect(s.staff, String(s.use)).toBeGreaterThan(0);

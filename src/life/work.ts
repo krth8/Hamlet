@@ -21,7 +21,8 @@ import {
   isWork,
   planks,
 } from '../core/fun';
-import { formOf } from '../core/size';
+import { HAULAGE, cartsIn } from '../core/holdings';
+import { formOf, sizeIn } from '../core/size';
 import { colorOf } from '../core/forest';
 import { H, W, groundAt, samp, tilesNear } from '../core/grid';
 import { clamp, mix, pick } from '../core/math';
@@ -39,7 +40,7 @@ import { run } from '../state';
 import { being, give, type Being, type Kit, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
 import { idOf, kindOf } from '../core/catalog';
-import { MARKET, tradeOf } from '../core/trades';
+import { MARKET, tradeOf, CARTER } from '../core/trades';
 import { has, makes, room, stores, type Store } from './goods';
 import { leftAt, ownCrews, staffed } from './crews';
 import { onIce } from './leisure';
@@ -156,7 +157,7 @@ export const workStores = (): Store[] =>
         way = to;
         break;
       }
-    return [{ h: f, use, much, way }];
+    return [{ h: f, use, much, way, ...(f.k === CARTER && { carts: cartsIn(...sizeIn(HAULAGE, f)).bays.length }) }];
   });
 /** From 0 to 1, how full it is of what is made there */
 const stocked = (s: Site) => {

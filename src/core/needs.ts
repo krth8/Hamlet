@@ -19,7 +19,7 @@ export const BASICS: Record<Basic, { of: Good[]; day: number }> = {
 };
 export const BASIC = Object.keys(BASICS) as Basic[];
 
-export type Need = Basic | 'fun' | 'faith' | 'health' | 'learning' | 'safety' | 'travel';
+export type Need = Basic | 'fun' | 'faith' | 'health' | 'learning' | 'safety' | 'travel' | 'deliveries';
 /** How much each matters, and how many have to live there before anybody expects it */
 export const NEED: Record<Need, { weight: number; from: number }> = {
   food: { weight: 3, from: 0 },
@@ -33,8 +33,12 @@ export const NEED: Record<Need, { weight: number; from: number }> = {
   safety: { weight: 0.75, from: 70 },
   // it is always there, but how much it matters follows from how far they have to walk, see `strides`
   travel: { weight: 1.5, from: 0 },
+  // and this one from how much there is to bring over long ways, from the one place to the other
+  deliveries: { weight: 1.5, from: 0 },
 };
 export const NEEDED = Object.keys(NEED) as Need[];
+/** From 0 to 1, how much the needs matter that grow with the village. All the others matter as they are. */
+export type Much = Partial<Record<Need, number>>;
 /** How many people each place does for, when it is as large as it usually is */
 export const SERVES: Partial<Record<Need, Record<number, number>>> = {
   health: { [idOf(T.DOCTOR)]: 60, [idOf(T.HOSPITAL)]: 160 },
@@ -57,6 +61,8 @@ export const UPKEEP: Record<number, number> = {
   [idOf(T.BARRACKS)]: 2,
   [idOf(T.CARTWRIGHT)]: 4,
   [idOf(T.BOATYARD)]: 5,
+  // what the horses eat
+  [idOf(T.CARTER)]: 2,
 };
 
 /** On foot, so many metres are no trouble, and so many more on top of that are as much as anybody can stand */
@@ -71,13 +77,13 @@ export function strides(ways: { walk: number; with: number }[]): { much: number;
 }
 
 /** From 0 to 1, how well things are, when these are met so far and so many live there */
-export function wellBeing(met: Partial<Record<Need, number>>, people: number, far = 0): number {
+export function wellBeing(met: Partial<Record<Need, number>>, people: number, much: Much = {}): number {
   let sum = 0,
     all = 0;
   for (const n of NEEDED) {
     const { weight, from } = NEED[n];
     if (people < from) continue;
-    const w = n === 'travel' ? weight * far : weight;
+    const w = weight * (much[n] ?? (n === 'travel' || n === 'deliveries' ? 0 : 1));
     all += w;
     sum += w * (met[n] ?? 0);
   }

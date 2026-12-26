@@ -50,8 +50,12 @@ describe('having far to go', () => {
     expect(go(190).met).toBeLessThan(1);
     expect(go(190, 60).met).toBeGreaterThan(go(190).met);
     const fed = { food: 1, heat: 1, drink: 1, wares: 1, fun: 1, health: 1, learning: 1, faith: 1 };
-    expect(wellBeing({ ...fed, travel: 0 }, 300, 0)).toBe(wellBeing({ ...fed, travel: 1 }, 300, 0));
-    expect(wellBeing({ ...fed, travel: 0 }, 300, 1)).toBeLessThan(wellBeing({ ...fed, travel: 1 }, 300, 1));
+    expect(wellBeing({ ...fed, travel: 0 }, 300, { travel: 0 })).toBe(
+      wellBeing({ ...fed, travel: 1 }, 300, { travel: 0 }),
+    );
+    expect(wellBeing({ ...fed, travel: 0 }, 300, { travel: 1 })).toBeLessThan(
+      wellBeing({ ...fed, travel: 1 }, 300, { travel: 1 }),
+    );
   });
   it('is shorter with stops along the way, and only for those with far to go', () => {
     raiseTown(28, 5);

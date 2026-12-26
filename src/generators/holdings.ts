@@ -1,5 +1,6 @@
 import {
   APIARY,
+  CARTER,
   CELLAR,
   CHALET,
   CLAYPIT,
@@ -10,6 +11,7 @@ import {
   DIGGINGS,
   FILING,
   FIREHOUSE,
+  HAULAGE,
   HOPHUT,
   HOPS,
   LAUNDRY,
@@ -32,6 +34,7 @@ import {
   WASHHOUSE,
   WATCH,
   WINERY,
+  cartsIn,
   clayIn,
   cooperIn,
   dairyIn,
@@ -801,6 +804,99 @@ export const HELD: Record<number, Draw> = {
         }
         put('cyl', a + 0.5, 0.17, b, 0.26, 0.32, 0.26, F);
       }
+    });
+  },
+
+  // a stable with a wheel on its gable, and a long low roof of straw that the carts stand under
+  [CARTER](_, f) {
+    const { stable, front, left, right, bays, posts, axle, trough, cells } = cartsIn(...sizeIn(HAULAGE, f)),
+      { u: x, v: z, w, d } = stable,
+      R = ['#4f7468', '#466a5e', '#5a8073'],
+      W = ['#d9b98c', '#cfae80', '#e2c69c'],
+      back = z - d / 2,
+      long = right - left,
+      mid = (left + right) / 2,
+      hub = (a: number, y: number, b: number, s: number, lean = 0) => {
+        put('cyl', a, y, b, s, 0.08, s, '#a5714a', HALF + lean);
+        put('cyl', a, y, b + 0.02, s * 0.78, 0.08, s * 0.78, CREAM, HALF + lean);
+        for (let i = 0; i < 4; i++)
+          put('box', a, y, b + 0.05, 0.06, s * 0.84, 0.06, '#a5714a', lean, 0, (i * Math.PI) / 4);
+        put('cyl', a, y, b + 0.06, s * 0.2, 0.12, s * 0.2, RED, HALF + lean);
+      };
+    walls(x, z, w - 0.1, d - 0.1, 0, 2.1, 'timber', W);
+    gable(x, z, w - 0.1, d - 0.1, 2.1, 1.9, R, { along: 'z', wall: W });
+    // a door in two halves, the upper one open
+    door(x, 0, front - 0.02, 1.15, 0.95, RED);
+    put('box', x, 1.32, front + 0.01, 1.05, 0.72, 0.04, INK);
+    put('box', x - 0.88, 1.32, front + 0.06, 0.62, 0.72, 0.06, RED);
+    for (const e of [-1, 1]) window(x + e * 1.45, 1.25, front - 0.02, 0.4, 0.5, 0);
+    for (const q of [-0.9, 0.9]) window(x - w / 2 + 0.03, 1.25, z + q, 0.4, 0.5, -HALF);
+    hub(x, 2.95, front + 0.12, 0.95);
+    // the beam that hay is hoisted by
+    put('stone', x, 3.72, front + 0.35, 0.12, 0.12, 0.9, WOOD);
+    // a wall behind the carts, posts in front, and one slope of straw over them all
+    walls(mid, back + 0.05, long, 0.12, 0, 2.3, 'plank', W);
+    for (const u of posts) {
+      pole([u, 0, front - 0.1], [u, 1.95, front - 0.1], 0.17, WOOD);
+      if (!afar())
+        for (const e of [-1, 1])
+          if (u + e * 0.5 > left && u + e * 0.5 < right)
+            pole([u, 1.45, front - 0.1], [u + e * 0.5, 1.95, front - 0.1], 0.1, WOOD);
+      pole([u, 1.95, front - 0.1], [u, 2.4, back], 0.13, WOOD);
+    }
+    put('stone', mid, 1.98, front - 0.1, long, 0.15, 0.15, WOOD);
+    const lean = Math.atan2(0.75, d + 0.4),
+      deep = (d + 0.55) / Math.cos(lean),
+      rows = afar() ? 1 : 6;
+    for (let k = 0; k < rows; k++) {
+      const t = (k + 0.5) / rows - 0.5,
+        n = afar() ? 1 : Math.round(long / 0.7);
+      for (let i = 0; i < n; i++)
+        put(
+          'stone',
+          left + (long + 0.3) * ((i + 0.5) / n) - 0.15,
+          2.36 - t * deep * Math.sin(lean) + (k % 2) * 0.02,
+          z + 0.02 + t * deep * Math.cos(lean),
+          (long + 0.3) / n + 0.03,
+          0.17,
+          deep / rows + 0.1,
+          STRAW,
+          lean,
+          0,
+          0,
+          0.94 + r() * 0.1,
+        );
+    }
+    for (const u of bays) {
+      // harness on the wall, and straw on the ground
+      put('cyl', u + 0.75, 1.5, back + 0.2, 0.42, 0.09, 0.5, '#6d4a33', HALF);
+      put('cyl', u + 0.75, 1.5, back + 0.23, 0.24, 0.09, 0.32, W, HALF);
+      if (!afar())
+        for (let i = 0; i < 5; i++)
+          put('bud', u + (r() - 0.5) * 1.5, 0.03, axle + 1.2 + (r() - 0.5) * 1.2, 0.5, 0.06, 0.36, STRAW, 0, r() * 3);
+    }
+    const [a, b] = trough;
+    put('box', a, 0.26, b, 1.25, 0.46, 0.5, WOOD);
+    put('box', a, 0.47, b, 1.1, 0.06, 0.36, '#7fb6c4');
+    cells.forEach(([p, q], i) => {
+      if (i % 3 === 0)
+        for (let k = 0; k < (afar() ? 4 : 12); k++)
+          put(
+            'bud',
+            p + (r() - 0.5) * 0.9,
+            0.2 + (k % 4) * 0.16,
+            q + (r() - 0.5) * 0.6,
+            0.62,
+            0.42,
+            0.55,
+            STRAW,
+            0,
+            r() * 3,
+          );
+      else if (i % 3 === 1) {
+        crate(p - 0.35, 0, q, 0.6);
+        for (const e of [0.2, 0.55]) sack(p + e, 0, q, ['#d8c39a', '#cdb488']);
+      } else for (const e of [-0.3, 0.3]) hub(p + e, 0.45, q + e * 0.3, 0.85, -0.2);
     });
   },
 

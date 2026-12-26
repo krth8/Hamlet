@@ -2,6 +2,7 @@ import { from } from '../core/fun';
 import { groundAt } from '../core/grid';
 import {
   APIARY,
+  CARTER,
   CELLAR,
   CLAYPIT,
   COOPER,
@@ -10,6 +11,7 @@ import {
   DIGGINGS,
   FILING,
   FIREHOUSE,
+  HAULAGE,
   HOPS,
   LAUNDRY,
   MAILS,
@@ -21,6 +23,7 @@ import {
   POLES,
   POST,
   SAWMILL,
+  SHAFTS,
   STAVES,
   TOWNHALL,
   COUNCIL,
@@ -30,6 +33,7 @@ import {
   WASHHOUSE,
   WATCH,
   WINERY,
+  cartsIn,
   clayIn,
   cooperIn,
   dairyIn,
@@ -49,6 +53,7 @@ import { sizeIn } from '../core/size';
 import type { Fun, Pt } from '../core/types';
 import { run } from '../state';
 import type { Being, Look, Pose } from './being';
+import { berth, rolling } from './porters';
 import { act, bring, fetch, into, job, type Job, type P3 } from './jobs';
 
 /** What those in core/holdings do all day, and what moves there without them. A part of life/trades. */
@@ -311,7 +316,31 @@ export const JOBS_IN: Record<number, (f: Fun) => Job[]> = {
       ),
     ];
   },
+  [CARTER](f) {
+    const { stable, front, bays, trough, cells } = cartsIn(...sizeIn(HAULAGE, f));
+    return [
+      job(fetch('bucket', [trough[0], trough[1] + 0.6], trough), 1.5),
+      job(bring('sack', [stable.u + 1.3, front + 0.6], [stable.u + 1.3, front])),
+      job([into(12)]),
+      job([act('sweep', [stable.u + 0.7, front + 1.4], [stable.u, front + 1], 8, 'broom')]),
+      // the horses are brushed, and the wheels are looked at
+      ...bays.map((u, i) =>
+        job([
+          act(i % 2 ? 'craft' : 'scrub', [u - 0.8, front + 0.35], [u, front - 0.6], 10, i % 2 ? 'hammer' : 'brush'),
+        ]),
+      ),
+      ...some(cells, 5).map((p, i) =>
+        job([act(i % 2 ? 'scoop' : 'pick', ...at(p), 8, i % 2 ? 'shovel' : 'sack')], 0.7),
+      ),
+    ];
+  },
 };
+/** Where the horse in front of one of the carts of a carter stands, and whoever is to drive it gets up */
+export function bayOf(f: Fun, n: number): { horse: Pt; by: Pt } | null {
+  const { bays, axle, front } = cartsIn(...sizeIn(HAULAGE, f)),
+    u = bays[n];
+  return u === undefined ? null : { horse: [u, axle + SHAFTS], by: [u + 0.8, front + 0.35] };
+}
 export const LOOKS: Record<number, { dress: Look[]; coat?: string }> = {
   [HOPS]: { dress: ['hat', 'dress', 'cap'] },
   [MALTHOUSE]: { dress: ['cap', 'smith', 'dress'], coat: '#d8c08c' },
@@ -326,6 +355,7 @@ export const LOOKS: Record<number, { dress: Look[]; coat?: string }> = {
   [POST]: { dress: ['cap', 'dress', 'cap'], coat: '#3f6f9e' },
   [FIREHOUSE]: { dress: ['guard', 'smith', 'cap', 'smith'], coat: '#b5432f' },
   [WASHHOUSE]: { dress: ['dress', 'dress', 'cap'], coat: '#a9c3cc' },
+  [CARTER]: { dress: ['hat', 'cap', 'hat', 'dress'], coat: '#5b7a8a' },
 };
 
 type Thing = (look: Look, x: number, z: number, a: number, pose: Pose, tint?: string, size?: number) => Being;
@@ -397,6 +427,23 @@ export function scenery(f: Fun, thing: Thing): Being[] {
     const [x, z] = from(f, ...spot);
     return [thing('blaze', x, z, f.a, () => ({ x, y: y + 0.55, z }), '#fff', 0.7)];
   }
+  if (f.k === CARTER) {
+    // a cart and a horse for each, as long as they are at home
+    const { bays, axle } = cartsIn(...sizeIn(HAULAGE, f));
+    return bays.flatMap((u) =>
+      [
+        ['cart', axle] as const,
+        // the one that is out begins just where this one stood
+        ['horse', axle + SHAFTS] as const,
+      ].map(([look, v]) => {
+        const [x, z] = from(f, u, v);
+        return Object.assign(
+          thing(look, x, z, f.a, () => ({ x, y, z, a: f.a })),
+          look === 'horse' && { act: 'eat' },
+        );
+      }),
+    );
+  }
   if (f.k === POST) {
     // the cart that takes it all away stands ready
     const { cells } = postIn(...sizeIn(MAILS, f)),
@@ -409,7 +456,9 @@ export function scenery(f: Fun, thing: Thing): Being[] {
 /** Somebody works there right now, or not */
 export function stir(f: Fun, l: Being[], dt: number) {
   const fair = !run.rain && run.light !== 2;
-  for (const b of l) {
+  for (const [i, b] of l.entries()) {
+    // at night and in the rain the horses are in the stable
+    if (f.k === CARTER) b.inside = rolling.has(berth(f.s, i >> 1)) || (i % 2 > 0 && !fair);
     if (f.k === APIARY) {
       b.inside = !fair || run.winter;
       b.step += dt * 9;

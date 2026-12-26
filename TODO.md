@@ -97,6 +97,11 @@ Those who are seen with a basket or a cart only show what is written there. `tes
 - [ ] Those who run a place in a cosy village come walking too, and so does the priest
 - [x] Getting about as a need of its own: it counts more the further beyond 100 m people have to walk, and stops with a
       horse and coach are what helps
+- [x] Goods from place to place as a job: the carter. In life, what is further than 45 m takes one of its carts, or goes
+      slowly by hand. Deliveries is a need of its own, that counts more the more there is to bring far
+- [x] A village built as somebody would who does not know how it works (farms far out, shops in the middle, crooked roads),
+      five times six hours: about 200-235 people, 4-7 carters where it is life, and nobody moves out
+- [ ] A choice of what carts bring first, and carts that take something back with them
 - [x] A village built as its panel advises, run for four hours at a time (cosy, life, all seasons, and a player who only
       builds homes). People were on their way 70 % of the day: now they stay longer and go from one thing to the next
 - [ ] They are still walking 55–60 % of the day. What is left is mostly how far it is, and how slowly they go

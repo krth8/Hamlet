@@ -8,19 +8,23 @@ import { run, touch } from '../state';
 import { being, give, type Being, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
 import type { Good } from '../core/catalog';
-import { market, stores, trips, type Store } from './goods';
+import { SHAFTS } from '../core/holdings';
+import { market, realm, stores, trips, type Store, type Trip } from './goods';
 import { corners, hitch } from './people';
 import { origin, way } from './visitors';
 
 /**
  * Merchants with a horse and cart. They come along the roads from somewhere else with what nobody here makes, take what
- * is made from one place to where it is wanted, sell the rest in the middle of the village, and leave again.
+ * is made from one place to where it is wanted, sell the rest in the middle of the village, and leave again. The carts of
+ * the carters in the village are the same, but they belong there: see `drive` and life/trades.
  */
 /** at a time, and up to twice as many where a lot is made and sold */
 const MOST = touch ? 1 : 2,
   PACE = 1.55,
+  /** a carter has more to do in a day than a merchant */
+  TROT = 2.1,
   /** from the middle of the horse to the axle */
-  BEHIND = 1.62,
+  BEHIND = SHAFTS,
   WHEEL = 0.31,
   LOADS: Record<Good, [Look, string]> = {
     grain: ['sacks', '#d8b45f'],
@@ -78,6 +82,8 @@ interface Cart {
   a: number;
   /** with somebody's things, and not to trade */
   hired?: boolean;
+  /** for one from the village: its driver works at the carter's, and goes on with that when they are back or lose it */
+  done?: (home: boolean) => void;
 }
 let carts: Cart[] = [],
   fresh: Being[] = [],
@@ -124,8 +130,14 @@ function plan(): Stop[] {
   }
   for (const t of waits) {
     if (stops.length > 4) break;
-    // what is close by is carried
-    if (t.kind !== 'haul' || Math.hypot(t.from!.h.x - t.to!.h.x, t.from!.h.z - t.to!.h.z) < 35) continue;
+    // what is close by is carried, and in life they do the rest themselves as well
+    if (
+      t.kind !== 'haul' ||
+      t.by ||
+      realm.mode === 'life' ||
+      Math.hypot(t.from!.h.x - t.to!.h.x, t.from!.h.z - t.to!.h.z) < 35
+    )
+      continue;
     const [get, to] = [by(t.from), by(t.to)];
     if (!get || !to || net(get) !== net(to)) continue;
     t.shown = true;
@@ -163,12 +175,31 @@ export function bring(house: number, from: Spot, pace: number): boolean {
   send([{ by, home: house, leave: 'chests' }], from, way, pace).hired = true;
   return true;
 }
-function send(stops: Stop[], from: Spot, first: Pt[], pace: number): Cart {
-  const a = Math.atan2(first[0]![0] - from.x, first[0]![1] - from.z),
+/** Somebody who works at the carter's takes the cart that points this way out for this, and comes back with it */
+export function drive(man: Being, at: Pt, a: number, t: Trip, done: (home: boolean) => void): boolean {
+  const from = spot(...at, 30),
+    [get, to] = [hitch(t.from!.way), hitch(t.to!.way)],
+    first = get && route(from, get, true);
+  if (!first?.length || !to || !route(get!, to, true) || !route(to, from, true)) return false;
+  const stops: Stop[] = [
+    { by: get!, at: t.from, take: t.g },
+    { by: to, at: t.to, leave: t.g },
+  ];
+  send(stops, from, first, TROT, { man, a, done });
+  return true;
+}
+function send(
+  stops: Stop[],
+  from: Spot,
+  first: Pt[],
+  pace: number,
+  own?: { man: Being; a: number; done: (home: boolean) => void },
+): Cart {
+  const a = own?.a ?? Math.atan2(first[0]![0] - from.x, first[0]![1] - from.z),
     id = 'z' + ++count,
     make = (part: string, look: Look, next: Being['next'], tints: Being['tints'] = ['#fff', '#fff', '#fff']) =>
       being({ id: id + part, look, s: count * 31 + 7, x: from.x, z: from.z, a, size: 1, tints, next }),
-    c = { from, stops, todo: [], state: 'drives', a } as unknown as Cart,
+    c = { from, stops, todo: [], state: 'drives', a, done: own?.done } as unknown as Cart,
     /** a place on the cart: so far forward, and so high */
     on = (ahead: number, high: number, tilts: boolean): Pose => {
       return () => {
@@ -185,11 +216,13 @@ function send(stops: Stop[], from: Spot, first: Pt[], pace: number): Cart {
       };
     },
     idle = (): Task => ({ time: Infinity });
-  c.horse = make('h', 'horse', () => drive(c));
+  c.horse = make('h', 'horse', () => pull(c));
   c.horse.turn = 1.5;
   c.body = Object.assign(make('c', 'cart', idle), { pose: on(0, 0, true), time: Infinity });
   c.load = Object.assign(make('l', 'sacks', idle), { pose: on(0, 0, true), time: Infinity });
-  c.man = make('m', 'merchant', () => serve(c, on(0.42, 0.36, false)), [pick(CLOTH, r), pick(HEADS, r), pick(SKIN, r)]);
+  const work = () => serve(c, on(0.42, 0.36, false));
+  if (own) own.man.next = work;
+  c.man = own?.man ?? make('m', 'merchant', work, [pick(CLOTH, r), pick(HEADS, r), pick(SKIN, r)]);
   // it comes with whatever it is to leave first
   carry(c, stops[0]!.leave ?? (stops[0]!.take ? null : pick(['cloth', 'pots', 'fish'], r)));
   give(c.horse, { route: first, pace });
@@ -199,7 +232,12 @@ function send(stops: Stop[], from: Spot, first: Pt[], pace: number): Cart {
   fresh.push(...parts(c));
   return c;
 }
-const parts = (c: Cart) => [c.horse, c.body, c.load, c.man],
+const parts = (c: Cart) => [c.horse, c.body, c.load, ...(c.done ? [] : [c.man])],
+  /** The cart is out of sight, and whoever drove it is not when they live here */
+  end = (c: Cart, home: boolean) => {
+    for (const b of parts(c)) b.leaving = true;
+    if (!c.man.leaving) c.done?.(home);
+  },
   axle = (c: Cart): Pt => [c.horse.x - Math.sin(c.a) * BEHIND, c.horse.z - Math.cos(c.a) * BEHIND];
 function follow(c: Cart) {
   const [x, z] = axle(c);
@@ -213,9 +251,9 @@ function carry(c: Cart, g: Good | null) {
   Object.assign(c.load, { look, tints: [tint, tint, tint] });
 }
 /** The horse has come to the end of its way, or has stood long enough */
-function drive(c: Cart): Task {
+function pull(c: Cart): Task {
   if (c.state === 'leaves') {
-    for (const b of parts(c)) b.leaving = true;
+    end(c, true);
     return { time: 9 };
   }
   if (c.state === 'drives') {
@@ -251,8 +289,8 @@ function serve(c: Cart, seat: Pose): Task {
     c.stops.shift();
     const go = onward(c);
     c.state = c.state === 'leaves' ? 'leaves' : 'drives';
-    if (go) give(c.horse, { route: go, pace: PACE });
-    else for (const b of parts(c)) b.leaving = true;
+    if (go) give(c.horse, { route: go, pace: c.done ? TROT : PACE });
+    else end(c, false);
     return { pose: seat, act: 'sit', time: 0.3 };
   };
   if (!s || man.pose === undefined || !beside) return leave();
@@ -307,7 +345,7 @@ function trade(c: Cart, s: Stop) {
 /** Those on the road now. Where something was built in their way, they are gone. */
 export function keepCarts(): Being[] {
   fresh = [];
-  carts = carts.filter((c) => {
+  const goes = (c: Cart) => {
     // nobody is left to come to
     if (c.horse.leaving || !doors.length) return false;
     for (const s of c.stops) if (s.at) s.at = stores.find((o) => o.h.s === s.at!.h.s && o.use === s.at!.use);
@@ -317,8 +355,13 @@ export function keepCarts(): Being[] {
     // a place that is not there any more
     if (c.stops.some((s) => (s.take || s.leave) && !s.at && s.home === undefined) || blocked) return false;
     c.stops = c.stops.map((s) => ({ ...s, by: spot(s.by.x, s.by.z) }));
-    c.from = spot(c.from.x, c.from.z);
+    c.from = spot(c.from.x, c.from.z, c.done && 30);
     return true;
+  };
+  carts = carts.filter((c) => {
+    if (goes(c)) return true;
+    if (!c.horse.leaving) end(c, false);
+    return false;
   });
   return carts.flatMap(parts);
 }
@@ -328,6 +371,8 @@ export function forgetCarts() {
   due = 25;
 }
 export function stepCarts(all: Being[], dt: number) {
+  // with nobody to drive it, it is not there either
+  for (const c of carts) if (c.man.leaving && !c.horse.leaving) end(c, false);
   carts = carts.filter((c) => !c.horse.leaving);
   for (const c of carts) {
     // the cart follows where it is pulled, and is never folded up against the horse
@@ -341,7 +386,7 @@ export function stepCarts(all: Being[], dt: number) {
   if ((due -= dt) <= 0) {
     due = 12;
     if (
-      carts.filter((c) => !c.hired).length < Math.min(MOST * 2, MOST + Math.floor(stores.length / 8)) &&
+      carts.filter((c) => !c.hired && !c.done).length < Math.min(MOST * 2, MOST + Math.floor(stores.length / 8)) &&
       run.light !== 2 &&
       !run.rain &&
       setOut()

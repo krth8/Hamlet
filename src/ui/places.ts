@@ -1148,6 +1148,39 @@ function cartwright() {
     IRON,
   );
 }
+/** A cart that is loaded to the brim, and a shaft that waits for its horse */
+function carter() {
+  rod(
+    [
+      [-0.9, 0.95, 0.75],
+      [3.1, 0.75, 0.75],
+    ],
+    WOOD,
+    5,
+  );
+  box(-1.9, 1.5, 0.95, 1.75, -0.8, 0.8, '#b17d55');
+  for (const x of [-1.05, 0.65])
+    line(
+      [
+        [x, 0.95, 0.81],
+        [x, 1.75, 0.81],
+      ],
+      M,
+    );
+  ball([-1.15, 2.15, 0.1], 0.72, POLE);
+  ball([0.75, 2.1, 0.1], 0.68, '#d8c39a');
+  ball([-0.2, 2.7, 0.1], 0.7, '#e2cfa8');
+  line(
+    [
+      [-0.5, 3.2, 0.7],
+      [-0.15, 3.05, 0.8],
+      [0.2, 3.25, 0.7],
+    ],
+    M,
+    RED,
+  );
+  wheel(-0.2, 0.95, 1.1, 1.05, 8, '#8a5a38', RED);
+}
 /** A mill by running water, for what is missing where there is none */
 function brook() {
   ground();
@@ -1718,6 +1751,7 @@ export const PLACES = {
   harbour: picture(harbour, 24, 14),
   boatyard: picture(boatyard, 22, 16),
   cartwright: picture(cartwright, 14, 8),
+  carter: picture(carter, 22, 14),
   brook: picture(brook, 40, 42),
   hops: picture(hops, 0, 0),
   malthouse: picture(malthouse, 22, 14),

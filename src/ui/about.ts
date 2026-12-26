@@ -1,7 +1,7 @@
 import { DAIRY, FARM, FOLD, GROVE, HENS, PATCH, idOf, kindOf, type Good } from '../core/catalog';
-import { BASICS, NEED, NEEDED, SERVES, costOf, amuses, type Basic, type Need } from '../core/needs';
+import { BASICS, NEED, NEEDED, SERVES, costOf, amuses, type Basic, type Need, type Much } from '../core/needs';
 import { BARN, HOME, INN, KEEP } from '../core/uses';
-import { STOP, STOREHOUSE } from '../core/trades';
+import { CARTER, STOP, STOREHOUSE } from '../core/trades';
 import { crewOf } from '../core/fun';
 import type { House } from '../core/types';
 import { FIELD } from '../core/yards';
@@ -10,9 +10,12 @@ import { plans } from '../generators/build';
 import { styleOf } from '../generators/plan';
 import { STYLES } from '../generators/style';
 import {
+  cartsAt,
+  cartsOut,
   has,
   homes,
   idle,
+  late,
   leaves,
   dueIn,
   empty,
@@ -24,10 +27,12 @@ import {
   realm,
   room,
   stateOf,
+  stores,
   storesAt,
   wants,
   wantsOf,
   type Store,
+  muchOf,
 } from '../life/goods';
 import { rentersIn, roomsIn } from '../life/census';
 import { lodgersAt } from '../life/visitors';
@@ -88,7 +93,15 @@ function trouble(s: Store): Line | null {
     into = wants(s),
     names = lacks.slice(0, 3).map((g) => GOODS[g][0]);
   if (lacks[0]) {
-    const icon = GOODS[lacks[0]][1];
+    const icon = GOODS[lacks[0]][1],
+      slow = lacks.find((g) => late(s, g));
+    if (slow)
+      return [
+        signOf(idOf(CARTER))[1],
+        `It waits for ${strong([GOODS[slow][0]])}, carried a long way by hand. ${
+          stores.some((o) => o.carts) ? 'More carts' : 'A carter'
+        } would help.`,
+      ];
     if (makes(s)) return [icon, `It waits for ${strong(names)}.`];
     if (into.length > 2 && into.every((g) => has(s, g) < room(s) * 0.12))
       return [icon, `The shelves are empty. Most of all it needs ${strong(names)}.`];
@@ -109,6 +122,13 @@ function doing(s: Store, use: number): Line | null {
   if (use === idOf(STOREHOUSE)) {
     const n = into.filter((g) => has(s, g) >= 1).length;
     return say(signOf(use)[1], n ? `${n} sort${n > 1 ? 's' : ''} of goods in store` : 'Nothing in store yet');
+  }
+  if (s.carts) {
+    const [all, gone] = [cartsAt(s), Math.min(cartsAt(s), cartsOut(s))];
+    return say(
+      signOf(use)[1],
+      gone ? `${gone} of ${all} carts on the road` : `${all} cart${all > 1 ? 's' : ''} ready to go`,
+    );
   }
   if (into.length) {
     const full = into.reduce((n, g) => n + has(s, g) / room(s), 0) / into.length;
@@ -166,15 +186,16 @@ function needs(seed: number, id: string | number, home: boolean) {
   if (!o || empty(seed)) return '';
   const { h, l } = o,
     n = people(),
+    grows: Much = muchOf(l),
     have = (k: Need) =>
       k in BASICS
         ? Math.min(l.met[k] ?? 1, l.pantry[k as Basic] / Math.max(1, BASICS[k as Basic].day * (h.adults + h.kids) * 2))
         : (l.met[k] ?? 1);
-  // the bar for getting about grows with how far they have to go
+  // some of the bars grow with the village
   const all = NEEDED.filter((k) => n >= NEED[k].from).map((k) => ({
       k,
       has: have(k),
-      much: k === 'travel' ? l.far : 1,
+      much: grows[k] ?? 1,
     })),
     // the worst first, and the rest only by their pictures
     [least, rest] = [all.sort((a, b) => a.has * a.much - a.much - (b.has * b.much - b.much)), [] as typeof all];
@@ -259,6 +280,7 @@ export function about(seed: number): Told | null {
     others = all.filter((s) => s !== mine);
   if (amuses(id)) gives.push('fun');
   if (id === idOf(STOP)) gives.push('travel');
+  if (id === idOf(CARTER)) gives.push('deliveries');
   const coming = !!dueIn(seed),
     wrong = coming
       ? null

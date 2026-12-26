@@ -63,7 +63,7 @@ export function raiseTown(homes: number, stops = 0) {
           }),
       ]);
   for (const k of [...Object.values(MENU).flat(), ...Array<number>(stops).fill(T.STOP)]) {
-    if (k === T.WATERMILL || F.ashore({ k })) continue;
+    if (k === T.WATERMILL || k === T.CARTER || F.ashore({ k })) continue;
     const [a, b, ahead = 0] = F.landOf({ k }),
       [w, d] = b === undefined ? [a * 2, a * 2] : [a, b];
     lots.push([
@@ -122,6 +122,7 @@ export function raiseTown(homes: number, stops = 0) {
   for (const f of [SHEEP, COWS, PIGS, HORSES]) land(22, 13, { f }, true);
   for (const k of [FIELD, FIELD, FIELD, GARDEN, GARDEN, ORCHARD]) land(13, 10, { k });
   for (let i = 0; i < homes; i++) house(U.HOME);
+  lots.push([13.4, (x, z, e) => st.fun.push({ x, z: z + e * 6, a: turn(e), s: (seed += 7), k: T.CARTER })]);
   // everything spread about, with homes in between
   lots
     .map((l, i) => [(i * 0.618) % 1, l] as const)

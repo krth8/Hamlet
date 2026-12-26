@@ -20,7 +20,8 @@ export const HOPS = 36,
   TOWNHALL = 45,
   POST = 46,
   FIREHOUSE = 47,
-  WASHHOUSE = 48;
+  WASHHOUSE = 48,
+  CARTER = 50;
 
 const EDGE = 0.45,
   /** From one to another with at least so much between them, or none if there is no room at all */
@@ -258,6 +259,35 @@ export function washIn(w: number, d: number) {
 }
 export const LINE = 1.4;
 
+/* ---- carter ---- */
+export const HAULAGE = span([12.4, 7.6, 20], [7.6, 7.2, 12.5]);
+/** from the axle of a cart to the middle of the horse in front of it */
+export const SHAFTS = 1.62;
+/** A stable, and beside it a long roof with a cart under each part of it, ready to go. Nothing stands in their way out. */
+export function cartsIn(w: number, d: number) {
+  const n = Math.floor((w - 5) / 2.4 + 1e-6),
+    stable: Box = { u: -w / 2 + EDGE + 2, v: -d / 2 + EDGE + 1.9, w: 4, d: 3.8 },
+    front = stable.v + 1.9,
+    [left, right] = [stable.u + 2.1, w / 2 - EDGE],
+    wide = (right - left) / n;
+  return {
+    stable,
+    front,
+    left,
+    right,
+    /** the middle of every part of the roof */
+    bays: Array.from({ length: n }, (_, i) => left + (i + 0.5) * wide),
+    /** where the posts between them stand */
+    posts: Array.from({ length: n + 1 }, (_, i) => left + 0.1 + i * ((right - left - 0.2) / n)),
+    /** how far in the axles are */
+    axle: stable.v - 0.35,
+    trough: [stable.u - 1.2, front + 1.5] as Pt,
+    /** hay, sacks and wheels, further out when there is room for it */
+    cells: grid([stable.u - 1.2, stable.u + 1.2], line(front + 3.4, d / 2 - 0.8, 1.7)),
+    crew: 1 + n,
+  };
+}
+
 type Fit = (w: number, d: number) => Partial<Trade>;
 const disc = ([u, v]: Pt, r: number): Disc => [u, v, r],
   /** a box with a little more than what is seen of it, as walls are thick */
@@ -460,6 +490,28 @@ export const FIT: Record<number, Fit> = {
       ],
     };
   },
+  [CARTER](w, d) {
+    const { stable, front, left, right, bays, posts, axle, trough, cells, crew } = cartsIn(w, d),
+      door: Pt = [stable.u, front + 0.4];
+    return {
+      walls: [
+        solid(stable),
+        box((left + right) / 2, stable.v - 1.9, right - left, 0.1),
+        ...bays.map((u) => box(u, axle, 1.1, 1.4)),
+        box(...trough, 1.3, 0.5),
+      ],
+      posts: [...posts.map((u): Pt => [u, front - 0.1]), ...rows(cells)],
+      door,
+      bare: [
+        path(door, 2.6),
+        box((left + right) / 2, front + 1, right - left, 3),
+        box(trough[0], trough[1] + 0.6, 2, 0.9),
+      ],
+      crew,
+      much: bays.length / 2,
+      tall: [4.4, 1.7, stable.u, stable.v],
+    };
+  },
 };
 /** For those that people come to: how much by day, in the evening and at night */
 const LURES: Record<number, Trade['lure']> = {
@@ -481,6 +533,7 @@ const SPANS: Record<number, Span> = {
   [POST]: MAILS,
   [FIREHOUSE]: WATCH,
   [WASHHOUSE]: LAUNDRY,
+  [CARTER]: HAULAGE,
 };
 export const HOLDINGS: Record<number, Trade> = Object.fromEntries(
   Object.entries(SPANS).map(([k, s]): [number, Trade] => {

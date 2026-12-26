@@ -1,6 +1,7 @@
 import { view } from '../view';
 import { H, samp } from '../core/grid';
-import { tradeOf } from '../core/trades';
+import { idOf } from '../core/catalog';
+import { CARTER, tradeOf } from '../core/trades';
 import type { House } from '../core/types';
 import { st } from '../core/village';
 import { filming } from '../film/film';
@@ -9,7 +10,7 @@ import { placeBy, type Thing } from '../input/things';
 import { mood, realm } from '../life/goods';
 import { troubles, type Trouble } from '../life/troubles';
 import { GOODS, LEAVING, PERSON, WANTS, face } from './goods';
-import { KINDS, NEEDS, svg, type Item } from './icons';
+import { KINDS, NEEDS, SIGNS, svg, type Item } from './icons';
 import { project, roofTop } from './knobs';
 import { openNow } from './panels';
 
@@ -23,8 +24,22 @@ const itemOf = (t: Trouble): Item =>
     ? GOODS[t.what]
     : t.kind === 'need'
       ? WANTS[t.what]
-      : { hands: PERSON, road: KINDS.path![1]!, leaving: LEAVING, sad: face(0) }[t.kind];
-const TOLD = { good: 'Missing: ', need: 'Missing: ', hands: 'Missing: ', road: 'No road: ', leaving: '', sad: '' };
+      : {
+          hands: PERSON,
+          road: KINDS.path![1]!,
+          leaving: LEAVING,
+          sad: face(0),
+          cart: ['A cart', SIGNS[idOf(CARTER)]![1]] as Item,
+        }[t.kind];
+const TOLD = {
+  good: 'Missing: ',
+  need: 'Missing: ',
+  hands: 'Missing: ',
+  road: 'No road: ',
+  cart: 'Missing: ',
+  leaving: '',
+  sad: '',
+};
 let list: { t: Trouble; at: () => [number, number, number]; e: HTMLElement }[] = [],
   sign = '',
   due = 0,

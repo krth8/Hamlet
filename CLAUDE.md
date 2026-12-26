@@ -40,6 +40,9 @@ What is next is in `TODO.md`: keep it up to date.
   only place where these change. Figures only show what is written there. The numbers are in `src/core/needs.ts`.
 - Whoever asks how far it is to something asks `away` in `src/life/ways.ts`: it knows the coach. `src/life/troubles.ts`
   says what is wrong and what to build for it.
+- In life, what one place sends another over more than `AFAR` takes a carter's cart (`cartFor` in `goods.ts`), or goes
+  slowly by hand (`slow`). `deliveries()` is how well that goes, and one of the two needs that grow (`muchOf`).
+  `rolling` in `src/life/porters.ts` are the carts that are seen on the road. In cosy it never holds anything back.
 - `src/life/routine.ts` says when: shifts, breaks and how busy each place is by the hour. A new place where people come gets
   its curve there. `src/life/people.ts` says what they do then.
 - In cosy those who work at a place come with it and live there. In life they are residents without work who walk there

@@ -7,6 +7,7 @@ import {
   BARRACKS,
   BOATYARD,
   BREWERY,
+  CARTER,
   CARTWRIGHT,
   CHARCOAL,
   DOCTOR,
@@ -41,9 +42,10 @@ import { doors, housesBy, spot, wet } from '../world/roads';
 import { outside } from '../core/terrain';
 import { being, give, type Act, type Being, type Kit, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
-import { JOBS_IN, LOOKS, scenery, stir } from './holdings';
+import { JOBS_IN, LOOKS, bayOf, scenery, stir } from './holdings';
 import type { Trip } from './goods';
-import { hands, kitFor } from './porters';
+import { berth, hands, kitFor, loads, rolling } from './porters';
+import { drive } from './carts';
 import { leftAt, ownCrews, staffed } from './crews';
 import { act, bring, fetch, into, job, later, moved, type Job, type P3, type Step } from './jobs';
 import { way } from './visitors';
@@ -404,6 +406,8 @@ interface Hand {
   steps: Step[];
   /** for those who go home again: how many seconds until they are done for now */
   left?: () => number;
+  /** out with this one of the carts, or on the way to it */
+  bay?: number;
 }
 interface Yard {
   f: Fun;
@@ -508,7 +512,7 @@ function next(y: Yard, h: Hand): Task {
   // nobody sets out on a long way just before they go home
   // nobody is here as this one now, or they are to go home
   if (h.left?.() === 0) return { ...indoors(y, h, 0.5), hold: () => h.left?.() === 0 };
-  if (fair() && (h.left?.() ?? AWAY) >= AWAY && r() < 0.45) {
+  if (fair() && (h.left?.() ?? AWAY) >= AWAY && (r() < 0.45 || y.f.k === CARTER)) {
     const far = beyond(y, h);
     if (far) {
       h.todo = far;
@@ -561,8 +565,9 @@ export const unlend = (b: Being) => {
 
 /* ---- away from the yard ---- */
 function beyond(y: Yard, h: Hand): Task[] | null {
-  const t = hands((s) => s.h.s === y.f.s);
+  const t = hands((s) => s.h.s === y.f.s, h.left?.());
   if (t) return carry(y, h, t);
+  if (y.f.k === CARTER) return y.hands.includes(h) ? setOff(y, h) : null;
   if (y.f.k === HUNTER && h.n === 0) return hunt(y, h);
   if (y.f.k === DOCTOR || (y.f.k === HERBS && r() < 0.4)) return visit(y, h, y.f.k === DOCTOR ? 'bag' : 'basket');
   // letters to every door, clean linen home again, and an eye on all the chimneys
@@ -584,6 +589,30 @@ function carry(y: Yard, h: Hand, t: Trip): Task[] | null {
     { route: walk(here(h), [from.x, from.z]), pace: 1.05, act: 'pick', time: 2.5, face: [y.f.x, y.f.z] },
     { route: there, pace: kit === 'barrow' ? 0.9 : 1.1, kit, act: 'pick', time: 2.5, face: [t.to!.h.x, t.to!.h.z] },
     { route: walk([to.x, to.z], own(y, h)), pace: 1.1, inside: true, time: 3 },
+  ];
+}
+/** With the first cart that is in, for something that waits for it */
+function setOff(y: Yard, h: Hand): Task[] | null {
+  const t = loads(y.f.s),
+    { f, hands } = y,
+    n = t ? [...Array(crewOf(f)).keys()].find((i) => bayOf(f, i) && !hands.some((o) => o.bay === i)) : undefined;
+  if (!t || n === undefined) return null;
+  const { horse, by } = bayOf(f, n)!,
+    side = place(y, by);
+  t.shown = true;
+  h.bay = n;
+  const back = (home: boolean) => {
+    rolling.delete(berth(f.s, n));
+    delete h.bay;
+    h.b.next = () => next(y, h);
+    give(h.b, { ...(home && { from: side }), act: 'stand', time: 1.5, face: place(y, horse) });
+  };
+  return [
+    { route: walk(here(h), side), pace: 1.3, act: 'work', time: 3, face: place(y, horse) },
+    then(() => {
+      if (drive(h.b, place(y, horse), f.a, t, back)) rolling.add(berth(f.s, n));
+      else delete h.bay;
+    }),
   ];
 }
 /** Out into the wood, a shot, and home with something for the pot */
@@ -651,7 +680,7 @@ export function callIn(place: number) {
     },
     // not those who are up on something, or away in the village
     list = y.hands
-      .filter((h) => h.left?.() !== 0 && !h.b.pose && !h.b.leaving && far(h) < 12)
+      .filter((h) => h.left?.() !== 0 && h.bay === undefined && !h.b.pose && !h.b.leaving && far(h) < 12)
       .sort((a, b) => far(a) - far(b));
   // somebody is there, or on the way in
   if (y.hands.some((h) => h.b.inside && !h.b.pose && far(h) < 12)) return;
@@ -741,6 +770,7 @@ function found(f: Fun, sig: string): Yard {
     off: SLIPS.map(() => -1),
   };
   y.props = props(y);
+  for (const k of rolling) if (k.startsWith(f.s + ':')) rolling.delete(k);
   const dress = DRESS[f.k!] ?? LOOKS[f.k!]?.dress ?? ['cap'];
   for (let i = 0; i < crewOf(f); i++) {
     const h = { n: i, row: 0, todo: [], at: null, steps: [] } as unknown as Hand;
@@ -779,6 +809,8 @@ export function keepTrades(): Being[] {
       for (const [id, h] of was.helpers) if (h.b.leaving) was.helpers.delete(id);
       return was;
     });
+  // the carts of one that is not there any more
+  for (const k of rolling) if (!yards.some((y) => k.startsWith(y.f.s + ':'))) rolling.delete(k);
   return yards.flatMap((y) => [...y.props, ...y.hands.map((h) => h.b)]);
 }
 export function stepTrades(dt: number) {
@@ -807,6 +839,7 @@ export function stepTrades(dt: number) {
   }
 }
 export function forgetTrades() {
+  rolling.clear();
   yards = [];
 }
 /** Where in the village somebody has to stand in all these jobs, for a test to see that it can be reached */

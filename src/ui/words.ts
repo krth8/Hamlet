@@ -50,6 +50,7 @@ export const DOES: Record<number, string> = {
   [idOf(T.SCHOOL)]: 'Teaches the children to read',
   [idOf(T.LIBRARY)]: 'Books for all who like to read',
   [idOf(T.HARBOUR)]: 'Ships bring goods from far away',
+  [idOf(T.CARTER)]: 'Carts that take goods from place to place',
   [idOf(T.STOP)]: 'The coach takes people to the next stop',
   [idOf(T.BARRACKS)]: 'Home of the guards, who keep all safe',
   [idOf(T.LOOKOUT)]: 'Somebody up here sees all that comes',
@@ -144,6 +145,7 @@ export const NEEDS_ARE: Record<Need, string> = {
   health: 'Health',
   learning: 'Learning',
   travel: 'Travel',
+  deliveries: 'Deliveries',
   safety: 'Safety',
 };
 /** Those one counts, and does not weigh */

@@ -2,14 +2,17 @@ import { st } from '../core/village';
 import { crewOf } from '../core/fun';
 import { CATALOG, idOf, kindOf, type Good } from '../core/catalog';
 import { BASICS, NEED, SERVES, amuses, bears, wellBeing, type Basic, type Need } from '../core/needs';
-import { STOP } from '../core/trades';
+import { CARTER, STOP } from '../core/trades';
 import { BARN } from '../core/uses';
 import { ownCrews } from './crews';
 import {
+  deliveries,
+  muchOf,
   dueIn,
   empty,
   homes,
   idle,
+  late,
   leaves,
   lifeOf,
   makes,
@@ -23,7 +26,7 @@ import {
 
 /** What is wrong in a village, for the player to see to. In a cosy one there is never anything. */
 export type Trouble = { s: number; weight: number } & (
-  { kind: 'good'; what: Good } | { kind: 'need'; what: Need } | { kind: 'hands' | 'road' | 'leaving' | 'sad' }
+  { kind: 'good'; what: Good } | { kind: 'need'; what: Need } | { kind: 'hands' | 'road' | 'cart' | 'leaving' | 'sad' }
 );
 /** What each household has to get for itself. The rest is for all of them, see `missing`. */
 const OWN: Need[] = ['food', 'heat'];
@@ -50,6 +53,7 @@ export function troubles(): Trouble[] {
       { s } = o.h;
     if (hands) tell({ s, kind: 'hands', weight: 3 });
     if (road) tell({ s, kind: 'road', weight: 2.5 });
+    if (lacks.some((g) => late(o, g))) tell({ s, kind: 'cart', weight: 2.2 });
     if (lacks[0]) tell({ s, kind: 'good', what: lacks[0], weight: 2 });
   }
   for (const o of posts()) if (!o.staff) tell({ s: o.s!, kind: 'hands', weight: 3 });
@@ -72,8 +76,9 @@ export function missing(): Need[] {
     (k) => !OWN.includes(k) && n >= NEED[k].from && n > 0 && average((h) => met(h, k)) < 0.45 && matters(k) > 0.25,
   );
 }
-/** From 0 to 1, how much a need means to them. All but one mean the same to everybody. */
-const matters = (k: Need) => (k === 'travel' ? average((h) => lifeOf(h)?.far ?? 0) : 1);
+/** From 0 to 1, how much a need means to them. Only a few grow with the village. */
+const matters = (k: Need) =>
+  k === 'travel' ? average((h) => lifeOf(h)?.far ?? 0) : k === 'deliveries' ? deliveries().much : 1;
 /** How they are for everything they need, the worst first */
 export const needsNow = () => {
   const n = people();
@@ -88,7 +93,8 @@ export const needsNow = () => {
  */
 export function shortages(): { good: Good; n: number }[] {
   const all = new Map<Good, number>();
-  for (const s of stores) for (const g of stateOf(s).lacks) all.set(g, (all.get(g) ?? 0) + 1);
+  // what is on its way on foot is made here, and only a cart is missing
+  for (const s of stores) for (const g of stateOf(s).lacks) if (!late(s, g)) all.set(g, (all.get(g) ?? 0) + 1);
   const waits = new Set(
     [...all.keys()].filter((g) => {
       const by = stores.filter((s) => makes(s) === g);
@@ -111,7 +117,9 @@ export function remedies(need: Need): number[] {
           ? seen.filter((o) => amuses(o.id)).map((o) => o.id)
           : need === 'travel'
             ? [idOf(STOP)]
-            : Object.keys(SERVES[need] ?? {}).map(Number);
+            : need === 'deliveries'
+              ? [idOf(CARTER)]
+              : Object.keys(SERVES[need] ?? {}).map(Number);
   return ids.sort((a, b) => +here.has(a) - +here.has(b)).slice(0, 4);
 }
 /** Where a good comes from: what makes it, or the barn that goes with the animals */
@@ -132,4 +140,4 @@ export const work = () => {
   });
 };
 /** The most they can be asked to pay without minding it */
-export const fair = () => bears(average((h) => wellBeing(lifeOf(h)?.met ?? {}, people(), lifeOf(h)?.far)));
+export const fair = () => bears(average((h) => wellBeing(lifeOf(h)?.met ?? {}, people(), muchOf(lifeOf(h)))));

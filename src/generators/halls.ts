@@ -1,6 +1,7 @@
 import type { Matrix4 } from 'three/webgpu';
 import {
   APIARY,
+  CARTER,
   CELLAR,
   CHALET,
   CLAYPIT,
@@ -11,6 +12,7 @@ import {
   DIGGINGS,
   FILING,
   FIREHOUSE,
+  HAULAGE,
   HOPHUT,
   HOPS,
   LAUNDRY,
@@ -32,6 +34,7 @@ import {
   WASHHOUSE,
   WATCH,
   WINERY,
+  cartsIn,
   clayIn,
   cooperIn,
   dairyIn,
@@ -74,6 +77,7 @@ import {
   chest,
   desk,
   fire,
+  hay,
   hearth,
   planks,
   rack,
@@ -109,6 +113,43 @@ function layer(g: Matrix4, w: number, d: number, n: number, colors: readonly str
     P(g, 'bud', (r() - 0.5) * w, 0.05, (r() - 0.5) * d, 0.36, 0.1, 0.3, any(colors, r), 0, r() * 3);
 }
 
+/** A horse that has the day off, with its head over the manger */
+const horse = piece(1.55, (g, r) => {
+    const c = any(['#8a5f42', '#6d4a35', '#b08a62', '#c9b79c'], r),
+      M = '#3f322a';
+    for (const x of [-0.75, 0.75]) {
+      for (const y of [0.4, 0.75]) P(g, 'stone', x, y, 0.85, 0.06, 0.1, 1.5, WOOD);
+      P(g, 'stone', x, 0.5, 1.6, 0.12, 1, 0.12, DARK);
+    }
+    P(g, 'stone', 0, 0.52, 0.2, 1.2, 0.26, 0.32, DARK);
+    for (let k = 0; k < 6; k++)
+      P(g, 'bud', -0.45 + k * 0.18, 0.68, 0.2, 0.28, 0.16, 0.26, any(['#dcbc6a', '#a3bf66'], r));
+    P(g, 'bud', 0, 0.95, 1.1, 0.5, 0.54, 1.15, c);
+    for (const x of [-0.14, 0.14])
+      for (const z of [0.72, 1.48]) {
+        P(g, 'trunk', x, 0.42, z, 0.13, 0.84, 0.13, c);
+        P(g, 'cyl', x, 0.05, z, 0.15, 0.1, 0.15, M);
+      }
+    P(g, 'trunk', 0, 1.17, 0.58, 0.26, 0.62, 0.3, c, -0.7);
+    P(g, 'bud', 0, 1.28, 0.28, 0.22, 0.24, 0.46, c, 0.55);
+    P(g, 'box', 0, 1.36, 0.66, 0.05, 0.5, 0.14, M, -0.7);
+    for (const e of [-0.07, 0.07]) P(g, 'cone', e, 1.46, 0.42, 0.07, 0.15, 0.05, c);
+    P(g, 'trunk', 0, 0.78, 1.68, 0.11, 0.6, 0.11, M, 0.15);
+    seat(g, 0.5, 1.15, 0, 1.1, 'scrub', false, brush);
+  }),
+  /** Collars and reins on their pegs */
+  harness = piece(1.1, (g) => {
+    P(g, 'stone', 0, 1.5, 0.06, 1.1, 0.09, 0.07, DARK);
+    for (const x of [-0.35, 0, 0.35]) {
+      P(g, 'cyl', x, 1.2, 0.13, 0.32, 0.09, 0.46, '#6d4a33', HALF);
+      P(g, 'cyl', x, 1.2, 0.15, 0.18, 0.09, 0.3, PALE, HALF);
+      P(g, 'bud', x, 1.42, 0.16, 0.07, 0.07, 0.07, GOLD);
+    }
+    P(g, 'stone', 0, 0.45, 0.24, 1, 0.07, 0.34, WOOD);
+    for (const x of [-0.42, 0.42]) P(g, 'stone', x, 0.22, 0.24, 0.08, 0.44, 0.3, DARK);
+    P(g, 'bud', -0.1, 0.56, 0.24, 0.5, 0.18, 0.3, '#8a5a35');
+    seat(g, 0.1, 0.8, 0, 0, 'craft', false, crew);
+  });
 /** Honey in jars, that the light shines through */
 const honey = piece(1, (g, r) => {
     rack(g, 0.95, 4, (s) => {
@@ -669,6 +710,19 @@ export const HALLS: Record<number, (f: Fun) => Room[]> = {
             wall: [chest],
             make: ({ c, back }) => P(c, 'trunk', 0.6, 1.2, back + 0.3, 0.05, 2.4, 0.05, IRON),
           },
+        ],
+      },
+    ];
+  },
+  // horses side by side, all that they wear, and hay and beds over them
+  [CARTER](f) {
+    const { stable: b } = cartsIn(...sizeIn(HAULAGE, f));
+    return [
+      {
+        ...{ at: [b.u, b.v], w: b.w - 0.1, d: b.d - 0.1, eaves: 2.1, rise: 1.9, ridge: 1, pad: 0.55 },
+        floors: [
+          { y: 0, high: 2, wall: [horse, horse, harness, sacks] },
+          { y: 2.15, loft: true, wall: [bed, chest, bed, sacks] },
         ],
       },
     ];

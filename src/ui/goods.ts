@@ -207,6 +207,14 @@ export const WANTS: Record<Need, Item> = {
       disc(20, 23, 4.5, GOLD) +
       disc(20, 23, 1.2, CREAM),
   ],
+  deliveries: [
+    'Carts that bring the goods in time',
+    p('M3 13h20v7H3Z', '#c98a55') +
+      p('M5 13c0-5 6-7 8-3 2-4 8-2 8 3Z', CREAM) +
+      p('M23 18h7M3 16.500h20') +
+      disc(13, 22, 5.5, GOLD) +
+      disc(13, 22, 1.3, CREAM),
+  ],
   safety: [
     'Somebody to keep watch',
     p('M16 3c4 3 8 4 11 4 1 11-3 18-11 22C8 25 4 18 5 7c3 0 7-1 11-4Z', STEEL) +

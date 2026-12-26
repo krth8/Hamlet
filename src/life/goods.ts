@@ -20,6 +20,7 @@ import {
   strides,
   taxed,
   wellBeing,
+  type Much,
   type Basic,
   type Mode,
   type Need,
@@ -50,6 +51,12 @@ const MAKING = 22,
   /** what one person carries, and what comes on a cart */
   LOAD = 6,
   CARGO = 8,
+  /** what a cart of the village takes, how fast it goes, and seconds to get it ready */
+  CARTFUL = 12,
+  DRIVE = 2,
+  READY = 10,
+  /** and what somebody can stand to carry when it is far and there is no cart */
+  ARMFUL = 3,
   /** seconds for a metre there, along roads that are never quite straight */
   STRIDE = 1.1,
   /** when the time of day stands still, everybody works as much as they do in a whole day all the same */
@@ -60,6 +67,9 @@ const MAKING = 22,
   COMES = 45,
   /** days that a full pantry lasts */
   LASTS = 2;
+
+/** Further than this, as the crow flies, is for a cart, and nothing that anybody just goes over with */
+export const AFAR = 45;
 
 export interface Store {
   /** whose it is, and where */
@@ -79,6 +89,8 @@ export interface Store {
   staff?: number;
   /** guests who are served there */
   seats?: number;
+  /** carts that stand there, for a carter */
+  carts?: number;
 }
 /** Those who live in one house, or in the hut where they work */
 export interface Home {
@@ -123,6 +135,10 @@ export interface Trip {
   /** seconds, of all that it takes */
   left: number;
   long: number;
+  /** the carter who drives it */
+  by?: Store;
+  /** a long way on foot, since there was no cart for it */
+  slow?: boolean;
   /** somebody is seen to carry it */
   shown?: boolean;
 }
@@ -155,6 +171,10 @@ let services: Service[] = [],
   last = 0,
   /** whether it is known who lives here, or that has yet to be found out */
   settled = false;
+/** Carts of the village on the road: whose they are, and seconds until they are back */
+let rounds: { by: number; left: number }[] = [],
+  /** what was sent so far that it takes a cart in about the last half day, and how much of it went by one */
+  loads = { all: 0, carted: 0 };
 const stock = new Map<string, number>(),
   /** seconds each has been empty */
   dry = new Map<string, number>(),
@@ -212,7 +232,7 @@ export function open(l: Store[]) {
   if (!old.length) return;
   trips = trips.filter((t) => {
     if ((t.from && !now(t.from)) || (t.to && !now(t.to))) return false;
-    [t.from, t.to] = [now(t.from), now(t.to)];
+    [t.from, t.to, t.by] = [now(t.from), now(t.to), now(t.by)];
     return true;
   });
 }
@@ -287,6 +307,8 @@ export function forgetGoods() {
   stores = [];
   homes = [];
   trips = [];
+  rounds = [];
+  loads = { all: 0, carted: 0 };
   services = [];
   clock = rest = count = last = 0;
   settled = false;
@@ -405,6 +427,38 @@ const pays = (cost: number) => {
   return true;
 };
 const harbours = () => stores.length && services.filter((o) => o.id === idOf(HARBOUR)).length;
+/** How many carts a carter has somebody to drive, and how many of them are out */
+export const cartsAt = (s: Store) => Math.min(s.carts ?? 0, s.staff ?? Infinity);
+export const cartsOut = (s: Store) => rounds.filter((o) => o.by === s.h.s).length;
+/** A cart that is free, the closest one, and how long it takes to get there with it and back again */
+function cartFor(from: Store, to: Store): { by: Store; long: number; back: number } | null {
+  let by: Store | undefined,
+    best = Infinity;
+  for (const s of stores) {
+    if (!s.carts || !joined(s.way, from.way) || cartsAt(s) <= cartsOut(s)) continue;
+    const d = far(s.way, from.way);
+    if (d < best) [best, by] = [d, s];
+  }
+  if (!by) return null;
+  // hungry horses are in no hurry
+  const pace = wants(by).every((g) => has(by, g) > 0) ? DRIVE : DRIVE / 2,
+    ride = (a: Store, b: Store) => onFoot(a.way, b.way) / pace;
+  return { by, long: READY * 2 + ride(by, from) + ride(from, to), back: READY + ride(to, by) };
+}
+/** So much in half a day over long ways is as much as a village thinks about */
+const BUSY = 100;
+/**
+ * Whether goods get from the one place to the other in time: how much it matters grows with the places that are far apart
+ * and send each other something, and it is met as far as there are carts for it. In a cosy village there always are.
+ */
+export const deliveries = () =>
+  realm.mode === 'cosy' || loads.all < 0.5
+    ? { met: 1, much: 0 }
+    : { met: loads.carted / loads.all, much: Math.min(1, loads.all / BUSY) };
+/** How much the needs matter to a household that grow with how far it is to things */
+export const muchOf = (l?: { far: number }) => ({ travel: l?.far ?? 0, deliveries: deliveries().much });
+/** What somewhere waits for that is on its way on foot, when a cart would have been there long ago */
+export const late = (s: Store, g?: Good) => trips.find((t) => t.slow && t.to === s && (!g || t.g === g))?.g;
 /** From the one place to the other, the emptiest first. What nobody here has is ordered from far away. */
 function haul() {
   if (!about()) return;
@@ -437,10 +491,34 @@ function haul() {
       if (d < best) [best, from] = [d, q];
     }
     if (from) {
-      const n = Math.min(LOAD, Math.floor(has(from, g)), Math.ceil(room(s) - have));
+      const cart = best > AFAR ? cartFor(from, s) : null,
+        // in a cosy village somebody always comes by who can take it
+        slow = best > AFAR && !cart && realm.mode === 'life';
+      // one at a time from each place, and nobody goes that far only to lay something by, or while there is enough left and
+      // a cart will soon be back
+      if (
+        slow &&
+        (isStore(s) ||
+          (have >= room(s) * 0.4 && stores.some((o) => cartsAt(o) && joined(o.way, from.way))) ||
+          trips.some((t) => t.slow && t.from === from))
+      )
+        continue;
+      const n = Math.min(cart ? CARTFUL : slow ? ARMFUL : LOAD, Math.floor(has(from, g)), Math.ceil(room(s) - have));
+      // a cart does not go for next to nothing, unless somebody waits for it
+      if (cart && n < 6 && have >= 1) continue;
       add(from, g, -n);
       out.set(from, (out.get(from) ?? 0) + 1);
-      send({ kind: 'haul', g, n, from, to: s, long: long(from.way, s.way) });
+      if (best > AFAR) {
+        loads.all += n;
+        if (cart) loads.carted += n;
+      }
+      if (cart) rounds.push({ by: cart.by.h.s, left: cart.long + cart.back });
+      send({
+        ...{ kind: 'haul', g, n, from, to: s },
+        ...(cart
+          ? { by: cart.by, long: cart.long }
+          : { long: long(from.way, s.way) * (slow ? 2 : 1), ...(slow && { slow }) }),
+      });
     } else if (!isStore(s) && orders < most && have < room(s) * 0.3) {
       // those who are supposed to make it get a while to do so
       if (made && (dry.get(key(s, g)) ?? 0) < 150) continue;
@@ -557,11 +635,13 @@ function provide(n: number) {
 function feel(dt: number) {
   const n = people();
   provide(n);
-  const life = realm.mode === 'life';
+  const life = realm.mode === 'life',
+    { met } = deliveries();
   for (const h of homes) {
     const l = lives.get(h.s)!;
     if (empty(h.s)) continue;
-    const all = wellBeing(l.met, n, l.far);
+    l.met.deliveries = met;
+    const all = wellBeing(l.met, n, muchOf(l));
     l.well = toward(l.well, life ? taxed(all, realm.tax) : all, DAY * 0.4, dt);
     l.low = l.well < 0.3 ? l.low + dt : Math.max(0, l.low - dt * 2);
   }
@@ -608,6 +688,9 @@ function turn() {
   make();
   eat();
   for (const t of [...trips]) if ((t.left -= 1) <= 0) arrive(t);
+  rounds = rounds.filter((o) => (o.left -= 1) > 0);
+  // it is slowly forgotten how it was
+  for (const k of ['all', 'carted'] as const) loads[k] *= 1 - 2 / DAY;
   if (clock % 3 === 0) {
     haul();
     shop();
@@ -653,8 +736,9 @@ export function stateOf(s: Store): State {
 export function wantsOf(house: number): Need[] {
   const l = lives.get(house);
   if (!l) return [];
-  const n = people();
-  return NEEDED.filter((k) => n >= NEED[k].from && (l.met[k] ?? 1) < 0.5 && (k !== 'travel' || l.far > 0.25)).sort(
+  const n = people(),
+    grows: Much = muchOf(l);
+  return NEEDED.filter((k) => n >= NEED[k].from && (l.met[k] ?? 1) < 0.5 && (grows[k] ?? 1) > 0.25).sort(
     (a, b) => NEED[b].weight * (1 - (l.met[b] ?? 1)) - NEED[a].weight * (1 - (l.met[a] ?? 1)),
   );
 }

@@ -57,7 +57,7 @@ export const CAROUSEL = 10,
   HARBOUR = 33,
   BOATYARD = 34,
   CARTWRIGHT = 35,
-  /** the numbers up to this are in core/holdings */
+  /** the numbers up to this, and the next one, are in core/holdings */
   STOP = 49;
 export * from './holdings';
 export type { Land, Trade };
