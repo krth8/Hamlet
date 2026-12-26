@@ -5,9 +5,12 @@ import { batches, partNames, type PartName } from '../generators/parts';
 import { FLAT, UNIT } from '../generators/masonry';
 import { ajar, gates } from '../life/doors';
 import { touch } from '../state';
-import { vn } from './glsl';
+import { wither } from './fall';
+import { lawn, vn } from './glsl';
+import { grain as strokes } from './grain';
 import { Herd } from './herd';
-import { dress, patch, type Gloss, type Look } from './patch';
+import { SNOW } from './snow';
+import { dress, gloss, patch, type Gloss, type Look } from './patch';
 import { U, glassMat, glow, gpu, scene } from './stage';
 import {
   type Bit,
@@ -36,6 +39,10 @@ import {
   place,
   positionGeometry,
   positionWorld,
+  property,
+  normalViewGeometry,
+  step,
+  tint,
   pow,
   reflect,
   select,
@@ -96,7 +103,12 @@ const part: Bit = varyingProperty('vec3', 'vPart'),
   axes: Bit[] = [0, 1, 2].map((i) => varyingProperty('vec3', 'vAxis' + i)),
   shadeOf: Bit = varyingProperty('float', 'vShade'),
   /** a number that belongs to this part alone */
-  own: Bit = varyingProperty('float', 'vOwn');
+  own: Bit = varyingProperty('float', 'vOwn'),
+  /** the colour of a blade of grass, and 1 at its tip */
+  tone: Bit = varyingProperty('vec3', 'vBlade'),
+  ending: Bit = varyingProperty('float', 'vEnding'),
+  /** how the brush went over a pixel of turf */
+  stroke: Bit = property('vec4', 'stroke');
 
 /** New parts pop up: from nothing to a little too big, and back */
 function grown(p: Bit, I: Bit) {
@@ -361,6 +373,71 @@ const corn: Look = {
       return mix(0.62, 1.2, ss(0, 0.8, y));
     }),
   },
+  /** Earth with the same grass on it as the ground has, so a roof of it looks like a piece of the meadow */
+  sod: Look = {
+    at: stand(undefined, true),
+    color() {
+      const p = positionWorld.xz.toVar(),
+        c = vec3(mix(vec3(0.075, 0.045, 0.024), vec3(0.13, 0.082, 0.045), vn(part.mul(size).xy.mul(9)))).toVar();
+      stroke.assign(vec4(0));
+      If(face.y.greaterThan(0.5), () => {
+        const g = lawn(p).toVar();
+        stroke.assign(
+          strokes(p.mul(0.41)).add(
+            strokes(vec2(p.x.mul(0.6).sub(p.y.mul(0.8)), p.x.mul(0.8).add(p.y.mul(0.6))).mul(0.173)).mul(0.75),
+          ),
+        );
+        const { z, w } = stroke;
+        c.assign(wither(g.rgb.mul(g.rgb)).mul(z.mul(0.72).add(w.mul(0.1)).add(1.04).max(0.35)));
+      }).Else(() => gloss.assign(0));
+      return c;
+    },
+    normal: () =>
+      normalize(
+        seen(face).add(
+          cameraViewMatrix.mul(vec4(stroke.x, 0, stroke.y, 0).mul(0.85).mul(U.night.mul(-0.6).add(1))).xyz,
+        ),
+      ),
+  },
+  /** The tufts of the ground, some to a patch. Their roots lie on the turf and they grow straight up from it. */
+  blades: Look = {
+    thin: true,
+    snow: false,
+    side: T.DoubleSide,
+    at() {
+      const I = spot(),
+        p = positionGeometry,
+        up = step(0.01, p.y).toVar(),
+        at = place(vec3(p.x, 0, p.z), I, vec3(0, 1, 0)).toVar(),
+        c = lawn(at.xz).rgb.toVar(),
+        petal = tint().toVar(),
+        // one of the tufts is in flower, where the patch has a colour of its own
+        blooms = up.mul(step(0.5, normalGeometry.x)).mul(step(petal.z, 0.95)),
+        wind = sin(at.x.mul(0.5).add(U.t.mul(1.1)))
+          .mul(0.25)
+          .add(
+            sin(at.z.mul(0.6).sub(at.x.mul(0.25)).add(U.t.mul(0.7)))
+              .mul(0.25)
+              .add(0.1),
+          ),
+        high = p.y
+          .mul(length(I.element(1).xyz))
+          .mul(clamp(U.t.sub(I.element(3).w).div(0.45), 0, 1))
+          .toVar();
+      tone.assign(wither(c.mul(c).mul(mix(0.95, 1.55, up))));
+      tone.assign(mix(tone, mix(SNOW, vec3(0.5, 0.47, 0.34), up), U.snow));
+      tone.assign(mix(tone, petal, blooms.mul(U.fall.max(U.snow).oneMinus())));
+      tone.mulAssign(U.wet.mul(-0.2).add(1));
+      ending.assign(up);
+      at.addAssign(vec3(wind.mul(high).mul(0.72), high, wind.mul(high).mul(0.32)));
+      return at;
+    },
+    color() {
+      gloss.mulAssign(ending.mul(ending));
+      return tone;
+    },
+    normal: () => normalViewGeometry,
+  },
   /** Turns about its own axle */
   turning: Look = {
     color: () => shadeOf,
@@ -371,6 +448,30 @@ const corn: Look = {
       return 1;
     }),
   };
+/** Some tufts of three blades each, spread over a square of one by one. A number tells which is the one in flower. */
+function meadow() {
+  const p: number[] = [],
+    n: number[] = [],
+    MANY = 9;
+  for (let i = 0; i < MANY; i++) {
+    const x = (((i % 3) + 0.5 + (fraction(i * 0.618) - 0.5) * 0.9) / 3 - 0.5) * 1,
+      z = ((Math.floor(i / 3) + 0.5 + (fraction(i * 0.755 + 0.3) - 0.5) * 0.9) / 3 - 0.5) * 1,
+      s = 0.7 + fraction(i * 0.41) * 0.65;
+    for (let b = 0; b < 3; b++) {
+      const a = b * 2.1 + i * 1.7,
+        [c, d] = [Math.cos(a) * s, Math.sin(a) * s];
+      p.push(x + c * 0.05 - d * 0.035, 0, z + d * 0.05 + c * 0.035);
+      p.push(x + c * 0.05 + d * 0.035, 0, z + d * 0.05 - c * 0.035);
+      p.push(x + c * 0.16, (0.3 + b * 0.05) * s, z + d * 0.16);
+      for (let k = 0; k < 3; k++) n.push(i === 4 ? 1 : 0, 0, 0);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(n, 3));
+  return g;
+}
+const fraction = (x: number) => x - Math.floor(x);
 /** A water wheel of radius 1 and width 1, facing z */
 function wheel() {
   const parts: T.BufferGeometry[] = [],
@@ -616,6 +717,8 @@ const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
   spar: [sails(false), turning],
   door: [box(), leafOf, [0.08, 16]],
   grille: [grille(), drawn, [0.14, 18]],
+  turf: [box(), sod, [0.2, 14, 0.8]],
+  sward: [meadow(), blades, [0.2, 14, 1]],
 };
 /** Tree crowns are the heaviest shapes, so from afar they use rounder numbers. */
 const crown = shapes.leaf[0],
@@ -627,13 +730,13 @@ const sent = {} as Record<PartName, (from: number, n: number) => void>;
 let crowns: T.InstancedMesh | undefined;
 for (const k of partNames) {
   const { matrix } = batches[k],
-    [g, f, gloss] = shapes[k],
+    [g, f, shines] = shapes[k],
     lit = k !== 'glass',
     material: T.Material = lit
-      ? patch({ ...f, gloss, tinted: true, turns: k === 'leaf' })
+      ? patch({ ...f, gloss: shines, tinted: k !== 'turf' && k !== 'sward', turns: k === 'leaf' })
       : dress(glassMat, { ...f, tinted: true }),
     // corn is brush marks, like grass
-    corny = k === 'straw';
+    corny = k === 'straw' || k === 'sward';
   if (corny) material.depthWrite = false;
   if (gpu) {
     const herd = new Herd(matrix, {

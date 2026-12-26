@@ -183,6 +183,14 @@ export const mAt = (w: Bit): Bit => {
 export const painted = (w: Bit): Bit => texture(U.G, w.sub(U.gc).div(TILE).add(0.5)).level(0);
 /** The same for all land there is, painted once and coarser: for what is further away */
 export const afar = (w: Bit): Bit => texture(U.Gw, w.div(S).add(0.5)).level(0);
+/** Grass wherever it is, from the fine painting to the coarse one without a seam: the root of its colour, and noise */
+export const lawn = (p: Bit): Bit => {
+  const g = abs(p.sub(U.gc)).toVar(),
+    out = ss(20, 27.9, max(g.x, g.y)).toVar(),
+    c = afar(p).toVar();
+  If(out.lessThan(1), () => c.assign(mix(painted(p), c, out)));
+  return c;
+};
 
 /** Rings that spread where rain falls on water: one at a time in each square, never twice in the same place */
 export const drops: Bit = func('drops', 'float', { p: 'vec2' }, (p) => {

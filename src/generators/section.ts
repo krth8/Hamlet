@@ -53,7 +53,19 @@ function cutAt(p: Plan, s: Side): [walls: number, roof: number] {
 const V = new Vector3(),
   X = [new Vector3(), new Vector3(), new Vector3()] as const;
 /** Parts with flat sides, which can be made shorter */
-const LONG = new Set<PartName>(['stone', 'box', 'block', 'wall', 'slab', 'tile', 'thatch', 'glass', 'trunk', 'door']);
+const LONG = new Set<PartName>([
+  'stone',
+  'box',
+  'block',
+  'wall',
+  'slab',
+  'tile',
+  'thatch',
+  'glass',
+  'trunk',
+  'door',
+  'turf',
+]);
 
 /** How far outside the walls something is */
 function beyond(h: House, m: Matrix4) {
@@ -79,7 +91,7 @@ function knives(shells: Shell[]): Knife {
       if (far < least && far <= o.pad!) [by, least] = [o, far];
     }
     if (!by) return [[t, m]];
-    if (least > 0.2 && t !== 'tile') {
+    if (least > 0.2 && t !== 'tile' && t !== 'turf') {
       const e = m.elements,
         y = e[13]! - by.h.y,
         up = (Math.abs(e[1]!) + Math.abs(e[5]!) + Math.abs(e[9]!)) / 2;
@@ -148,7 +160,7 @@ function knife({ h, sides, eaves, cut, beside, pad }: Shell): Knife {
     if ((t === 'cone' || t === 'spire') && size[0]! > 1.6) return [];
     for (const { n, d: wall, out, more } of planes) {
       // the foot of a roof hangs lower than the top of the wall
-      const d = y > eaves || (place && t === 'tile') ? wall - more : wall;
+      const d = y > eaves || (place && (t === 'tile' || t === 'turf')) ? wall - more : wall;
       m.extractBasis(...X);
       const reach = X.map((x) => Math.abs(x.dot(n)) / 2),
         ext = reach.reduce((a, b) => a + b, 0),

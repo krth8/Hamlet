@@ -3,7 +3,7 @@ import { C, CELLS, H, N, S, SIDE, TILE, TILES, mask, middle, opened } from '../c
 import { strips, wrap } from '../core/strips';
 import { touch } from '../state';
 import { sendTile } from './fields';
-import { afar, askew, cob, drop, drops, fb, grassC, h21, hAt, mAt, node, painted, run, vn } from './glsl';
+import { afar, askew, cob, drop, drops, fb, grassC, h21, hAt, lawn, mAt, node, run, vn } from './glsl';
 import { grain } from './grain';
 import { aoAt, baked } from './bake';
 import { wither } from './fall';
@@ -112,11 +112,7 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
       m = (start ? mAt(p) : vec4(0)).toVar(),
       bk = vec4(0).toVar();
     if (start) {
-      const g = abs(p.sub(U.gc)).toVar();
-      bk.assign(afar(p));
-      // from the fine painting to the coarse one without a seam
-      const out = ss(20, 27.9, max(g.x, g.y)).toVar();
-      If(out.lessThan(1), () => bk.assign(mix(painted(p), bk, out)));
+      bk.assign(lawn(p));
     } else if (kind === 'far')
       bk.assign(varying(vec4(sqrt(grassC(positionGeometry.xz)), vn(positionGeometry.xz.mul(0.6)))));
     else bk.assign(afar(p));

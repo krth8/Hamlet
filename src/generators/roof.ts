@@ -1,5 +1,6 @@
 import type { Matrix4 } from 'three/webgpu';
 import { clamp } from '../core/math';
+import type { Rand } from '../core/types';
 import { blocks } from './masonry';
 import { P, RX, RY, T, any, mul, now, spot } from './kit';
 
@@ -20,6 +21,34 @@ export interface RoofShape {
 
 /** Tiles lie a little flatter than the roof, so that the low end of each rests on the course below */
 export const LAP = 0.16;
+
+/** What grows on a roof of turf. Now and then there are flowers in it. */
+const BLOOMS = ['#f3d35e', '#f3efe2', '#d98aa0'],
+  PATCH = 0.8;
+/** Grass on a piece of turf whose top is `y` above the middle of it, `wide` along the roof and `long` down it */
+function sward(g: Matrix4, x: number, y: number, z: number, wide: number, long: number, a: number, r: Rand) {
+  const [n, k] = [wide, long].map((s) => Math.max(1, Math.round(s / PATCH))) as [number, number];
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < k; j++) {
+      const down = ((j + 0.5) / k - 0.5) * long;
+      // short courses would have it grow too thick
+      if (long / k < 0.6 && r() > long / k / PATCH) continue;
+      P(
+        g,
+        'sward',
+        x + ((i + 0.5) / n - 0.5) * wide,
+        y - Math.sin(a) * down,
+        z + Math.cos(a) * down,
+        wide / n,
+        0.75 + r() * 0.5,
+        long / k,
+        r() < 0.22 ? any(BLOOMS, r) : '#ffffff',
+        a,
+        // a quarter turn at a time, and it still covers its own part of the roof
+        wide / n > 0.6 && long / k > 0.6 ? Math.floor(r() * 4) * (Math.PI / 2) : 0,
+      );
+    }
+}
 
 /** A pitched roof with its ridge along x, over a box of w by d whose walls end at `top` */
 export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape) {
@@ -113,10 +142,10 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
       }
     }
 
-  const [course, tileW] = turf ? [0.42, 0.42] : straw ? [0.8, 1.15] : style.tile,
+  const [course, tileW] = turf ? [hip ? 0.42 : 1, 1] : straw ? [0.8, 1.15] : style.tile,
     run = Math.hypot(reach, y(0) - y(1)),
-    rows = lod ? (o.small || lod > 1 ? 1 + +(f > 0.3) : 3) : Math.max(3, Math.round(run / course)),
-    part = turf ? 'box' : straw ? 'thatch' : 'slab';
+    rows = lod ? (o.small || lod > 1 ? 1 + +(f > 0.3) : 3) : Math.max(turf ? 2 : 3, Math.round(run / course)),
+    part = turf ? 'turf' : straw ? 'thatch' : 'slab';
   /** one course of tiles, centred in a frame that looks out from the ridge */
   const lay = (g: Matrix4, i: number, a: number, len: number, long: number, sx: number, key: number) => {
     const t = (i + 0.5) / rows,
@@ -129,24 +158,19 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
       k = long / n,
       boards = Math.max(1, Math.min(4, Math.round(long)));
     for (let q = 0; q < boards; q++) {
-      const x = ((q + 0.5) / boards - 0.5) * long;
-      P(
-        g,
-        'box',
-        x,
-        h - 0.03 + (sx ? dip(sx * x, t) : 0),
-        z,
-        long / boards + 0.02,
-        0.1,
-        len + 0.05,
-        turf ? '#6b4d33' : '#5b4231',
-        a,
-        0,
-        sx ? ((sag * 8 * x) / L / L) * (1 - t * 0.9) : 0,
-      );
+      const x = ((q + 0.5) / boards - 0.5) * long,
+        low = sx ? dip(sx * x, t) : 0,
+        lean = sx ? ((sag * 8 * x) / L / L) * (1 - t * 0.9) : 0;
+      if (turf) {
+        P(g, 'turf', x, h + low + 0.06, z, long / boards + 0.02, 0.3, len + 0.06, '#ffffff', a, 0, lean);
+        sward(g, x, h + low + 0.06 + 0.14 / Math.cos(a), z, long / boards, len, a, r);
+        continue;
+      }
+      P(g, 'box', x, h - 0.03 + low, z, long / boards + 0.02, 0.1, len + 0.05, '#5b4231', a, 0, lean);
     }
+    if (turf) return;
     /** where one tile ends and the next begins, never quite where it should */
-    const seam = (q: number) => clamp((q - (i % 2) * 0.5) * k + (turf ? 0 : (r() - 0.5) * k * 0.44), 0, long);
+    const seam = (q: number) => clamp((q - (i % 2) * 0.5) * k + (r() - 0.5) * k * 0.44, 0, long);
     for (let q = 0, from = 0; q <= n; q++) {
       const start = from,
         to = q === n ? long : seam(q + 1),
@@ -177,54 +201,23 @@ export function roof(m: Matrix4, w: number, d: number, top: number, o: RoofShape
         );
         continue;
       }
-      if (turf) {
-        P(
-          g,
-          'stone',
-          x,
-          h + low + 0.13,
-          z,
-          size + 0.03,
-          0.16,
-          len + 0.08,
-          any(colors, r),
-          a,
-          0,
-          lean,
-          0.92 + r() * 0.16,
-        );
-        if (r() < 0.5)
-          P(
-            g,
-            'bud',
-            x + (r() - 0.5) * 0.3,
-            h + low + 0.24,
-            z + (r() - 0.5) * 0.3,
-            0.26,
-            0.24 + r() * 0.16,
-            0.26,
-            any(colors, r),
-          );
-        if (r() < 0.07) P(g, 'bud', x, h + low + 0.36, z, 0.13, 0.13, 0.13, any(['#f3d35e', '#f3efe2', '#d98aa0'], r));
-      } else {
-        const moss = r() < (plan.mossy ? 0.02 + t * t * 0.3 : stone ? 0.03 + t * 0.1 : 0);
-        P(
-          g,
-          'tile',
-          x,
-          h + low + 0.095 + r() * 0.045,
-          // now and then one has slipped
-          z + (r() < 0.05 ? 0.1 : (r() - 0.5) * 0.09),
-          size - 0.014,
-          0.07 + r() * 0.035,
-          len * (1.36 + r() * 0.26),
-          moss ? any(['#a3ab7c', '#b0b083'], r) : any(colors, r),
-          a - LAP + (r() - 0.5) * 0.07,
-          (r() - 0.5) * 0.07,
-          lean + (r() - 0.5) * 0.06,
-          shade,
-        );
-      }
+      const moss = r() < (plan.mossy ? 0.02 + t * t * 0.3 : stone ? 0.03 + t * 0.1 : 0);
+      P(
+        g,
+        'tile',
+        x,
+        h + low + 0.095 + r() * 0.045,
+        // now and then one has slipped
+        z + (r() < 0.05 ? 0.1 : (r() - 0.5) * 0.09),
+        size - 0.014,
+        0.07 + r() * 0.035,
+        len * (1.36 + r() * 0.26),
+        moss ? any(['#a3ab7c', '#b0b083'], r) : any(colors, r),
+        a - LAP + (r() - 0.5) * 0.07,
+        (r() - 0.5) * 0.07,
+        lean + (r() - 0.5) * 0.06,
+        shade,
+      );
     }
   };
   for (const s of [0, 1]) {
@@ -339,26 +332,33 @@ export function leanRoof(m: Matrix4, w: number, out: number, high: number, low: 
     a = Math.atan((high - low) / out),
     len = out / Math.cos(a) + 0.22,
     g = mul(m, T(0, high, 0), RX(a));
-  P(g, 'box', 0, 0, len / 2, w, 0.09, len, '#5b4231');
-  if (lod) return P(g, turf ? 'box' : straw ? 'thatch' : 'slab', 0, 0.07, len / 2, w, 0.12, len, now.roof[0]!);
+  if (turf) {
+    P(g, 'turf', 0, 0.05, len / 2, w, 0.22, len, '#ffffff');
+    if (lod) return;
+    // the frame leans already
+    const flat = mul(m, T(0, high, 0)),
+      up = 0.15 / Math.cos(a);
+    sward(flat, 0, up - (Math.sin(a) * len) / 2, (Math.cos(a) * len) / 2, w, len, a, spot(85));
+  } else P(g, 'box', 0, 0, len / 2, w, 0.09, len, '#5b4231');
+  if (lod) return P(g, straw ? 'thatch' : 'slab', 0, 0.07, len / 2, w, 0.12, len, now.roof[0]!);
   const rows = Math.max(2, Math.round(len / 0.3)),
-    n = Math.max(2, Math.round(w / (turf ? 0.4 : straw ? 0.7 : style.tile[1])));
-  for (let i = 0; i < rows; i++) {
+    n = Math.max(2, Math.round(w / (straw ? 0.7 : style.tile[1])));
+  for (let i = 0; !turf && i < rows; i++) {
     const r = spot(85, i);
     for (let k = 0; k < n; k++) {
       const x = ((k + 0.5 + (i % 2 ? 0.12 : -0.12)) / n - 0.5) * w;
       P(
         g,
-        turf ? 'stone' : straw ? 'thatch' : 'tile',
+        straw ? 'thatch' : 'tile',
         x,
-        turf ? 0.1 : 0.11 + r() * 0.02,
+        0.11 + r() * 0.02,
         ((i + 0.5) * len) / rows,
-        w / n + (turf ? 0.03 : straw ? 0.08 : -0.012),
-        turf || straw ? 0.14 : 0.075,
-        (len / rows) * (turf ? 1.05 : straw ? 1.7 : 1.42),
+        w / n + (straw ? 0.08 : -0.012),
+        straw ? 0.14 : 0.075,
+        (len / rows) * (straw ? 1.7 : 1.42),
         any(now.roof, r),
-        turf ? 0 : -LAP,
-        turf ? 0 : (r() - 0.5) * 0.12,
+        -LAP,
+        (r() - 0.5) * 0.12,
         0,
         0.92 + r() * 0.16,
       );

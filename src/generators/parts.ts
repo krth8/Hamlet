@@ -24,7 +24,9 @@ export type PartName =
   | 'sail'
   | 'spar'
   | 'door'
-  | 'grille';
+  | 'grille'
+  | 'turf'
+  | 'sward';
 /** A flat array of one kind of building part. The renderer draws it directly; generators only fill it. */
 export class Batch {
   count = 0;
@@ -65,6 +67,9 @@ export const batches: Record<PartName, Batch> = {
   // all that swings with a door, and the grille of a gate, which hangs from its top. See life/doors
   door: new Batch(6000),
   grille: new Batch(120),
+  // earth with grass on top, and a patch of tufts to stand on it, one wide and deep. Both have the colours of the ground
+  turf: new Batch(3000),
+  sward: new Batch(12000),
 };
 export const partNames = Object.keys(batches) as PartName[];
 

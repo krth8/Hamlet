@@ -194,6 +194,8 @@ interface Roof {
   eave?: number;
   end?: number;
   size?: number;
+  /** grass on earth instead of tiles */
+  turf?: boolean;
 }
 /** A roof with two slopes on top of walls */
 export function gable(
@@ -204,7 +206,7 @@ export function gable(
   y: number,
   rise: number,
   color: Tint,
-  { along = 'x', wall, wood = DARK, eave = 0.3, end = 0.28, size = 0.34 }: Roof = {},
+  { along = 'x', wall, wood = DARK, eave = 0.3, end = 0.28, size = 0.34, turf }: Roof = {},
 ) {
   const X = along === 'x',
     L = (X ? w : d) + end * 2,
@@ -242,6 +244,32 @@ export function gable(
       z + (X ? (e * reach) / 2 : 0),
     ];
     const way = X ? (e > 0 ? 0 : Math.PI) : e * HALF;
+    if (turf) {
+      const [rx, ry, rz] = downhill(way, lean);
+      put('turf', mx, my + 0.05, mz, L, 0.26, slope, '#ffffff', 0, rx, ry, rz);
+      const a = Math.max(1, Math.round(L / 0.8)),
+        b = Math.max(1, Math.round(slope / 0.8));
+      for (let i = 0; !far && i < a * b; i++) {
+        const q = (((i % a) + 0.5) / a - 0.5) * L,
+          s = (Math.floor(i / a) + 0.5) / b,
+          o = e * s * reach;
+        put(
+          'sward',
+          x + (X ? q : o),
+          y + rise - s * reach * Math.tan(lean) + 0.05 + 0.12 / Math.cos(lean),
+          z + (X ? o : q),
+          L / a,
+          0.8 + r() * 0.5,
+          slope / b,
+          r() < 0.22 ? ['#f3d35e', '#f3efe2', '#d98aa0'][i % 3]! : '#ffffff',
+          0,
+          rx,
+          ry,
+          rz,
+        );
+      }
+      continue;
+    }
     if (far) {
       put('slab', mx, my + 0.03, mz, L, 0.14, slope, one(color), ...downhill(way, lean));
       continue;

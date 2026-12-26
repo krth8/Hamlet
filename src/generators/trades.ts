@@ -219,11 +219,7 @@ export const TRADESMEN: Record<number, Draw> = {
     walls(0, 0, 2.7, 2.3, 1.1, 1.6, 'log', LOGS);
     put('stone', 0, 2.8, 0, 3.9, 0.2, 3.5, DARK);
     walls(0, 0, 3.6, 3.2, 2.9, 1.5, 'plank', ['#a5714a', '#97653f', '#b17d55']);
-    gable(0, 0, 3.6, 3.2, 4.4, 1.35, TURF, { eave: 0.4, end: 0.4, wall: LOGS });
-    for (let i = 0; i < 40; i++) {
-      const z = (r() - 0.5) * 3.2;
-      put('straw', (r() - 0.5) * 4, 5.85 - Math.abs(z) * 0.84, z, 0.34, 0.3, 0.34, TURF);
-    }
+    gable(0, 0, 3.6, 3.2, 4.4, 1.35, TURF, { eave: 0.4, end: 0.4, wall: LOGS, turf: true });
     door(0, 1.1, 1.2, 0.7, 1.25, [RED, BLUE, GOLD][nth]!);
     for (const x of [-1.1, 0, 1.1]) window(x, 3.65, 1.62, 0.3, 0.42);
     for (let i = 0; i < 4; i++) put('stone', 0, 0.12 + i * 0.24, 2.6 - i * 0.28, 1, 0.12, 0.34, PLANK);
@@ -589,7 +585,7 @@ export const TRADESMEN: Record<number, Draw> = {
       }
     for (let i = 0; i < 4; i++) sack(3 + (i % 2) * 0.5, 0, 0.6 + i * 0.35, '#57504a');
     // where they sleep, for it has to be watched at night as well
-    gable(3.6, -2.4, 2, 2, 0, 1.9, TURF, { along: 'z', eave: 0.1, end: 0.15, wall: LOGS });
+    gable(3.6, -2.4, 2, 2, 0, 1.9, TURF, { along: 'z', eave: 0.1, end: 0.15, wall: LOGS, turf: true });
     put('box', 3.6, 0.55, -1.36, 0.75, 1.1, 0.08, '#2a231d');
   },
 
