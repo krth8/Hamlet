@@ -26,6 +26,11 @@ import { pets } from './pets';
 import { chapels, forgetChurch, keepChurch, stepChurch } from './church';
 import { forgetWash, keepWash, stepWash } from './washing';
 import { forgetRugs, keepRugs, stepRugs } from './rugs';
+import { forgetHay, keepHay, stepHay } from './hay';
+import { forgetLeaves, keepLeaves, stepLeaves } from './leaves';
+import { forgetBonfire, keepBonfire, stepBonfire } from './bonfire';
+import { forgetHarvest, keepHarvest, stepHarvest } from './harvest';
+import { forgetBathing, keepBathing, stepBathing } from './bathing';
 import { passed } from '../core/crops';
 import { forgetSills, stepSills } from './sill';
 import { forgetDoors, stepDoors } from './doors';
@@ -66,7 +71,9 @@ export function settle() {
     chart(plans, place.forts);
     chartStops();
   }
-  const moving = chartFun(old);
+  const moving = chartFun(old),
+    // before people make plans that go there
+    set = [...keepHay(herds, same), ...keepLeaves(), ...keepBonfire(), ...keepHarvest(), ...keepBathing(same)];
   const living = folk(place, things, old, herds),
     now = [
       ...moving,
@@ -75,6 +82,7 @@ export function settle() {
       ...keepPassers(),
       ...keepToys(),
       ...keepRugs(),
+      ...set,
       ...keepSites(),
       ...keepCarts(),
       ...keepCoaches(),
@@ -114,6 +122,11 @@ export function forgetBeings() {
   forgetPassers();
   forgetToys();
   forgetRugs();
+  forgetHay();
+  forgetLeaves();
+  forgetBonfire();
+  forgetHarvest();
+  forgetBathing();
   forgetSites();
   forgetCarts();
   forgetMovers();
@@ -144,6 +157,11 @@ export function stepLife(dt: number) {
   stepFun(beings, dt, run.time);
   stepToys(beings, dt);
   stepRugs(beings, dt);
+  stepHay(beings, dt);
+  stepLeaves(beings, dt);
+  stepBonfire(beings, dt);
+  stepHarvest(beings, dt);
+  stepBathing(beings);
   stepSites(beings, dt);
   stepMovers();
   stepCarts(beings, dt);

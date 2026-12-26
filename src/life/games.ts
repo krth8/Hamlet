@@ -1,6 +1,7 @@
 import type { Pt } from '../core/types';
 import { clear, wet } from '../world/roads';
 import type { Being, Task } from './being';
+import { jump, type Heap } from './leaves';
 import { newSnowman, raise, type Snowman } from './toys';
 
 /** Children at play around some place */
@@ -14,6 +15,8 @@ export interface Game {
   snow?: boolean;
   man?: Snowman;
   rolling?: boolean;
+  /** in the autumn: leaves to jump in */
+  heap?: Heap;
 }
 const r = Math.random,
   hop = (): Task => ({ act: 'play', time: 0.8 + r() * 1.6 }),
@@ -31,7 +34,13 @@ export function newGame(x: number, z: number, now: number, it: string, winter: b
 }
 /** What someone in a game does next. `mates` are the others who are there. */
 export const move = (b: Being, g: Game, mates: Being[], now: number): Task =>
-  g.man ? build(b, g, g.man, mates, now) : g.snow ? fight(b, g, mates) : tag(b, g, mates);
+  g.heap
+    ? jump(b, g, g.heap, mates)
+    : g.man
+      ? build(b, g, g.man, mates, now)
+      : g.snow
+        ? fight(b, g, mates)
+        : tag(b, g, mates);
 
 function tag(b: Being, g: Game, mates: Being[]): Task {
   if (g.it === b.id || !mates.some((o) => o.id === g.it)) {

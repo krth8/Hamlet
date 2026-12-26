@@ -4,6 +4,7 @@ import { clamp } from '../core/math';
 import { st } from '../core/village';
 import { fire, fires } from '../core/fun';
 import { flame } from '../generators/lamp';
+import { glow } from '../life/bonfire';
 import { calm } from '../state';
 import { U } from './stage';
 import { type Bit, Break, If, Loop, dot, float, func, int, ivec2, max, min, sqrt, textureLoad, vec3 } from './tsl';
@@ -45,10 +46,11 @@ export function lightLamps(dt: number) {
   if (moved) tAt.needsUpdate = true;
 }
 
-/** Everything that gives light: lanterns and campfires */
+/** Everything that gives light: lanterns, campfires and the bonfire at midsummer */
 const lights = (): { s: number; at(): [number, number, number] }[] => [
   ...st.lamps.map((l) => ({ s: l.s, at: () => flame(l) })),
   ...fires().map((f) => ({ s: f.s + 0.5, at: () => fire(f) })),
+  ...glow(),
 ];
 
 let last = '';

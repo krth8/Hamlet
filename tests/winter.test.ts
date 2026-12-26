@@ -8,6 +8,7 @@ import { clearVillage, pack, st } from '../src/core/village';
 import { buildParts, forgetChunks } from '../src/generators/build';
 import { batches } from '../src/generators/parts';
 import { beings, settle, stepLife } from '../src/life/life';
+import { isBathing } from '../src/life/bathing';
 import { rinks } from '../src/life/leisure';
 import { run } from '../src/state';
 import { CELL, NONE, ROOFS, chartRoofs, tops } from '../src/world/roofs';
@@ -153,5 +154,6 @@ it('freezes still water for skating near people, and nobody is left on it in spr
   settle();
   expect(rinks).toHaveLength(0);
   for (const b of beings)
-    if (b.id[0] === 'p' && !b.inside) expect(samp(H, b.x, b.z)).toBeGreaterThan(samp(W, b.x, b.z) - 0.2);
+    if (b.id[0] === 'p' && !b.inside && !isBathing(b))
+      expect(samp(H, b.x, b.z)).toBeGreaterThan(samp(W, b.x, b.z) - 0.2);
 });

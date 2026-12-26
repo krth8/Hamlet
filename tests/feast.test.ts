@@ -119,7 +119,7 @@ it('has weddings: petals at the door, a walk through the village, a dance, and h
   let petals = 0,
     apart = 0,
     most = 0;
-  for (let i = 0; i < 9 && !phases.has('dance'); i++) {
+  for (let i = 0; i < 9 && !(phases.has('dance') && most > 2); i++) {
     pass(60);
     hasten(88);
     expect(chapels().has(88)).toBe(true);

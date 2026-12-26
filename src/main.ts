@@ -8,11 +8,12 @@ import { camera, cs, ct, fit } from './input/camera';
 import { busy, listen, tick } from './input/pointer';
 import { growFlora, showFlora } from './render/flora';
 import { growGrass, moveGrass, quality, thin } from './render/grass';
-import { lightLamps } from './render/lamps';
+import { lightLamps, placeLamps } from './render/lamps';
 import { pick } from './render/herd';
 import { detailRocks } from './render/rocks';
 import { drawWraith } from './render/wraith';
 import { drawCreatures, meetCreature } from './render/creatures';
+import { flames } from './life/bonfire';
 import { beings, lights, stepLife } from './life/life';
 import { stepSound } from './sound';
 import { stepSection } from './render/section';
@@ -34,7 +35,7 @@ import {
 // one file is all there is when built, so this cannot be loaded later
 import { devPanel } from './ui/dev';
 import { bakeAO, bakeKnobs } from './render/bake';
-import { fallout } from './render/air';
+import { air, fallout } from './render/air';
 import { chartSnow } from './render/snow';
 import {
   R3,
@@ -73,6 +74,8 @@ import { changed, panelOpen, showSky, showSpeed, startUi, ui } from './ui/ui';
 
 const backend = (R3.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU (basic)' : 'WebGL';
 let frame = 0,
+  /** the number `flames` had when light and smoke were last seen to */
+  burning = 0,
   last = 0,
   counted = 0,
   average = 0,
@@ -174,6 +177,11 @@ export function step(now: number) {
   const were = lights;
   stepLife(dt);
   if (lights !== were) relight();
+  if (flames !== burning) {
+    burning = flames;
+    placeLamps();
+    air();
+  }
   stepSound(
     dt,
     {

@@ -24,8 +24,12 @@ import { called, mourning } from './church';
 import { comeTo } from './sill';
 import { mustTakeIn, wetClothes } from './washing';
 import { reading, news } from './post';
+import { haying } from './hay';
+import { heapBy, raking } from './leaves';
+import { bonfire, stacking } from './bonfire';
+import { harvest, shopping } from './harvest';
+import { bathing, isBathing } from './bathing';
 import { panes } from '../generators/fittings';
-import { celebrate, type Feast } from './wedding';
 import { harness, plod, unharness, type Team } from './plough';
 import { FARM, GROVE, PATCH } from '../core/catalog';
 import { CAMP, PICNIC, crewOf, doorOf, doorsOf, gradeOf } from '../core/fun';
@@ -55,7 +59,7 @@ import { FOUNTAIN, LOOKOUT, MARKET, PAVILION, SCHOOL, tradeOf } from '../core/tr
 import { workStores } from './work';
 import { lift } from './coach';
 import { BENDS, away } from './ways';
-import { being, give, out, type Act, type Being, type Kit, type Look, type Say, type Task } from './being';
+import { being, give, out, type Act, type Being, type Kit, type Look, type Party, type Say, type Task } from './being';
 
 /** Someone who lives in the village: a being with a home, work and things to do one after the other */
 interface Person {
@@ -79,8 +83,8 @@ interface Person {
   drive?: Drive;
   /** out with a horse */
   team?: Team;
-  /** at a wedding, see life/wedding */
-  feast?: Feast;
+  /** at a wedding, around a fire or behind a stall */
+  feast?: Party;
   /** out to enjoy themselves */
   idling?: boolean;
   /** on the way home for the night */
@@ -178,7 +182,7 @@ const workOf = (p: Person): Job | null =>
 /** Whose door someone is right inside of */
 export const doorAt = (b: Being) => doors.find((d) => d.into && Math.hypot(d.into[0] - b.x, d.into[1] - b.z) < 0.6);
 /** Leave everything else for this */
-export function join(b: Being, f: Feast) {
+export function join(b: Being, f: Party) {
   const p = people.get(b.id)!;
   p.feast = f;
   relieve(b, p);
@@ -285,7 +289,7 @@ function go(
   to: Spot,
   there: Task[],
   from: Spot = p.home,
-  { kit, end = to, on, stay }: { kit?: Kit; end?: Spot; on?: boolean; stay?: boolean } = {},
+  { kit, end = to, on, stay, foot }: { kit?: Kit; end?: Spot; on?: boolean; stay?: boolean; foot?: boolean } = {},
 ): Task[] | null {
   const way = route(from, to),
     back = route(end, p.home);
@@ -304,7 +308,7 @@ function go(
     begin = first?.route ? there : rest,
     arrive = first?.route ? {} : first;
   const ride =
-    p.horse && !stay && end === to && lengthOf(way) > 26 && clock > (tired.get(p.horse.b) ?? 0)
+    p.horse && !stay && !foot && end === to && lengthOf(way) > 26 && clock > (tired.get(p.horse.b) ?? 0)
       ? trip(p, p.horse, from, to)
       : null;
   if (!ride)
@@ -495,7 +499,7 @@ function closest<V>(all: readonly V[], at: (v: V) => Spot, from: Spot, few: numb
 type Errand = (b: Being, p: Person, from: Spot) => Task[] | null;
 /** Off to do something, with what is needed for it in hand */
 const bring = (b: Being, p: Person, from: Spot, c: Chore | null, stay = false) =>
-    c && go(b, p, c.to, c.tasks, from, { kit: c.kit, end: c.end, stay }),
+    c && go(b, p, c.to, c.tasks, from, { kit: c.kit, end: c.end, stay, foot: c.foot }),
   /** a bucket down the well and up again */
   draws = (from: Spot): Chore | null => {
     if (!wells.length) return null;
@@ -620,7 +624,13 @@ const visit: Errand = (b, p, from) => {
     if (!p.land.length) return null;
     const land = pick(p.land, r);
     // on with the next row, until it is time to eat
-    return bring(b, p, from, land.herd ? tending(land.herd) : farming(land), timeLeft(b, p) > 40);
+    return bring(
+      b,
+      p,
+      from,
+      land.herd ? ((r() < 0.7 ? haying(land.herd) : null) ?? tending(land.herd)) : farming(land),
+      timeLeft(b, p) > 40,
+    );
   },
   stroll: Errand = (b, p, from) =>
     corners.length
@@ -728,6 +738,21 @@ const visit: Errand = (b, p, from) => {
   },
   /** what children do in the morning, where there is a school */
   lesson: Errand = (b, p, from) => relax(b, p, from, (k) => k === SCHOOL),
+  /** when the hay is dry everybody is needed, whether it is theirs or not */
+  helpHay: Errand = (b, p, from) => (p.child ? null : bring(b, p, from, haying(from))),
+  /** and the leaves in front of the house */
+  tidy: Errand = (b, p, from) => (p.child ? null : bring(b, p, from, raking(p.home))),
+  /** wood for the fire at midsummer */
+  gatherWood: Errand = (b, p, from) => (p.child ? null : bring(b, p, p.home, from === p.home ? stacking(from) : null)),
+  /** out in the lake */
+  dip: Errand = (b, p, from) => bring(b, p, from, bathing(b, p.child, from)),
+  /** at the market when the harvest is in */
+  browse: Errand = (b, p, from) => {
+    const c = shopping(from, p.child),
+      tasks = bring(b, p, from, c);
+    if (tasks && c?.buys) tasks[tasks.length - 2]!.kit = c.buys;
+    return tasks;
+  },
   /** to the cart of a merchant, while it is there */
   fair: Errand = (b, p, from) => {
     const { way, at, until } = market,
@@ -769,7 +794,15 @@ const visit: Errand = (b, p, from) => {
 /** Off to play: with others who are at it nearby, or first in a place that has room */
 const play: Errand = (b, p, from) => {
   games = games.filter((g) => g.until > clock);
-  let g = games.find((o) => Math.hypot(o.x - p.home.x, o.z - p.home.z) < 24 && o.until > clock + 8);
+  const heap = heapBy(p.home.x, p.home.z, 38);
+  if (heap && !games.some((g) => g.heap === heap))
+    games.push({ x: heap.at[0], z: heap.at[1], it: '', heap, until: clock + 45 + r() * 35 });
+  let g = games.find(
+    (o) =>
+      Math.hypot(o.x - p.home.x, o.z - p.home.z) < (heap ? 38 : 24) &&
+      (!heap || o.heap === heap) &&
+      o.until > clock + 8,
+  );
   if (!g) {
     for (let i = 0; i < 10 && !g; i++) {
       const a = r() * 6.283,
@@ -891,6 +924,22 @@ const HELP: [Act, Kit][] = [
   ['pick', 'basket'],
   ['scoop', 'basket'],
 ];
+/** What the time of the year has to offer, in the light of day. Those at work now and then get away for it. */
+function ofSeason(p: Person, on: boolean, day: boolean): Errand | null {
+  if (!day) return null;
+  const { year } = run,
+    some = (free: number, busy: number) => r() < (on ? busy : free);
+  if (harvest()?.open && some(0.6, 0.12)) return browse;
+  if (p.child) {
+    if (run.autumn && some(0.45, 0) && heapBy(p.home.x, p.home.z, 38)) return play;
+    return year >= 1 && year < 2 && some(0.16, 0) ? dip : null;
+  }
+  if (run.autumn) return some(0.16, 0.05) ? tidy : null;
+  if (year < 1 || year >= 2) return null;
+  if (bonfire()?.phase === 'pile' && some(0.3, 0.05)) return gatherWood;
+  if (year > 1.1 && year < 1.8 && some(0.35, 0.1)) return helpHay;
+  return some(0.1, 0) ? dip : null;
+}
 /** How many have made plans in this frame, and how many may */
 let planning = 0;
 const PLANS = 2;
@@ -903,7 +952,7 @@ function next(b: Being): Task {
     delete p.drive;
   }
   if (p.feast && !p.todo.length) {
-    const t = celebrate(p.feast, b);
+    const t = p.feast.next(b);
     if (t) return { ...t, look: t.look ?? p.self };
     delete p.feast;
   }
@@ -995,45 +1044,46 @@ function next(b: Being): Task {
         ? worship
         : market.until > run.time + 10 && !night() && r() < (on ? 0.4 : 0.85)
           ? fair
-          : on && r() < 0.95
-            ? labour
-            : noon && r() < 0.85
-              ? lunch
-              : early(b.s) && r() < 0.75
-                ? morning
-                : !p.child && r() < busy(PUB) * 0.4
-                  ? call(true)
-                  : day && !p.child && r() < 0.1
-                    ? mourn
-                    : news.until > run.time + 8 && !night() && r() < 0.22
-                      ? gossip
-                      : day && !p.child && r() < 0.09
-                        ? launder
-                        : evening() && st.lamps.length && lit < clock && !p.child && !p.works
-                          ? kindle
-                          : free && r() < (night() ? 0.5 : p.child ? 0.6 : evening() ? 0.65 : 0.42)
-                            ? relax
-                            : p.child && !night() && r() < 0.85
-                              ? r() < 0.35 && !evening()
-                                ? kite
-                                : r() < 0.3
-                                  ? trundle
-                                  : play
-                              : day && p.land.length && wish < 0.6
-                                ? toil
-                                : p.works && turnOf(p).of < 2 && wish < 0.12
-                                  ? tend
-                                  : !p.child && r() < busy(PUB) * 0.6
-                                    ? call(true)
-                                    : day && r() < 0.4
-                                      ? call(false)
-                                      : wish < 0.68
-                                        ? visit
-                                        : wish < 0.77
-                                          ? fetch
-                                          : wish < 0.92
-                                            ? chores
-                                            : stroll;
+          : (ofSeason(p, on, day) ??
+            (on && r() < 0.95
+              ? labour
+              : noon && r() < 0.85
+                ? lunch
+                : early(b.s) && r() < 0.75
+                  ? morning
+                  : !p.child && r() < busy(PUB) * 0.4
+                    ? call(true)
+                    : day && !p.child && r() < 0.1
+                      ? mourn
+                      : news.until > run.time + 8 && !night() && r() < 0.22
+                        ? gossip
+                        : day && !p.child && r() < 0.09
+                          ? launder
+                          : evening() && st.lamps.length && lit < clock && !p.child && !p.works
+                            ? kindle
+                            : free && r() < (night() ? 0.5 : p.child ? 0.6 : evening() ? 0.65 : 0.42)
+                              ? relax
+                              : p.child && !night() && r() < 0.85
+                                ? r() < 0.35 && !evening()
+                                  ? kite
+                                  : r() < 0.3
+                                    ? trundle
+                                    : play
+                                : day && p.land.length && wish < 0.6
+                                  ? toil
+                                  : p.works && turnOf(p).of < 2 && wish < 0.12
+                                    ? tend
+                                    : !p.child && r() < busy(PUB) * 0.6
+                                      ? call(true)
+                                      : day && r() < 0.4
+                                        ? call(false)
+                                        : wish < 0.68
+                                          ? visit
+                                          : wish < 0.77
+                                            ? fetch
+                                            : wish < 0.92
+                                              ? chores
+                                              : stroll));
   const l = day && near && b.inside && !p.child && !run.winter && r() < 0.12 ? sprinkle(b, p) : null;
   if (l) return l.task;
   if (due) {
@@ -1053,6 +1103,8 @@ function next(b: Being): Task {
     p.todo = tasks;
     return p.todo.shift()!;
   }
+  // whoever was pushed into a corner with no way out of it is at home the next time one looks
+  if (!near) return { ...inside(p.home, 0.6), route: [], from: b.inside && !b.here ? p.home.into : undefined };
   return { ...inside(p.home, 10 + r() * 10), route: [] };
 }
 
@@ -1367,9 +1419,11 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
         if (p.duty !== undefined && (p.duty !== mine.helps || p.hand !== mine.hand)) relieve(was, p);
         Object.assign(p, mine);
         if (was.look !== 'rider' && !p.idling && !p.feast) was.look = self;
-        const stuck = [[was.x, was.z] as Pt, ...was.route.slice(0, 12)].some(
-          ([x, z]) => wet(x, z) || housesBy(x, z).some((o) => !plans.get(o.s)?.pass && toWall(o, x, z) < -0.35),
-        );
+        const stuck =
+          !isBathing(was) &&
+          [[was.x, was.z] as Pt, ...was.route.slice(0, 12)].some(
+            ([x, z]) => wet(x, z) || housesBy(x, z).some((o) => !plans.get(o.s)?.pass && toWall(o, x, z) < -0.35),
+          );
         if (p.moving && !stuck) {
           // they are on their way
         } else if (p.idling && !stillThere(was)) {

@@ -9,6 +9,7 @@ import type { Thing } from '../world/rules';
 import { run } from '../state';
 import type { Act, Kit, Task } from './being';
 import { RUG, rugNear } from './rugs';
+import { raking } from './leaves';
 
 /** Land someone works on: what grows there, and some places in it. In an orchard those are the trees. */
 export interface Land {
@@ -25,6 +26,8 @@ export interface Chore {
   tasks: Task[];
   kit?: Kit;
   end?: Spot;
+  /** not a place to bring a horse */
+  foot?: boolean;
 }
 const r = Math.random,
   any = <V>(l: readonly V[]) => l[Math.floor(r() * l.length)]!;
@@ -173,6 +176,8 @@ export function housework(home: Spot, things: readonly Thing[]): Chore | null {
         ],
       };
   }
+  const leaves = want < 0.9 ? raking(home) : null;
+  if (leaves) return leaves;
   const water = !run.winter && want > 0.8,
     [act, kit]: [Act, Kit] = water ? ['water', 'can'] : run.winter ? ['scoop', 'shovel'] : ['sweep', 'broom'],
     tasks: Task[] = [];

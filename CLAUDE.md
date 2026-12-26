@@ -55,6 +55,9 @@ What is next is in `TODO.md`: keep it up to date.
 - `run.year` is how far the year has come: 0 as spring begins, 1 summer, 2 autumn, 3 winter, up to 4 (`src/weather.ts`).
   What has come of the work on the land follows from it and the seed alone (`src/core/crops.ts`), for those who draw it
   and those who work there alike. A test that wants a season sets `run.year`, and `run.spring` or `run.winter` with it.
+- What people gather for (a wedding, the bonfire, the harvest market) is a `Party` in `src/life/being.ts`: its guests ask it
+  what to do next. Errands of a season go in `ofSeason` in `people.ts`. `src/life/props.ts` sets things out and finds open
+  ground, a few places each frame with `seek`.
 - An inn has rooms to live in (`rentersIn`, beds like any other) and rooms for travellers (`roomsIn`), who only visit.
 - In a `cosy` village nothing goes wrong and nothing warns. Whatever has consequences asks for `realm.mode === 'life'`.
 - Villages are plain data in `st` (`src/core/village.ts`). A seed `s` is what identifies a thing.

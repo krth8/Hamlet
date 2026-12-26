@@ -5,19 +5,18 @@ import { st } from '../core/village';
 import { clear, housesBy, joined, route, spot, wet, type Spot } from '../world/roads';
 import { outside } from '../core/terrain';
 import { run } from '../state';
-import { being, give, out, type Being, type Task } from './being';
+import { being, give, out, type Being, type Party, type Task } from './being';
 import { homeOf, isChild, isFree, join, residents } from './people';
 
 /**
  * Two of those who live in the village marry in the chapel. The guests stand by the door and throw petals when they come
  * out, everyone walks through the village behind them, and then they dance.
  */
-export interface Feast {
+export interface Feast extends Party {
   /** seed of the chapel */
   s: number;
   door: Spot;
   couple: [Being, Being];
-  guests: Being[];
   phase: 'gather' | 'mass' | 'out' | 'walk' | 'dance' | 'over';
   /** seconds since the phase began */
   since: number;
@@ -84,7 +83,10 @@ export function marry(s: number, door: Spot): Feast | null {
     floor = two && adults.length > 3 && floorFor(door);
   if (!one || !two || !floor) return null;
   const guests = near.filter((b) => b !== one && b !== two).slice(0, GUESTS),
-    f: Feast = { s, door, couple: [one, two], guests, phase: 'gather', since: 0, ...floor, did: new Map() };
+    f: Feast = {
+      ...{ s, door, couple: [one, two], guests, phase: 'gather', since: 0, ...floor, did: new Map() },
+      next: (b) => celebrate(f, b),
+    };
   feasts.push(f);
   for (const b of [one, two, ...guests]) join(b, f);
   return f;
@@ -114,7 +116,7 @@ const left = (b: Being) => {
   return l;
 };
 /** What someone at a wedding does next. Null when it is over for them. */
-export function celebrate(f: Feast, b: Being): Task | null {
+function celebrate(f: Feast, b: Being): Task | null {
   const bride = f.couple.indexOf(b),
     pair = bride >= 0,
     i = f.guests.indexOf(b),

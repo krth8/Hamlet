@@ -1,5 +1,6 @@
 import { curve } from './core/curves';
 import { fires } from './core/fun';
+import { glow } from './life/bonfire';
 import { horn } from './life/post';
 import { toll } from './life/church';
 import { crash } from './life/work';
@@ -46,7 +47,7 @@ export function listen(e: Ear, beings: Being[]) {
   return {
     wind: 0.25 + 0.75 * clamp(e.d / 120, 0, 1),
     brook: best(water.map(([x, z]) => from(e, x, z, 15))),
-    fire: at(fires(), 14),
+    fire: at([...fires(), ...glow().slice(0, 1)], 14),
     smith: at(
       busy('craft').filter((b) => !b.pose),
       24,

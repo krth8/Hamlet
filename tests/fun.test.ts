@@ -1,4 +1,5 @@
 import type { Being } from '../src/life/being';
+import { isBathing } from '../src/life/bathing';
 import { leaners } from '../src/life/sill';
 import { beforeEach, expect, it } from 'vitest';
 import { ARCHERY, CAMP, JETTY, MAYPOLE, PICNIC, PLAYGROUND, STAGE, from, moor, planks } from '../src/core/fun';
@@ -109,7 +110,7 @@ it.each([
   // moved, and taken away, while they are at it
   st.fun[0]!.x = 2;
   build();
-  for (const b of beings) if (b.id[0] === 'p' && !atWindow(b)) expect(b.pose, b.id).toBeUndefined();
+  for (const b of beings) if (b.id[0] === 'p' && !atWindow(b) && !isBathing(b)) expect(b.pose, b.id).toBeUndefined();
   pass(60);
   st.fun = [];
   build();
@@ -132,7 +133,8 @@ it('goes for a swim', () => {
   st.fun = [];
   build();
   for (const b of beings)
-    if (b.id[0] === 'p' && !b.inside) expect(samp(H, b.x, b.z)).toBeGreaterThan(samp(W, b.x, b.z) - 0.2);
+    if (b.id[0] === 'p' && !b.inside && !isBathing(b))
+      expect(samp(H, b.x, b.z)).toBeGreaterThan(samp(W, b.x, b.z) - 0.2);
 });
 
 it('keeps its swings and flames where they belong, however long it stands', () => {

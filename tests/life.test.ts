@@ -410,7 +410,7 @@ describe('riders', () => {
     build();
     let rode = 0,
       waits = 0;
-    pass(1800, () => {
+    const look = () => {
       for (const b of people()) {
         const horse = beings.find((q) => q.id === 'q' + b.id);
         if (b.look === 'rider') {
@@ -424,7 +424,9 @@ describe('riders', () => {
           expect(Math.min(...st.houses.map((h) => outside(h, horse.x, horse.z)))).toBeGreaterThan(0.45);
         }
       }
-    });
+    };
+    // nobody rides every day
+    for (let i = 0; i < 6 && rode <= 20; i++) pass(1800, look);
     expect(rode).toBeGreaterThan(20);
     expect(waits).toBeGreaterThan(100);
   });

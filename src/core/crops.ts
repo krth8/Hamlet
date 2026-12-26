@@ -44,6 +44,13 @@ export const growthAt = (t: number): Growth => ({
 });
 export const growthOf = (s: number, year: number) => growthAt(stageOf(s, year));
 
+/** The hay in the summer: how much is cut, how much of that is in stacks, and how much is eaten when winter is over */
+export const hayAt = (t: number) => ({
+  cut: from(t, 1.1, 1.62),
+  stacked: from(t, 1.3, 1.78),
+  eaten: from(t, 3.1, 3.9),
+});
+
 /** Times of the year when animals come and go: storks, the young of the herds, the young of the storks, and off again */
 export const TIMES = { storks: 0.1, young: [0.15, 0.22, 0.3], chicks: 0.3, fledged: 1.7, gone: 2.6 } as const;
 const PASSES = [TIMES.storks, ...TIMES.young, TIMES.fledged, TIMES.gone];

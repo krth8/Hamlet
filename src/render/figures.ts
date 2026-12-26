@@ -1600,14 +1600,14 @@ function sweep() {
   return f;
 }
 /** A handful in the air */
-function petals() {
+function petals(one: Paint = 1, other: Paint = '#fff6ea', big = 1) {
   const f = new Figure(0);
   for (let i = 0; i < 14; i++) {
     const a = hash(i, 1) * 6.283,
       d = hash(i, 2) * 0.3,
       [x, y, z] = [Math.sin(a) * d, (hash(i, 3) - 0.5) * 0.4, Math.cos(a) * d],
       t = hash(i, 4) * 3,
-      s = 0.024 + hash(i, 5) * 0.014;
+      s = (0.024 + hash(i, 5) * 0.014) * big;
     f.add(
       plate(
         [
@@ -1618,7 +1618,7 @@ function petals() {
         ],
         0.003,
       ),
-      i % 4 ? 1 : '#fff6ea',
+      i % 4 ? one : other,
     );
   }
   return f;
@@ -1720,6 +1720,359 @@ function rug() {
   // a lozenge in the middle
   f.add(box(0, -0.5, 0.064, 0.2, 0.2, 0.008), CREAM);
   f.add(box(0, -0.45, 0.07, 0.1, 0.1, 0.008), 1);
+  return f;
+}
+/* ---- hay ---- */
+/** Cut grass in a row along z, thrown together by the scythe */
+function swath() {
+  const f = new Figure(0.03);
+  for (let i = 0; i < 9; i++) {
+    const z = (i / 8 - 0.5) * 1.75,
+      w = 0.2 + hash(i, 1) * 0.1,
+      x = (hash(i, 2) - 0.5) * 0.16,
+      h = 0.1 + hash(i, 3) * 0.06;
+    f.add(
+      up(
+        [
+          [-0.05, w * 1.15, 0.2, x, z],
+          [h * 0.6, w * 0.85, 0.17, x, z],
+          [h, w * 0.3, 0.08, x, z],
+        ],
+        6,
+      ),
+      1,
+    );
+    // straws that stick out
+    for (const e of [-1, 1]) {
+      const a = (hash(i, 5 + e) - 0.5) * 1.6;
+      f.add(
+        rod([x, h * 0.4, z], [x + e * (w + 0.12), 0.05, z + a * 0.25], 0.014, 0.004, 3),
+        i % 2 ? 1 : '#e0cd86',
+        undefined,
+        0,
+      );
+    }
+  }
+  return f;
+}
+/** Hay built up around a pole, with tufts that hang down all around it. The top has a colour of its own, for snow. */
+function stack() {
+  const f = new Figure(0.03);
+  f.add(rod([0, 0, 0], [0.02, 2.2, 0], 0.035, 0.022), '#8f6a48', undefined, 0);
+  f.add(
+    up(
+      [
+        [-0.05, 0.86],
+        [0.35, 1.0],
+        [0.8, 0.92],
+        [1.2, 0.68],
+        [1.5, 0.42],
+      ],
+      12,
+    ),
+    1,
+  );
+  f.add(
+    up(
+      [
+        [1.36, 0.6],
+        [1.62, 0.36],
+        [1.92, 0.07],
+      ],
+      10,
+    ),
+    2,
+  );
+  for (let i = 0; i < 40; i++) {
+    const a = i * 2.399,
+      y = 0.22 + (i / 40) * 1.15,
+      w = y < 0.4 ? 1 : y < 0.85 ? 0.97 : 0.97 - (y - 0.85) * 0.72,
+      long = 0.24 + hash(i, 3) * 0.16;
+    f.add(
+      rod(
+        [Math.sin(a) * w * 0.9, y + 0.1, Math.cos(a) * w * 0.9],
+        [Math.sin(a) * (w + 0.09), y - long, Math.cos(a) * (w + 0.09)],
+        0.075,
+        0.012,
+        3,
+      ),
+      ['#ecd88f', '#cbb066', '#e0c97c'][i % 3]!,
+    );
+  }
+  return f;
+}
+/* ---- autumn leaves ---- */
+/** A soft heap, with leaves of three colours all over it and some around it */
+function heap() {
+  const f = new Figure(0.04);
+  f.add(
+    up(
+      [
+        [-0.05, 0.78],
+        [0.16, 0.66],
+        [0.36, 0.42],
+        [0.48, 0.14],
+      ],
+      11,
+    ),
+    1,
+  );
+  for (let i = 0; i < 95; i++) {
+    const a = i * 2.399,
+      d = Math.sqrt((i + 0.5) / 95) * 1.02,
+      y = Math.max(0.015, d < 0.42 ? 0.48 - d * 0.32 : 0.36 - (d - 0.42) * 0.82) + 0.012,
+      [x, z] = [Math.sin(a) * d, Math.cos(a) * d],
+      s = 0.055 + hash(i, 2) * 0.035,
+      t = hash(i, 3) * 6.283,
+      tip = (k: number, far: number): Corner => [
+        x + Math.sin(t + k) * s * far,
+        y + (hash(i, k * 3 + 5) - 0.35) * 0.07,
+        z + Math.cos(t + k) * s * far,
+      ];
+    f.add(
+      plate([tip(0, 1.3), tip(1.57, 0.75), tip(3.14, 1.1), tip(4.71, 0.75)], 0.004),
+      ([1, 2, 3, '#e0b04a'] as const)[i % 4]!,
+      undefined,
+      0,
+    );
+  }
+  return f;
+}
+/* ---- midsummer ---- */
+/** Long logs that lean on each other, with sticks and branches in between */
+function pyre() {
+  const f = new Figure(0.012);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * 6.283 + hash(i, 1) * 0.2,
+      d = 0.95 + hash(i, 2) * 0.25,
+      high = 1.5 + hash(i, 3) * 0.55,
+      w = 0.055 + hash(i, 4) * 0.035;
+    f.add(
+      rod([Math.sin(a) * d, -0.03, Math.cos(a) * d], [-Math.sin(a) * 0.16, high, -Math.cos(a) * 0.16], w, w * 0.7, 6),
+      ['#7f5c40', '#6d5040', '#8f6a48', '#5e4636'][i % 4]!,
+    );
+  }
+  for (let i = 0; i < 22; i++) {
+    const a = i * 2.399,
+      d = 0.75 + hash(i, 6) * 0.5,
+      y = 0.05 + hash(i, 7) * 0.5;
+    f.add(
+      rod(
+        [Math.sin(a) * d, y, Math.cos(a) * d],
+        [Math.sin(a + 1.5) * d * 0.8, y + 0.25 + hash(i, 8) * 0.4, Math.cos(a + 1.5) * d * 0.8],
+        0.024,
+        0.01,
+        3,
+      ),
+      i % 2 ? '#8c7350' : '#5b4a38',
+      undefined,
+      0,
+    );
+  }
+  // stones around it
+  for (let i = 0; i < 13; i++) {
+    const a = (i / 13) * 6.283,
+      s = 0.13 + hash(i, 9) * 0.05;
+    f.add(
+      up(
+        [
+          [-0.04, s, s, Math.sin(a) * 1.38, Math.cos(a) * 1.38],
+          [s * 0.6, s * 0.9, s * 0.9, Math.sin(a) * 1.38, Math.cos(a) * 1.38],
+          [s * 1.1, s * 0.4, s * 0.4, Math.sin(a) * 1.38, Math.cos(a) * 1.38],
+        ],
+        6,
+      ),
+      i % 2 ? '#a8a297' : '#8f8b84',
+    );
+  }
+  return f;
+}
+/* ---- the harvest market ---- */
+/** A pumpkin with ribs and a stalk */
+function pumpkin(f: Figure, x: number, y: number, z: number, s: number, paint: Paint) {
+  const n = 14,
+    ring = (h: number, w: number) =>
+      round(n, (a, b) => {
+        const k = Math.round((Math.atan2(a, b) / 6.283) * n - 0.5),
+          e = w * (k % 2 ? 1 : 0.88);
+        return v3(x + a * e, y + h * s, z + b * e);
+      });
+  f.add(
+    rings([ring(0, 0.45 * s), ring(0.25, 0.92 * s), ring(0.62, s), ring(1, 0.84 * s), ring(1.2, 0.3 * s)]),
+    paint,
+    undefined,
+    0,
+  );
+  f.add(rod([x, y + 1.12 * s, z], [x + 0.14 * s, y + 1.55 * s, z], 0.13 * s, 0.08 * s, 5), '#6f7f3c', undefined, 0);
+}
+const ORANGE = ['#e07f2e', '#d96b24', '#e89a3c', '#cf8a3a'] as const;
+function pumpkins() {
+  const f = new Figure(0.006);
+  for (const [i, [x, y, z, s]] of (
+    [
+      [0, 0, 0, 0.27],
+      [0.48, 0, 0.1, 0.2],
+      [-0.42, 0, 0.16, 0.22],
+      [0.12, 0, 0.46, 0.16],
+      [-0.12, 0, -0.44, 0.19],
+      [0.36, 0, -0.32, 0.15],
+      [-0.2, 0.25, 0.12, 0.14],
+    ] as const
+  ).entries())
+    pumpkin(f, x, y, z, s, ORANGE[i % 4]!);
+  return f;
+}
+/** Straw tied up in a block, with an apple crate on top */
+function bale() {
+  const f = new Figure(0.02);
+  f.add(box(0, 0.22, 0, 0.95, 0.44, 0.52), '#dcc06a');
+  for (const e of [-0.24, 0.24]) f.add(box(e, 0.225, 0, 0.03, 0.46, 0.545), '#a9834a', undefined, 0);
+  for (let i = 0; i < 26; i++) {
+    const [x, y] = [(hash(i, 1) - 0.5) * 0.9, 0.05 + hash(i, 2) * 0.38],
+      e = i % 2 ? 1 : -1;
+    f.add(
+      rod([x, y, e * 0.25], [x + (hash(i, 3) - 0.5) * 0.16, y - 0.05, e * 0.33], 0.012, 0.004, 3),
+      '#ecd58a',
+      undefined,
+      0,
+    );
+  }
+  pumpkin(f, 0.22, 0.43, 0.02, 0.15, ORANGE[0]);
+  pumpkin(f, -0.2, 0.43, -0.03, 0.12, ORANGE[2]);
+  return f;
+}
+/** An apple */
+const apple = (f: Figure, x: number, y: number, z: number, paint: Paint, s = 0.055) =>
+  f.add(
+    up(
+      [
+        [y, s * 0.6, s * 0.6, x, z],
+        [y + s, s, s, x, z],
+        [y + s * 1.8, s * 0.5, s * 0.5, x, z],
+      ],
+      6,
+    ),
+    paint,
+    undefined,
+    0.003,
+  );
+/** Low and wide and full of water, with apples afloat */
+function tub() {
+  const f = new Figure(0.003);
+  f.add(
+    up(
+      [
+        [0, 0.36],
+        [0.3, 0.44],
+      ],
+      12,
+    ),
+    '#a8794c',
+  );
+  for (const y of [0.05, 0.21])
+    f.add(
+      up(
+        [
+          [y, 0.385 + y * 0.24],
+          [y + 0.035, 0.392 + y * 0.24],
+        ],
+        12,
+      ),
+      IRON,
+      undefined,
+      0,
+    );
+  f.add(
+    up(
+      [
+        [0.295, 0.4],
+        [0.306, 0.4],
+      ],
+      12,
+    ),
+    '#7fb2c4',
+    undefined,
+    0,
+  );
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.399,
+      d = Math.sqrt(i / 9) * 0.36;
+    apple(f, Math.sin(a) * d, 0.27, Math.cos(a) * d, ['#c8402e', '#d9a03a', '#b7352a', '#9fae48'][i % 4]!);
+  }
+  return f;
+}
+/** A counter with goods on it under a striped roof, and a string of pennants. It looks towards +z. */
+function stall() {
+  const f = new Figure(0.005),
+    wood = '#9a7347';
+  for (const x of [-0.92, 0.92])
+    for (const z of [-0.42, 0.42]) f.add(rod([x, 0, z], [x, z > 0 ? 1.62 : 1.95, z], 0.034, 0.03), '#86663f');
+  f.add(box(0, 0.56, 0.12, 1.9, 0.05, 0.62), '#b98d5c');
+  f.add(box(0, 0.28, 0.4, 1.8, 0.5, 0.03), wood);
+  for (let i = 0; i < 6; i++) f.add(box(-0.76 + i * 0.304, 0.28, 0.42, 0.018, 0.5, 0.012), '#6f5236', undefined, 0);
+  // the roof, in stripes that hang down a little in front
+  for (let i = 0; i < 8; i++) {
+    const [a, b] = [-1.06 + i * 0.265, -1.06 + (i + 1) * 0.265],
+      paint: Paint = i % 2 ? '#f4ead2' : 1;
+    f.add(
+      plate(
+        [
+          [a, 1.6, 0.6],
+          [b, 1.6, 0.6],
+          [b, 2.0, -0.55],
+          [a, 2.0, -0.55],
+        ],
+        0.014,
+      ),
+      paint,
+      undefined,
+      0,
+    );
+    f.add(
+      plate(
+        [
+          [a, 1.62, 0.605],
+          [(a + b) / 2, 1.42, 0.62],
+          [b, 1.62, 0.605],
+        ],
+        0.008,
+      ),
+      paint,
+      undefined,
+      0,
+    );
+  }
+  // two crates tilted forward, and pumpkins between them
+  for (const e of [-1, 1]) {
+    const x = e * 0.6;
+    f.add(box(x, 0.65, 0.12, 0.5, 0.13, 0.46), '#c29a66');
+    f.add(box(x, 0.65, 0.355, 0.52, 0.16, 0.02), wood);
+    for (let k = 0; k < 15; k++)
+      apple(
+        f,
+        x - 0.18 + (k % 5) * 0.09,
+        0.69 + (k % 2) * 0.012,
+        -0.02 + Math.floor(k / 5) * 0.13,
+        e < 0 ? 2 : (['#c8402e', '#d9a03a', '#b7352a'] as const)[k % 3]!,
+        0.05,
+      );
+  }
+  pumpkin(f, -0.1, 0.585, 0.16, 0.16, ORANGE[0]);
+  pumpkin(f, 0.17, 0.585, 0.2, 0.11, ORANGE[2]);
+  // a sheaf at one post and a few pumpkins at the foot of the other
+  const tied = (y: number, w: number): Ring => [y, w, w, -1.05, 0.5];
+  f.add(up([tied(0, 0.17), tied(0.4, 0.09)], 8), '#dcbc72', undefined, 0.012);
+  f.add(up([tied(0.38, 0.095), tied(0.44, 0.095)], 8), '#a9834a');
+  f.add(up([tied(0.43, 0.09), tied(0.74, 0.2), tied(0.86, 0.12)], 8), '#e4c67c', undefined, 0.02);
+  pumpkin(f, 1.02, 0, 0.62, 0.19, ORANGE[1]);
+  pumpkin(f, 0.72, 0, 0.72, 0.13, ORANGE[3]);
+  return f;
+}
+/* ---- by the water ---- */
+/** Whoever lies on it looks along +z */
+function towel() {
+  const f = new Figure(0.004);
+  for (let i = 0; i < 7; i++) f.add(box(0, 0.025, -0.6 + i * 0.2, 0.62, 0.02, 0.2), i % 2 ? 2 : 1);
   return f;
 }
 /** Off a barrel. It rolls along z. */
@@ -2701,6 +3054,16 @@ export const FIGURES: Record<Look, () => T.BufferGeometry> = {
   hoop: () => hoop().done(),
   rack: () => rack().done(),
   rug: () => rug().done(),
+  swath: () => swath().done(),
+  stack: () => stack().done(),
+  heap: () => heap().done(),
+  litter: () => petals(1, 2, 1.5).done(),
+  pyre: () => pyre().done(),
+  stall: () => stall().done(),
+  pumpkins: () => pumpkins().done(),
+  bale: () => bale().done(),
+  tub: () => tub().done(),
+  towel: () => towel().done(),
   stork: () =>
     fowl({
       leg: 0.34,
@@ -2916,6 +3279,13 @@ const [HX, HY] = HAND,
       n,
     );
 type Add = (g: Mesh, paint: string, limb?: number) => void;
+const fork = (add: Add) => {
+  add(rod(out(-0.55, -0.5), out(-0.55, 0.6), 0.017), STICK);
+  for (const x of [-0.07, 0, 0.07]) {
+    add(rod(out(-0.55, 0.58), out(-0.5, 0.66, x), 0.011), IRON);
+    add(rod(out(-0.5, 0.65, x), out(-0.45, 0.92, x), 0.011, 0.004), IRON);
+  }
+};
 const KIT: Record<Kit, (add: Add) => void> = {
   hoe(add) {
     add(rod(out(0, -0.26), out(0, 0.7), 0.018), STICK);
@@ -3176,6 +3546,72 @@ const KIT: Record<Kit, (add: Add) => void> = {
     }
     add(rod(out(0, 0.3), out(0, 0.58), 0.008), '#b98d55');
   },
+  scythe(add) {
+    add(rod(out(-0.95, -0.6), out(-0.95, 0.62), 0.018), STICK);
+    // a grip for each hand
+    add(rod(out(-0.95, -0.32), out(-0.95, -0.32, -0.12), 0.015), STICK);
+    const [, y, z] = out(-0.95, 0.62),
+      bow: [number, number, number][] = [
+        [0.02, 0, 0.05],
+        [-0.22, 0.1, 0.042],
+        [-0.46, 0.1, 0.03],
+        [-0.68, 0, 0.004],
+      ];
+    for (let i = 0; i < 3; i++) {
+      const [a, b] = [bow[i]!, bow[i + 1]!];
+      add(rod([HX + a[0], y, z + a[1]], [HX + b[0], y, z + b[1]], a[2], b[2], 4), '#b4bec4');
+    }
+  },
+  rake(add) {
+    add(rod(out(-0.95, -0.55), out(-0.95, 0.72), 0.016), STICK);
+    const [, y, z] = out(-0.95, 0.72);
+    add(rod([HX - 0.24, y, z], [HX + 0.24, y, z], 0.02), '#8f6a48');
+    for (let i = 0; i < 8; i++)
+      add(rod([HX - 0.22 + i * 0.063, y, z], [HX - 0.22 + i * 0.063, y - 0.07, z - 0.06], 0.009, 0.005, 3), '#a98255');
+  },
+  fork(add) {
+    fork(add);
+  },
+  // with as much hay as it can take
+  forkful(add) {
+    fork(add);
+    for (const [a, far, x, w] of [
+      [-0.55, 0.72, 0, 0.21],
+      [-0.48, 0.9, 0.09, 0.17],
+      [-0.5, 0.86, -0.12, 0.18],
+      [-0.3, 0.78, 0.02, 0.17],
+    ] as const) {
+      const [X, Y, Z] = out(a, far, x);
+      add(
+        up(
+          [
+            [Y - w * 0.7, w * 0.6, w * 0.6, X, Z],
+            [Y, w, w, X, Z],
+            [Y + w * 0.7, w * 0.5, w * 0.5, X, Z],
+          ],
+          7,
+        ),
+        x ? '#cdb768' : '#dcc67c',
+      );
+    }
+  },
+  // held against the hip
+  pumpkin(add) {
+    add(
+      pail(
+        [
+          [-0.16, 0.06],
+          [-0.1, 0.135],
+          [0, 0.15],
+          [0.08, 0.12],
+          [0.12, 0.04],
+        ],
+        11,
+      ),
+      '#e07f2e',
+    );
+    add(rod([HX, HY + 0.1, AHEAD], [HX + 0.02, HY + 0.18, AHEAD], 0.02, 0.013), '#6f7f3c');
+  },
   bag(add) {
     add(box(HX, HY - 0.2, AHEAD, 0.1, 0.17, 0.27), '#6b4334');
     add(box(HX, HY - 0.1, AHEAD, 0.075, 0.05, 0.22), '#7d5240');
@@ -3329,7 +3765,7 @@ const KIT: Record<Kit, (add: Add) => void> = {
     for (let i = 0; i < 4; i++) add(rod(bow[i]!, bow[i + 1]!, 0.017, 0.016), '#b58a5e');
   },
 };
-const HANGING = new Set<Kit>(['bucket', 'can', 'basket', 'fish', 'crook', 'flowers', 'game', 'bag']);
+const HANGING = new Set<Kit>(['bucket', 'can', 'basket', 'fish', 'crook', 'flowers', 'game', 'bag', 'pumpkin']);
 /** Everything that can be held, in one shape. Which of them it is comes last in `aLimb`, and all others are hidden. */
 export function kits() {
   const f = new Figure(0),

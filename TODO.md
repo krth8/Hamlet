@@ -143,11 +143,12 @@ Those who are seen with a basket or a cart only show what is written there. `tes
 - [ ] The screensaver films a market from any side. Find its front.
 - [x] Spring, and land that follows the year (`src/core/crops.ts`): ploughed and sown, green, golden, reaped row by row,
       sheaves and stubble. Orchards bloom and are picked, calves and lambs are born, storks come and go, rugs are beaten
-- [ ] Summer and autumn: haymaking with haystacks, more bathing, a bonfire at midsummer; leaves raked into heaps that
+- [x] Summer and autumn: haymaking with haystacks, more bathing, a bonfire at midsummer; leaves raked into heaps that
       children jump in, a market with pumpkins and apples
 - [ ] Winter: streets cleared of snow, sledges on the slopes, a Christmas market with a tree and lights
 - [ ] Vineyard, hops and herbs still look the same all year
-- [ ] More feasts besides weddings
+- [ ] When a season turns everybody is settled anew at once (`settle` in `src/life/life.ts`), 20 to 55 ms on a PC: spread it
+- [ ] More feasts: weddings, the bonfire and the harvest market are there
 
 ## Later
 

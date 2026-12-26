@@ -136,7 +136,8 @@ function next(j: Job): Task {
   // down again, and on to the next village
   j.phase = 'leaves';
   j.ladder.leaving = true;
-  const back = route(spot(who.x, who.z), j.home);
+  // the paths may be others than when they came
+  const back = route(spot(who.x, who.z), spot(j.home.x, j.home.z));
   job = null;
   return { route: back ?? [], pace: 1.1, kit: 'brush', time: 0.1 };
 }

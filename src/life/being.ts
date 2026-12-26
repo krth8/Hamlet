@@ -55,6 +55,9 @@ export const ACTS = [
   'clatter',
   'scrub',
   'beat',
+  'mow',
+  'rake',
+  'pitch',
 ] as const;
 export type Act = (typeof ACTS)[number];
 /** What someone has in the right hand. The order is known to render/figures, which has the shape of each. */
@@ -87,6 +90,11 @@ export const KITS = [
   'bag',
   'sheaf',
   'beater',
+  'scythe',
+  'rake',
+  'fork',
+  'forkful',
+  'pumpkin',
 ] as const;
 export type Kit = (typeof KITS)[number];
 /** Long ones are carried over the shoulder, and the others hang from the hand */
@@ -100,6 +108,10 @@ export const SHOULDERED: ReadonlySet<Kit> = new Set<Kit>([
   'timber',
   'sack',
   'sheaf',
+  'scythe',
+  'rake',
+  'fork',
+  'forkful',
 ]);
 /** Work that says by itself what it is done with */
 const NEEDS: Partial<Record<Act, Kit>> = { craft: 'hammer', fish: 'rod' };
@@ -190,13 +202,29 @@ export type Look =
   | 'hull'
   // spring cleaning, see life/rugs
   | 'rack'
-  | 'rug';
+  | 'rug'
+  // through the summer and autumn: life/hay, life/leaves, life/bonfire, life/harvest and life/bathing
+  | 'swath'
+  | 'stack'
+  | 'heap'
+  | 'litter'
+  | 'pyre'
+  | 'stall'
+  | 'pumpkins'
+  | 'bale'
+  | 'tub'
+  | 'towel';
 /** What a bubble over someone's head shows, in the order they are painted in render/bubbles */
 export const SAYS = ['chat', 'cross', 'heart', 'tune'] as const;
 export type Say = (typeof SAYS)[number];
 
 /** Exactly where someone is and how far they lean forward, when they are not just standing on the ground */
 export type Pose = (b: Being, time: number) => { x: number; y: number; z: number; pitch?: number; a?: number };
+/** Something that many are at together: what each of them does next, or null when it is over for them */
+export interface Party {
+  guests: Being[];
+  next(b: Being): Task | null;
+}
 /** The next thing to do: go somewhere, and then be busy for a while */
 export interface Task {
   /** begin right here, wherever they were */
