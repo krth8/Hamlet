@@ -40,7 +40,8 @@ export function* charting(cx: number, cz: number) {
             v = l ? j / l - 0.5 : 0,
             p = Math.floor(x + (m[a]! * u + m[b]! * v) / CELL),
             q = Math.floor(z + (m[a + 2]! * u + m[b + 2]! * v) / CELL);
-          if (p < 0 || q < 0 || p >= ROOFS || q >= ROOFS) continue;
+          // the rim stays open, since all that lies beyond the map looks it up there
+          if (p < 1 || q < 1 || p >= ROOFS - 1 || q >= ROOFS - 1) continue;
           const h = y + m[a + 1]! * u + m[b + 1]! * v,
             at = q * ROOFS + p;
           if (h > tops[at]!) tops[at] = h;

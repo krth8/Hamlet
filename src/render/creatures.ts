@@ -899,6 +899,8 @@ interface Crowd {
   mesh: T.InstancedMesh;
   move: T.InstancedBufferAttribute;
   tints: T.InstancedBufferAttribute;
+  /** how many frames it has been there. In the first few it is drawn even if it is empty, so that its shader is ready. */
+  age: number;
 }
 /** Those named one by one in `still`, `moving` and `crowd`, so each moves in a way of its own */
 const OWN = new Set<Shape>([
@@ -976,7 +978,7 @@ function crowd(look: Shape): Crowd {
   // after the houses that hide them, before the ground they hide
   mesh.renderOrder = -2;
   scene.add(mesh);
-  return { mesh, move, tints };
+  return { mesh, move, tints, age: 0 };
 }
 const crowds = {} as Partial<Record<Shape, Crowd>>;
 /** Make ready for one more of those who live here, and then of those who may come. For a quiet moment: it takes a while. */
@@ -1236,6 +1238,8 @@ export function drawCreatures() {
   if (shadows) shade.instanceMatrix.needsUpdate = true;
   for (const [k, c] of Object.entries(crowds) as [Shape, Crowd][]) {
     c.mesh.count = n[k] ?? 0;
+    // most kinds are nowhere to be seen, and even nothing takes a while to draw
+    c.mesh.visible = c.mesh.count > 0 || c.age++ < 3;
     if (c.mesh.count) for (const a of [c.mesh.instanceMatrix, c.move, c.tints]) a.needsUpdate = true;
   }
 }

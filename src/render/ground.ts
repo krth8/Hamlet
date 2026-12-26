@@ -14,7 +14,7 @@ import {
   type Bit,
   Fn,
   If,
-  abs,
+  attribute,
   cameraViewMatrix,
   clamp,
   cos,
@@ -42,7 +42,6 @@ import {
   ss,
   step,
   texture,
-  uniform,
   varying,
   vec2,
   vec3,
@@ -50,7 +49,7 @@ import {
 } from './tsl';
 
 /** The tile being drawn */
-const which: Bit = uniform(0).onObjectUpdate(({ object }: Bit) => object.userData.tile);
+const which: Bit = attribute('aTile', 'float');
 /** Lifts a flat tile to the shape of the land */
 function raised() {
   const p = positionGeometry,
@@ -559,8 +558,7 @@ function index(step: number) {
 }
 
 /** Corners of any tile, counted from its own. y is how far the skirts hang down. The shader finds the heights. */
-const grid = new Float32Array((L * L + 4 * L) * 3),
-  shapes = new Map<number, T.BufferGeometry>();
+const grid = new Float32Array((L * L + 4 * L) * 3);
 for (let j = 0, k = 0; j < L; j++) for (let i = 0; i < L; i++, k += 3) grid.set([i, 0, j], k);
 for (let side = 0, k = L * L * 3; side < 4; side++)
   for (let i = 0; i < L; i++, k += 3) {
@@ -577,25 +575,47 @@ const corners = new T.BufferAttribute(grid, 3),
     grid.map((_, i) => (i % 3 === 1 ? 1 : 0)),
     3,
   );
-function shape(step: number) {
-  let g = shapes.get(step);
-  if (g) return g;
-  shapes.set(step, (g = new T.BufferGeometry()));
+/** All tiles of one detail are drawn at once: those the player sees, or all of them to cast shadows */
+function sheetOf(step: number, casts: boolean) {
+  const g = new T.InstancedBufferGeometry(),
+    tiles = new T.InstancedBufferAttribute(new Float32Array(TILES).fill(-1), 1);
   g.setAttribute('position', corners);
   g.setAttribute('normal', ups);
+  g.setAttribute('aTile', tiles);
   g.setIndex(index(step));
-  return g;
+  const mesh = new T.Mesh(g, material);
+  mesh.frustumCulled = mesh.visible = false;
+  if (casts) {
+    // the layer of the sun, as in herds
+    mesh.layers.set(1);
+    mesh.castShadow = true;
+  } else mesh.receiveShadow = true;
+  scene.add(mesh);
+  let n = 0;
+  return {
+    add(t: number) {
+      if (tiles.array[n] !== t) {
+        tiles.array[n] = t;
+        tiles.needsUpdate = true;
+      }
+      n++;
+    },
+    done() {
+      g.instanceCount = n;
+      mesh.visible = n > 0;
+      n = 0;
+    },
+  };
 }
+const FINE = [1, 2, 4, 8],
+  [seen, cast] = [false, true].map((casts) => FINE.map((step) => sheetOf(step, casts))) as [
+    ReturnType<typeof sheetOf>[],
+    ReturnType<typeof sheetOf>[],
+  ];
 
-const lands: ((T.Mesh & { boundingSphere: T.Sphere }) | undefined)[] = Array(TILES);
+/** A ball around each open tile */
+const lands: (T.Sphere | undefined)[] = Array(TILES);
 function lay(t: number) {
-  let mesh = lands[t];
-  if (!mesh) {
-    mesh = lands[t] = Object.assign(new T.Mesh(shape(1), material), { boundingSphere: new T.Sphere() });
-    mesh.userData.tile = t;
-    mesh.receiveShadow = mesh.castShadow = true;
-    scene.add(mesh);
-  }
   let low = 1e9,
     high = -1e9;
   const from = Math.floor(t / SIDE) * CELLS * N + (t % SIDE) * CELLS;
@@ -606,7 +626,7 @@ function lay(t: number) {
       if (h > high) high = h;
     }
   const [x, z] = middle(t);
-  mesh.boundingSphere.set(new T.Vector3(x, (low + high) / 2, z), Math.hypot(40, (high - low) / 2 + SKIRT));
+  lands[t] = new T.Sphere(new T.Vector3(x, (low + high) / 2, z), Math.hypot(40, (high - low) / 2 + SKIRT));
 }
 
 /** A number that changes when the ground near the edge of a tile does */
@@ -637,22 +657,30 @@ export function syncGround(changed: number[]) {
     dirty.add(t);
     sendTile(t);
     if (opened[t]) lay(t);
-    else if (lands[t]) {
-      scene.remove(lands[t]!);
-      lands[t] = undefined;
-    }
+    else lands[t] = undefined;
   }
   return all;
 }
-/** Fewer triangles further away */
+const view = new T.Frustum(),
+  M = new T.Matrix4();
+/** Fewer triangles further away, and what is nearest first, so that less is worked out that is not seen */
 export function detailGround() {
-  for (const m of lands) {
-    if (!m) continue;
+  cam.updateMatrixWorld();
+  view.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), cam.coordinateSystem);
+  const p = cam.position,
+    gap = (v: number) => Math.max(0, Math.abs(v) - TILE / 2),
+    near: { t: number; ball: T.Sphere; d: number }[] = [];
+  lands.forEach((ball, t) => {
+    if (!ball) return;
     // from the nearest part of the tile, which is flat enough for that. Its shades are found for every pixel anyway.
-    const { x, y, z } = m.boundingSphere.center,
-      p = cam.position,
-      gap = (v: number) => Math.max(0, Math.abs(v) - TILE / 2),
-      d = Math.hypot(gap(p.x - x), Math.max(0, p.y - y), gap(p.z - z)) * (touch ? 1.5 : 1);
-    m.geometry = shape(d < 32 ? 1 : d < 80 ? 2 : d < 200 ? 4 : 8);
+    const { x, y, z } = ball.center;
+    near.push({ t, ball, d: Math.hypot(gap(p.x - x), Math.max(0, p.y - y), gap(p.z - z)) * (touch ? 1.5 : 1) });
+  });
+  near.sort((a, b) => a.d - b.d);
+  for (const { t, ball, d } of near) {
+    const k = d < 32 ? 0 : d < 80 ? 1 : d < 200 ? 2 : 3;
+    cast[k]!.add(t);
+    if (view.intersectsSphere(ball)) seen[k]!.add(t);
   }
+  for (const s of [...seen, ...cast]) s.done();
 }

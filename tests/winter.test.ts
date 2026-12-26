@@ -45,6 +45,21 @@ it('knows what is under a roof', () => {
   chartRoofs(0, 0);
   expect(top(0, 0)).toBe(NONE);
 });
+it('has open sky all around the map, so that no roof is drawn out over the land beyond it', () => {
+  const edge = (ROOFS * CELL) / 2;
+  st.houses.push({ x: 0, z: 0, w: 5, d: 4, a: 0.3, n: 2, k: 0, s: 5, c: 0, y: 0 });
+  build();
+  for (const [x, z] of [
+    [edge, 0],
+    [-edge, 0],
+    [0, edge],
+    [0, -edge],
+  ] as const) {
+    chartRoofs(x, z);
+    for (let i = 0; i < ROOFS; i++)
+      for (const at of [i, (ROOFS - 1) * ROOFS + i, i * ROOFS, i * ROOFS + ROOFS - 1]) expect(tops[at]).toBe(NONE);
+  }
+});
 it('lets snow through the grass on a roof', () => {
   // the third style has turf as its first colour
   for (let i = 0; i < 6; i++)

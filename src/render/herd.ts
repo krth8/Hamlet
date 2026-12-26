@@ -97,9 +97,16 @@ export function assign(eye: keyof typeof tasks, task: Task) {
   delete clears[eye];
   stale = true;
 }
+const herds: Herd[] = [];
+let age = 0;
 /** Pick what to draw in this frame. Nothing is done while all is still. */
 export function pick() {
   if (!gpu) return;
+  // kinds there are none of are left out, once they have been drawn a few times and their shaders are ready
+  if (stale || age < 5) {
+    if (age < 5) age++;
+    for (const h of herds) for (const m of h.drawn) m.visible = age < 5 || h.count > 0;
+  }
   cam.updateMatrixWorld();
   eyeAt.value.setFromMatrixPosition(cam.matrixWorld);
   const list: Bit[] = [],
@@ -148,6 +155,8 @@ export class Herd {
   count = 0;
   /** seen by the player, not by the sun */
   readonly meshes: T.Mesh[] = [];
+  /** all of them, those of the sun as well */
+  readonly drawn: T.Mesh[] = [];
   private marks: T.StorageBufferAttribute;
   constructor(
     readonly data: Float32Array,
@@ -157,6 +166,8 @@ export class Herd {
       marks = (this.marks = new T.StorageBufferAttribute(data, 16)),
       from: Bit = tsl.storage(marks, 'mat4', cap).toReadOnly(),
       shapes = look.simple ? [look.near, look.simple] : [look.near];
+    herds.push(this);
+    age = 0;
     shapes[0]!.computeBoundingSphere();
     const ball = shapes[0]!.boundingSphere!;
     for (const eye of look.shadow ? (['player', 'sun'] as const) : (['player'] as const)) {
@@ -176,6 +187,7 @@ export class Herd {
             m.renderOrder = look.order ?? 0;
             this.meshes.push(m);
           }
+          this.drawn.push(m);
           scene.add(m);
           return { o, into: tsl.storage(list, 'uint', cap) };
         });

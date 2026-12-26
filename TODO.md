@@ -37,6 +37,9 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 - [x] Edges are smoothed over time (TAA) on touch screens and with 4× MSAA elsewhere: 3 ms a frame less, 44 → 47 frames
       a second. `Edges` at `#dev` has the other one after a reload. FXAA and SMAA broke up the thin ink lines.
 - [x] Roofs of turf have the grass of the ground (`turf` and `sward` in `render/parts.ts`), with far fewer parts.
+- [x] Half as many draw calls far off (150 → 69 in a full village, 180 → 74 as far out as it goes): the ground is one
+      mesh for each step of detail, and figures there are none of are not drawn. 15–25 % less JavaScript a frame on a
+      computer slowed down four times. Measure on the tablet.
 - [ ] What is left with a full village is pixels: resolution and shaders. All triangles together cost 0–3 ms of 24, so
       fewer of them far off is not worth it. The size of the shadow map costs nothing.
 - [ ] Set light, shadows and fog by what the player finds with the knobs at `#dev` (`copy all` gives them all).
