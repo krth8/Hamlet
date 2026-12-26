@@ -3,7 +3,7 @@ import { groundAt, tilesNear } from '../core/grid';
 import { mix } from '../core/math';
 import { outside } from '../core/terrain';
 import type { Fun, House } from '../core/types';
-import { DECK, STAGE, from, hutOf, isBuilt } from '../core/fun';
+import { from, hutOf, isBuilt } from '../core/fun';
 import { tradeOf } from '../core/trades';
 import { st } from '../core/village';
 import { plans, world } from '../generators/build';
@@ -66,7 +66,7 @@ function backOf(f: Fun): Scene['walls'] {
     const { u, v, w, d } = hutOf(f);
     return wall(u, v, Math.max(0, (w - d) / 2), Math.min(w, d) / 2, tradeOf(f)?.tall[0] ?? 2.6);
   }
-  return f.k === STAGE ? wall(0, DECK.v - DECK.d / 2, DECK.w / 2, 0.15, 3) : [];
+  return [];
 }
 /** Is there something at a point, or closer to it than `room`? */
 function solid(s: Scene, x: number, y: number, z: number, room: number, but?: House) {

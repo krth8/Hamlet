@@ -1,4 +1,4 @@
-import { ARCHERY, CAMP, FISHERY, JETTY, LOGGING, MAYPOLE, PICNIC, PLAYGROUND, QUARRY, STAGE } from './fun';
+import { ARCHERY, CAMP, FISHERY, JETTY, LOGGING, MAYPOLE, PICNIC, PLAYGROUND, QUARRY } from './fun';
 import * as T from './trades';
 import type { Fun } from './types';
 import * as U from './uses';
@@ -168,7 +168,6 @@ export const CATALOG: Kind[] = [
       JETTY,
       ARCHERY,
       MAYPOLE,
-      STAGE,
       T.CAROUSEL,
       T.FOUNTAIN,
       T.PAVILION,

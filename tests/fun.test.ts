@@ -1,8 +1,9 @@
+import { THEATRE } from '../src/core/trades';
 import type { Being } from '../src/life/being';
 import { isBathing } from '../src/life/bathing';
 import { leaners } from '../src/life/sill';
 import { beforeEach, expect, it } from 'vitest';
-import { ARCHERY, CAMP, JETTY, MAYPOLE, PICNIC, PLAYGROUND, STAGE, from, moor, planks } from '../src/core/fun';
+import { ARCHERY, CAMP, JETTY, MAYPOLE, PICNIC, PLAYGROUND, from, moor, planks } from '../src/core/fun';
 import { H, W, samp } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
 import { rebuildGround } from '../src/core/terrain';
@@ -13,6 +14,9 @@ import { batches, partNames } from '../src/generators/parts';
 import { beings, settle, stepLife, forgetBeings } from '../src/life/life';
 import { floorAt } from '../src/world/roads';
 import { run } from '../src/state';
+
+/** A theatre pulled in as far as it goes is only a stage */
+const SMALL = { w: 4.4, d: 5 };
 
 const build = () => {
   rebuildGround();
@@ -56,8 +60,8 @@ beforeEach(() => {
 });
 
 it('builds every kind, and keeps them', () => {
-  for (const k of [CAMP, PLAYGROUND, PICNIC, ARCHERY, MAYPOLE, STAGE]) {
-    st.fun = [{ x: 0, z: 0, a: 0.4, s: 3 + k, k }];
+  for (const k of [CAMP, PLAYGROUND, PICNIC, ARCHERY, MAYPOLE, THEATRE]) {
+    st.fun = [{ x: 0, z: 0, a: 0.4, s: 3 + k, k, ...(k === THEATRE && SMALL) }];
     const before = partNames.reduce((n, p) => n + batches[p].count, 0);
     build();
     expect(
@@ -72,7 +76,7 @@ it('builds every kind, and keeps them', () => {
   expect(st.fun).toHaveLength(1);
   clearVillage();
   unpack(saved);
-  expect(st.fun[0]!.k).toBe(STAGE);
+  expect(st.fun[0]!.k).toBe(THEATRE);
   // from before there was any of it
   delete saved.s.fun;
   unpack(saved);
@@ -97,12 +101,12 @@ it.each([
   [PLAYGROUND, ['swing', 'sit']],
   [PICNIC, ['lounge']],
   [MAYPOLE, ['dance']],
-  [STAGE, ['sit']],
+  [THEATRE, ['sit']],
   [ARCHERY, ['shoot']],
   [CAMP, ['sit']],
 ])('is used by people for what it is made for: %i', (k, acts) => {
   village();
-  st.fun.push({ x: 0, z: 1, a: 0, s: 21, k });
+  st.fun.push({ x: 0, z: 1, a: 0, s: 21, k, ...(k === THEATRE && SMALL) });
   build();
   run.light = k === CAMP ? 1 : 0;
   const seen = pass(900);

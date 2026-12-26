@@ -1,3 +1,4 @@
+import { openAir } from '../core/makers';
 import {
   BENCH,
   BENCH2,
@@ -140,7 +141,8 @@ export const workStores = (): Store[] =>
     const use = idOf(f.k ?? 0),
       { good, uses, more } = kindOf(use) ?? {},
       [w, d = 0, ahead = 0, side = 0] = landOf(f);
-    if (!good && !uses && !more) return [];
+    // where nobody lives, nobody buys candles
+    if ((!good && !uses && !more) || openAir(f)) return [];
     const much = tradeOf(f)?.much ?? 1 + gradeOf(f) / 2;
     const by = f.k === MARKET ? from(f, 0, ahead + d / 2 + 0.4) : doorOf(f);
     let way = spot(...by, 30);

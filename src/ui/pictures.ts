@@ -1629,49 +1629,6 @@ function maypole() {
   );
   ball([0, 4.3, 0], 0.28, GOLD, M);
 }
-function stage() {
-  const [X, Z] = [2, 1.1];
-  box(-X, X, 0, 0.6, -Z, Z, '#b0845a');
-  for (const x of [-1.2, -0.4, 0.4, 1.2])
-    line([
-      [x, 0, Z],
-      [x, 0.6, Z],
-      [x, 0.6, -Z],
-    ]);
-  poly(
-    [
-      [-X, 0.6, -Z],
-      [X, 0.6, -Z],
-      [X, 2.9, -Z],
-      [-X, 2.9, -Z],
-    ],
-    '#6b8f93',
-  );
-  for (const x of [-1.3, -0.65, 0, 0.65, 1.3])
-    line([
-      [x, 0.6, -Z],
-      [x, 2.9, -Z],
-    ]);
-  ball([-0.35, 1.05, 0.1], 0.36, '#c98a4a', M);
-  rod(
-    [
-      [-0.2, 1.3, 0.1],
-      [0.3, 2, 0.1],
-    ],
-    WOOD,
-    4,
-  );
-  for (const x of [-X + 0.12, X - 0.12])
-    rod(
-      [
-        [x, 0.6, Z - 0.1],
-        [x, 2.7, Z - 0.1],
-      ],
-      POLE,
-      5,
-    );
-  awning(-X - 0.15, X + 0.15, 3.3, -Z, 2.6, Z + 0.35);
-}
 /** A striped cloth roof that slopes towards us */
 export function awning(x0: number, x1: number, y0: number, z0: number, y1: number, z1: number) {
   const n = 5,
@@ -2747,7 +2704,6 @@ export const PICTURES = {
   jetty: picture(jetty, 40, 38),
   archery: picture(archery, 30, 12),
   maypole: picture(maypole, 30, 18),
-  stage: picture(stage, 26, 18),
   lantern: picture(lantern, 34, 14),
   stoneLantern: picture(stoneLantern, 34, 18),
   brazier: picture(brazier, 30, 16),

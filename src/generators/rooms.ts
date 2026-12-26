@@ -1,3 +1,4 @@
+import { openAir } from '../core/makers';
 import type { Matrix4 } from 'three/webgpu';
 import { FISHERY, LOGGING, QUARRY, from, gradeOf, hutOf } from '../core/fun';
 import { BREW, DRILL, GARDEN, WARDS, YARD, brewIn, drillIn, gardenIn, schoolIn, wardsIn } from '../core/plots';
@@ -1119,7 +1120,8 @@ export interface Chamber {
   /** its middle, floor, turn and size, like those of a house */
   h: House;
 }
-export const hasRooms = (f: Pick<Fun, 'k'>) => [ROOMS, HUTS, HALLS, PARLOURS].some((o) => o[f.k ?? 0]);
+export const hasRooms = (f: Pick<Fun, 'k' | 'g' | 'w' | 'd'>) =>
+  !openAir(f) && [ROOMS, HUTS, HALLS, PARLOURS].some((o) => o[f.k ?? 0]);
 /** The rooms of a place as large as it is, where it stands */
 export const roomsOf = (f: Fun): Chamber[] => {
   const g = gradeOf(f),

@@ -1,6 +1,7 @@
 import { H, W, samp } from './grid';
 import { clamp, mix, ss } from './math';
 import type { Act, Kit, Look } from '../life/being';
+import { BOARDS, LOW, PLAYHOUSE, THEATRE, openAir, theatreIn, tierAt } from './makers';
 import { BOATYARD, DAIS, HARBOUR, PAVILION, QUAY, SLIPS, TRADES, expands, tradeOf, type Land } from './trades';
 import { GROUND, LAWN, PLAY, RANGE, buttsIn, campIn, lawnIn, rangeIn, toysIn, type Toy } from './plots';
 import { sizeIn, type Span } from './size';
@@ -14,6 +15,7 @@ export const CAMP = 0,
   JETTY = 3,
   ARCHERY = 4,
   MAYPOLE = 5,
+  /** only in villages from before it was a small theatre, see core/makers */
   STAGE = 6,
   /** and places of work, see life/work */
   FISHERY = 7,
@@ -199,8 +201,7 @@ export const SWINGS = { y: 1.92, rope: 1.42, at: [-0.55, 0.55] },
   SEESAW = { y: 0.42, half: 1.3 },
   POLE = { y: 3.75, ring: 1.95 },
   /** how high up the middle of a target is */
-  BUTT = 0.95,
-  DECK = { w: 3.8, d: 2.2, v: -1.35, high: 0.36 };
+  BUTT = 0.95;
 
 const around = (n: number, r: number, start = 0) =>
   Array.from({ length: n }, (_, i): Pt => {
@@ -230,11 +231,6 @@ export const HEADS = [JETTY_WIDE, 1.5, 2.5],
   TOWER = { u: 1.8, v: 3.95, high: 1.15 };
 /** How far out the posts with pennants stand around a maypole */
 export const postsAt = (g: number) => 2.75 + 0.85 * g;
-/** Benches in front of the stage */
-export const benchesOf = (g: number): Pt[] => [
-  ...[1.15, 2.05, 2.95, 3.85].slice(0, g ? 4 : 2).flatMap((v) => [-0.95, 0.95].map((u): Pt => [u, v])),
-  ...(g > 1 ? [1.6, 2.5, 3.4].flatMap((v) => [-2.85, 2.85].map((u): Pt => [u, v])) : []),
-];
 const add = ([a, b]: Pt, [c, d]: Pt): Pt => [a + c, b + d];
 const doing = (act: Act, at: Pt, face: Pt, more: Partial<Place> = {}): Place => ({
     what: 'do',
@@ -427,23 +423,6 @@ const PLACES: Record<number, (g: number, f: Fun) => Place[]> = {
           ),
         ]
       : []),
-  ],
-  [STAGE]: (g) => [
-    ...[-0.75, 0.75].map((u): Place => ({
-      what: 'perform',
-      at: [u, DECK.v + 0.35],
-      by: [Math.sign(u) * 2.45, DECK.v],
-      face: [u * 0.6, 9],
-      who: 'grown',
-    })),
-    ...benchesOf(g).flatMap(([u, v]) =>
-      [-0.38, 0.38].map((e): Place => ({
-        what: 'sit',
-        at: [u + e, v],
-        by: [u + e, v + 0.45],
-        face: [(u + e) * 0.3, DECK.v],
-      })),
-    ),
   ],
   [FISHERY]: () => [
     {
@@ -644,11 +623,6 @@ function worn(k: number, u: number, v: number, g: number): number {
     return (
       0.75 * Math.max(...[POLE.ring, 2.75].slice(0, g ? 2 : 1).map((q) => 1 - ss(0.45, 0.9, Math.abs(r - q + 0.25))))
     );
-  if (k === STAGE)
-    return Math.max(
-      0.6 * box(u, v - DECK.v, DECK.w, DECK.d),
-      0.5 * (g ? box(u, v - 2.3, g > 1 ? 7.2 : 3.4, 3.8) : box(u, v - 1.3, 3.4, 1.8)),
-    );
   if (k === FISHERY) return 0.55 * Math.max(box(u, v + 1.2, 1.7, 2.6), box(u + 0.4, v + 0.7, 5, 0.6));
   if (k === LOGGING) return 0.6 * Math.max(1 - ss(0.9, 2.4, Math.hypot(u - 0.4, v - 0.2)), box(u, v + 0.3, 3.6, 1));
   if (k === QUARRY) return 0.95 * box(u + 0.2, v + 0.1, 6, 4.4, 0.7);
@@ -721,13 +695,9 @@ export const slipAt = (f: Fun, v: number, u = SLIPS[0]!) =>
       clamp((v + 5) / 6.8, 0, 1.4),
     ),
   );
-/** Height of the floor of a stage: level, and over the ground everywhere */
-export const boards = (f: Fun) =>
-  Math.max(
-    ...[-1, 0, 1].flatMap((i) =>
-      [-1, 0, 1].map((j) => samp(H, ...from(f, (i * DECK.w) / 2, DECK.v + (j * DECK.d) / 2))),
-    ),
-  ) + DECK.high;
+/** Where the stage of a theatre is, and the height of its floor */
+export const deckOf = (f: Fun) => theatreIn(...sizeIn(PLAYHOUSE, f)).deck;
+export const boards = (f: Fun) => samp(H, f.x, f.z) + (openAir(f) ? LOW : BOARDS);
 /** What one can walk on there, above the ground */
 export function floors(f: Fun): { x: number; z: number; y: number }[] {
   const out: { x: number; z: number; y: number }[] = [],
@@ -753,9 +723,17 @@ export function floors(f: Fun): { x: number; z: number; y: number }[] {
       for (let v = -1.8; v <= 2.1; v += 0.45) if (Math.hypot(u, v) < 2.15) add(u, v, y + DAIS);
     for (const e of [-0.35, 0.35]) for (const [i, v] of [3, 2.72, 2.44].entries()) add(e, v, y + 0.2 + i * 0.17);
   }
-  if (f.k === STAGE)
-    for (let u = -DECK.w / 2 + 0.7; u <= DECK.w / 2 - 0.6; u += 0.6)
-      for (let v = -DECK.d / 2 + 0.7; v <= DECK.d / 2 - 0.6; v += 0.4) add(u, DECK.v + v, boards(f));
+  if (f.k === THEATRE) {
+    const [wide, deep] = sizeIn(PLAYHOUSE, f),
+      { deck, tiers, lip } = theatreIn(wide, deep),
+      { w, d, v: mid } = deck;
+    // up the rows, and what is level between them
+    if (tiers.length)
+      for (let u = -wide / 2; u <= wide / 2; u += 0.4)
+        for (let v = lip + 0.25; v <= deep / 2 + 0.4; v += 0.4) add(u, v, samp(H, f.x, f.z) + tierAt(tiers, lip, u, v));
+    for (let u = -w / 2 + 0.3; u <= w / 2 - 0.2; u += 0.5)
+      for (let v = -d / 2 + 0.25; v <= d / 2 - 0.2; v += 0.4) add(u, mid + v, boards(f));
+  }
   return out;
 }
 const wallsOf = (f: Fun): Pt[] => {
@@ -835,25 +813,23 @@ export function solids(f: Fun): Pt[] {
               ? rangeOf(f).all.flatMap((u) => [-0.3, 0, 0.3].map((e): Pt => [u + e, rangeOf(f).far]))
               : k === MAYPOLE
                 ? [[0, 0]]
-                : k === STAGE
-                  ? Array.from({ length: 13 }, (_, i): Pt => [(i / 6 - 1) * (DECK.w / 2), DECK.v - DECK.d / 2])
-                  : k === FISHERY
-                    ? [
-                        ...wallsOf(f),
-                        ...racksOf(f).flatMap((u) => [-1, -0.5, 0, 0.5, 1].map((e): Pt => [u, RACK.v + e * 0.9])),
-                      ]
-                    : k === LOGGING
-                      ? [...wallsOf(f), ...(gradeOf(f) ? postsOf(sawmill(gradeOf(f))) : [])]
-                      : k === QUARRY
-                        ? [
-                            ...wallsOf(f),
-                            ...Array.from({ length: 16 }, (_, i): Pt => [
-                              faceOf(f).u + (i / 15 - 0.5) * faceOf(f).w,
-                              FACE.v,
-                            ]),
-                            [CRANE.u, CRANE.v],
-                          ]
-                        : [];
+                : k === FISHERY
+                  ? [
+                      ...wallsOf(f),
+                      ...racksOf(f).flatMap((u) => [-1, -0.5, 0, 0.5, 1].map((e): Pt => [u, RACK.v + e * 0.9])),
+                    ]
+                  : k === LOGGING
+                    ? [...wallsOf(f), ...(gradeOf(f) ? postsOf(sawmill(gradeOf(f))) : [])]
+                    : k === QUARRY
+                      ? [
+                          ...wallsOf(f),
+                          ...Array.from({ length: 16 }, (_, i): Pt => [
+                            faceOf(f).u + (i / 15 - 0.5) * faceOf(f).w,
+                            FACE.v,
+                          ]),
+                          [CRANE.u, CRANE.v],
+                        ]
+                      : [];
   return l.map(([u, v]) => from(f, u, v));
 }
 /** Where the fire is */

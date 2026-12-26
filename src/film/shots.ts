@@ -1,5 +1,5 @@
 import { curve } from '../core/curves';
-import { DECK, from } from '../core/fun';
+import { deckOf, from } from '../core/fun';
 import { clearest } from '../core/outlook';
 import { pick } from '../core/math';
 import type { House, Pt } from '../core/types';
@@ -9,7 +9,7 @@ import { FH } from '../generators/style';
 import { plans } from '../generators/build';
 import { out, type Being } from '../life/being';
 import { market } from '../life/goods';
-import { isStage } from '../life/shows';
+import { THEATRE } from '../core/makers';
 import { venues } from '../life/leisure';
 import { beings } from '../life/life';
 import { weddings } from '../life/wedding';
@@ -228,7 +228,7 @@ function close(): Shot | null {
   // people first, and wild animals now and then
   const some = all.filter((b) => PEOPLE.test(b.id) || b.id[0] === 'j'),
     b = pick(some.length && r() < 0.75 ? some : all, r),
-    near = venues.find((v) => isStage(v.f) && Math.hypot(v.f.x - b.x, v.f.z - b.z) < 6),
+    near = venues.find((v) => v.k === THEATRE && Math.hypot(v.f.x - b.x, v.f.z - b.z) < 6),
     // faces rather than backs, animals from the side as well, and at a theatre from where one sees the stage
     front: Front = near
       ? [near.f.a, 0.6]
@@ -302,7 +302,7 @@ function event(): Shot | null {
   if (market.until > run.time + 9) all.push(() => around('close', 'market', market.at, 11, 0.34, 0.5));
   for (const v of venues)
     if (v.show?.phase === 'play')
-      all.push(() => around('close', 'show' + v.f.s, from(v.f, 0, DECK.v), 11.5, 0.34, 0.4, [v.f.a, 0.5]));
+      all.push(() => around('close', 'show' + v.f.s, from(v.f, 0, deckOf(v.f).v), 11.5, 0.34, 0.4, [v.f.a, 0.5]));
   return all.length ? pick(all, r)() : null;
 }
 

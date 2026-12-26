@@ -1,3 +1,4 @@
+import { openAir } from '../core/makers';
 import { GAP, along, bend, flowing, joints, nearestOn, round, supple, untangled } from '../core/bend';
 import { outOf } from '../core/walls';
 import { treeId, woodsOf } from '../core/forest';
@@ -17,7 +18,6 @@ import {
   LOGGING,
   MAYPOLE,
   QUARRY,
-  STAGE,
   ashore,
   from,
   bound,
@@ -602,7 +602,7 @@ const leisure = (f: Fun): Thing => ({
   seed: f.s,
   // asked for every time, as it can be made into something else
   get made() {
-    return WALLED.has(f.k ?? 0)
+    return WALLED.has(f.k ?? 0) && !openAir(f)
       ? {
           now: () => f.m ?? 0,
           set(m: number) {
@@ -751,7 +751,7 @@ export function thingAt(q: Hit): Thing | null {
   }
   for (const f of st.fun) {
     const k = f.k ?? 0,
-      tall = k === MAYPOLE ? 4.4 : k === STAGE ? 2.4 : k === CAMP ? 1.2 : k === QUARRY ? 1.6 : 0;
+      tall = k === MAYPOLE ? 4.4 : k === CAMP ? 1.2 : k === QUARRY ? 1.6 : 0;
     const high = tradeOf(f)?.tall;
     if (high) {
       const [y, r, u = 0, v = 0] = high,
@@ -762,10 +762,7 @@ export function thingAt(q: Hit): Thing | null {
           leisure(f),
         );
     }
-    if (tall)
-      add(meets(sight, ...(k === STAGE ? from(f, 0, -1.4) : ([f.x, f.z] as Pt)), samp(H, f.x, f.z), tall, 0.5), 0, () =>
-        leisure(f),
-      );
+    if (tall) add(meets(sight, f.x, f.z, samp(H, f.x, f.z), tall, 0.5), 0, () => leisure(f));
     if (covers(f, q.x, q.z)) add(q.far, 0.5, () => leisure(f));
   }
   for (const t of st.trees) {

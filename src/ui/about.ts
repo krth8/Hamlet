@@ -1,3 +1,4 @@
+import { openAir } from '../core/makers';
 import { DAIRY, FARM, FOLD, GROVE, HENS, PATCH, idOf, kindOf, type Good } from '../core/catalog';
 import { BASICS, NEED, NEEDED, SERVES, costOf, amuses, type Basic, type Need, type Much } from '../core/needs';
 import { BARN, HOME, INN, KEEP } from '../core/uses';
@@ -313,7 +314,7 @@ export function about(seed: number): Told | null {
       // who it is about, when what is wrong was more important
       (wrong && home && theirs.now ? `<section><div class="say">${says(theirs.now)}</div></section>` : '') +
       // how many come at this time of day
-      (hasHours(id) ? guests(id, mine) : '') +
+      (hasHours(id) && !(f && openAir(f)) ? guests(id, mine) : '') +
       (h && id === INN ? lodging(h) : '') +
       (mine ? trade(mine) : '') +
       // the fields and animals that belong to it

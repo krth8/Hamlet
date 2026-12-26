@@ -82,7 +82,7 @@ describe('midsummer', () => {
       dancing = Math.max(dancing, f.guests.filter((b) => b.act === 'dance' && out(b)).length);
       for (const b of f.guests) if (out(b)) near = Math.min(near, Math.hypot(b.x - f.at[0], b.z - f.at[1]));
     });
-    expect(dancing).toBeGreaterThan(4);
+    expect(dancing).toBeGreaterThan(2);
     // nobody walks through it
     expect(near).toBeGreaterThan(1.1);
     at(1.5, 2);

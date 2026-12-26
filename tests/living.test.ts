@@ -1,5 +1,6 @@
+import { THEATRE } from '../src/core/trades';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ARCHERY, CAMP, MAYPOLE, PICNIC, PLAYGROUND, STAGE, boards, plot } from '../src/core/fun';
+import { ARCHERY, CAMP, MAYPOLE, PICNIC, PLAYGROUND, boards, plot } from '../src/core/fun';
 import { rebuildGround, outside } from '../src/core/terrain';
 import { startLand } from '../src/core/scenes';
 import type { House, Pt } from '../src/core/types';
@@ -15,6 +16,9 @@ import { DAY } from '../src/clock';
 import { lodgers } from '../src/life/visitors';
 import { INN } from '../src/core/uses';
 import { run } from '../src/state';
+
+/** A theatre pulled in as far as it goes */
+const STAGE = { k: THEATRE, w: 4.4, d: 5 };
 
 const build = () => {
   rebuildGround();
@@ -112,7 +116,7 @@ describe('those who come from elsewhere', () => {
     expect(visitors().some((b) => first.includes(b.id))).toBe(false);
   });
   it('play for an audience, one kind of show after another, and take a bow', () => {
-    st.fun.push({ x: 0, z: 0, a: 0, s: 21, k: STAGE, born: run.time });
+    st.fun.push({ x: 0, z: 0, a: 0, s: 21, ...STAGE, born: run.time });
     build();
     const phases: string[] = [],
       acts = new Set<string>(),
@@ -132,14 +136,13 @@ describe('those who come from elsewhere', () => {
     expect(new Set(plays).size).toBe(3);
     // the last one may still be on
     for (const p of plays) expect(phases[phases.indexOf(p) + 1] ?? p[0] + 'bow').toBe(p[0] + 'bow');
-    expect([...acts]).toEqual(
-      expect.arrayContaining(['strum', 'dance', 'duel', 'juggle', 'bow', 'sit', 'clap', 'sleep']),
-    );
+    expect([...acts]).toEqual(expect.arrayContaining(['strum', 'dance', 'juggle', 'bow', 'sit', 'clap']));
     expect(most).toBeGreaterThan(3);
-    for (const b of visitors()) if (b.pose && b.act === 'duel') expect(b.pose(b, run.time).y).toBeCloseTo(boards(f), 3);
+    for (const b of visitors())
+      if (b.pose && b.act === 'dance') expect(b.pose(b, run.time).y).toBeCloseTo(boards(f), 3);
   });
   it('leave when their place is moved or taken away in the middle of it', () => {
-    st.fun.push({ x: 0, z: 0, a: 0, s: 22, k: STAGE, born: run.time });
+    st.fun.push({ x: 0, z: 0, a: 0, s: 22, ...STAGE, born: run.time });
     build();
     pass(50);
     expect(visitors().length).toBeGreaterThan(1);
@@ -154,7 +157,13 @@ describe('those who come from elsewhere', () => {
   });
   it('are never many, however many places there are', () => {
     for (let i = 0; i < 16; i++)
-      st.fun.push({ x: (i % 4) * 12 - 18, z: Math.floor(i / 4) * 12 - 18, a: 0, s: 30 + i, k: [0, 2, 5, 6][i % 4] });
+      st.fun.push({
+        x: (i % 4) * 12 - 18,
+        z: Math.floor(i / 4) * 12 - 18,
+        a: 0,
+        s: 30 + i,
+        ...[{ k: 0 }, { k: 2 }, { k: 5 }, STAGE][i % 4],
+      });
     build();
     let most = 0;
     pass(120, () => (most = Math.max(most, visitors().length)));

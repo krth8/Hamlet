@@ -29,7 +29,7 @@ import { CHAPEL } from '../src/core/uses';
 import { clearVillage, st } from '../src/core/village';
 import { groundAt } from '../src/core/grid';
 import { buildParts, plans } from '../src/generators/build';
-import { STAGE } from '../src/core/fun';
+import { THEATRE } from '../src/core/trades';
 import { scout } from '../src/film/shots';
 import { venues } from '../src/life/leisure';
 import { filmNow, filming, listenFilm, setFilmAuto, stepFilm } from '../src/film/film';
@@ -162,7 +162,7 @@ it('has something to show where nobody lives', () => {
 });
 it('sees a show from where the audience sits', () => {
   village();
-  const f = { x: 0, z: 22, a: 2, s: 9, k: STAGE };
+  const f = { x: 0, z: 22, a: 2, s: 9, k: THEATRE, w: 4.4, d: 5 };
   st.fun.push(f);
   build();
   venues.find((v) => v.f.s === 9)!.show = { what: 0, phase: 'play', time: 0, long: 60 };

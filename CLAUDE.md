@@ -58,6 +58,8 @@ What is next is in `TODO.md`: keep it up to date.
 - What people gather for (a wedding, the bonfire, a market) is a `Party` in `src/life/being.ts`: its guests ask it
   what to do next. Errands of a season go in `ofSeason` in `people.ts`. `src/life/props.ts` sets things out and finds open
   ground, a few places each frame with `seek`.
+- The stage and the theatre are one place: small enough it is `openAir` (`src/core/makers.ts`), without a house, a crew or
+  rooms, and a troupe comes by. What the crew of a larger one plays is a table in `src/life/plays.ts`.
 - Lights that come and go (fires, the tree, strings over the street) are handed in with `shed` in `src/life/lights.ts`.
 - The ground shader samples 16 textures, which is all WebGPU allows: another map must share one (`texO` has two in it).
 - An inn has rooms to live in (`rentersIn`, beds like any other) and rooms for travellers (`roomsIn`), who only visit.

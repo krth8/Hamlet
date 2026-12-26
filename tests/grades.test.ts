@@ -8,7 +8,6 @@ import {
   PICNIC,
   PLAYGROUND,
   QUARRY,
-  STAGE,
   ashore,
   crewOf,
   doorsOf,
@@ -187,8 +186,8 @@ describe('those who use them', () => {
       if (b.id[0] === 'p' && !b.inside && Math.hypot(b.x, b.z) < 7) expect(b.pose, b.id).toBeUndefined();
   });
   it('fill more than there was room for before', () => {
-    for (const k of [CAMP, PICNIC, ARCHERY, STAGE, CAROUSEL]) {
-      run.light = k === CAMP || k === STAGE ? 1 : 0;
+    for (const k of [CAMP, PICNIC, ARCHERY, CAROUSEL]) {
+      run.light = k === CAMP ? 1 : 0;
       st.houses = [];
       forgetBeings();
       const small = placesIn(site(k)).length,
@@ -305,7 +304,7 @@ describe('what has room in it is pulled by its sides', () => {
   };
   it('are most of them, but not what is one single thing', () => {
     for (const k of [CAMP, ARCHERY, MARKET, PICNIC, PLAYGROUND, SKITTLES, WINDMILL, SCHOOL]) expect(ROOMY).toContain(k);
-    for (const k of [CAROUSEL, STAGE, JETTY]) expect(ROOMY).not.toContain(k);
+    for (const k of [CAROUSEL, JETTY]) expect(ROOMY).not.toContain(k);
   });
   it('and what grew in steps before stands where it did', () => {
     const f: Fun = { ...site(WINDMILL, 1), x: 3, a: Math.PI / 2 };

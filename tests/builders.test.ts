@@ -1,3 +1,4 @@
+import { STAGE } from '../src/core/fun';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearVillage, st } from '../src/core/village';
 import { TRADES } from '../src/core/trades';
@@ -75,7 +76,10 @@ describe('the catalog', () => {
       Object.values(MENU)
         .flat()
         .sort((a, b) => a - b),
-    ).toEqual([...Array(10).keys(), ...Object.keys(TRADES).map(Number)]);
+    ).toEqual(
+      // a stage of its own is a small theatre now
+      [...[...Array(10).keys()].filter((k) => k !== STAGE), ...Object.keys(TRADES).map(Number)],
+    );
     for (let u = BARN; u <= INN; u++) expect(kindOf(u), `use ${u}`).toBeDefined();
     const made = new Set(CATALOG.filter((o) => !o.hidden || o.id < 0).flatMap((o) => [o.good, o.also]));
     for (const o of CATALOG)

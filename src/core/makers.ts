@@ -16,8 +16,8 @@ import {
   type Fit,
 } from './holdings';
 import { box, busy, type Trade } from './lay';
-import type { Span } from './size';
-import type { Pt } from './types';
+import { sizeIn, type Span } from './size';
+import type { Fun, Pt } from './types';
 
 /**
  * Those who make what one wears and lights the house with, and the theatre. A part of core/trades, laid out the way
@@ -86,39 +86,115 @@ export const bootIn = withYard(BOOT, LEG.u, 2, 4, 5),
   });
 
 /* ---- theatre ---- */
-export const PLAYHOUSE = span([12, 11.4, 18], [11, 10.6, 15]);
-/** How high the boards are, and how deep the galleries to both sides */
+export const PLAYHOUSE = span([12, 4.4, 18], [11, 5, 15]);
+/** How high the boards are */
 export const BOARDS = 0.75,
-  GALLERY = 1.9;
-/** A house for the actors behind the stage, benches before it, and a roof over those who stand along the sides */
+  /** the same in the open air */
+  LOW = 0.36;
+/** From this much on there is room for a house behind the stage, and for rows that go around it */
+const HOUSED: Pt = [9, 9.4],
+  ROUND: Pt = [11.4, 10.6];
+/** One row of a round theatre: half as wide as this, so far out from the edge of the stage, and so high up */
+export interface Tier {
+  a: number;
+  b: number;
+  high: number;
+}
+/** How deep each row is, half of the way between them, and where the rows begin */
+export const ROW = 1.1,
+  AISLE = 0.95,
+  AHEAD = 0.5;
+/** As many rows as there is room for, each a step higher than the one before it */
+function tiersIn(w: number, d: number, lip: number): Tier[] {
+  const [a, b] = [w / 2 - 0.75, d / 2 - 0.75 - lip],
+    n = 1 + most(Math.min((a - 2.6) / ROW, (b - 1.9) / ROW), 5);
+  return Array.from({ length: n }, (_, i) => ({
+    ...{ a: a - (n - 1 - i) * ROW, b: b - (n - 1 - i) * ROW, high: 0.08 + i * 0.32 },
+  }));
+}
+/** Points along a row, so far apart and not in the way that goes up the middle. `at` is one there, so much further out. */
+export function along({ a, b }: Pick<Tier, 'a' | 'b'>, lip: number, apart: number, gap = AISLE + 0.4) {
+  const from = Math.asin(gap / a),
+    to = Math.acos(AHEAD / b),
+    steps = 60,
+    way = [0];
+  for (let i = 0; i < steps; i++) {
+    const t = from + ((i + 0.5) / steps) * (to - from);
+    way.push(way[i]! + (Math.hypot(a * Math.cos(t), b * Math.sin(t)) * (to - from)) / steps);
+  }
+  const n = Math.max(1, Math.floor(way[steps]! / apart)),
+    long = way[steps]! / n;
+  return [-1, 1].flatMap((e) =>
+    Array.from({ length: n }, (_, k) => {
+      const i = way.findIndex((q) => q >= (k + 0.5) * long),
+        t = from + (i / steps) * (to - from),
+        out = e * Math.atan2(b * Math.sin(t), a * Math.cos(t)),
+        at = (off: number): Pt => [
+          e * a * Math.sin(t) + Math.sin(out) * off,
+          lip + b * Math.cos(t) + Math.cos(out) * off,
+        ];
+      return { at, out, long };
+    }),
+  );
+}
+/** How high one stands somewhere among the rows */
+export function tierAt(tiers: Tier[], lip: number, u: number, v: number): number {
+  if (Math.abs(u) < AISLE || v < lip + AHEAD - 0.2) return 0;
+  const within = (o: Tier, more: number) => Math.hypot(u / (o.a + more), (v - lip) / (o.b + more)) < 1;
+  if (!tiers.length || within(tiers[0]!, -ROW / 2)) return 0;
+  return tiers.find((o) => within(o, ROW / 2))?.high ?? 0;
+}
+/**
+ * A house for the actors behind the stage, and rows that rise around it. Pulled in, the rows
+ * become benches first, and then the house goes: what is left is a stage in the open air, for those who come by with a song.
+ */
 export function theatreIn(w: number, d: number) {
+  const open = w < HOUSED[0] || d < HOUSED[1],
+    round = w >= ROUND[0] && d >= ROUND[1];
+  if (open) {
+    const deck: Box = { u: 0, v: -d / 2 + 1.15, w: Math.min(w - 0.6, 5.4), d: 2.2 },
+      us = line(0.95, w / 2 - 1.2, 1.9);
+    return {
+      ...{
+        open,
+        deck,
+        front: deck.v - 1.1,
+        lip: deck.v + 1.1,
+        inner: w / 2,
+        tiers: [],
+        seats: [],
+        stands: [],
+        gate: d / 2,
+        crew: 0,
+      },
+      house: { u: 0, v: deck.v - 1.1, w: deck.w, d: 0.12 },
+      benches: grid([...us.map((u) => -u).reverse(), ...us], line(deck.v + 2.5, d / 2 - 0.45, 0.9)),
+    };
+  }
   const house: Box = { u: 0, v: -d / 2 + EDGE + 1.4, w: w - 2 * EDGE, d: 2.8 },
     front = house.v + 1.4,
-    /** from the middle to where the galleries begin */
-    inner = w / 2 - EDGE - GALLERY,
-    deck: Box = { u: 0, v: front + 1.1, w: 2 * inner - 2.4, d: 2.2 },
+    inner = w / 2 - EDGE,
+    deck: Box = { u: 0, v: front + 1.1, w: round ? 6 + (w - ROUND[0]) * 0.35 : 2 * inner - 2.4, d: 2.2 },
     lip = front + 2.2,
     end = d / 2 - 1.5,
-    us = line(1.4, inner - 1.5, 1.9);
+    us = line(1.4, inner - 1.5, 1.9),
+    tiers = round ? tiersIn(w, d, lip) : [];
   return {
-    house,
-    front,
-    inner,
-    deck,
-    lip,
-    wings: [-1, 1].map((e): Box => ({
-      u: e * (inner + GALLERY / 2),
-      v: (front + end) / 2,
-      w: GALLERY,
-      d: end - front,
-    })),
-    benches: grid([...us.map((u) => -u).reverse(), ...us], line(lip + 1.5, d / 2 - 1.7, 1.35)),
+    ...{ open, house, front, inner, deck, lip, tiers },
+    /** on the grass, and around the stage */
+    benches: round ? [] : grid([...us.map((u) => -u).reverse(), ...us], line(lip + 1.3, d / 2 - 1.4, 1.35)),
+    seats: tiers.flatMap((o) =>
+      along(o, lip, 0.85).map(({ at, out }) => ({ at: at(0.22), by: at(-0.3), out, high: o.high })),
+    ),
     /** where there is room to stand */
-    stands: grid([-inner + 0.4, inner - 0.4], line(lip + 0.9, end - 0.4, 1.8)),
+    stands: round ? [] : grid([-inner + 0.4, inner - 0.4], line(lip + 0.9, end - 0.4, 1.8)),
     gate: d / 2 - 0.6,
-    crew: 3 + most((w - 12) / 2, 3),
+    crew: round ? 3 + most(Math.max(0, w - 12) / 2, 3) : 2,
   };
 }
+/** A theatre so small that it is only a stage */
+export const openAir = (f: Pick<Fun, 'k' | 'g' | 'w' | 'd'>) =>
+  f.k === THEATRE && theatreIn(...sizeIn(PLAYHOUSE, f)).open;
 
 const FIT: Record<number, Fit> = {
   [TANNERY](w, d) {
@@ -165,14 +241,39 @@ const FIT: Record<number, Fit> = {
     };
   },
   [THEATRE](w, d) {
-    const { house, front, inner, deck, wings, benches, stands, gate, crew } = theatreIn(w, d),
+    const { open, house, front, inner, deck, tiers, seats, lip, benches, stands, gate, crew } = theatreIn(w, d),
       sees: Pt = [0, deck.v],
       door: Pt = [-inner + 0.6, front + 0.4];
+    if (open)
+      return {
+        // up the steps at the sides, and not through the curtain
+        ...{ walls: [solid(house, 0)], posts: [], door: undefined, crew, much: 0.5, tall: [2.7, 1.9, 0, deck.v] },
+        bare: [box(0, deck.v, deck.w, deck.d), box(0, (deck.v + 1.1 + d / 2) / 2, w - 1, d / 2 - deck.v - 1.4)],
+        places: [
+          ...[-0.75, 0.75].map((u): Place => ({
+            what: 'perform',
+            at: [u, deck.v + 0.35],
+            by: [Math.sign(u) * (deck.w / 2 + 0.55), deck.v],
+            face: [u * 0.6, 9],
+            who: 'grown',
+          })),
+          ...benches.flatMap(([u, v]) =>
+            [-0.38, 0.38].map((e): Place => ({
+              what: 'sit',
+              at: [u + e, v],
+              by: [u + e, v + 0.45],
+              face: [(u + e) * 0.3, deck.v],
+            })),
+          ),
+        ],
+      };
     return {
-      walls: [solid(house), deck, ...wings.map((o) => solid(o))],
+      walls: [solid(house), deck],
       posts: [
         [-1.6, gate],
         [1.6, gate],
+        // the wall behind the last row
+        ...tiers.slice(-1).flatMap((o) => along(o, lip, 0.42, 1.5).map(({ at }) => at(0.62))),
       ],
       door,
       bare: [box(0, (deck.v + d / 2) / 2 + 0.4, 2 * inner - 0.4, d / 2 - deck.v - 1)],
@@ -187,6 +288,7 @@ const FIT: Record<number, Fit> = {
             face: [(u + e) * 0.6, deck.v],
           })),
         ),
+        ...seats.map((o): Place => ({ what: 'sit', at: o.at, by: o.by, face: [o.at[0] * 0.3, deck.v], high: o.high })),
         ...stands.map((p, i) => busy(i % 3 ? 'stand' : 'clap', p, sees, { time: 13 })),
       ],
     };

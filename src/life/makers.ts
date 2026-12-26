@@ -133,7 +133,7 @@ export const JOBS_AT: Record<number, (f: Fun) => Job[]> = {
     ];
   },
   [THEATRE](f) {
-    const { deck, inner, lip, benches, gate } = theatreIn(...sizeIn(PLAYHOUSE, f)),
+    const { deck, inner, lip, benches, seats, gate } = theatreIn(...sizeIn(PLAYHOUSE, f)),
       // where on the boards, as a share of how wide they are
       on = (k: number, v = 0.25): Pt => [(k * deck.w) / 2, deck.v + v],
       up = (a: Act, k: number, time: number, kit?: Kit, to?: Pt): Step => {
@@ -165,6 +165,7 @@ export const JOBS_AT: Record<number, (f: Fun) => Job[]> = {
       ),
       job([act('light', [-inner + 1.3, lip + 0.5], [-inner + 1.8, lip - 0.4], 5, 'stick')], 0.5),
       ...some(benches, 4).map(([u, v]) => job([act('scrub', [u, v - 0.6], [u, v], 6, 'brush')], 0.3)),
+      ...some(seats, 4).map(({ at, by }) => job([act('scrub', by, at, 6, 'brush')], 0.3)),
     ];
   },
 };

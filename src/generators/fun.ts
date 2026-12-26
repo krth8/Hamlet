@@ -1,9 +1,10 @@
+import { PLAYHOUSE, openAir, theatreIn } from '../core/makers';
+import { sizeIn } from '../core/size';
 import {
   ARCHERY,
   BUTT,
   CABIN,
   CAMP,
-  DECK,
   JETTY,
   JETTY_LONG,
   JETTY_WIDE,
@@ -15,14 +16,12 @@ import {
   RESTS,
   SANDBOX,
   SLIDE,
-  STAGE,
   SWINGS,
   TABLE,
   TOWER,
   TREEHOUSE,
   HEAD,
   HEADS,
-  benchesOf,
   lawnOf,
   toysOf,
   boards,
@@ -710,147 +709,152 @@ const BUILD: Record<number, Build> = {
       }
     }
   },
-  [STAGE](f, r, up) {
-    const y = boards(f) - samp(H, f.x, f.z),
-      { w, d, v } = DECK,
-      c = pick(CLOTHS, r);
-    for (let k = 0; k < 13; k++)
-      put(
-        'stone',
-        (k - 6) * (w / 13),
-        y - 0.04,
-        v,
-        w / 13 - 0.015,
-        0.09,
-        d + r() * 0.08,
-        pick(PLANK, r),
-        k * 0.02,
-        0,
-        0,
-        0,
-        0.94 + r() * 0.1,
-      );
-    for (const e of [-1, 0, 1])
-      for (const q of [-1, 1]) {
-        const [a, b] = [e * (w / 2 - 0.1), v + q * (d / 2 - 0.08)],
-          low = up(a, b) - 0.2;
-        put('box', a, (y + low) / 2 - 0.05, b, 0.15, y - low, 0.15, DARK, 0.05);
-      }
-    put('box', 0, y - 0.15, v + d / 2 - 0.05, w, 0.13, 0.07, WOOD, 0.1);
-    put('box', 0, y - 0.15, v - d / 2 + 0.05, w, 0.13, 0.07, WOOD, 0.1);
-    // a drape under the front edge
-    for (let k = 0; k < 13; k++)
-      put('cone', (k - 6) * (w / 13), y - 0.22, v + d / 2 + 0.02, 0.33, 0.24, 0.03, k % 2 ? LINEN : c, 0.3, Math.PI);
-    // curtain, poles and a striped awning
-    const high = 2.25,
-      back = v - d / 2 + 0.12;
+};
+/** A theatre with room for a stage and no more: a curtain, a striped awning, and benches on the grass */
+const stage: Build = (f, r, up) => {
+  const y = boards(f) - samp(H, f.x, f.z),
+    [wide, deep] = sizeIn(PLAYHOUSE, f),
+    {
+      deck: { w, d, v },
+      lip,
+      benches,
+    } = theatreIn(wide, deep),
+    c = pick(CLOTHS, r);
+  for (let k = 0; k < 13; k++)
+    put(
+      'stone',
+      (k - 6) * (w / 13),
+      y - 0.04,
+      v,
+      w / 13 - 0.015,
+      0.09,
+      d + r() * 0.08,
+      pick(PLANK, r),
+      k * 0.02,
+      0,
+      0,
+      0,
+      0.94 + r() * 0.1,
+    );
+  for (const e of [-1, 0, 1])
+    for (const q of [-1, 1]) {
+      const [a, b] = [e * (w / 2 - 0.1), v + q * (d / 2 - 0.08)],
+        low = up(a, b) - 0.2;
+      put('box', a, (y + low) / 2 - 0.05, b, 0.15, y - low, 0.15, DARK, 0.05);
+    }
+  put('box', 0, y - 0.15, v + d / 2 - 0.05, w, 0.13, 0.07, WOOD, 0.1);
+  put('box', 0, y - 0.15, v - d / 2 + 0.05, w, 0.13, 0.07, WOOD, 0.1);
+  // a drape under the front edge
+  for (let k = 0; k < 13; k++)
+    put('cone', (k - 6) * (w / 13), y - 0.22, v + d / 2 + 0.02, 0.33, 0.24, 0.03, k % 2 ? LINEN : c, 0.3, Math.PI);
+  // curtain, poles and a striped awning
+  const high = 2.25,
+    back = v - d / 2 + 0.12;
+  for (const e of [-1, 1]) {
+    put('trunk', e * (w / 2 - 0.06), y + high / 2, back, 0.11, high, 0.11, WOOD, 0.15);
+    put('trunk', e * (w / 2 - 0.06), y + high / 2 + 0.14, v + 0.5, 0.11, high + 0.28, 0.11, WOOD, 0.15);
+    put('cone', e * (w / 2 - 0.06), y + high + 0.38, v + 0.5, 0.17, 0.26, 0.17, '#e3b34f', 0.4);
+  }
+  for (let k = 0; k < 11; k++)
+    put(
+      'cyl',
+      (k - 5) * ((w - 0.2) / 11),
+      y + high / 2 - 0.02,
+      back,
+      0.38,
+      high - 0.12,
+      0.13,
+      k % 2 ? LINEN : c,
+      0.2 + k * 0.02,
+      0,
+      0,
+      0,
+      0.92,
+    );
+  const long = 0.5 - (back - v) + 0.35;
+  for (let k = 0; k < 11; k++) {
+    const x = (k - 5) * ((w + 0.1) / 11);
+    put(
+      'box',
+      x,
+      y + high + 0.16,
+      back + long / 2 - 0.15,
+      (w + 0.1) / 11 + 0.004,
+      0.045,
+      long,
+      k % 2 ? LINEN : c,
+      0.35 + k * 0.02,
+      -0.17,
+    );
+    put('cone', x, y + high + 0.2, back + long - 0.17, 0.35, 0.24, 0.035, k % 2 ? LINEN : c, 0.4, Math.PI);
+  }
+  // steps up at the sides, and a stool
+  for (const e of [-1, 1])
+    put('stone', e * (w / 2 + 0.22), up(e * (w / 2 + 0.2), v) + 0.12, v, 0.42, 0.26, 0.8, WOOD, 0.1);
+  put('cyl', 0, y + 0.2, v - 0.35, 0.34, 0.07, 0.34, '#a07a52', 0.3);
+  for (let k = 0; k < 3; k++)
+    put('box', Math.sin(k * 2.1) * 0.1, y + 0.09, v - 0.35 + Math.cos(k * 2.1) * 0.1, 0.045, 0.2, 0.045, DARK, 0.3);
+  if (wide > 4.6) {
+    // painted trees at the sides, and lights along the front
     for (const e of [-1, 1]) {
-      put('trunk', e * (w / 2 - 0.06), y + high / 2, back, 0.11, high, 0.11, WOOD, 0.15);
-      put('trunk', e * (w / 2 - 0.06), y + high / 2 + 0.14, v + 0.5, 0.11, high + 0.28, 0.11, WOOD, 0.15);
-      put('cone', e * (w / 2 - 0.06), y + high + 0.38, v + 0.5, 0.17, 0.26, 0.17, '#e3b34f', 0.4);
+      const x = e * (w / 2 + 0.5),
+        low = up(x, back);
+      put('stone', x, low + 0.95, back, 0.9, 1.9, 0.06, '#8fb3c6', 0.4);
+      put('stone', x, low + 0.5, back + 0.05, 0.14, 0.9, 0.04, '#7a5f48', 0.42);
+      put('bud', x, low + 1.35, back + 0.05, 0.78, 0.95, 0.06, '#7da04c', 0.44);
+      put('bud', x - 0.12, low + 1.5, back + 0.08, 0.4, 0.45, 0.05, '#93b35c', 0.46);
+      for (const q of [-1, 1]) put('trunk', x + q * 0.45, low + 1, back, 0.08, 2.1, 0.08, WOOD, 0.4);
     }
-    for (let k = 0; k < 11; k++)
-      put(
-        'cyl',
-        (k - 5) * ((w - 0.2) / 11),
-        y + high / 2 - 0.02,
-        back,
-        0.38,
-        high - 0.12,
-        0.13,
-        k % 2 ? LINEN : c,
-        0.2 + k * 0.02,
-        0,
-        0,
-        0,
-        0.92,
-      );
-    const long = 0.5 - (back - v) + 0.35;
-    for (let k = 0; k < 11; k++) {
-      const x = (k - 5) * ((w + 0.1) / 11);
-      put(
-        'box',
-        x,
-        y + high + 0.16,
-        back + long / 2 - 0.15,
-        (w + 0.1) / 11 + 0.004,
-        0.045,
-        long,
-        k % 2 ? LINEN : c,
-        0.35 + k * 0.02,
-        -0.17,
-      );
-      put('cone', x, y + high + 0.2, back + long - 0.17, 0.35, 0.24, 0.035, k % 2 ? LINEN : c, 0.4, Math.PI);
+    for (let k = 0; k < 6; k++) {
+      put('cyl', (k - 2.5) * 0.6, y + 0.05, v + d / 2 - 0.12, 0.16, 0.1, 0.16, '#4d443d', 0.5);
+      put('glass', (k - 2.5) * 0.6, y + 0.13, v + d / 2 - 0.12, 0.1, 0.1, 0.1, 0, 0.5, 0, 0, 0, BURNS);
     }
-    // steps up at the sides, and a stool
-    for (const e of [-1, 1])
-      put('stone', e * (w / 2 + 0.22), up(e * (w / 2 + 0.2), v) + 0.12, v, 0.42, 0.26, 0.8, WOOD, 0.1);
-    put('cyl', 0, y + 0.2, v - 0.35, 0.34, 0.07, 0.34, '#a07a52', 0.3);
-    for (let k = 0; k < 3; k++)
-      put('box', Math.sin(k * 2.1) * 0.1, y + 0.09, v - 0.35 + Math.cos(k * 2.1) * 0.1, 0.045, 0.2, 0.045, DARK, 0.3);
-    const g = gradeOf(f);
-    if (g) {
-      // painted trees at the sides, and lights along the front
-      for (const e of [-1, 1]) {
-        const x = e * (w / 2 + 0.5),
-          low = up(x, back);
-        put('stone', x, low + 0.95, back, 0.9, 1.9, 0.06, '#8fb3c6', 0.4);
-        put('stone', x, low + 0.5, back + 0.05, 0.14, 0.9, 0.04, '#7a5f48', 0.42);
-        put('bud', x, low + 1.35, back + 0.05, 0.78, 0.95, 0.06, '#7da04c', 0.44);
-        put('bud', x - 0.12, low + 1.5, back + 0.08, 0.4, 0.45, 0.05, '#93b35c', 0.46);
-        for (const q of [-1, 1]) put('trunk', x + q * 0.45, low + 1, back, 0.08, 2.1, 0.08, WOOD, 0.4);
+  }
+  if (wide > 7) {
+    // lanterns on lines over those who look on
+    const line: [number, number][] = [
+      [-wide / 2 + 0.15, lip + 0.65],
+      [wide / 2 - 0.15, lip + 0.65],
+      [wide / 2 - 0.15, deep / 2 - 0.1],
+      [-wide / 2 + 0.15, deep / 2 - 0.1],
+    ];
+    line.forEach((a, i) => {
+      const b = line[(i + 1) % 4]!,
+        [ya, yb] = [up(...a) + 2.7, up(...b) + 2.7];
+      put('trunk', a[0], ya - 1.35, a[1], 0.12, 2.9, 0.12, WOOD, 0.3);
+      put('bud', a[0], ya + 0.15, a[1], 0.2, 0.2, 0.2, '#e3b34f', 0.4);
+      if (!i) return;
+      const n = i === 2 ? 12 : 7,
+        long = Math.hypot(b[0] - a[0], b[1] - a[1]),
+        turn = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n,
+          [x, z] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+          q = ya + (yb - ya) * t - 0.45 * 4 * t * (1 - t);
+        put(
+          'box',
+          x,
+          q,
+          z,
+          long / n + 0.03,
+          0.025,
+          0.025,
+          '#5e4a3a',
+          0.45,
+          0,
+          turn,
+          (yb - ya - 1.8 * (1 - 2 * t)) / long,
+        );
+        if (k % 2) put('cone', x, q - 0.12, z, 0.17, 0.2, 0.03, CLOTHS[k % 4]!, 0.5, Math.PI, turn);
+        else put('glass', x, q - 0.14, z, 0.15, 0.19, 0.15, 0, 0.5, 0, 0, 0, BURNS);
       }
-      for (let k = 0; k < 6; k++) {
-        put('cyl', (k - 2.5) * 0.6, y + 0.05, v + d / 2 - 0.12, 0.16, 0.1, 0.16, '#4d443d', 0.5);
-        put('glass', (k - 2.5) * 0.6, y + 0.13, v + d / 2 - 0.12, 0.1, 0.1, 0.1, 0, 0.5, 0, 0, 0, BURNS);
-      }
-    }
-    if (g > 1) {
-      // lanterns on lines over those who look on
-      const line: [number, number][] = [
-        [-3.85, 0.4],
-        [3.85, 0.4],
-        [3.85, 4.2],
-        [-3.85, 4.2],
-      ];
-      line.forEach((a, i) => {
-        const b = line[(i + 1) % 4]!,
-          [ya, yb] = [up(...a) + 2.7, up(...b) + 2.7];
-        put('trunk', a[0], ya - 1.35, a[1], 0.12, 2.9, 0.12, WOOD, 0.3);
-        put('bud', a[0], ya + 0.15, a[1], 0.2, 0.2, 0.2, '#e3b34f', 0.4);
-        if (!i) return;
-        const n = i === 2 ? 12 : 7,
-          long = Math.hypot(b[0] - a[0], b[1] - a[1]),
-          turn = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
-        for (let k = 0; k < n; k++) {
-          const t = (k + 0.5) / n,
-            [x, z] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
-            q = ya + (yb - ya) * t - 0.45 * 4 * t * (1 - t);
-          put(
-            'box',
-            x,
-            q,
-            z,
-            long / n + 0.03,
-            0.025,
-            0.025,
-            '#5e4a3a',
-            0.45,
-            0,
-            turn,
-            (yb - ya - 1.8 * (1 - 2 * t)) / long,
-          );
-          if (k % 2) put('cone', x, q - 0.12, z, 0.17, 0.2, 0.03, CLOTHS[k % 4]!, 0.5, Math.PI, turn);
-          else put('glass', x, q - 0.14, z, 0.15, 0.19, 0.15, 0, 0.5, 0, 0, 0, BURNS);
-        }
-      });
-    }
-    for (const [u, q] of benchesOf(g)) {
-      const low = up(u, q);
-      put('stone', u, low + 0.25, q, 1.5, 0.07, 0.3, pick(PLANK, r), 0.2);
-      for (const e of [-0.55, 0.55]) put('stone', u + e, low + 0.09, q, 0.1, 0.28, 0.25, DARK, 0.2);
-    }
-  },
+    });
+  }
+  for (const [u, q] of benches) {
+    const low = up(u, q);
+    put('stone', u, low + 0.25, q, 1.5, 0.07, 0.3, pick(PLANK, r), 0.2);
+    for (const e of [-0.55, 0.55]) put('stone', u + e, low + 0.09, q, 0.1, 0.28, 0.25, DARK, 0.2);
+  }
 };
 /** `lod` is 0 close by and 2 far away. Only what is drawn by hand knows of it. */
 export function fun(f: Fun, lod = 0) {
@@ -874,8 +878,9 @@ function one(f: Fun, y: number, lod: number, nth = 0) {
   frame(f.x, y, f.z, f.a);
   setMade(madeOf(f));
   const up = (u: number, v: number) => samp(H, ...from(f, u, v)) - y;
-  const by = PLACES[f.k ?? 0] ?? TRADESMEN[f.k ?? 0] ?? HELD[f.k ?? 0] ?? MADE[f.k ?? 0];
-  if (by) {
+  const by = openAir(f) ? undefined : (PLACES[f.k ?? 0] ?? TRADESMEN[f.k ?? 0] ?? HELD[f.k ?? 0] ?? MADE[f.k ?? 0]);
+  if (openAir(f)) stage(f, rng(f.s), up);
+  else if (by) {
     // there are three colours of each
     craft(f.s, lod, nth % 3);
     setLeast(lod * 0.16);

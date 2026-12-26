@@ -89,7 +89,9 @@ materials, crafts, shops and services, homes. Leisure and the castle have button
       bees), glassworks (stone and charcoal), and a theatre lit by candles: `core/`, `generators/` and `life/makers.ts`,
       and `parlours.ts` for their rooms
 - [ ] A brickworks (clay), and glass and bricks as something that better houses are built of
-- [ ] Plays at the theatre that several act in together, as the show on the stage does (`src/life/shows.ts`)
+- [x] Plays at the theatre that several act in together (`src/life/plays.ts`), and the stage and the theatre as one: a
+      stage for travelling musicians when it is small, then a house for the actors, and rows that rise around it under
+      sails of linen when it is large (`theatreIn` in `src/core/makers.ts`)
 - [ ] The post rider starts from the post office where there is one, and a fire is something that can happen
 - [ ] Stone is only used by the glassworks and the castle
 - [ ] A ship that sails in and out of the harbour, and is the one from the boatyard

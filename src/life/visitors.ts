@@ -1,5 +1,5 @@
 import { st } from '../core/village';
-import { ARCHERY, CAMP, JETTY, MAYPOLE, PICNIC, PLAYGROUND, STAGE } from '../core/fun';
+import { ARCHERY, CAMP, JETTY, MAYPOLE, PICNIC, PLAYGROUND } from '../core/fun';
 import { BALLOON, BATH, CAROUSEL, FOUNTAIN, HARBOUR, MARKET, MAZE, PAVILION, SKITTLES, THEATRE } from '../core/trades';
 import { EDGE } from '../core/grid';
 import { bedsIn, roomsIn } from './census';
@@ -13,7 +13,7 @@ import { being, give, out, type Being, type Kit, type Look, type Task } from './
 import { CLOTH, HEADS, SKIN } from './dress';
 import { guests, leave, outing, stillThere, venues, type Venue } from './leisure';
 import { tableAt } from './people';
-import { CAST, lasts, newShow } from './shows';
+import { CAST, lasts, newShow, isStage } from './shows';
 
 /** People from elsewhere who come to a place, stay for a while and leave again. They live nowhere in the village. */
 interface Trip {
@@ -35,7 +35,7 @@ const r = Math.random,
   MOST = touch ? 16 : 34;
 /** How many the village can take: a few for every small place, and more where there are many to visit or a show to see */
 function most() {
-  let n = venues.some((v) => v.k === STAGE) ? 10 : 4;
+  let n = venues.some((v) => isStage(v.f)) ? 10 : 4;
   for (const h of st.houses) n += bedsIn(h) * 0.35 + roomsIn(h);
   return Math.min(MOST, Math.round(n));
 }
@@ -47,7 +47,6 @@ const PARTY: Record<number, number> = {
   [JETTY]: 3,
   [ARCHERY]: 2,
   [MAYPOLE]: 5,
-  [STAGE]: 8,
   [CAROUSEL]: 5,
   [FOUNTAIN]: 3,
   [PAVILION]: 5,
@@ -158,7 +157,7 @@ const watch = (v: Venue, to: Spot) => ({
   keep() {},
 });
 function party(v: Venue): Being[] {
-  const stage = v.k === STAGE,
+  const stage = isStage(v.f),
     what = Math.floor(r() * CAST.length),
     first = v.seats[0];
   if (stage) v.show = newShow(v.show ? (v.show.what + 1) % CAST.length : what);
@@ -182,7 +181,7 @@ function party(v: Venue): Being[] {
         z: from.z + (r() - 0.5) * 1.2,
         a: 0,
         size: child ? 0.68 : 0.93 + r() * 0.15,
-        tints: [cast && look === 'knight' ? KNIGHTS[i]! : pick(CLOTH, r), pick(HEADS, r), pick(SKIN, r)],
+        tints: [pick(CLOTH, r), pick(HEADS, r), pick(SKIN, r)],
         next,
       }),
       o =
@@ -203,13 +202,11 @@ function party(v: Venue): Being[] {
       continue;
     }
     o.keep();
-    const pace = (child ? 1.4 : 1) * (0.95 + r() * 0.3),
-      // swords are carried all the way
-      kit = look === 'knight' ? ('sword' as const) : undefined;
+    const pace = (child ? 1.4 : 1) * (0.95 + r() * 0.3);
     trips.set(id, {
       from,
       homeward: false,
-      todo: [{ route: there, pace, kit, look }, ...o.tasks, { route: back, pace, kit, look }],
+      todo: [{ route: there, pace, look }, ...o.tasks, { route: back, pace, look }],
     });
     // one after the other
     give(b, { inside: true, time: 0.1 + i * 0.9 + r() * 0.5 });
@@ -291,8 +288,7 @@ function lodge(): Being[] {
   return out;
 }
 const PACKS: (Kit | undefined)[] = ['basket', undefined, 'basket'];
-const ADULTS: Look[] = ['cap', 'dress', 'cap', 'dress', 'hat', 'merchant'],
-  KNIGHTS = ['#c4513f', '#5f86a3'];
+const ADULTS: Look[] = ['cap', 'dress', 'cap', 'dress', 'hat', 'merchant'];
 
 /** Those who are on a visit now. Whoever finds that the place has moved or gone turns around. */
 export function visitors(): Being[] {
@@ -358,10 +354,10 @@ export function arrive(dt: number, all: Being[]): Being[] {
   if ((wait -= dt) > 0) return [];
   wait = 0.4;
   if (here.length >= most()) return [];
-  const v = venues.find((o) => o.due <= 0 && PARTY[o.k] && o.lure(run.light) > 0 && !lasts(o.show));
+  const v = venues.find((o) => o.due <= 0 && PARTY[o.k] && o.lure(run.light) > 0 && !(isStage(o.f) && lasts(o.show)));
   if (!v) return [];
   const free = v.seats.some((s) => !s.whose);
-  v.due = (v.k === STAGE ? 95 + r() * 60 : 55 + r() * 90) * (run.light === 1 ? 0.75 : 1) * (1 + doors.length / 25);
+  v.due = (isStage(v.f) ? 95 + r() * 60 : 55 + r() * 90) * (run.light === 1 ? 0.75 : 1) * (1 + doors.length / 25);
   if (!free) return [];
   const come = party(v);
   // no way there just now: try again soon

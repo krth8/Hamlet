@@ -21,7 +21,10 @@ import {
   TANHOUSE,
   TANNERY,
   TANNING,
+  AISLE,
+  ROW,
   THEATRE,
+  along,
   bootIn,
   glassIn,
   sewIn,
@@ -69,7 +72,12 @@ const HIDE = ['#c98f5a', '#b87a48', '#d9a874', '#a5683c'],
   AMBER = ['#c98a3a', '#b97a30', '#d69a4a'],
   BRICKS = ['#b5583f', '#a54c36', '#c26a4e'],
   GLASS = ['#4f93b0', '#5f9d6c', '#d08a3c', '#a8577c', '#7fc0b6'],
-  VELVET = ['#a8323a', '#97292f', '#b53f45'];
+  /** red for the curtain alone, or there is no end to it */
+  VELVET = ['#a8323a', '#97292f', '#b53f45'],
+  TEAL = '#3f6468',
+  LINEN = ['#e6d6b4', '#dccaa4', '#eee1c4'],
+  /** cushions that somebody has sewn from what there was */
+  CUSHIONS = ['#d9c49a', '#d9c49a', '#cdb488', '#c9a25a', '#7f9a94'];
 
 /** A bottle, a jar or a vase, `s` high */
 function vessel(x: number, y: number, z: number, s: number, kind: number, c: string) {
@@ -81,6 +89,11 @@ function vessel(x: number, y: number, z: number, s: number, kind: number, c: str
   put('bud', x, y + s * 0.34, z, s * (kind ? 0.75 : 0.55), s * 0.68, s * (kind ? 0.75 : 0.55), c);
   put('cyl', x, y + s * 0.74, z, s * 0.18, s * 0.5, s * 0.18, c);
 }
+/** Leaning ahead by so much and then turned, as the angles that `put` takes: it leans after it has turned */
+const leaning = (turn: number, lean: number): [number, number, number] => {
+  const [s, c, p, q] = [Math.sin(turn), Math.cos(turn), Math.sin(lean), Math.cos(lean)];
+  return [Math.atan2(p, c * q), Math.asin(s * q), Math.atan2(-s * p, c)];
+};
 /** A face to laugh or to weep with, looking the way +z does */
 function mask(x: number, y: number, z: number, s: number, color: string, glad: boolean) {
   put('bud', x, y, z, s, s * 1.2, s * 0.3, color);
@@ -516,7 +529,7 @@ export const MADE: Record<number, Draw> = {
   // a stage with a house behind it, and galleries around the benches
   [THEATRE](_, f) {
     const [w, d] = sizeIn(PLAYHOUSE, f),
-      { house: h, front, inner, deck, lip, wings, benches, gate } = theatreIn(w, d),
+      { house: h, front, inner, deck, lip, tiers, benches, gate } = theatreIn(w, d),
       WALL = '#f0dfbd',
       BEAM = '#5e3b34',
       ROOF = ['#3f4a76', '#37416a', '#4a5684'],
@@ -528,7 +541,7 @@ export const MADE: Record<number, Draw> = {
     for (let i = 0; i < 9; i++) {
       const y = (i + 0.5) / 9,
         half = Math.sqrt(1 - y * y) * R;
-      put('box', 0, 4 + y * 2.1, front + 0.18, half * 2, 2.1 / 9 + 0.01, 0.22, VELVET[0]!);
+      put('box', 0, 4 + y * 2.1, front + 0.18, half * 2, 2.1 / 9 + 0.01, 0.22, TEAL);
       for (const e of [-1, 1]) put('box', e * half, 4 + y * 2.1, front + 0.2, 0.2, 2.1 / 9 + 0.03, 0.3, GOLD);
     }
     put('stone', 0, 4, front + 0.24, R * 2 + 0.5, 0.2, 0.4, GOLD);
@@ -578,56 +591,112 @@ export const MADE: Record<number, Draw> = {
     const m = Math.round(deck.w / 0.95);
     for (let i = 0; i < m; i++) {
       const p = ((i + 0.5) / m - 0.5) * deck.w;
-      put('box', p, 0.36, lip, deck.w / m - 0.14, 0.44, 0.05, i % 2 ? '#c4685a' : GOLD);
+      put('box', p, 0.36, lip, deck.w / m - 0.14, 0.44, 0.05, i % 2 ? LINEN[0]! : GOLD);
       put('cyl', p, y0 + 0.03, lip - 0.12, 0.17, 0.08, 0.17, INK);
       put('glass', p, y0 + 0.12, lip - 0.12, 0.11, 0.13, 0.11, 0, 0, 0, 0, BURNS);
     }
-    door(-inner + 0.6, 0, front - 0.02, 0.8, 1.45, VELVET[0]!, 0, BEAM);
+    door(-inner + 0.6, 0, front - 0.02, 0.8, 1.45, TEAL, 0, BEAM);
     window(inner - 0.6, 1.2, front - 0.02, 0.45, 0.6, 0, BEAM);
-    // two galleries, the one over the other, open to the benches
-    for (const [k, o] of wings.entries()) {
-      const e = k ? 1 : -1,
-        out = o.u + (e * o.w) / 2,
-        near = o.u - (e * o.w) / 2,
-        bays = Math.max(2, Math.round(o.d / 1.7));
-      put('box', out - e * 0.06, 1.7, o.v, 0.1, 3.4, o.d, WALL, 0, 0, 0, 0.95);
-      put('box', o.u, 0.14, o.v, o.w, 0.28, o.d, STONES[1]!);
-      put('stone', o.u, 1.85, o.v, o.w, 0.12, o.d, PLANK);
-      put('box', o.u, 1.7, o.v + o.d / 2 - 0.05, o.w, 3.4, 0.1, WALL, 0, 0, 0, 0.95);
-      for (let i = 0; i <= bays; i++) {
-        const v = o.v + (i / bays - 0.5) * (o.d - 0.14);
-        for (const p of [near, out]) put('stone', p, 1.72, v, 0.16, 3.44, 0.16, BEAM);
-        if (i < bays) {
-          const q = v + (o.d - 0.14) / bays / 2;
-          // a row of seats with cushions on each floor
-          for (const y of [0.28, 1.91]) {
-            put('stone', out - e * 0.5, y + 0.3, q, 0.4, 0.08, (o.d / bays) * 0.8, PLANK);
-            put('box', out - e * 0.5, y + 0.36, q, 0.36, 0.06, (o.d / bays) * 0.74, VELVET);
+    // rows of stone around the stage, each higher than the one before, with cushions on the benches
+    const top = tiers.at(-1);
+    for (const o of tiers)
+      for (const { at, out, long } of along(o, lip, afar() ? 2.2 : 1.1, AISLE)) {
+        const block = (off: number, y: number, h: number, deep: number, c: string | readonly string[], less = 0) => {
+          const [x, z] = at(off);
+          put('stone', x, y, z, long * (1 + Math.max(0, off) / o.b) + 0.06 - less, h, deep, c, 0, out);
+        };
+        block(0, o.high / 2, o.high, ROW, STONES);
+        block(0.22, o.high + 0.16, 0.26, 0.1, DARK, 0.2);
+        block(0.22, o.high + 0.31, 0.06, 0.4, PLANK, 0.06);
+        block(0.22, o.high + 0.36, 0.05, 0.34, CUSHIONS, 0.16);
+      }
+    // a low wall behind the last of them, with lanterns on it
+    if (top)
+      along(top, lip, 1.15, 1.5).forEach(({ at, out, long }, i) => {
+        const [x, z] = at(0.62),
+          wide = long * (1 + 0.62 / top.b) + 0.05,
+          high = top.high + 0.95;
+        put('box', x, high / 2, z, wide, high, 0.12, WALL, 0, out, 0, 0.95);
+        put('stone', x, high, z, wide + 0.02, 0.12, 0.22, BEAM, 0, out);
+        put('stone', x, high / 2, z, 0.14, high, 0.2, BEAM, 0, out);
+        if (i % 2) return;
+        put('stone', x, high + 0.42, z, 0.09, 0.8, 0.09, BEAM);
+        put('glass', x, high + 0.9, z, 0.18, 0.24, 0.18, 0, 0, 0, 0, BURNS);
+      });
+    // sails of linen over the rows on both sides, from masts behind the last of them. The middle is open to the sky.
+    if (top && tiers.length > 1) {
+      const deep = ROW * Math.min(2.5, tiers.length - 0.6),
+        low = top.high + 2.15,
+        rise = 0.7,
+        all = along(top, lip, 0.4, top.a * 0.7),
+        side = all.length / 2,
+        sails = Math.max(2, Math.round((side * all[0]!.long) / 2.7)),
+        strips = afar() ? 2 : 7;
+      for (let i = 0; i < 2; i++) {
+        const masts = Array.from({ length: sails + 1 }, (_, k) => {
+          const o = all[i * side + Math.round((k / sails) * (side - 1))]!;
+          return [o.at(0.6), o.at(0.6 - deep)] as const;
+        });
+        // a mast behind, and a thinner one in front
+        for (const [[x, z], [u, v]] of masts) {
+          pole([x, 0, z], [x, low + 0.35, z], 0.13, BEAM);
+          put('bud', x, low + 0.42, z, 0.17, 0.2, 0.17, GOLD);
+          pole([u, 0, v], [u, low + rise + 0.08, v], 0.08, BEAM);
+        }
+        // the cloth between two and two of them, sewn from strips and tight as a drum
+        for (let k = 0; k < sails; k++) {
+          const [[a0, b0], [a1, b1]] = [masts[k]!, masts[k + 1]!],
+            between = (p: readonly number[], q: readonly number[], t: number) =>
+              [p[0]! + (q[0]! - p[0]!) * t, p[1]! + (q[1]! - p[1]!) * t] as const,
+            wide = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]),
+            narrow = Math.hypot(b1[0] - b0[0], b1[1] - b0[1]);
+          // all of it in one plane, that faces the way the masts do
+          const side = Math.sign((a1[1] - a0[1]) * (a0[0] - b0[0]) - (a1[0] - a0[0]) * (a0[1] - b0[1])),
+            [m, n] = [(side * (a1[1] - a0[1])) / wide, (-side * (a1[0] - a0[0])) / wide],
+            turn = Math.atan2(m, n),
+            pieces = afar() ? 2 : 4;
+          for (let q = 0; q < strips; q++) {
+            const t = (q + 0.5) / strips,
+              [x, z] = between(a0, a1, t),
+              [u, v] = between(b0, b1, t),
+              reach = (x - u) * m + (z - v) * n,
+              c = LINEN[(q % 2) * 2]!;
+            for (let i = 0; i < pieces; i++) {
+              const f = (i + 0.5) / pieces;
+              put(
+                'box',
+                x + (u - x) * f,
+                low + rise * f,
+                z + (v - z) * f,
+                (wide + (narrow - wide) * f) / strips + 0.02,
+                0.03,
+                Math.hypot(reach, rise) / pieces + 0.01,
+                c,
+                ...leaning(turn, Math.atan2(rise, reach)),
+              );
+            }
+            if (!afar()) put('cone', u, low + rise - 0.1, v, narrow / strips, 0.24, 0.03, c, Math.PI, turn);
           }
-          put('box', near - e * 0.06, 2.42, q, 0.05, 0.3, 0.5, i % 2 ? '#c4685a' : GOLD);
-          put('glass', near, 2.95, q, 0.14, 0.2, 0.14, 0, 0, 0, 0, BURNS);
         }
       }
-      for (const y of [0.85, 2.05, 2.6, 3.4]) put('stone', near, y, o.v, 0.12, 0.1, o.d, BEAM);
-      // what is played this week
-      const wall = o.v + o.d / 2 + 0.03;
-      put('box', o.u, 1.55, wall, 1.05, 1.5, 0.05, DARK);
-      put('box', o.u, 1.55, wall + 0.02, 0.93, 1.38, 0.05, k ? '#86a9bd' : '#e3b34f');
-      mask(o.u, 1.75, wall + 0.08, 0.5, CREAM, !k);
-      for (const [y, l] of [
-        [1.18, 0.62],
-        [1.03, 0.44],
-      ] as const)
-        put('box', o.u, y, wall + 0.04, l, 0.07, 0.04, INK);
-      put('stone', o.u, 3.3, wall, o.w, 0.12, 0.08, BEAM);
-      const c = Math.round(o.d / 0.3);
-      if (!afar())
-        for (let i = 0; i < c; i++) put('stone', near, 2.32, o.v + ((i + 0.5) / c - 0.5) * o.d, 0.05, 0.5, 0.08, CREAM);
-      gable(o.u, o.v, o.w, o.d, 3.45, 0.75, ROOF, { along: 'z', wall: WALL, eave: 0.2, end: 0.15, size: 0.36 });
     }
+    // what is played this week, beside the way in
+    if (top)
+      for (const [k, u] of [-2.35, 2.35].entries()) {
+        const v = gate + 0.38;
+        put('box', u, 1.05, v, 0.95, 1.4, 0.05, DARK);
+        put('box', u, 1.05, v + 0.02, 0.83, 1.28, 0.05, k ? '#86a9bd' : '#e3b34f');
+        mask(u, 1.25, v + 0.08, 0.46, CREAM, !k);
+        for (const [y, l] of [
+          [0.72, 0.56],
+          [0.57, 0.4],
+        ] as const)
+          put('box', u, y, v + 0.04, l, 0.07, 0.04, INK);
+        for (const e of [-0.44, 0.44]) put('stone', u + e, 0.95, v - 0.02, 0.08, 1.9, 0.08, BEAM);
+      }
     for (const [a, b] of benches) {
       put('stone', a, 0.3, b, 1.5, 0.07, 0.36, PLANK);
-      put('box', a, 0.35, b, 1.4, 0.05, 0.3, VELVET);
+      put('box', a, 0.35, b, 1.4, 0.05, 0.3, CUSHIONS);
       for (const e of [-0.6, 0.6]) put('stone', a + e, 0.14, b, 0.09, 0.28, 0.32, DARK);
     }
     // the way in
@@ -647,7 +716,7 @@ export const MADE: Record<number, Draw> = {
         0.5,
         0.42,
         0.16,
-        i % 2 ? VELVET[0]! : GOLD,
+        i % 2 ? CREAM : TEAL,
         0,
         0,
         -a,

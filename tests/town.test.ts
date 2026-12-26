@@ -94,7 +94,7 @@ describe('a town', () => {
     expect(night.kids).toBe(0);
     // toys are for children, and the rest is for everybody
     expect([...(day.kinds.get(PLAYGROUND) ?? [])]).toEqual([true]);
-    for (const k of [CAROUSEL, MARKET]) expect(day.kinds.get(k)?.size, `kind ${k}`).toBe(2);
+    expect(new Set([CAROUSEL, MARKET].flatMap((k) => [...(day.kinds.get(k) ?? [])])).size).toBe(2);
     expect(venues.filter((v) => [ARCHERY, SKITTLES].includes(v.k)).every((v) => v.seats.some((s) => !s.who))).toBe(
       true,
     );

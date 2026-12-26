@@ -1,4 +1,4 @@
-import { crewOf, doorsOf, from, gradeOf, isWork, slipAt } from '../core/fun';
+import { boards, crewOf, doorsOf, from, gradeOf, isWork, slipAt } from '../core/fun';
 import { formOf, sizeIn } from '../core/size';
 import { BREW, DRILL, GARDEN, WARDS, YARD, brewIn, drillIn, gardenIn, schoolIn, wardsIn } from '../core/plots';
 import { W, groundAt, samp } from '../core/grid';
@@ -29,6 +29,7 @@ import {
   SLIPS,
   SMELTER,
   STOREHOUSE,
+  THEATRE,
   TRADES,
   WASHHOUSE,
   WATERMILL,
@@ -46,6 +47,11 @@ import { CLOTH, HEADS, SKIN } from './dress';
 import { JOBS_IN, LOOKS, bayOf, scenery, stir } from './holdings';
 import { JOBS_AT, WEARS, WICK, wickOf } from './makers';
 import type { Trip } from './goods';
+import { PLAYS, announce, forgetPlays, perform } from './plays';
+import { busy } from './routine';
+import { ball, newShow, type Show } from './shows';
+import { dayMode } from '../clock';
+import { idOf } from '../core/catalog';
 import { berth, hands, kitFor, loads, rolling } from './porters';
 import { drive } from './carts';
 import { leftAt, ownCrews, staffed } from './crews';
@@ -424,6 +430,11 @@ interface Yard {
   /** those who live in the village and lend a hand, by who they are */
   helpers: Map<string, Hand>;
   props: Being[];
+  /** at a theatre: the play that is on or about to begin, and who has a part in it */
+  troupe?: { show: Show; waits: Set<Hand>; cast: Hand[]; begun: Set<Hand> };
+  /** which one was the last, and seconds until the next */
+  played: number;
+  pause: number;
   /** the hull on each slip: how far it has come, and when it went into the water */
   done: number[];
   off: number[];
@@ -497,6 +508,8 @@ function doing(y: Yard, h: Hand, s: Step): Task {
 const free = (y: Yard, h: Hand, j: Job) =>
   (!j.who || j.who.includes(h.n % whole(y.f.k!))) &&
   (j.g ?? 0) <= gradeOf(y.f) &&
+  // nobody rehearses in the middle of a play
+  !(y.troupe && j.steps.some((s) => s.high !== undefined)) &&
   awake(y, j) &&
   !y.hands.some((o) => o !== h && o.at === j && o.row === h.row) &&
   ![...y.helpers.values()].some((o) => o !== h && !o.b.leaving && o.at === j && o.row === h.row);
@@ -514,9 +527,14 @@ function next(y: Yard, h: Hand): Task {
     }
     h.at = null;
   }
-  // nobody sets out on a long way just before they go home
   // nobody is here as this one now, or they are to go home
   if (h.left?.() === 0) return { ...indoors(y, h, 0.5), hold: () => h.left?.() === 0 };
+  const turn = y.troupe && goOn(y, h);
+  if (turn) {
+    h.todo = turn;
+    return h.todo.shift()!;
+  }
+  // nobody sets out on a long way just before they go home
   if (fair() && (h.left?.() ?? AWAY) >= AWAY && (r() < 0.45 || y.f.k === CARTER)) {
     const far = beyond(y, h);
     if (far) {
@@ -538,7 +556,64 @@ function next(y: Yard, h: Hand): Task {
   // nobody takes quite as long as anybody else
   return doing(y, h, { ...first, time: first.climb ? first.time : first.time * (0.8 + r() * 0.5) });
 }
-const ready = (y: Yard, h: Hand) => y.jobs.some((j) => free(y, h, j));
+const ready = (y: Yard, h: Hand) => !!y.troupe || y.jobs.some((j) => free(y, h, j));
+
+/* ---- plays ---- */
+/** Seconds that a play takes, with all that goes before and after it */
+const EVENING = 80;
+/** Behind the curtain until all of them are there, then on to the boards, and in again */
+function goOn(y: Yard, h: Hand): Task[] | null {
+  const t = y.troupe!,
+    n = t.cast.indexOf(h);
+  if (!y.hands.includes(h)) return null;
+  if (t.show.phase === 'gather' && !t.waits.has(h)) {
+    t.waits.add(h);
+    return [{ ...indoors(y, h, 0.1), hold: () => y.troupe === t && t.show.phase === 'gather' }];
+  }
+  if (t.show.phase !== 'play' || n < 0 || t.begun.has(h)) return null;
+  t.begun.add(h);
+  return [
+    ...perform(y.f, h.b, t.show, n, t.cast.length),
+    { inside: true, time: 0.6 },
+    { from: own(y, h), inside: true, time: 3, look: dressed(y.f, h.n) },
+  ];
+}
+function stepPlay(y: Yard, dt: number) {
+  const t = y.troupe,
+    can = y.hands.filter((h) => !h.b.leaving && (h.left?.() ?? 0) > 0);
+  if (!t) {
+    if ((y.pause -= dt) > 0 || !fair() || (dayMode() !== 'day' && busy(idOf(THEATRE)) < 0.7)) return;
+    if (can.filter((h) => h.left!() > EVENING).length < 2) return;
+    y.played = (y.played + 1) % PLAYS.length;
+    const show = newShow(y.played);
+    y.troupe = { show, waits: new Set(), cast: [], begun: new Set() };
+    return announce(y.f.s, show);
+  }
+  const s = t.show,
+    go = (phase: Show['phase'], long: number) => Object.assign(s, { phase, long, time: 0 });
+  s.time += dt;
+  if (s.phase === 'gather') {
+    const here = [...t.waits].filter((h) => can.includes(h) && h.b.inside && !h.b.route.length),
+      all = here.length === can.length && s.time > 6;
+    if (here.length > 1 && (all || s.time > 45)) {
+      const { long, parts } = PLAYS[s.what]!;
+      t.cast = here.sort((a, b) => a.n - b.n).slice(0, parts.length);
+      go('play', long);
+    } else if (s.time > s.long) go('over', 0);
+  } else if (s.time > s.long) go(s.phase === 'play' ? 'bow' : 'over', 6.5);
+  if (run.rain && s.phase !== 'over') {
+    go('over', 0);
+    for (const h of t.begun) {
+      h.todo = [];
+      give(h.b, indoors(y, h, 4));
+    }
+  }
+  if (s.phase !== 'over') return;
+  y.troupe = undefined;
+  // by day only now and then
+  y.pause = (dayMode() === 'day' ? 90 : 18) + r() * 15;
+  announce(y.f.s);
+}
 
 /* ---- those who come to help ---- */
 /** Not where one has to be a soldier, or sit up all night */
@@ -681,7 +756,8 @@ function patrol(y: Yard, h: Hand): Task[] | null {
 /** Somebody looks in, and nobody is there: whoever is closest to the door goes to see what it is */
 export function callIn(place: number) {
   const y = yards.find((o) => o.f.s === place);
-  if (!y) return;
+  // nobody leaves the stage for that
+  if (!y || y.troupe) return;
   const far = (h: Hand) => {
       const door = own(y, h);
       return Math.hypot(h.b.x - door[0], h.b.z - door[1]);
@@ -724,6 +800,23 @@ function props(y: Yard) {
     };
   if (f.k === SMELTER) return FURNACES.slice(0, 1 + gradeOf(f)).map((u) => fire([u - 0.4, 0], 5.2, 0.85));
   if (f.k === CHANDLER) return [fire(wickOf(f), WICK, 1)];
+  if (f.k === THEATRE)
+    return [0, 1, 2].map((i) =>
+      thing(
+        'ball',
+        f.x,
+        f.z,
+        0,
+        () => {
+          const b = y.hands.find((h) => h.b.act === 'juggle' && !h.b.route.length && !h.b.inside)?.b;
+          if (!b) return { x: f.x, y: -50, z: f.z };
+          const [u, high, v] = ball(i, run.time, b.size),
+            [c, d] = [Math.cos(b.a), Math.sin(b.a)];
+          return { x: b.x + c * u + d * v, y: boards(f) + high, z: b.z - d * u + c * v };
+        },
+        ['#d9604e', '#e9b44c', '#6f94ad'][i],
+      ),
+    );
   if (f.k === LOOKOUT) return [fire([2.9, 1.6], 1.95, 0.8)];
   if (f.k === HARBOUR) {
     const [x, z] = place(y, [-0.3, QUAY.berth + 0.15]),
@@ -765,6 +858,11 @@ function props(y: Yard) {
   }
   return scenery(f, thing);
 }
+/** What the nth of a crew goes about in */
+function dressed(f: Fun, n: number): Look {
+  const l = DRESS[f.k!] ?? (LOOKS[f.k!] ?? WEARS[f.k!])?.dress ?? ['cap'];
+  return l[n % l.length]!;
+}
 function found(f: Fun, sig: string): Yard {
   const y: Yard = {
     f,
@@ -775,13 +873,15 @@ function found(f: Fun, sig: string): Yard {
     helpers: new Map(),
     props: [],
     // they are not both ready at once
+    played: f.s % PLAYS.length,
+    pause: 4,
     done: SLIPS.map((_, i) => 0.15 + ((f.s + i * 3) % 5) * 0.1),
     off: SLIPS.map(() => -1),
   };
+  announce(f.s);
   y.props = props(y);
   for (const k of rolling) if (k.startsWith(f.s + ':')) rolling.delete(k);
-  const looks = LOOKS[f.k!] ?? WEARS[f.k!],
-    dress = DRESS[f.k!] ?? looks?.dress ?? ['cap'];
+  const looks = LOOKS[f.k!] ?? WEARS[f.k!];
   for (let i = 0; i < crewOf(f); i++) {
     const h = { n: i, row: 0, todo: [], at: null, steps: [] } as unknown as Hand;
     if (y.cells.length > 1) h.row = Math.floor(i / whole(f.k!));
@@ -789,7 +889,7 @@ function found(f: Fun, sig: string): Yard {
     const [x, z] = own(y, h);
     h.b = being({
       id: 'jt' + ++count,
-      look: dress[i % dress.length]!,
+      look: dressed(f, i),
       s: Math.floor(r() * 9999),
       x,
       z,
@@ -827,6 +927,7 @@ export function stepTrades(dt: number) {
   clock += dt;
   for (const y of yards) {
     stir(y.f, y.props, dt);
+    if (y.f.k === THEATRE) stepPlay(y, dt);
     const b = y.props[0];
     if (!b) continue;
     // a beacon is lit when it is dark
@@ -850,6 +951,7 @@ export function stepTrades(dt: number) {
 }
 export function forgetTrades() {
   rolling.clear();
+  forgetPlays();
   yards = [];
 }
 /** Where in the village somebody has to stand in all these jobs, for a test to see that it can be reached */

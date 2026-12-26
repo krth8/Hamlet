@@ -10,6 +10,7 @@ import {
   PLAYGROUND,
   POLE,
   SEESAW,
+  STAGE,
   rangeOf,
   gradeOf,
   swingsOf,
@@ -36,6 +37,7 @@ import { run } from '../state';
 import { BENDS, away } from './ways';
 import { RINK, findRinks, type Rink } from './rinks';
 import { being, out, type Act, type Being, type Look, type Pose, type Task } from './being';
+import { playAt } from './plays';
 import { JUGGLING, ball, isStage, lasts, part, stepShow, type Show } from './shows';
 
 const r = Math.random;
@@ -221,14 +223,34 @@ function bathe(v: Venue, s: Seat): Task[] {
 function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
   const { show } = v;
   const f = v.f,
-    // a play is seen to the end
-    rest = isPlay(v) ? 90 + r() * 30 : 35 + r() * 45,
+    rest = 35 + r() * 45,
     sit = (y: number, act: Task['act'] = 'sit', long = rest): Task[] => [
       { route: [s.at], pace: 0.7 },
       { from: s.at, act, time: long, face: s.face, pose: seated(y) },
     ];
   switch (s.what) {
     case 'sit':
+      if (v.k === THEATRE && !isStage(f)) {
+        // until the play that is on is over, or the next one if it is about to begin
+        const now = () => playAt(f.s);
+        return [
+          { route: [s.at], pace: 0.7 },
+          {
+            ...{
+              from: s.at,
+              act: 'sit',
+              time: 25 + r() * 25,
+              face: s.face,
+              pose: seated(s.high === undefined ? samp(H, ...s.at) : samp(H, f.x, f.z) + s.high),
+            },
+            hold: () => lasts(now()),
+          },
+          {
+            ...{ route: [s.by], pace: 1, act: r() < 0.45 ? 'cheer' : 'clap', time: 0.5 + r() * 2, face: s.face },
+            hold: () => now()?.phase === 'bow',
+          },
+        ];
+      }
       if (show)
         // to the end, and then up to clap
         return [
@@ -452,7 +474,7 @@ const LURE = [
     [0, 0, 0],
   ],
   SKATING = [5, 4, 0.8],
-  lureOf = (k: number, light: number) =>
+  lureOf = (v: Pick<Venue, 'k' | 'f'>, light: number, k = isStage(v.f) ? STAGE : v.k) =>
     k === RINK
       ? SKATING[light]!
       : ((TRADES[k] ? TRADES[k]!.lure : LURE[k])?.[light] ?? 0) *
@@ -461,8 +483,8 @@ const LURE = [
 /** Is there anything to go to? A stage is only worth the while when something is on. */
 const open = (v: Venue) => !run.rain && (!isStage(v.f) || lasts(v.show));
 /** In the evening they come from all over to see a play */
-const isPlay = (v: Venue) => v.k === THEATRE && busy(idOf(THEATRE)) > 0.7;
-export const anywhere = () => venues.some((v) => open(v) && lureOf(v.k, run.light) > 0);
+const isPlay = (v: Venue) => v.k === THEATRE && !isStage(v.f) && busy(idOf(THEATRE)) > 0.7;
+export const anywhere = () => venues.some((v) => open(v) && lureOf(v, run.light) > 0);
 /** Which seats someone could take. The stage itself is for the troupe. */
 const vacant = (v: Venue, child: boolean, cast = false) =>
   v.seats.flatMap((s, k) =>
@@ -504,17 +526,23 @@ export function outing(b: Being, child: boolean, home: Spot, only?: (k: number) 
   for (const o of venues) {
     // as the crow flies, or as near as the coach brings it
     const d = away(o.f, home) / BENDS,
-      full = busy(idOf(o.k)),
+      // on a stage in the open air it is the troupe that decides when
+      full = isStage(o.f) ? 1 : busy(idOf(o.k)),
       play = isPlay(o);
     if (d > (only || play ? 95 : 60) || !open(o) || (only && !only(o.k))) continue;
     const free = vacant(o, child);
     // those who work there do not count, nor what only the troupe may use
-    if (!free.length || o.seats.filter((q) => q.until > clock).length >= seatsNow(idOf(o.k), o.seats.length)) continue;
+    if (
+      !free.length ||
+      o.seats.filter((q) => q.until > clock).length >=
+        (full === 1 ? o.seats.length : seatsNow(idOf(o.k), o.seats.length))
+    )
+      continue;
     const taken = o.seats.length - free.length,
       young = o.k === PLAYGROUND ? 3 : (TRADES[o.k]?.young ?? 1),
-      liked = lureOf(o.k, play ? 1 : run.light) * (child ? young : 1) * (play ? 5 : isStage(o.f) ? 2.5 : 1) * full,
+      liked = lureOf(o, play ? 1 : run.light) * (child ? young : 1) * (play ? 5 : isStage(o.f) ? 2.5 : 1) * full,
       score = ((liked * (1 + taken * 0.25)) / (8 + d)) * r();
-    if (score > best) [best, v, i] = [score, o, free[Math.floor(r() * free.length)]!];
+    if (score > best) [best, v, i] = [score, o, free[Math.floor((play ? r() * r() : r()) * free.length)]!];
   }
   return v && take(v, i, b, child);
 }
@@ -734,7 +762,7 @@ export function chartFun(old: Map<string, Being>): Being[] {
       show: same ? was!.show : undefined,
       // right away when it has just been made, and else some time soon
       due: same ? was!.due : run.time - (f.born ?? -99) < 8 ? 0.8 : 3 + r() * 25,
-      lure: (light) => lureOf(k, light),
+      lure: (light) => lureOf({ f, k }, light),
     };
   });
   return props(old);
@@ -765,7 +793,7 @@ const BUSY: Partial<Record<Doing, Act>> = {
 const LONG = new Set<Doing>(['wander', 'slide', 'climb']);
 /** Doing what one came for. At a show that is more than one thing. */
 const atIt = (v: Venue, s: Seat, b: Being) =>
-  v.show && isStage(v.f)
+  v.k === THEATRE
     ? !b.route.length && Math.hypot(b.x - s.at[0], b.z - s.at[1]) < 1.2
     : s.what === 'bowl' || LONG.has(s.what)
       ? s.what !== 'bowl' || (!b.route.length && Math.hypot(b.x - s.at[0], b.z - s.at[1]) < 1.2)
@@ -787,7 +815,8 @@ export function stepFun(all: Being[], dt: number, now: number) {
       // up and gone
       else if (b && s.used && clock - s.used > 4) leave(b);
     }
-    if (v.show && v.show.phase !== 'over') {
+    if (!isStage(v.f)) v.show = playAt(v.f.s);
+    else if (v.show && v.show.phase !== 'over') {
       const on = v.seats.filter((s) => s.on);
       stepShow(v.show, dt, on.filter((s) => s.what === 'perform').length, on.filter((s) => s.what === 'sit').length);
     }

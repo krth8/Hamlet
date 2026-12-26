@@ -15,10 +15,11 @@ import {
   touched,
   version,
 } from './grid';
-import { spanOf } from './fun';
+import { STAGE, spanOf } from './fun';
+import { PLAYHOUSE, THEATRE } from './makers';
 import { mix, noise } from './math';
 import { pack as shrink, unpack as grow } from './pack';
-import { measured } from './size';
+import { measured, type Span } from './size';
 import type { Saved, Village } from './types';
 import { land, setLand } from './wild';
 
@@ -43,12 +44,20 @@ export function localStyle(x: number, z: number) {
   const v = noise(x * 0.04 + 50, z * 0.04 + 9);
   return v < 0.42 ? 0 : v < 0.6 ? 1 : 2;
 }
+/** How large a stage was in its three steps, and where the middle of it */
+const STAGES: Span['was'] = [
+  [4.4, 5],
+  [4.8, 6.9, 0, 0.95],
+  [8, 6.9, 0, 0.95],
+];
 const adopt = (v: Village) => {
   // older saves lack the newer lists
   Object.assign(st, empty(), v);
   for (const t of st.trees) t.length = 4;
   // what grew in steps once is as large as it was, and pulled by its sides from now on
   st.fun = st.fun.map((f) => {
+    // a stage of its own is a small theatre now
+    if (f.k === STAGE) return measured({ ...f, k: THEATRE, g: (f.g ?? 0) + 1 }, { ...PLAYHOUSE, was: STAGES });
     const span = f.g && spanOf(f);
     return span ? measured(f, span) : f;
   });

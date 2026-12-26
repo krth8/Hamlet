@@ -169,7 +169,6 @@ export const SIGNS: Record<number, Item> = {
   [idOf(F.JETTY)]: ['Bathing jetty', P.jetty],
   [idOf(F.ARCHERY)]: ['Archery', P.archery],
   [idOf(F.MAYPOLE)]: ['Maypole', P.maypole],
-  [idOf(F.STAGE)]: ['Stage', P.stage],
   [idOf(T.CAROUSEL)]: ['Carousel', Q.carousel],
   [idOf(T.FOUNTAIN)]: ['Fountain', Q.fountain],
   [idOf(T.PAVILION)]: ['Music pavilion', Q.pavilion],

@@ -1,7 +1,8 @@
+import { THEATRE } from '../src/core/trades';
 import { MENU } from '../src/core/catalog';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { askew, facing, further, lampTurn, lineUp } from '../src/core/facing';
-import { ARCHERY, CAMP, FISHERY, QUARRY, STAGE, from } from '../src/core/fun';
+import { ARCHERY, CAMP, FISHERY, QUARRY, from } from '../src/core/fun';
 import { B, H, N, W, at, opened, samp, touched } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
 import { outside, rebuildGround } from '../src/core/terrain';
@@ -117,7 +118,7 @@ it('has places look to the path, except those that shoot', () => {
     const [x, z] = ahead(facing({ k }, 0, 5, 0)!);
     return (x * -1 + z * 2) / Math.sqrt(5);
   };
-  expect(look(STAGE)).toBeLessThan(-0.99);
+  expect(look(THEATRE)).toBeLessThan(-0.99);
   expect(Math.abs(look(ARCHERY))).toBeLessThan(0.05);
   expect(facing({ k: CAMP }, 0, 30, 0)).toBeNull();
   expect(lineUp(0, 30)).toBeNull();
