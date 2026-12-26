@@ -43,6 +43,7 @@ export function devPanel(groups: Record<string, Knob[]>) {
     open = document.createElement('button'),
     reset = document.createElement('button'),
     copy = document.createElement('button'),
+    all = document.createElement('button'),
     body = document.createElement('div');
   head.style.cssText = 'display:flex;gap:6px;align-items:center';
   pick.innerHTML = Object.keys(groups)
@@ -51,9 +52,27 @@ export function devPanel(groups: Record<string, Knob[]>) {
   open.textContent = '▾';
   reset.textContent = 'reset';
   copy.textContent = 'copy';
-  head.append(open, pick, reset, copy);
+  all.textContent = 'copy all';
+  head.append(open, pick, reset, copy, all);
   box.append(head, body);
   document.body.append(box);
+  const values = (g: string) => Object.fromEntries((groups[g] ?? []).map((k) => [k.name, +k.get().toFixed(4)]));
+  /** To the clipboard, or into a field to copy by hand where the browser says no */
+  const give = async (from: HTMLButtonElement, text: string) => {
+    const said = from.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      from.textContent = 'copied';
+      setTimeout(() => (from.textContent = said), 1200);
+    } catch {
+      body.querySelector('textarea')?.remove();
+      const field = document.createElement('textarea');
+      field.style.cssText = 'width:100%;height:120px;margin-top:6px;box-sizing:border-box';
+      field.value = text;
+      body.prepend(field);
+      field.select();
+    }
+  };
   const store = () => {
     const all = kept();
     for (const [g, knobs] of Object.entries(groups))
@@ -73,7 +92,7 @@ export function devPanel(groups: Record<string, Knob[]>) {
         name = document.createElement('span'),
         input = document.createElement('input'),
         value = document.createElement('span');
-      row.style.cssText = 'display:grid;grid-template-columns:70px 1fr 52px;gap:6px;align-items:center;margin-top:4px';
+      row.style.cssText = 'display:grid;grid-template-columns:92px 1fr 52px;gap:6px;align-items:center;margin-top:4px';
       name.textContent = k.name;
       Object.assign(input, { type: 'range', min: k.min, max: k.max, step: k.step, value: k.get() });
       const say = () => (value.textContent = String(+k.get().toFixed(4)));
@@ -98,12 +117,10 @@ export function devPanel(groups: Record<string, Knob[]>) {
     show();
   };
   copy.onclick = () => {
-    const text = JSON.stringify(
-      Object.fromEntries((groups[pick.value] ?? []).map((k) => [k.name, +k.get().toFixed(4)])),
-    );
-    void navigator.clipboard?.writeText(text).catch(() => {});
-    copy.textContent = 'copied';
-    setTimeout(() => (copy.textContent = 'copy'), 1200);
+    void give(copy, JSON.stringify(values(pick.value)));
+  };
+  all.onclick = () => {
+    void give(all, JSON.stringify(Object.fromEntries(Object.keys(groups).map((g) => [g, values(g)])), null, 1));
   };
   // keys and clicks here are not the game's
   for (const e of ['pointerdown', 'wheel', 'keydown'])

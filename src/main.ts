@@ -18,7 +18,18 @@ import { stepSound } from './sound';
 import { stepSection } from './render/section';
 import { detailGround, keepGround } from './render/ground';
 import { closeUp, filmNow, filming, startFilm, stepFilm } from './film/film';
-import { FX, PH, PW, aoKnobs, draw, opening as lens, paintGrass, shaftKnobs } from './render/post';
+import {
+  FX,
+  PH,
+  PW,
+  aoKnobs,
+  draw,
+  fogKnobs,
+  opening as lens,
+  lightKnobs,
+  paintGrass,
+  shaftKnobs,
+} from './render/post';
 // one file is all there is when built, so this cannot be loaded later
 import { devPanel } from './ui/dev';
 import { bakeAO, bakeKnobs } from './render/bake';
@@ -94,7 +105,9 @@ function adapt(ms: number) {
 }
 
 const due = pacer(60);
-let /** seconds since the books were last put away */ unsaved = 0;
+let /** seconds since the books were last put away */ unsaved = 0,
+  /** when the buildings last got the detail they need */
+  detailed = 0;
 export function step(now: number) {
   const ms = now - last;
   // a phone left alone runs at half rate to stay cool
@@ -119,7 +132,9 @@ export function step(now: number) {
   if (run.dirty && (run.cost < 7 || frame % 2)) {
     run.dirty = run.detail = false;
     rebuild();
-  } else if (run.detail && !run.dirty) {
+  } else if (run.detail && !run.dirty && now - detailed > 150) {
+    // the camera passes the line for one building after another, and all the parts are laid out again for each
+    detailed = now;
     run.detail = false;
     redetail();
   }
@@ -249,7 +264,13 @@ async function start() {
   const tune = () => {
     if (tuned || !/dev/.test(location.hash)) return;
     tuned = true;
-    devPanel({ AO: aoKnobs, Baked: bakeKnobs, 'Light shafts': shaftKnobs });
+    devPanel({
+      'Sun and moon': lightKnobs,
+      Fog: fogKnobs,
+      'Light shafts': shaftKnobs,
+      AO: aoKnobs,
+      Baked: bakeKnobs,
+    });
   };
   tune();
   addEventListener('hashchange', tune);

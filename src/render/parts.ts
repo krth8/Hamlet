@@ -609,6 +609,8 @@ const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
 const crown = shapes.leaf[0],
   crownFar = blob(2),
   CROWN = touch ? 40 : 70;
+/** Houses hide the most of all, so they are drawn first and less is worked out behind them */
+const FIRST = -3;
 const sent = {} as Record<PartName, (from: number, n: number) => void>;
 let crowns: T.InstancedMesh | undefined;
 for (const k of partNames) {
@@ -628,7 +630,7 @@ for (const k of partNames) {
       ...(k === 'leaf' && { simple: crownFar, far: CROWN }),
       shadow: lit && !corny,
       receive: lit,
-      order: corny ? 0.6 : 0,
+      order: corny ? 0.6 : FIRST,
     });
     sent[k] = (from, n) => {
       herd.count = n;
@@ -641,7 +643,7 @@ for (const k of partNames) {
   m.frustumCulled = false;
   m.receiveShadow = lit;
   m.castShadow = lit && !corny;
-  if (corny) m.renderOrder = 0.6;
+  m.renderOrder = corny ? 0.6 : FIRST;
   scene.add(m);
   if (k === 'leaf') crowns = m;
   sent[k] = (from, n) => {

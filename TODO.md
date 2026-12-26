@@ -23,6 +23,14 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
       at a quarter of the size), and settle how strong they are by default.
 - [ ] Baked AO (`render/bake.ts`, knobs at `#dev`) is in, on top of SSAO. Measure what a bake and the look-ups cost on
       the tablet, then decide whether SSAO goes on touch, and how strong each is by default.
+- [x] A full village (75 houses, 230 people), warm, landscape 1144×620, before and after twice over: 35 → 42 frames a
+      second still, 16 → 25 with the camera moving. What did it: flowers look up what is built in squares (`takenIn` in
+      `world/nature.ts`), buildings change detail at most every 150 ms, shadows are drawn once for each step of the sun
+      instead of several times, houses are drawn first and the sky last, and the four samples are not written to memory.
+- [x] Mountains cast their shadows into the valley whether they are in view or not (`BEYOND` in `render/stage.ts`).
+- [ ] What is left with a full village: 4× MSAA 6–7 ms of 30, JavaScript 30 ms a frame while the camera moves, and
+      resolution. The size of the shadow map costs nothing.
+- [ ] Set light, shadows and fog by what the player finds with the knobs at `#dev` (`copy all` gives them all).
 - [ ] The same measurement in the screensaver.
 - [ ] Lighter post effects on touch screens: occlusion, depth of field and glow together cost about 9 frames a second.
 - [ ] Measure again in landscape: the second run was in portrait, so the two are not quite alike.
@@ -40,7 +48,9 @@ What was found (Chrome 159, WebGPU, rAF is held at 60 Hz although the screen can
 
 Scripts for the measurements are not in the repository: a CDP client over `adb forward`, which wraps
 `requestAnimationFrame` and `GPUCanvasContext.getCurrentTexture` to count frames drawn, and
-`queue.onSubmittedWorkDone` for how far the GPU lags.
+`queue.onSubmittedWorkDone` for how far the GPU lags. Frames a second say little on a warm tablet: stop the loop, draw a
+few frames in a row, wait for `onSubmittedWorkDone`, and take turns between the variants. Dispose of a render target after
+changing its options, or its pass is silently dropped.
 
 To try changes on the tablet before they are out: `adb reverse tcp:5200 tcp:5200`, `npm run dev -- --port 5200` and
 open `http://localhost:5200/`. That address has its own localStorage, so put a copy of the village there.
@@ -73,7 +83,7 @@ materials, crafts, shops and services, homes. Leisure and the castle have button
 - [ ] Names in the settings panel too
 - [ ] Birds that gather in flocks, glide, and pass high over the land; gulls by the harbour (an idea, not decided)
 - [ ] Money and materials for building wait until the cosy mode is as it should be
-- [ ] Measure a full village with all of them on the tablet
+- [x] Measure a full village with all of them on the tablet
 
 ## Goods, needs and taxes
 

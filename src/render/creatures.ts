@@ -922,6 +922,8 @@ function crowd(look: Shape): Crowd {
   mesh.count = 0;
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
+  // after the houses that hide them, before the ground they hide
+  mesh.renderOrder = -2;
   scene.add(mesh);
   return { mesh, move, tints };
 }

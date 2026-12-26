@@ -149,6 +149,7 @@ const herds = gpu
           simple: shapes[k + 'Far']!,
           far: DETAIL * 1.3,
           shadow: true,
+          order: -1,
         }),
     )
   : null;

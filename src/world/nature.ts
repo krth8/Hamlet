@@ -66,23 +66,46 @@ export const shade = (x: number, z: number) => Math.min(1, gloom[cell(z) * M + c
 /** Meadows are patches where flowers of a few colours come up together */
 export const meadow = (x: number, z: number) => noise(x * 0.075 + 31, z * 0.075 + 17);
 
-const GAP = 1.15;
+const GAP = 1.15,
+  /** what is built is looked up in squares of so many metres, so each flower only asks what is right beside it */
+  PLOT = 6;
+type Taken = (x: number, z: number) => boolean;
+/** Whether something is built or grown on a spot in a square of land */
+function takenIn(cx: number, cz: number, size: number): Taken {
+  const n = Math.ceil(size / PLOT) + 2,
+    x0 = cx - (n * PLOT) / 2,
+    z0 = cz - (n * PLOT) / 2,
+    by: Taken[][] = [],
+    at = (v: number, from: number) => Math.floor((v - from) / PLOT),
+    add = (x: number, z: number, u: number, v: number, is: Taken) => {
+      for (let j = Math.max(0, at(z, z0)); j <= Math.min(n - 1, at(v, z0)); j++)
+        for (let i = Math.max(0, at(x, x0)); i <= Math.min(n - 1, at(u, x0)); i++) (by[j * n + i] ??= []).push(is);
+    },
+    box = (o: Parameters<typeof outside>[0], near: number) => {
+      const r = (o.r ?? Math.hypot(o.w, o.d) / 2) + Math.max(0, near);
+      add(o.x - r, o.z - r, o.x + r, o.z + r, (x, z) => outside(o, x, z) < near);
+    };
+  for (const f of st.fun) box(plot(f), 0);
+  for (const h of st.houses) box(h, 0.55);
+  for (const y of st.yards) {
+    const p = grown(y) && outline(y);
+    if (!p || !p.length) continue;
+    const xs = p.map((q) => q[0]),
+      zs = p.map((q) => q[1]);
+    add(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), (x, z) => within(p, x, z));
+  }
+  return (x, z) => pathAt(x, z) > 40 || !!by[at(z, z0) * n + at(x, x0)]?.some((is) => is(x, z));
+}
 /** What grows by itself in a square of land. Every spot has a fixed fate, so nothing jumps when the square moves. */
 export function sprouts(cx: number, cz: number, size: number): Sprout[] {
   const out: Sprout[] = [],
-    fields = st.yards.filter(grown).flatMap((y) => [outline(y) ?? []]),
     i0 = Math.ceil((cx - size / 2) / GAP),
     i1 = Math.floor((cx + size / 2) / GAP),
     j0 = Math.ceil((cz - size / 2) / GAP),
     j1 = Math.floor((cz + size / 2) / GAP);
-  const plots = st.fun.map(plot),
-    // boats come and go there
-    harbours = st.fun.filter((f) => f.k === FISHERY).flatMap((f) => [3, PIER_LONG].map((v) => from(f, 0, v))),
-    tended = (x: number, z: number) =>
-      pathAt(x, z) > 40 ||
-      plots.some((p) => outside(p, x, z) < 0) ||
-      st.houses.some((h) => Math.abs(h.x - x) < 9 && Math.abs(h.z - z) < 9 && outside(h, x, z) < 0.55) ||
-      fields.some((p) => p.length > 0 && within(p, x, z));
+  // boats come and go there
+  const harbours = st.fun.filter((f) => f.k === FISHERY).flatMap((f) => [3, PIER_LONG].map((v) => from(f, 0, v))),
+    tended = takenIn(cx, cz, size);
   for (let j = j0; j <= j1; j++)
     for (let i = i0; i <= i1; i++) {
       const a = hash(i, j),

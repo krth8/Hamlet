@@ -10,6 +10,7 @@ import {
   float,
   max,
   mix,
+  modelViewProjection,
   normalize,
   positionGeometry,
   pow,
@@ -130,11 +131,24 @@ const look = Fn(() => {
   });
   return vec4(k, 1);
 });
+/** As far off as can be, so all else is in front of it */
+const behind = Fn(() => {
+  const p = modelViewProjection.toVar();
+  return vec4(p.xy, p.w.mul(0.999999), p.w);
+});
 const m = new T.NodeMaterial();
-Object.assign(m, { side: T.BackSide, depthWrite: false, fog: false, lights: false, fragmentNode: look() });
+Object.assign(m, {
+  side: T.BackSide,
+  depthWrite: false,
+  fog: false,
+  lights: false,
+  fragmentNode: look(),
+  vertexNode: behind(),
+});
 const sky = new T.Mesh(new T.SphereGeometry(1300, 32, 24), m);
 sky.frustumCulled = false;
-sky.renderOrder = -1;
+// last of all that hides what is behind it, so it is only worked out where it is seen
+sky.renderOrder = 0.9;
 sky.onBeforeRender = (_r, _s, camera) => {
   sky.position.copy(camera.position).setY(0);
   sky.updateMatrixWorld();

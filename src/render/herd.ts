@@ -9,6 +9,8 @@ import { type Bit, Fn, If, dot, float, instanceIndex, length, max, shared, tsl, 
  */
 const MOST = 112,
   WORDS = 5;
+/** How many points of the picture something must reach out from its middle to be drawn, and to cast a shadow */
+export const LEAST = { seen: 0.6, casts: 2 };
 /** how many of each to draw, written by the programs and read by the draw calls */
 export const orders = gpu ? new (T as Bit).IndirectStorageBufferAttribute(new Uint32Array(MOST * WORDS), 1) : null;
 const tally: Bit = gpu && tsl.storage(orders, 'uint', MOST * WORDS).toAtomic();
@@ -105,13 +107,13 @@ export function pick() {
       list.push((clears[eye] ??= clear(tasks[eye].flatMap((t) => t.orders))));
       for (const t of tasks[eye]) if (t.on()) list.push(...[t.run].flat());
     };
-  if (player.look(cam, 0.6 / U.px.value) || stale) add('player');
+  if (player.look(cam, LEAST.seen / U.px.value) || stale) add('player');
   stale = false;
   if (sun.shadow.needsUpdate) {
     sun.updateMatrixWorld();
     sun.target.updateMatrixWorld();
     sun.shadow.updateMatrices(sun);
-    sunny.look(sun.shadow.camera, 0);
+    sunny.look(sun.shadow.camera, LEAST.casts / U.px.value);
     add('sun');
   }
   if (list.length) R3.compute(list);
@@ -124,7 +126,7 @@ export function pick() {
 export function pickFor(c: T.Camera) {
   if (!gpu) return;
   c.updateMatrixWorld();
-  sunny.look(c, 0);
+  sunny.look(c, LEAST.casts / U.px.value);
   const list: Bit[] = [(clears.sun ??= clear(tasks.sun.flatMap((t) => t.orders)))];
   for (const t of tasks.sun) if (t.on()) list.push(...[t.run].flat());
   R3.compute(list);
@@ -138,6 +140,7 @@ export interface HerdLook {
   far?: number;
   shadow?: boolean;
   receive?: boolean;
+  /** what hides much of the rest is drawn first, so less is worked out that is not seen. The ground is 0. */
   order?: number;
 }
 /** Copies of a shape. Each has 16 numbers, see `spot` in tsl.ts */

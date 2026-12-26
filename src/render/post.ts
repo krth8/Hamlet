@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { TILE } from '../core/grid';
 import { touch } from '../state';
 import { askew, fb, grassC, vn } from './glsl';
-import { R3, U, balance, cam, redrawShadows, scene } from './stage';
+import { type Hours, R3, TUNE, U, balance, byHour, cam, redrawShadows, scene } from './stage';
 import {
   type Bit,
   Fn,
@@ -51,7 +51,8 @@ try {
 } catch {}
 const rt = (o: T.RenderTargetOptions = {}) =>
   new T.RenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false, ...o });
-const rS = rt({ depthBuffer: true, samples: 4 }),
+// only what the four samples come to is used, so a tablet need not write each of them to memory
+const rS = rt({ depthBuffer: true, samples: 4, storeMultisampledColorBuffer: false }),
   rA = rt(),
   rA2 = rt(),
   rC = rt(),
@@ -192,6 +193,42 @@ export const shaftKnobs = knobs(SHAFT, [
   ['moon', 0, 12, 0.1],
   ['forward', 0, 16, 0.25],
 ] as const);
+/** Mist that lies low, and the haze that takes the colour out of what is far off */
+const FOG = {
+  /** metres up to where the mist is a third as thick, and how high the ground it lies on is */
+  height: shared(2),
+  level: shared(0),
+  /** it gets no thicker further off than this, and never hides more than so much */
+  reach: shared(130),
+  most: shared(0.8),
+  /** where the haze begins, and how strong it is */
+  start: shared(45),
+  far: shared(1),
+};
+/** How thick the mist is */
+const MIST: Hours = [0.09, 0.16, 0.17];
+const HOURS = ['day', 'evening', 'night'] as const;
+/** A knob each for day, evening and night */
+const hourly = (of: Hours, names: readonly string[], max: number, step = 0.01) =>
+  names.map((name, i) => ({ name, min: 0, max, step, get: () => of[i]!, set: (v: number) => void (of[i] = v) }));
+const named = (what: string) => HOURS.map((h) => `${what} ${h}`);
+export const lightKnobs = [
+  ...hourly(TUNE.sun, ['sun day', 'sun evening', 'moon'], 3),
+  ...hourly(TUNE.sky, named('sky'), 3),
+  ...hourly(TUNE.shade, named('shadow'), 1),
+];
+export const fogKnobs = [
+  { name: 'amount', min: 0, max: 1, step: 0.01, get: () => FX.mist, set: (v: number) => void (FX.mist = v) },
+  ...hourly(MIST, HOURS, 1, 0.005),
+  ...knobs(FOG, [
+    ['height', 0.2, 30, 0.1],
+    ['level', -5, 30, 0.1],
+    ['reach', 10, 1000, 10],
+    ['most', 0, 1, 0.01],
+    ['start', 0, 500, 5],
+    ['far', 0, 4, 0.05],
+  ]),
+];
 /** how strong they are now, and where the light is in the picture */
 const shaftK = shared(0),
   sunAt = shared(new T.Vector2());
@@ -318,18 +355,18 @@ const pAir = pass(rC, (u) => {
     );
     c.mulAssign(cl.mul(ng.mul(ng).oneMinus()).mul(-0.3).add(1));
     // mist lies low
-    const B = 0.5,
+    const B = float(1).div(FOG.height).toVar(),
       dy = o.y.sub(w.y).toVar(),
-      high = exp(max(o.y, 0).mul(-B)).toVar(),
-      m = select(abs(dy).lessThan(0.05), high, exp(max(w.y, 0).mul(-B)).sub(high).div(dy.mul(B)))
-        .mul(min(length(w.sub(o)), 130))
+      over = (y: Bit) => exp(max(y.sub(FOG.level), 0).mul(B).negate()),
+      high = over(o.y).toVar(),
+      m = select(abs(dy).lessThan(0.05), high, over(w.y).sub(high).div(dy.mul(B)))
+        .mul(min(length(w.sub(o)), FOG.reach))
         .mul(
           vn(w.xz.mul(0.11).add(vec2(t.mul(0.05), 0)))
             .mul(1.1)
             .add(0.45),
         )
         .mul(mist)
-        .mul(mix(0.09, 0.17, min(1, ng.mul(1.6))))
         .toVar();
     const sn = max(dot(ray, sun), 1e-4).toVar();
     If(ink.greaterThan(0.01), () => {
@@ -360,8 +397,8 @@ const pAir = pass(rC, (u) => {
       );
     });
     // aerial perspective: far things lose their red light least and gain blue sky light, warmer towards the sun
-    const air = max(0, d.sub(45).sub(U.fog.x.sub(350).mul(0.85))).toVar(),
-      left = exp(air.negate().mul(vec3(0.0011, 0.0017, 0.0027))).toVar(),
+    const air = max(0, d.sub(FOG.start).sub(U.fog.x.sub(350).mul(0.85))).toVar(),
+      left = exp(air.negate().mul(vec3(0.0011, 0.0017, 0.0027).mul(FOG.far))).toVar(),
       veil = mix(
         mix(hor, top, 0.6)
           .mul(0.95)
@@ -370,7 +407,9 @@ const pAir = pass(rC, (u) => {
         ss(350, 900, air),
       );
     c.assign(c.mul(left).add(veil.mul(left.oneMinus())));
-    c.assign(mix(c, hor.mul(1.05).add(sunC.mul(pow(sn, 5).mul(0.5).add(0.06))), min(0.8, exp(m.negate()).oneMinus())));
+    c.assign(
+      mix(c, hor.mul(1.05).add(sunC.mul(pow(sn, 5).mul(0.5).add(0.06))), min(FOG.most, exp(m.negate()).oneMinus())),
+    );
   });
   // shafts against the light, over all of it, a little blurred
   If(shaftK.greaterThan(0), () => {
@@ -565,7 +604,7 @@ export function draw(dt: number) {
   ao.value = FX.ao * (1 - 0.1 * k);
   dof.value = Math.min(1, FX.dof * (1 - 0.35 * k) * (1 + 0.6 * opening.close));
   bloom.value = FX.glow * (1 - 0.55 * k);
-  mist.value = FX.mist * (1 - 0.6 * k);
+  mist.value = FX.mist * (1 - 0.6 * k) * byHour(MIST);
   lens.value = FX.lens * (1 - k);
   line.value = FX.line;
   cm.value.copy(cam.matrixWorld);

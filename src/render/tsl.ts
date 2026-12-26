@@ -42,6 +42,7 @@ export const {
   max,
   min,
   mix,
+  modelViewProjection,
   normalLocal,
   normalGeometry,
   normalView,

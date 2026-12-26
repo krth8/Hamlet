@@ -204,6 +204,8 @@ export function shade(dist: number) {
   box.ready = true;
   aimSun();
 }
+/** So far off the sun stands at least, in metres: the land goes on for about 750 to each side */
+const BEYOND = 1100;
 function aimSun() {
   if (!box.ready) return;
   toSun.copy(U.sun.value).normalize();
@@ -244,12 +246,16 @@ function aimSun() {
   // the middle of the map, where its ray from the sun meets the ground
   const up = Math.max(0.05, toSun.y),
     t = -(side.y * cx + rise.y * cy) / up,
-    away = Math.max(hw, hh) * 1.8 + 60;
+    reach = Math.max(hw, hh) * 1.8 + 60,
+    // the mountains the sun stands behind throw their shadows into the valley, whether they are in view or not
+    away = Math.max(reach, BEYOND);
   sun.target.position.copy(side).multiplyScalar(cx).addScaledVector(rise, cy).addScaledVector(toSun, t);
   sun.position.copy(toSun).multiplyScalar(away).add(sun.target.position);
-  Object.assign(sun.shadow.camera, { left: -hw, right: hw, top: hh, bottom: -hh, near: 1, far: away * 2 });
+  Object.assign(sun.shadow.camera, { left: -hw, right: hw, top: hh, bottom: -hh, near: 1, far: away + reach });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = (6 * Math.max(hw, hh)) / MAP;
+  // the same in metres however deep the map is
+  sun.shadow.bias = (-0.0018 * reach) / (away + reach);
   run.shadow = Math.max(run.shadow, 0.1);
 }
 /** The haze backs away as the camera zooms out, so the village stays clear from far above. */
@@ -344,11 +350,21 @@ export function turnRain(dt: number) {
   U.rain.value = calm || dt === Infinity ? goal : towards(k, goal, dt / 5);
   tinge();
 }
+/** What a number is right now, when it is one by day, another in the evening and a third at night */
+export const byHour = ([day, evening, night]: Hours) =>
+  now.w < DUSK.w
+    ? T.MathUtils.lerp(day, evening, now.w / DUSK.w)
+    : T.MathUtils.lerp(evening, night, (now.w - DUSK.w) / (1 - DUSK.w));
+export type Hours = [day: number, evening: number, night: number];
+/** Turned by hand in the dev panel: strength of sun or moon and of the light from the sky, and how dark shadows are */
+export const TUNE: Record<'sun' | 'sky' | 'shade', Hours> = { sun: [1, 1, 1], sky: [1, 1, 1], shade: [1, 1, 1] };
 /** The drawn style wants a little more of both */
 export function balance() {
   const k = U.ink.value;
-  sun.intensity = now.i * (1 + 0.05 * k) * bright();
-  hemi.intensity = now.hi * (1 + 0.1 * k) * (1 + 0.15 * U.rain.value);
+  sun.intensity =
+    now.i * (1 + 0.05 * k) * bright() * (now.moon ? TUNE.sun[2] : byHour([TUNE.sun[0], TUNE.sun[1], TUNE.sun[1]]));
+  hemi.intensity = now.hi * (1 + 0.1 * k) * (1 + 0.15 * U.rain.value) * byHour(TUNE.sky);
+  sun.shadow.intensity = byHour(TUNE.shade);
 }
 const WHITE = new T.Color('#c3cfe0');
 /** Snow throws light back up */
@@ -408,13 +424,16 @@ function cast() {
   U.night.value = now.w;
   (glow.value as T.Color).set('#33505c').lerp(LAMP, now.w);
 }
-/** Shadows cost the most of all this, so the sun goes in steps too small to be seen: a twentieth of a degree, or a tenth */
-const PACE = touch ? 0.5 : 0.25;
+/** Shadows cost the most of all this, so the sun goes in steps too small to be seen: a twentieth of a degree, or a fifth */
+const PACE = touch ? 1 : 0.25;
 let since = 0;
 function follow(dt: number) {
   if (dayMode() !== 'auto' || (since += dt) < PACE) return;
   since = 0;
   lightAt(clock.hour, now);
+  // once is enough: nothing else has moved
+  const was = run.shadow;
   cast();
+  run.shadow = was;
   redrawShadows();
 }
