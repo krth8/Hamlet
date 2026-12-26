@@ -25,6 +25,7 @@ import {
 import { formOf, sizeIn } from '../core/size';
 import { ALLEYS, longer } from '../core/plots';
 import { BALLOON, CAROUSEL, PINS, SADDLE, SKITTLES, TRADES, BATH, cellsOf, mazeWay, poniesOf } from '../core/trades';
+import { THEATRE } from '../core/makers';
 import { H, W, samp } from '../core/grid';
 import { mix, ss } from '../core/math';
 import type { Fun, Pt } from '../core/types';
@@ -220,7 +221,8 @@ function bathe(v: Venue, s: Seat): Task[] {
 function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
   const { show } = v;
   const f = v.f,
-    rest = 35 + r() * 45,
+    // a play is seen to the end
+    rest = isPlay(v) ? 90 + r() * 30 : 35 + r() * 45,
     sit = (y: number, act: Task['act'] = 'sit', long = rest): Task[] => [
       { route: [s.at], pace: 0.7 },
       { from: s.at, act, time: long, face: s.face, pose: seated(y) },
@@ -458,6 +460,8 @@ const LURE = [
         (k === BATH && run.winter ? 1.8 : 1);
 /** Is there anything to go to? A stage is only worth the while when something is on. */
 const open = (v: Venue) => !run.rain && (!isStage(v.f) || lasts(v.show));
+/** In the evening they come from all over to see a play */
+const isPlay = (v: Venue) => v.k === THEATRE && busy(idOf(THEATRE)) > 0.7;
 export const anywhere = () => venues.some((v) => open(v) && lureOf(v.k, run.light) > 0);
 /** Which seats someone could take. The stage itself is for the troupe. */
 const vacant = (v: Venue, child: boolean, cast = false) =>
@@ -500,14 +504,15 @@ export function outing(b: Being, child: boolean, home: Spot, only?: (k: number) 
   for (const o of venues) {
     // as the crow flies, or as near as the coach brings it
     const d = away(o.f, home) / BENDS,
-      full = busy(idOf(o.k));
-    if (d > (only ? 95 : 60) || !open(o) || (only && !only(o.k))) continue;
+      full = busy(idOf(o.k)),
+      play = isPlay(o);
+    if (d > (only || play ? 95 : 60) || !open(o) || (only && !only(o.k))) continue;
     const free = vacant(o, child);
     // those who work there do not count, nor what only the troupe may use
     if (!free.length || o.seats.filter((q) => q.until > clock).length >= seatsNow(idOf(o.k), o.seats.length)) continue;
     const taken = o.seats.length - free.length,
       young = o.k === PLAYGROUND ? 3 : (TRADES[o.k]?.young ?? 1),
-      liked = lureOf(o.k, run.light) * (child ? young : 1) * (isStage(o.f) ? 2.5 : 1) * full,
+      liked = lureOf(o.k, play ? 1 : run.light) * (child ? young : 1) * (play ? 5 : isStage(o.f) ? 2.5 : 1) * full,
       score = ((liked * (1 + taken * 0.25)) / (8 + d)) * r();
     if (score > best) [best, v, i] = [score, o, free[Math.floor(r() * free.length)]!];
   }

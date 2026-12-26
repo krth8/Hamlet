@@ -178,10 +178,14 @@ let rounds: { by: number; left: number }[] = [],
 const stock = new Map<string, number>(),
   /** seconds each has been empty */
   dry = new Map<string, number>(),
+  /** and how much of the last ten minutes of work it has been so, from 0 to 1, for what somebody makes something of */
+  scant = new Map<string, number>(),
   lives = new Map<number, Life>(),
   key = (s: Store, g: Good) => s.h.s + g;
 
 export const has = (s: Store, g: Good) => stock.get(key(s, g)) ?? 0;
+/** Something here keeps running out, even if there happens to be a little of it right now */
+export const runsOut = (s: Store, g: Good) => (scant.get(key(s, g)) ?? 0) > 0.25;
 export const makes = (s: Store): Good | undefined => kindOf(s.use)?.good;
 /** That, and what comes with it by itself */
 export function gives(s: Store): Good[] {
@@ -208,9 +212,9 @@ export const dueIn = (house: number) => lives.get(house)?.due ?? 0;
 /** Nobody lives there now, either because they have left or because they have yet to come */
 export const empty = (house: number) => left(house) || dueIn(house) > 0;
 export const leaves = (house: number) => realm.mode === 'life' && (lives.get(house)?.going ?? 0) > 0;
-/** Which sorts of buildings there are */
 /** Where there is work to do besides the stores: at a school, say */
 export const posts = () => services.filter((o) => o.jobs);
+/** Which sorts of buildings there are */
 export const present = () => services.map((o) => o.id);
 export const people = () => homes.reduce((n, h) => n + (empty(h.s) ? 0 : h.adults + h.kids), 0);
 /** How all of them are */
@@ -320,6 +324,7 @@ export function forgetGoods() {
   settled = false;
   stock.clear();
   dry.clear();
+  scant.clear();
   lives.clear();
   near.clear();
   market.until = 0;
@@ -380,6 +385,14 @@ const held = () => dayMode() !== 'auto',
   /** the same way as people do: along the roads, or over the grass when it is not far */
   reach = (a: Spot, b: Spot) => joined(a, b) || far(a, b) < 40,
   long = (a: Spot, b: Spot) => 8 + away(a, b) / STRIDE,
+  /** Whether enough is on its way there: where it is used up while somebody walks, more than one has to be at it */
+  underway = (to: Store, g: Good) => {
+    const l = trips.filter((t) => t.to === to && t.g === g);
+    if (!l.length) return false;
+    if (!kindOf(to.use)?.of?.includes(g) || l.some((t) => t.slow || t.kind === 'import')) return true;
+    const long = Math.max(...l.map((t) => t.long));
+    return l.reduce((n, t) => n + t.n, 0) >= (long * (to.much ?? 1)) / MAKING;
+  },
   coming = (to: Store | Home, what: readonly Good[]) =>
     trips.reduce((n, t) => n + ((t.to === to || t.home === to) && what.includes(t.g) ? t.n : 0), 0);
 const send = (t: Omit<Trip, 'id' | 'left'>) => void trips.push({ ...t, id: ++count, left: t.long });
@@ -392,6 +405,8 @@ function make() {
       of = o.of ?? [],
       uses = o.uses ?? [];
     for (const g of wants(s)) dry.set(key(s, g), has(s, g) < 0.2 ? (dry.get(key(s, g)) ?? 0) + 1 : 0);
+    if (all > 0)
+      for (const g of of) scant.set(key(s, g), toward(scant.get(key(s, g)) ?? 0, +(has(s, g) < 0.2), 600, 1));
     if (!o.good) {
       // those who sit down drink something, the more of them there is room for
       if (s.seats && s.staff && all > 0) for (const g of BASICS.drink.of) add(s, g, -(s.seats * DRUNK) / 2 / DAY);
@@ -423,6 +438,9 @@ const sells = (s: Store, g: Good) =>
     const by = kindOf(s.use)?.branch;
     return isStore(s) ? 90 : by === 'raw' ? 60 : by === 'craft' ? 15 : 0;
   };
+/** Nobody wants the same again: so many metres further is as good, and less by and by. Wares are not bought every day.
+ * And of what is new to them, they do not all begin with the same. */
+const again = (b: Basic, since: number) => 45 * Math.max(0, 1 - since / (DAY * (b === 'wares' ? 6 : 1.5)));
 const pays = (cost: number) => {
   if (realm.mode === 'cosy') return true;
   // something is kept for those who work for everybody
@@ -482,7 +500,7 @@ function haul() {
   let orders = trips.filter((t) => t.kind === 'import' && t.to).length;
   const most = 3 + Math.floor(stores.length / 6) + harbours() * 3;
   for (const { s, g, have } of short) {
-    if (trips.some((t) => t.to === s && t.g === g)) continue;
+    if (underway(s, g)) continue;
     let from: Store | undefined,
       best = Infinity,
       here = false;
@@ -560,10 +578,10 @@ function shop() {
         g: Good | undefined,
         best = Infinity;
       for (const s of stores)
-        for (const o of of) {
+        for (const [i, o] of of.entries()) {
           if (!sells(s, o) || !reach(s.way, h.way)) continue;
           // rather not the same as the last time
-          const d = far(s.way, h.way) + detour(s) + (clock - (l.had[o] ?? -DAY) < DAY / 2 ? 45 : 0);
+          const d = far(s.way, h.way) + detour(s) + again(b, clock - (l.had[o] ?? -Infinity)) + hash(h.s, i) * 8;
           if (d < best) [best, from, g] = [d, s, o];
         }
       const n = Math.min(LOAD, Math.ceil(all - l.pantry[b]));

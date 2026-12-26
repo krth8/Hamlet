@@ -20,6 +20,7 @@ import {
   posts,
   present,
   realm,
+  runsOut,
   stateOf,
   stores,
 } from './goods';
@@ -95,12 +96,17 @@ export function shortages(): { good: Good; n: number }[] {
   const all = new Map<Good, number>();
   // what is on its way on foot is made here, and only a cart is missing
   for (const s of stores) for (const g of stateOf(s).lacks) if (!late(s, g)) all.set(g, (all.get(g) ?? 0) + 1);
-  const waits = new Set(
-    [...all.keys()].filter((g) => {
-      const by = stores.filter((s) => gives(s).includes(g));
-      return by.length && by.every((s) => stateOf(s).lacks.some((o) => kindOf(s.use)!.of?.includes(o)));
-    }),
-  );
+  const waits = new Set<Good>();
+  // from what is made last to what it is made of. Whatever is added on the way is looked at too.
+  for (const [g, n] of all) {
+    const by = stores.filter((s) => gives(s).includes(g)),
+      of = by.map((s) => (kindOf(s.use)!.of ?? []).filter((o) => runsOut(s, o) || stateOf(s).lacks.includes(o)));
+    if (!by.length || of.some((l) => !l.length)) continue;
+    waits.add(g);
+    by.forEach((s, i) => {
+      for (const o of of[i]!) if (!late(s, o)) all.set(o, Math.max(all.get(o) ?? 0, n));
+    });
+  }
   return [...all]
     .filter(([g]) => !waits.has(g))
     .map(([good, n]) => ({ good, n }))

@@ -134,6 +134,8 @@ Those who are seen with a basket or a cart only show what is written there. `tes
       not. The purse is mostly spent on orders from far away, which nobody is told
 - [ ] Other things than a coach on the same lines in later eras: trams, buses
 - [x] All about the village behind the face: needs, what to build for them, what is short, work, purse and tax
+- [x] A town with one of everything run for days, in cosy and in life: households buy all sorts of wares, large and distant
+      workshops get more loads at a time, what is missing is traced back to its source, and plays draw the whole village
 - [ ] Building costs money and goods in `life`
 - [x] An empty house looks empty: dark windows and no smoke
 - [ ] Those who live in the huts where they work can leave too
