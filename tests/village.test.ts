@@ -11,7 +11,7 @@ import { wild } from '../src/core/wild';
 import type { House, Pt } from '../src/core/types';
 import { plan, onSide, offSide } from '../src/generators/plan';
 import { STYLES } from '../src/generators/style';
-import { buildParts, detailParts, forgetChunks, lods } from '../src/generators/build';
+import { buildParts, changedFrom, detailParts, forgetChunks, lods } from '../src/generators/build';
 import { batches, partNames } from '../src/generators/parts';
 
 const build = () => {
@@ -413,6 +413,43 @@ describe('houses and what is around them', () => {
     lods.clear();
     detailParts();
     expect(snapshot()).toEqual(near);
+  });
+  it('sends just what changed as buildings go back and forth in detail, a few at a time', () => {
+    clearVillage();
+    demo();
+    lods.clear();
+    build();
+    const sent = Object.fromEntries(partNames.map((k) => [k, batches[k].matrix.slice()])) as Record<
+        string,
+        Float32Array
+      >,
+      all = [...st.houses, ...st.walls, ...st.paths, ...st.yards, ...st.bridges],
+      seen: ReturnType<typeof snapshot>[] = [],
+      set = (r: number) => all.forEach((f, i) => lods.set(f.s, (i * 7 + r * r) % 5 < 2 || (i + r) % 2 === 0 ? 0 : 1));
+    for (let r = 0; r < 12; r++) {
+      set(r % 4);
+      // a budget of nothing still makes one, so it always comes to an end
+      let left = true;
+      for (let turns = 0; left; turns++) {
+        expect(turns).toBeLessThan(500);
+        left = detailParts(0);
+        for (const k of partNames) {
+          const to = batches[k].count * 16,
+            at = changedFrom[k] * 16;
+          if (at < to) sent[k]!.set(batches[k].matrix.subarray(at, to), at);
+          expect(sent[k]!.subarray(0, to)).toEqual(batches[k].matrix.subarray(0, to));
+        }
+      }
+      if (r < 4) seen.push(snapshot());
+      else expect(snapshot()).toEqual(seen[r % 4]);
+    }
+    seen.forEach((was, r) => {
+      set(r);
+      forgetChunks();
+      build();
+      expect(snapshot()).toEqual(was);
+    });
+    lods.clear();
   });
   it('keeps the choices of a house while it is stretched', () => {
     const h = { ...cottage(X, Z), w: 6, d: 4, n: 2, k: 0 },

@@ -96,6 +96,26 @@ function takenIn(cx: number, cz: number, size: number): Taken {
   }
   return (x, z) => pathAt(x, z) > 40 || !!by[at(z, z0) * n + at(x, x0)]?.some((is) => is(x, z));
 }
+/** Plots of so many spots each way, which are worked out once and kept until something is built */
+const BED = 8,
+  beds = new Map<string, Sprout[]>();
+/** What grows in a square of land and a little beyond it, plot by plot, so that moving on only asks for what is new */
+export function sproutsOf(cx: number, cz: number, size: number, anew: boolean): Sprout[] {
+  if (anew || beds.size > 400) beds.clear();
+  const wide = BED * GAP,
+    // half a spot off, so every spot is in one plot only
+    first = (c: number) => Math.floor(((c - size / 2) / GAP + 0.5) / BED),
+    last = (c: number) => Math.floor(((c + size / 2) / GAP + 0.5) / BED),
+    out: Sprout[] = [];
+  for (let j = first(cz); j <= last(cz); j++)
+    for (let i = first(cx); i <= last(cx); i++) {
+      const key = i + ',' + j;
+      let bed = beds.get(key);
+      if (!bed) beds.set(key, (bed = sprouts((i + 0.5) * wide - GAP / 2, (j + 0.5) * wide - GAP / 2, wide)));
+      out.push(...bed);
+    }
+  return out;
+}
 /** What grows by itself in a square of land. Every spot has a fixed fate, so nothing jumps when the square moves. */
 export function sprouts(cx: number, cz: number, size: number): Sprout[] {
   const out: Sprout[] = [],

@@ -30,7 +30,7 @@ import { interior } from './inside';
 import { furnish, hasRooms, shellsOf } from './rooms';
 import { carve, carveRooms, section } from './section';
 import { trees } from './trees';
-import { gateOf, yard } from './yard';
+import { gateOf, yard, type Rows } from './yard';
 
 /** Each house, bridge and clump of trees is a cached chunk. Only chunks whose signature changed are generated again. */
 interface Piece {
@@ -39,8 +39,12 @@ interface Piece {
 }
 interface Chunk {
   sig: string;
+  lod: string;
   d: Partial<Record<PartName, Piece>>;
-  at: Record<PartName, number>;
+  /** where it lies among all the parts, or nothing when it is not among them now */
+  at?: Record<PartName, number>;
+  /** the same in the other details it has been seen in, so going back and forth costs nothing */
+  also?: Map<string, Chunk>;
 }
 let cache = new Map<string, Chunk>(),
   next = cache;
@@ -52,14 +56,28 @@ export const lods = new Map<number, number>();
 export const plans = new Map<number, Plan>();
 export const forgetChunks = () => cache.clear();
 
-function chunk(key: string, sig: string, fn: () => void) {
+function chunk(key: string, lod: string, rest: string, fn: () => void) {
   const old = cache.get(key),
-    at = {} as Record<PartName, number>;
+    at = {} as Record<PartName, number>,
+    sig = lod + ',' + rest;
   for (const k of partNames) at[k] = batches[k].count;
   let c = old;
-  if (!c || c.sig !== sig) {
+  if (old && old.sig !== sig) {
+    // another detail of the same thing, unless the thing itself has changed
+    c = old.also?.get(lod);
+    if (c?.sig !== sig) c = undefined;
+    else {
+      c.also = old.also!.set(old.lod, old);
+      old.also = old.at = undefined;
+    }
+  }
+  if (!c) {
     fn();
-    c = { sig, d: {}, at };
+    c = { sig, lod, d: {}, at };
+    if (old && old.lod !== lod && old.sig.slice(old.lod.length) === sig.slice(lod.length)) {
+      c.also = (old.also ?? new Map<string, Chunk>()).set(old.lod, old);
+      old.also = old.at = undefined;
+    }
     for (const k of partNames) {
       const m = batches[k],
         a = at[k],
@@ -71,10 +89,13 @@ function chunk(key: string, sig: string, fn: () => void) {
     for (const k of partNames) {
       const q = c.d[k],
         m = batches[k];
+      if (!c.at && old?.d[k]) changedFrom[k] = Math.min(changedFrom[k], at[k]);
       if (!q || at[k] + q.n > m.cap) continue;
-      m.matrix.set(q.a, at[k] * 16);
       m.count += q.n;
-      if (c.at[k] !== at[k]) changedFrom[k] = Math.min(changedFrom[k], at[k]);
+      // it lies there already
+      if (c.at?.[k] === at[k] && changedFrom[k] > at[k]) continue;
+      m.matrix.set(q.a, at[k] * 16);
+      changedFrom[k] = Math.min(changedFrom[k], at[k]);
     }
     c.at = at;
   }
@@ -151,7 +172,7 @@ export function wooden(s: Stroke, k = s.k) {
 let steps: { key: string; lod: () => unknown; sig: string; fn: () => void }[] = [];
 function step(key: string, sig: string, fn: () => void, lod: () => unknown = () => '') {
   steps.push({ key, lod, sig, fn });
-  chunk(key, lod() + ',' + sig, fn);
+  chunk(key, '' + lod(), sig, fn);
 }
 function begin() {
   next = new Map();
@@ -160,11 +181,29 @@ function begin() {
     changedFrom[k] = Infinity;
   }
 }
-/** Some came nearer or went further away, and nothing else has changed: the same parts again, in the detail they need */
-export function detailParts() {
+/**
+ * Some came nearer or went further away, and nothing else has changed: the same parts again, in the detail they need.
+ * Once `most` milliseconds have gone to making new ones, the rest stay as they are. True when there are any of those.
+ */
+export function detailParts(most = Infinity) {
+  let spent = 0,
+    left = false;
   begin();
-  for (const { key, lod, sig, fn } of steps) chunk(key, lod() + ',' + sig, fn);
+  for (const { key, lod, sig, fn } of steps) {
+    const old = cache.get(key),
+      want = '' + lod(),
+      made = old && (old.lod === want || old.also?.has(want));
+    if (old && !made && spent > most) {
+      left = true;
+      chunk(key, old.lod, sig, fn);
+      continue;
+    }
+    const t = made ? 0 : performance.now();
+    chunk(key, want, sig, fn);
+    if (!made) spent += performance.now() - t;
+  }
   cache = next;
+  return left;
 }
 /** Village data in, building parts out. */
 export function buildParts() {
@@ -264,11 +303,13 @@ export function buildParts() {
     if (open) step('inside', room, () => interior(h, p));
   }
   for (const y of st.yards) {
-    const style = y.k ? 0 : styleBy(y, 14);
+    const style = y.k ? 0 : styleBy(y, 14),
+      gate = gateOf(y),
+      kept: Rows = new Map();
     step(
       'y' + y.s,
-      [y.p, y.k, y.born, style, under(y), gateOf(y)].join(),
-      () => yard(y, style, away(y.s)),
+      [y.p, y.k, y.born, style, under(y), gate].join(),
+      () => yard(y, style, away(y.s), gate, kept),
       () => away(y.s),
     );
   }

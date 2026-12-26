@@ -13,16 +13,18 @@ const PALE = ['#efe6d3', '#e6dcc6', '#f4eddd'],
   EARTH = ['#97755a', '#8c6c52', '#a07e62'],
   LEAVES = ['#86a85a', '#94b468', '#78984f'];
 
+/** Spots in rows that were found before, by how far apart they are. For as long as nothing around them changes. */
+export type Rows = Map<string, [x: number, z: number, row: number, a: number][]>;
 /** `style` is the building style around it, for a fence left to suit itself */
-export function yard(y: Yard, style: number, far = false) {
+export function yard(y: Yard, style: number, far = false, gate = gateOf(y), kept: Rows = new Map()) {
   setBorn(y.born);
   const k = y.k ?? FENCE,
     area = grown(y) ? outline(y) : null;
   setLeast(far ? 0.3 : 0);
-  if (k === FIELD || k === GARDEN) rows(y, area!, k === GARDEN);
+  if (k === FIELD || k === GARDEN) rows(y, area!, k === GARDEN, kept);
   if (k === ORCHARD) orchard(y, area!);
-  if (k === GARDEN) fence([...area!, area![0]!], PICKET, y.s, far, gateOf(y));
-  if (!grown(y)) fence(closed(y), k === FENCE ? [PICKET, STONES, POLES][style]! : k, y.s, far, gateOf(y));
+  if (k === GARDEN) fence([...area!, area![0]!], PICKET, y.s, far, gate);
+  if (!grown(y)) fence(closed(y), k === FENCE ? [PICKET, STONES, POLES][style]! : k, y.s, far, gate);
   setLeast(0);
 }
 /** The line of a fence. Ends that nearly meet are joined. */
@@ -308,7 +310,12 @@ function along(
   step: number,
   margin: number,
   fn: (x: number, z: number, row: number, a: number) => void,
+  kept?: Rows,
 ) {
+  const key = [gap, step, margin].join(),
+    known = kept?.get(key);
+  if (known) return known.forEach((q) => fn(...q));
+  const spots: [number, number, number, number][] = [];
   const { x, z, a } = lengthwise(p),
     c = Math.cos(a),
     s = Math.sin(a),
@@ -320,8 +327,10 @@ function along(
       if (!within(p, px, pz) || edge(p, px, pz) < margin) continue;
       if (trodden(px, pz) > 40 || samp(W, px, pz) > samp(H, px, pz) - 0.05 || samp(H, px, pz) < 0.3) continue;
       if (st.houses.some((h) => outside(h, px, pz) < 0.5)) continue;
-      fn(px, pz, row, a);
+      spots.push([px, pz, row, a]);
     }
+  kept?.set(key, spots);
+  spots.forEach((q) => fn(...q));
 }
 
 /** From one row to the next */
@@ -379,30 +388,44 @@ const wheat: Crop = (r, w, s) => {
 const CROPS = [wheat, cabbage, wheat, pumpkin, sunflower];
 
 /** Ploughed rows with something growing in them. In a garden every row is something else. */
-function rows(y: Yard, p: Pt[], garden: boolean) {
+function rows(y: Yard, p: Pt[], garden: boolean, kept: Rows) {
   const r = rng(y.s + 1),
     crop = CROPS[y.s % CROPS.length]!,
     gap = GAP;
   // corn hides its furrows
   if (garden || crop !== wheat)
-    along(p, gap, 0.9, 0.45, (x, z, _, a) => {
-      const c = Math.cos(a) * 0.45,
-        s = Math.sin(a) * 0.45,
-        slope = Math.atan2(samp(H, x + c, z + s) - samp(H, x - c, z - s), 0.9);
-      frame(x, samp(H, x, z), z, -a);
-      put('stone', 0, 0.01, 0, 0.93, 0.2, 0.44, pick(EARTH, r), r() * 0.3, 0, 0, slope, 0.94 + r() * 0.12);
-    });
+    along(
+      p,
+      gap,
+      0.9,
+      0.45,
+      (x, z, _, a) => {
+        const c = Math.cos(a) * 0.45,
+          s = Math.sin(a) * 0.45,
+          slope = Math.atan2(samp(H, x + c, z + s) - samp(H, x - c, z - s), 0.9);
+        frame(x, samp(H, x, z), z, -a);
+        put('stone', 0, 0.01, 0, 0.93, 0.2, 0.44, pick(EARTH, r), r() * 0.3, 0, 0, slope, 0.94 + r() * 0.12);
+      },
+      kept,
+    );
   // plants stand a little apart in a big field, so that it does not use up all the parts
   const step = clamp(Math.sqrt(p.length) * 0.05, 0.42, 0.75);
-  along(p, gap, garden ? 0.45 : step, 0.55, (x, z, row, a) => {
-    if (r() < 0.05) return;
-    frame(x, samp(H, x, z) + 0.06, z, -a);
-    (garden ? CROPS[(((row + y.s) % 4) + 4) % 4 === 2 ? 4 : (((row + y.s) % 4) + 4) % 4]! : crop)(
-      r,
-      0.3 + r() * 0.5,
-      0.92 + r() * 0.16,
-    );
-  });
+  along(
+    p,
+    gap,
+    garden ? 0.45 : step,
+    0.55,
+    (x, z, row, a) => {
+      if (r() < 0.05) return;
+      frame(x, samp(H, x, z) + 0.06, z, -a);
+      (garden ? CROPS[(((row + y.s) % 4) + 4) % 4 === 2 ? 4 : (((row + y.s) % 4) + 4) % 4]! : crop)(
+        r,
+        0.3 + r() * 0.5,
+        0.92 + r() * 0.16,
+      );
+    },
+    kept,
+  );
 }
 
 /** Between the rows of a field, from one end to the other */

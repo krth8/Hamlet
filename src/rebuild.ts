@@ -54,8 +54,8 @@ export function relight() {
   air();
 }
 /** Only the detail of some buildings changed. Nobody and nothing else has to know. */
-export function redetail() {
-  detailParts();
+export function redetail(most?: number) {
+  if (detailParts(most)) run.detail = true;
   uploadParts();
   run.shadow = Math.max(run.shadow, 0.1);
 }

@@ -27,7 +27,7 @@ import { buildParts, forgetChunks, plans, world } from '../src/generators/build'
 import { batches } from '../src/generators/parts';
 import { out } from '../src/life/being';
 import { beings, poke, settle, stepLife, forgetBeings } from '../src/life/life';
-import { chartWoods, sprouts } from '../src/world/nature';
+import { chartWoods, sprouts, sproutsOf } from '../src/world/nature';
 import { beside, fort } from '../src/world/fort';
 import { clear, doors, fenced, floorAt, route, toWall } from '../src/world/roads';
 import { section, sidesBy } from '../src/generators/section';
@@ -527,6 +527,9 @@ describe('nature', () => {
           .map(key)
           .sort();
     expect(near(sprouts(4, -8, 56))).toEqual(near(sprouts(0, 0, 56)));
+    // and plot by plot, each spot once
+    expect(near(sproutsOf(0, 0, 56, true))).toEqual(near(sprouts(0, 0, 56)));
+    expect(near(sproutsOf(4, -8, 56, false))).toEqual(near(sprouts(0, 0, 56)));
   });
   it('has wild animals that stay out of houses and run from people', () => {
     forest();

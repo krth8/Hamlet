@@ -900,6 +900,65 @@ interface Crowd {
   move: T.InstancedBufferAttribute;
   tints: T.InstancedBufferAttribute;
 }
+/** Those named one by one in `still`, `moving` and `crowd`, so each moves in a way of its own */
+const OWN = new Set<Shape>([
+  'blaze',
+  'scaffold',
+  'ladder',
+  'cart',
+  'coach',
+  'boat',
+  'hoist',
+  'balloon',
+  'hull',
+  'ship',
+  'snowman',
+  'wash',
+  'kite',
+  'rider',
+  'bird',
+  'moth',
+  'hen',
+  'duck',
+  'stork',
+  'sheep',
+  'dog',
+  'guard',
+  'archer',
+  'bard',
+  'kit',
+  'rabbit',
+  'dress',
+  'oak',
+]);
+/**
+ * All who move alike share a material. Putting one together takes long enough to be seen as a halt when somebody new
+ * comes into view.
+ */
+const alike = new Map<string, T.Material>();
+const keyOf = (look: Shape) =>
+  OWN.has(look)
+    ? look
+    : THINGS.has(look)
+      ? 'thing'
+      : JSON.stringify([ANIMALS.has(look), CALM[look], HOP[look], EAT[look], LOW[look]]);
+const materialOf = (look: Shape) => {
+  const key = keyOf(look);
+  let m = alike.get(key);
+  if (!m)
+    alike.set(
+      key,
+      (m = patch({
+        gloss: [0.1, 12, 1],
+        snow: false,
+        turns: look === 'oak',
+        at: moving(look),
+        color: () => tone,
+        shines: () => (look === 'blaze' ? tone.mul(3.4) : vec3(5, 2.4, 0.5).mul(lit)),
+      })),
+    );
+  return m;
+};
 function crowd(look: Shape): Crowd {
   const g = look === 'kit' ? kits() : FIGURES[look](),
     add = (name: string, n: number) => {
@@ -910,15 +969,7 @@ function crowd(look: Shape): Crowd {
     },
     move = add('iM', 4),
     tints = add('iT', 3);
-  const m = patch({
-    gloss: [0.1, 12, 1],
-    snow: false,
-    turns: look === 'oak',
-    at: moving(look),
-    color: () => tone,
-    shines: () => (look === 'blaze' ? tone.mul(3.4) : vec3(5, 2.4, 0.5).mul(lit)),
-  });
-  const mesh = new T.InstancedMesh(g, m, CAP);
+  const mesh = new T.InstancedMesh(g, materialOf(look), CAP);
   mesh.count = 0;
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
@@ -928,6 +979,14 @@ function crowd(look: Shape): Crowd {
   return { mesh, move, tints };
 }
 const crowds = {} as Partial<Record<Shape, Crowd>>;
+/** Make ready for one more of those who live here, and then of those who may come. For a quiet moment: it takes a while. */
+export function meetCreature() {
+  const next =
+    (['kit', ...beings.map((b) => b.look)] as Shape[]).find((look) => !crowds[look]) ??
+    // of the rest, one for each way to move will do
+    (Object.keys(FIGURES) as Look[]).find((look) => !alike.has(keyOf(look)));
+  if (next) crowds[next] ??= crowd(next);
+}
 
 /** The real shadows are only redrawn when the village changes, so those who move have a soft one of their own */
 const shade = new T.InstancedMesh(new T.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2), new T.NodeMaterial(), CAP * 2);

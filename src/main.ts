@@ -12,7 +12,7 @@ import { lightLamps } from './render/lamps';
 import { pick } from './render/herd';
 import { detailRocks } from './render/rocks';
 import { drawWraith } from './render/wraith';
-import { drawCreatures } from './render/creatures';
+import { drawCreatures, meetCreature } from './render/creatures';
 import { beings, lights, stepLife } from './life/life';
 import { stepSound } from './sound';
 import { stepSection } from './render/section';
@@ -136,7 +136,7 @@ export function step(now: number) {
     // the camera passes the line for one building after another, and all the parts are laid out again for each
     detailed = now;
     run.detail = false;
-    redetail();
+    redetail(touch ? 3 : 6);
   }
   lens.close += (closeUp() - lens.close) * Math.min(1, dt * 1.5);
   camera(dt, stepFilm(dt, busy() ? 0 : (performance.now() - touched) / 1000));
@@ -144,7 +144,7 @@ export function step(now: number) {
   if (cs.d < 130 && moveGrass(cs.x, cs.z)) {
     paintGrass();
     growGrass();
-    growFlora();
+    growFlora(false);
   }
   keepGround();
   thin(cs.d);
@@ -186,6 +186,13 @@ export function step(now: number) {
   );
   swing();
   drawCreatures();
+  if (
+    frame % 15 === 0 &&
+    !run.dirty &&
+    performance.now() - touched > 700 &&
+    Math.hypot(ct.x - cs.x, ct.z - cs.z) < 0.05
+  )
+    meetCreature();
   drawWraith(U.t.value);
   if (run.shadow > 0) {
     run.shadow -= dt;

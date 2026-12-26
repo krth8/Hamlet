@@ -3,7 +3,7 @@ import { TILE } from '../core/grid';
 import { mark } from '../core/marks';
 import { clamp, noise } from '../core/math';
 import { touch } from '../state';
-import { SPROUTS, chartWoods, sprouts, type SproutKind } from '../world/nature';
+import { SPROUTS, chartWoods, sproutsOf, type SproutKind } from '../world/nature';
 import { Herd } from './herd';
 import { wither } from './fall';
 import { patch } from './patch';
@@ -276,11 +276,12 @@ const M = new T.Matrix4(),
   V = new T.Vector3(),
   Z = new T.Vector3(),
   C = new T.Color();
-export function growFlora() {
-  chartWoods();
+/** `anew` when something was built or felled, rather than that the camera moved on */
+export function growFlora(anew = true) {
+  if (anew) chartWoods();
   const { x: cx, y: cz } = U.gc.value,
     n = Object.fromEntries(SPROUTS.map((k) => [k, 0])) as Record<SproutKind, number>;
-  for (const s of sprouts(cx, cz, SIZE)) {
+  for (const s of sproutsOf(cx, cz, SIZE, anew)) {
     const i = n[s.kind];
     if (i >= ROOM[s.kind]) continue;
     // low at the edge of the square, so nothing pops up as it moves
@@ -300,10 +301,13 @@ export function growFlora() {
     beds[k].send();
   }
 }
-/** Too small to see from far away */
+let frames = 0;
+/** Too small to see from far away. All are there in the first frames, so nothing has to be made ready once in play. */
 export function showFlora(dist: number) {
+  const first = frames++ < 3;
   for (const k of SPROUTS)
     for (const m of beds[k].meshes)
       m.visible =
-        beds[k].count > 0 && (U.snow.value < 1 || !SUMMER.has(k)) && dist < (k === 'bush' || k === 'reed' ? 110 : 75);
+        first ||
+        (beds[k].count > 0 && (U.snow.value < 1 || !SUMMER.has(k)) && dist < (k === 'bush' || k === 'reed' ? 110 : 75));
 }

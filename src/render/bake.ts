@@ -272,13 +272,27 @@ function look() {
   for (const o of away) o.visible = true;
 }
 
+/** where the camera looked last, and when it last went by quickly */
+const passed = new T.Vector2();
+let then = 0,
+  rushed = -Infinity;
 /** Bake a little of it in each frame, around `x`, `z` */
 export function bakeAO(x: number, z: number) {
+  const now = performance.now();
+  // a tablet has enough to do while the camera moves, and what is baked is left behind before it is done
+  if (touch && Math.hypot(x - passed.x, z - passed.y) > (4 * Math.min(now - then, 100)) / 1000) rushed = now;
+  passed.set(x, z);
+  then = now;
+  if (now - rushed < 300) return;
+  if (turn >= 0 && Math.max(Math.abs(x - next.x - A / 2), Math.abs(z - next.y - A / 2)) > A / 4) {
+    turn = -1;
+    dirty = true;
+  }
   if (turn < 0) {
     const far = Math.max(Math.abs(x - done.x - A / 2), Math.abs(z - done.y - A / 2)) > A / 4;
-    if ((!dirty || performance.now() < due) && !far) return;
+    if ((!dirty || now < due) && !far) return;
     // moving about while something still pops up is no reason to forget it
-    if (performance.now() >= due) dirty = false;
+    if (now >= due) dirty = false;
     turn = 0;
     next.set(Math.round((x - A / 2) / 4) * 4, Math.round((z - A / 2) / 4) * 4);
     corner.value.copy(next);
