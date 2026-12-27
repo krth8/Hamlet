@@ -41,7 +41,8 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 - [ ] Glow is 9 passes that each cost about the same whatever their size: fewer levels.
 - [ ] Shafts from the sun and moon (`SHAFT` in `render/post.ts`, knobs at `#dev`): measure them on the tablet (24 steps
       at a quarter of the size), and settle how strong they are by default.
-- [x] Baked AO is out again: it was always late, and left shade behind where something was taken away. SSAO does it all.
+- [x] Baked AO is out again: it was always late, and left shade behind where something was taken away. SSAO does it all,
+      stronger than before, and is off (`shade`) where only 30 frames a second are drawn.
 - [x] A full village (75 houses, 230 people), warm, landscape 1144×620, before and after twice over: 35 → 42 frames a
       second still, 16 → 25 with the camera moving. What did it: flowers look up what is built in squares (`takenIn` in
       `world/nature.ts`), buildings change detail at most every 150 ms, shadows are drawn once for each step of the sun

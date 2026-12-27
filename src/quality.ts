@@ -23,6 +23,8 @@ const GRADES = {
   /** lamps that can shine on one place, and whether windows, smithies and lanterns on walls do so too */
   lamps: [8, 8, 12, 16],
   glow: [0, 0, 1, 1],
+  /** shade in corners and under eaves, which is worked out for every frame */
+  shade: [1, 1, 1, 1],
 };
 type Fine = Record<keyof typeof GRADES, number>;
 
@@ -48,7 +50,7 @@ keepGrade();
 const meant = (g: number) =>
   Object.fromEntries(Object.entries(GRADES).map(([k, v]) => [k, v[Math.min(ULTRA, Math.max(0, g))]])) as Fine;
 /** What the grade means just now, and what is left out where only 30 frames a second are drawn */
-const now = (): Fine => ({ ...meant(grader.grade), ...(grader.calm && { glow: 0 }) });
+const now = (): Fine => ({ ...meant(grader.grade), ...(grader.calm && { glow: 0, shade: 0 }) });
 export const fine: Fine = now();
 const heard: (() => void)[] = [];
 /** Do this now, and each time the grade is another */

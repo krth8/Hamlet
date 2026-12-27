@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import { S, TILE } from '../core/grid';
+import { fine } from '../quality';
 import { touch } from '../state';
 import { EDGES, smoothed } from './edges';
 import { askew, fb, grassC, vn } from './glsl';
@@ -113,8 +114,8 @@ const TAPS = touch ? 16 : 40;
 /** Ambient occlusion, every number of it, so it can be tried by hand (see `ui/dev.ts`) */
 export const AO = {
   /** how far around a point is looked at, in metres */
-  radius: shared(1.3),
-  strength: shared(3.6),
+  radius: shared(2.2),
+  strength: shared(7.5),
   taps: shared(touch ? 7 : 12),
   /** how much a surface must rise before it shades, per metre away from the camera */
   bias: shared(0.0025),
@@ -123,7 +124,7 @@ export const AO = {
   /** the largest share of the picture it looks across */
   reach: shared(0.12),
   /** how hard the dark is: added to the amount in the settings */
-  power: shared(1),
+  power: shared(1.5),
   /** the colour of the dark */
   tint: shared(new T.Color(0.1, 0.09, 0.15)),
   /** how much it is laid on, times the amount in the settings */
@@ -630,13 +631,17 @@ export function sizePost() {
 export const opening = { close: 0 };
 const toSun = new T.Vector3(),
   ahead = new T.Vector3();
+/** how much of the shade in corners there is now */
+let shade = fine.shade;
 export function draw(dt: number) {
   const t = Math.tan((cam.fov * Math.PI) / 360);
   vw.value.set(t * cam.aspect, t);
   // a drawing has little lens to it: less blur, haze and glow the more ink there is
   const k = (U.ink.value = FX.ink);
   balance();
-  ao.value = FX.ao * (1 - 0.1 * k);
+  // it fades when the device turns out to be too slow for it, instead of being gone at once
+  shade += T.MathUtils.clamp(fine.shade - shade, -dt, dt);
+  ao.value = FX.ao * (1 - 0.1 * k) * shade;
   dof.value = Math.min(1, FX.dof * (1 - 0.35 * k) * (1 + 0.6 * opening.close));
   bloom.value = FX.glow * (1 - 0.55 * k);
   mist.value = FX.mist * (1 - 0.6 * k) * byHour(MIST);
@@ -649,7 +654,7 @@ export function draw(dt: number) {
   turn = 1 - turn;
   pFocus[turn]!();
   near.value = focus[turn]!.texture;
-  if (FX.ao > 0.01) {
+  if (ao.value > 0.01) {
     pAO();
     pSoft();
   }
