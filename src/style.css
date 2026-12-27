@@ -1034,10 +1034,10 @@ input::-moz-range-thumb {
   max-height: calc(var(--h, 100vh) * 0.52);
   margin-inline: auto;
 }
-@media (min-width: 700px) {
+@media (min-width: 600px) {
   /* and is as wide as they are where there is much to choose, and so lower */
   :root:not(.slim) #sheet:is([data-wide], :has(.grid)) {
-    width: 682px;
+    width: min(682px, calc(var(--w, 100vw) - 16px));
   }
   :root:not(.slim) #sheet[data-wide] .set {
     grid-template-columns: 66px auto 66px 1fr;
