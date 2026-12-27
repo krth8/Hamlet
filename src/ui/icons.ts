@@ -199,6 +199,7 @@ export const KINDS: Partial<Record<ToolName, Item[]>> = {
     ['Bridge that suits the place', AUTO(P.stoneBridge)],
     ['Stone bridge', P.stoneBridge],
     ['Wooden bridge', P.woodBridge],
+    ['Hanging bridge, for those on foot', P.hangBridge],
   ],
   path: [
     ['Path that suits the place', AUTO(P.gravel)],

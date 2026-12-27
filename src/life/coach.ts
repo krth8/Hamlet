@@ -3,7 +3,7 @@ import { outside } from '../core/terrain';
 import type { Pt } from '../core/types';
 import { from } from '../core/fun';
 import { plans } from '../generators/build';
-import { floorAt, housesBy, route, spot, wet, type Spot } from '../world/roads';
+import { floorAt, footOf, housesBy, route, spot, wet, type Spot } from '../world/roads';
 import { run } from '../state';
 import { being, give, type Being, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
@@ -77,8 +77,8 @@ const on = (c: () => Coach | undefined, u: number, ahead: number, high: number, 
     const o = c();
     if (!o) return { x: b.x, y: floorAt(b.x, b.z), z: b.z };
     const [x, z] = middle(o),
-      y = floorAt(x, z),
-      pitch = -Math.atan2(floorAt(o.horse.x, o.horse.z) - y, BEHIND),
+      y = footOf(o, x, z),
+      pitch = -Math.atan2(floorAt(o.horse.x, o.horse.z, y) - y, BEHIND),
       [s, k] = [Math.sin(o.a), Math.cos(o.a)];
     return {
       x: x + k * u + s * ahead,

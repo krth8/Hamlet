@@ -131,6 +131,7 @@ const SHORT: Record<string, string> = {
   'Rooms on posts': 'On posts',
   'Path that suits the place': 'Any path',
   'Bridge that suits the place': 'Any bridge',
+  'Hanging bridge, for those on foot': 'Hanging',
   'Fence that suits the place': 'Any fence',
   'Leafy trees': 'Leafy',
   'Autumn trees': 'Autumn',

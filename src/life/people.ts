@@ -9,7 +9,20 @@ import { posts, type Posts } from '../generators/trade';
 import { fruitTrees } from '../generators/yard';
 import { plans } from '../generators/build';
 import { spots, type Place } from '../world/place';
-import { toWall, clear, doors, housesBy, joined, lengthOf, net, route, spot, wet, type Spot } from '../world/roads';
+import {
+  toWall,
+  clear,
+  doors,
+  housesBy,
+  hung,
+  joined,
+  lengthOf,
+  net,
+  route,
+  spot,
+  wet,
+  type Spot,
+} from '../world/roads';
 import type { Herd, Thing } from '../world/rules';
 import { fine } from '../quality';
 import { run, touch } from '../state';
@@ -634,8 +647,15 @@ const visit: Errand = (b, p, from) => {
       timeLeft(b, p) > 40,
     );
   },
+  /** out on a bridge that hangs, to look down from it */
+  dizzy: Errand = (b, p, from) => {
+    const l = hung.filter((o) => Math.hypot(o.at.x - from.x, o.at.z - from.z) < 70 && joined(o.at, from)),
+      o = l.length ? pick(l, r) : null;
+    return o && go(b, p, o.at, [{ act: 'stand', time: 6 + r() * 9, face: o.face }], from, { foot: true });
+  },
   stroll: Errand = (b, p, from) =>
-    corners.length
+    (hung.length && r() < 0.4 ? dizzy(b, p, from) : null) ??
+    (corners.length
       ? go(
           b,
           p,
@@ -644,7 +664,7 @@ const visit: Errand = (b, p, from) => {
           from,
           { on: true },
         )
-      : null,
+      : null),
   /** out to whatever stands outside one's own door, and there for as long as they are at work */
   tend: Errand = (b, p, from) => {
     const w = p.works!,

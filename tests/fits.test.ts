@@ -8,7 +8,9 @@ import { rebuildGround } from '../src/core/terrain';
 import { THEATRE } from '../src/core/trades';
 import type { House, Pt } from '../src/core/types';
 import { clearVillage, st } from '../src/core/village';
-import { buildParts, forgetChunks } from '../src/generators/build';
+import { OF_ROPE, deck } from '../src/generators/bridge';
+import { buildParts, forgetChunks, plans } from '../src/generators/build';
+import { chart, floorAt, hung, joined, route, spot } from '../src/world/roads';
 import { fitBridge, fitHouse, fitYard } from '../src/input/fits';
 import { begin, kinds, tool, type Feedback } from '../src/input/tools';
 import { lay, wraith } from '../src/input/wraith';
@@ -90,6 +92,36 @@ it('has bridges go from land to land over something', () => {
   expect(fitBridge(line([-4, 0], [0, 0], [4, 0]))).toBeNull();
   expect(fitBridge(line([-4, 0], [-2, 0], [0, 0]))).toBe('banks');
   expect(fitBridge(line([4, -6], [4, 0], [4, 6]))).toBe('banks');
+});
+it('hangs a bridge over a gorge, for those on foot, with room for a road below', () => {
+  shape((x, _z, y) => (Math.abs(x) < 5 ? 2 : Math.abs(x) < 20 ? 12 : y));
+  const f = { ...line([-9, 0], [0, 0], [9, 0]), k: OF_ROPE };
+  st.bridges.push(f);
+  // a road through the gorge, and one along the edge on each side
+  for (const [i, x] of [0, -9, 9].entries()) st.paths.push({ ...line([x, -9], [x, 0], [x, 9]), s: 11 + i, k: 1 });
+  expect(fitBridge(f)).toBeNull();
+  rebuildGround();
+  buildParts();
+  chart(plans);
+  const { pts, dk } = deck(f.p, 1, undefined, true),
+    y = (x: number) => floorAt(x, 0);
+  // it begins at the edge, and hangs lowest in the middle
+  expect(pts[0]![0]).toBeGreaterThan(-9);
+  expect(y(0)).toBeLessThan(y(-4) - 0.4);
+  expect(y(0)).toBeGreaterThan(samp(H, 0, 0) + 6);
+  expect(dk(0)).toBeCloseTo(samp(H, ...pts[0]!), 0);
+  // whoever is below stays there
+  expect(floorAt(0, 0, 2)).toBeCloseTo(samp(H, 0, 0), 1);
+  const [west, east] = [spot(-9, -7), spot(9, 7)],
+    over = route(west, east)!;
+  expect(over.some(([x]) => Math.abs(x) < 1)).toBe(true);
+  expect(route(west, east, true)).toBeNull();
+  // and a cart goes through beneath it
+  expect(route(spot(0, -8), spot(0, 8), true)).not.toBeNull();
+  expect(joined(hung[0]!.at, west)).toBe(true);
+  // the ropes can be pulled tight, and slacker
+  expect(deck(f.p, 2, undefined, true).dk(0.5)).toBeGreaterThan(dk(0.5) + 0.5);
+  expect(deck(f.p, 0, undefined, true).dk(0.5)).toBeLessThan(dk(0.5) - 0.5);
 });
 it('keeps fences and fields out of the water', () => {
   expect(fitYard(line([-4, 0], [0, 0], [4, 0]))).toBeNull();

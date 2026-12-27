@@ -189,6 +189,18 @@ const pop: Look = { at: stand(), color: () => shadeOf },
       return shadeOf.mul(max(e.x, max(e.y, e.z)).mul(-0.3).add(1));
     },
   };
+/** What hangs in ropes moves with the wind, and what lies side by side moves as one */
+const sling: Look = {
+  ...bevel,
+  at() {
+    const w = bevel.at!().toVar(),
+      along = w.x.add(w.z).mul(0.32).toVar();
+    w.x.addAssign(sin(U.t.mul(1.15).add(along)).mul(0.035));
+    w.z.addAssign(sin(U.t.mul(1.15).add(along)).mul(0.035));
+    w.y.addAssign(sin(U.t.mul(1.9).add(along.mul(1.7))).mul(0.02));
+    return w;
+  },
+};
 /** Hewn stone: round at the edges, with dents and lighter chips */
 const hewn: Look = {
   at: stand(uneven(0.028), true),
@@ -733,6 +745,7 @@ const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
   dome: [bulb('dome'), clad('spire'), [0.26, 24]],
   onion: [bulb('onion'), clad('spire'), [0.26, 24]],
   draw: [box(), bevel, [0.1, 18]],
+  sling: [box(), sling, [0.08, 16]],
 };
 /** Tree crowns are the heaviest shapes, so from afar they use rounder numbers. */
 const crown = shapes.leaf[0],

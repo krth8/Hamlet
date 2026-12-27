@@ -906,6 +906,45 @@ function woodBridge() {
     ]);
   rail(0.8);
 }
+/** From one cliff to another */
+function hangBridge() {
+  const y = (x: number) => 1.15 + 0.13 * x * x,
+    hold = (x: number) => 1.95 + 0.26 * x * x,
+    xs = Array.from({ length: 13 }, (_, i) => -1.8 + i * 0.3),
+    ropes = (z: number) => {
+      line(xs.map((x): At => [x, hold(x), z]));
+      for (const x of xs.filter((_, i) => i % 3 === 0))
+        line([
+          [x, y(x), z],
+          [x, hold(x), z],
+        ]);
+    },
+    posts = (z: number) => {
+      for (const x of [-1.95, 1.95]) box(x - 0.14, x + 0.14, 1.5, 3.05, z - 0.14, z + 0.14, '#b0845a', M);
+    };
+  for (const e of [-1, 1]) {
+    const [a, b] = e < 0 ? [-2.9, -1.7] : [1.7, 2.9];
+    box(a, b, 0, 1.55, -1.1, 1.1, STONE);
+    box(a, b, 1.5, 1.72, -1.1, 1.1, '#a9c98a', M);
+  }
+  posts(-0.75);
+  ropes(-0.75);
+  for (let i = 0; i < 12; i++) {
+    const [a, b] = [xs[i]!, xs[i + 1]!];
+    poly(
+      [
+        [a, y(a), -0.75],
+        [b - 0.05, y(b), -0.75],
+        [b - 0.05, y(b), 0.75],
+        [a, y(a), 0.75],
+      ],
+      i % 2 ? '#c09468' : '#b0845a',
+      M,
+    );
+  }
+  posts(0.75);
+  ropes(0.75);
+}
 
 function picket() {
   const [X, Z] = [1.55, 0.75],
@@ -2704,6 +2743,7 @@ export const PICTURES = {
   river: picture(stream(1.05), 40, 42),
   stoneBridge: picture(stoneBridge, 24, 25),
   woodBridge: picture(woodBridge, 28, 25),
+  hangBridge: picture(hangBridge, 28, 25),
   gravel: picture(gravel, 40, 42),
   cobbles: picture(cobbles, 40, 42),
   boards: picture(boards, 40, 42),

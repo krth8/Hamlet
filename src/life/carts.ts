@@ -3,7 +3,7 @@ import { outside } from '../core/terrain';
 import type { Pt } from '../core/types';
 import { st } from '../core/village';
 import { plans } from '../generators/build';
-import { doors, floorAt, housesBy, net, route, spot, wet, type Spot } from '../world/roads';
+import { doors, floorAt, footOf, housesBy, net, route, spot, wet, type Spot } from '../world/roads';
 import { run, touch } from '../state';
 import { being, give, type Being, type Look, type Pose, type Task } from './being';
 import { CLOTH, HEADS, SKIN } from './dress';
@@ -212,8 +212,8 @@ function send(
     on = (ahead: number, high: number, tilts: boolean): Pose => {
       return () => {
         const [x, z] = axle(c),
-          y = floorAt(x, z),
-          pitch = -Math.atan2(floorAt(c.horse.x, c.horse.z) - y, BEHIND);
+          y = footOf(c, x, z),
+          pitch = -Math.atan2(floorAt(c.horse.x, c.horse.z, y) - y, BEHIND);
         return {
           x: x + Math.sin(c.a) * ahead,
           y: y + high - Math.sin(pitch) * ahead,

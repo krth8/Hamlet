@@ -39,7 +39,7 @@ import { fitLine } from './fits';
 import { haunt, hauntLine, lay, type Need } from './wraith';
 import { STONES, grown, outline, within } from '../core/yards';
 import { TREE } from '../generators/style';
-import { spans } from '../generators/bridge';
+import { OF_ROPE, spans } from '../generators/bridge';
 import { stands } from '../generators/trees';
 import { standing } from '../world/nature';
 import { HIGH } from '../world/fort';
@@ -132,12 +132,14 @@ function widen(f: Stroke, line: () => Pt[], u: number, half: number, own: 'w' | 
     },
   };
 }
+const ropes = (f: Stroke) => (st.bridges.includes(f) ? f.k : f.b) === OF_ROPE;
 const arch = (f: Stroke, line: () => Pt[]): Grip => ({
   kind: 'top',
   at: () => on(...along(line(), 0.5), 1.3),
   pull() {
     const h = f.h ?? 1;
-    return (_x, _z, dy) => void (f.h = clamp(h + dy, 0, 5));
+    // one that hangs has its ropes pulled tight, and is no higher than that
+    return (_x, _z, dy) => void (f.h = ropes(f) ? clamp(h + dy * 0.4, 0, 2) : clamp(h + dy, 0, 5));
   },
 });
 /** Walls around castles are pulled up and down */
@@ -278,7 +280,7 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
 /** Where a path crosses water it makes its own bridge */
 const crossing = (f: Stroke, p: Pt[]): Thing => ({
   tool: 'bridge',
-  kinds: [0, 1, 2],
+  kinds: [0, 1, 2, 3],
   now: () => f.b ?? 0,
   set(k, born) {
     if (k) f.b = k;
@@ -794,7 +796,7 @@ export function thingAt(q: Hit): Thing | null {
     for (const [id, w] of standing(tile))
       add(meetsTree(sight, w.x, w.z, w.y, w.pine ? 1 : 2, w.size), 0, () => grew(id, w));
   });
-  for (const f of st.bridges) add(line(curve(f.p, 0.5), 1, 0.9, floorAt), 0, () => stroke('bridge', 'bridges', f, 3));
+  for (const f of st.bridges) add(line(curve(f.p, 0.5), 1, 0.9, floorAt), 0, () => stroke('bridge', 'bridges', f, 4));
   for (const f of st.walls) add(line(curve(f.p, 0.5), 3, 0.8), 0, () => stroke('tower', 'walls', f, 2));
   for (const f of st.yards) {
     add(line(curve(f.p, 0.5), 0.8, 0.35), 0, () => stroke('farm', 'yards', f, 7));

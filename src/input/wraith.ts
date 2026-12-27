@@ -5,7 +5,7 @@ import type { Fun, House, Lamp, Pt, Stroke } from '../core/types';
 import { curve } from '../core/curves';
 import { localStyle, st } from '../core/village';
 import { bridge } from '../generators/bridge';
-import { wooden } from '../generators/build';
+import { bridgeOf } from '../generators/build';
 import { house } from '../generators/house';
 import { part } from '../generators/part';
 import { plan, world } from '../generators/plan';
@@ -114,7 +114,7 @@ export function hauntLine(key: string, f: Stroke, need: Need) {
     z,
     () =>
       key === 'bridges'
-        ? bridge(f.p, f.s, undefined, wooden(f), f.w, f.h, true)
+        ? bridge(f.p, f.s, undefined, bridgeOf(f), f.w, f.h, true)
         : yard(ghost, localStyle(...f.p[0]!), true),
     null,
     key === 'bridges' ? y : undefined,

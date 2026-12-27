@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu';
 import { W, groundAt, samp } from '../core/grid';
 import { ACTS, KITS, SAYS, SHOULDERED, busyWith, kitOf, type Act, type Look } from '../life/being';
-import { floorAt } from '../world/roads';
+import { floorAt, footOf } from '../world/roads';
 import { beings } from '../life/life';
 import { RELEASE, THROW } from '../life/toys';
 import { BLOWS } from '../life/rugs';
@@ -1354,7 +1354,7 @@ export function drawCreatures() {
         ? pose.y
         : swims
           ? Math.max(groundAt(b.x, b.z), samp(W, b.x, b.z), 0)
-          : (b.level?.(b.x, b.z) ?? floorAt(b.x, b.z));
+          : (b.level?.(b.x, b.z) ?? footOf(b, b.x, b.z));
     V.set(pose?.x ?? b.x, y, pose?.z ?? b.z);
     const c = (crowds[b.look] ??= crowd(b.look)),
       i = n[b.look] ?? 0;
@@ -1404,7 +1404,7 @@ export function drawCreatures() {
     }
     if (shadows >= shade.instanceMatrix.count || (THINGS.has(b.look) && !SHADED.has(b.look))) continue;
     // on the ground under whoever is in the air
-    if (pose) V.y = b.act === 'skate' ? y : Math.max(groundAt(V.x, V.z), Math.min(y, floorAt(V.x, V.z)));
+    if (pose) V.y = b.act === 'skate' ? y : Math.max(groundAt(V.x, V.z), Math.min(y, floorAt(V.x, V.z, y)));
     L.setFromUnitVectors(UP, N);
     const [wide, long] = WIDE[b.look] ?? [0.5, 0.5];
     M.compose(

@@ -8,8 +8,9 @@ import { H, W, groundAt, samp, trodden } from '../core/grid';
 import { outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
+import { run } from '../state';
 import { edge, grown, GARDEN, outline, within } from '../core/yards';
-import { deck, spans, type Ends } from '../generators/bridge';
+import { OF_ROPE, deck, spans, type Ends } from '../generators/bridge';
 import { STEEP, boardwalk } from '../generators/path';
 import { gateOf } from '../generators/yard';
 import { body, edge as edgeOf, offSide, world, type Plan } from '../generators/plan';
@@ -20,6 +21,8 @@ interface Node {
   z: number;
   /** `rough`: stairs or planks, which no horse will go on */
   to: [node: number, length: number, rough: boolean][];
+  /** up on a bridge, with room below: nothing meets it there */
+  high?: boolean;
   /** which part of the net it is in. Between different parts there is no way to ride, */
   net: number;
   /** but there may be one on foot, over the grass. This is the same for all that can be walked to. */
@@ -59,10 +62,19 @@ class Squares<V extends { x: number; z: number }> {
   }
 }
 
+/** What lies over the ground to walk on. `over`: it goes over whatever is there, and not only over water in a path. */
+interface Floor {
+  x: number;
+  z: number;
+  y: number;
+  over?: boolean;
+  /** it hangs, and no horse will go on it */
+  ropes?: boolean;
+}
 const middle = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 let nodes: Node[] = [],
   close = new Squares<Node & { i: number; gate?: boolean }>(2),
-  raised = new Squares<{ x: number; z: number; y: number }>(1),
+  raised = new Squares<Floor>(1),
   fences = new Squares<{ x: number; z: number }>(1);
 export let doors: Spot[] = [];
 /** Houses by the square they reach into. A town has many, and all but a few are too far away to matter. */
@@ -74,16 +86,35 @@ const block = (i: number, j: number) => i * 8192 + j;
 export const housesBy = (x: number, z: number): readonly House[] =>
   blocks.get(block(Math.floor(x / YARDSTICK), Math.floor(z / YARDSTICK))) ?? none;
 
-/** Height of what one walks on: a bridge, planks or the ground */
-export function floorAt(x: number, z: number) {
+/** A bridge this high can be walked under */
+const HEADROOM = 1.6;
+/**
+ * Height of what one walks on: a bridge, planks or the ground. Where there is room under a bridge it is the one closest to
+ * `was`, which is how high up they are already. Without that it is the bridge.
+ */
+export function floorAt(x: number, z: number, was = Infinity) {
+  const low = groundAt(x, z);
   let best = 0.75,
-    y = groundAt(x, z);
+    y = low;
   for (const q of raised.near(x, z, best)) {
     const d = Math.hypot(q.x - x, q.z - z);
-    if (d < best) [best, y] = [d, Math.max(q.y, groundAt(x, z))];
+    if (d < best && !(q.over && q.y - low > HEADROOM && was < (q.y + low) / 2)) [best, y] = [d, Math.max(q.y, low)];
   }
   return y;
 }
+const stood = new WeakMap<object, { y: number; time: number }>();
+/** The same for somebody who moves about, and stays on or under a bridge the whole way */
+export function footOf(who: object, x: number, z: number) {
+  const o = stood.get(who),
+    y = floorAt(x, z, o && Math.abs(run.time - o.time) < 1 ? o.y : undefined);
+  if (o) [o.y, o.time] = [y, run.time];
+  else stood.set(who, { y, time: run.time });
+  return y;
+}
+/** On a bridge that hangs */
+export const onRopes = (x: number, z: number) => hung.length > 0 && raised.near(x, z, 0.4).some((q) => q.ropes);
+/** Out in the middle of each of those, with what one looks at from there */
+export let hung: { at: Spot; face: Pt }[] = [];
 /** In the water, without a bridge or planks */
 export const wet = (x: number, z: number) =>
   Math.max(0, samp(W, x, z)) - samp(H, x, z) > 0.12 && !raised.near(x, z, 0.75).length;
@@ -105,14 +136,14 @@ function roomy(a: Pt, b: Pt) {
     [u, v] = [((b[1] - a[1]) / l) * 0.45, ((a[0] - b[0]) / l) * 0.45];
   return [0, 1, -1].every((e) => clear([a[0] + u * e, a[1] + v * e], [b[0] + u * e, b[1] + v * e]));
 }
-/** Ground a horse can walk on, straight from one point to another */
-export function gentle([a, b]: Pt, [c, d]: Pt) {
+/** Ground a horse can walk on, straight from one point to another. `under`: beneath the bridges there is room below. */
+export function gentle([a, b]: Pt, [c, d]: Pt, under = false) {
   const l = Math.hypot(c - a, d - b),
     n = Math.max(1, Math.round(l / 0.6));
-  let y = floorAt(a, b);
+  let y = floorAt(a, b, under ? -Infinity : undefined);
   for (let i = 1; i <= n; i++) {
     const was = y;
-    y = floorAt(a + ((c - a) * i) / n, b + ((d - b) * i) / n);
+    y = floorAt(a + ((c - a) * i) / n, b + ((d - b) * i) / n, y);
     // the hump of a bridge is nothing to a horse
     const most = raised.near(a, b, 0.75).length ? 1 : STEEP;
     if (Math.abs(y - was) > (most * l) / n + 0.02) return false;
@@ -139,17 +170,19 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
         else blocks.set(k, [h]);
       }
   }
-  const raise = (line: Pt[], high?: number, ends?: Ends) => {
-    const { pts, dk } = deck(line, high, ends);
-    if (pts.length > 3) pts.forEach(([x, z], i) => raised.add({ x, z, y: dk(i / (pts.length - 1)) + 0.04 }));
+  hung = [];
+  const raise = (line: Pt[], high: number | undefined, ends: Ends | undefined, ropes: boolean, over = false) => {
+    const { pts, dk } = deck(line, high, ends, ropes);
+    if (pts.length > 3)
+      pts.forEach(([x, z], i) => raised.add({ x, z, y: dk(i / (pts.length - 1)) + 0.04, over, ropes }));
   };
   for (const f of st.paths)
     if (f.k === 3) {
       const { p, y } = boardwalk(f);
       p.forEach(([x, z], i) => raised.add({ x, z, y: y[i]! + 0.06 }));
-    } else for (const s of spans(f)) raise(s.p, f.h, s.ends);
+    } else for (const s of spans(f)) raise(s.p, f.h, s.ends, f.b === OF_ROPE);
   for (const d of drawbridges) for (const q of planksOf(d)) raised.add(q);
-  for (const b of st.bridges) raise(b.p, b.h);
+  for (const b of st.bridges) raise(b.p, b.h, undefined, b.k === OF_ROPE, true);
   const gates: [at: Pt, area: Pt[]][] = [];
   for (const y of st.yards) {
     if (grown(y) && y.k !== GARDEN) continue;
@@ -208,11 +241,11 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
   }
 
   forgetAbout();
-  const link = (a: number, b: number, planks = false) => {
+  const link = (a: number, b: number, planks = false, under = false) => {
     const m = nodes[a]!,
       n = nodes[b]!,
       d = Math.hypot(m.x - n.x, m.z - n.z),
-      rough = planks || !gentle([m.x, m.z], [n.x, n.z]);
+      rough = planks || !gentle([m.x, m.z], [n.x, n.z], under);
     m.to.push([b, d, rough]);
     n.to.push([a, d, rough]);
   };
@@ -229,14 +262,21 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
         if (shut) return void (last = -1);
         const i = nodes.length,
           end = k === 0 || k === p.length - 1;
-        nodes.push({ x, z, to: [], net: -1, land: -1 });
-        if (last >= 0) link(last, i, strokes === st.paths && f.k === 3);
+        const own = strokes === st.bridges,
+          high = own && floorAt(x, z) - groundAt(x, z) > HEADROOM,
+          ropes = raised.near(x, z, 0.4).some((q) => q.ropes && !q.over === !own);
+        nodes.push({ x, z, to: [], net: -1, land: -1, ...(high && { high }) });
+        if (last >= 0) link(last, i, ropes || (!own && f.k === 3), !own);
+        if (own && f.k === OF_ROPE && k === p.length >> 1) {
+          const [c, d] = p[k - 1] ?? [x, z];
+          hung.push({ at: { x, z, node: i }, face: [x + (d - z) * 9, z - (c - x) * 9] });
+        }
         // other paths, or the same one further back
         const others = close
           .near(x, z, end ? Math.max(reach, 1.3) : 0.95)
-          .filter((o) => o.i < first || i - o.i > 5)
+          .filter((o) => !o.high && (o.i < first || i - o.i > 5))
           .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
-        if (others[0]) link(others[0].i, i);
+        if (others[0] && !high) link(others[0].i, i, false, !own);
         close.add(Object.assign(nodes[i]!, { i }));
         last = i;
       });
@@ -306,7 +346,7 @@ function sew(link: (a: number, b: number) => void) {
     if (n.to.length > 1) return;
     const other = close
       .near(n.x, n.z, SEAM)
-      .filter((o) => root(o.net) !== root(n.net) && !o.gate)
+      .filter((o) => root(o.net) !== root(n.net) && !o.gate && !o.high)
       .sort((a, b) => Math.hypot(a.x - n.x, a.z - n.z) - Math.hypot(b.x - n.x, b.z - n.z))
       .find((o) => clear([n.x, n.z], [o.x, o.z]));
     if (!other) return;
@@ -354,11 +394,11 @@ function across() {
   const main = [...size].reduce((a, b) => (b[1] > a[1] ? b : a))[0],
     pairs = new Map<string, [d: number, i: number, j: number][]>();
   nodes.forEach((n, i) => {
-    if (n.net === main || (i % 5 && n.to.length > 1)) return;
+    if (n.high || n.net === main || (i % 5 && n.to.length > 1)) return;
     const best = new Map<number, [number, number, number]>();
     for (const o of close.near(n.x, n.z, 26)) {
       const d = Math.hypot(o.x - n.x, o.z - n.z);
-      if (o.net !== n.net && d < (best.get(o.net)?.[0] ?? 1e9)) best.set(o.net, [d, i, o.i]);
+      if (!o.high && o.net !== n.net && d < (best.get(o.net)?.[0] ?? 1e9)) best.set(o.net, [d, i, o.i]);
     }
     for (const [to, way] of best) {
       const k = Math.min(to, n.net) + ',' + Math.max(to, n.net);
@@ -392,6 +432,8 @@ export function spot(x: number, z: number, reach = 14): Spot {
       close
         .near(x, z, r)
         .map((n) => ({ n, d: Math.hypot(n.x - x, n.z - z) }))
+        // only who stands on a high bridge gets anywhere along it
+        .filter(({ n, d }) => !n.high || d < 0.6)
         .sort((a, b) => a.d - b.d),
     open = ({ n }: { n: Node }) => clear([x, z], [n.x, n.z]);
   // most stand close to a path, and need not look through all there is

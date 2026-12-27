@@ -8,6 +8,7 @@ import type { Act, Being, Kit, Look } from '../life/being';
 import { turning } from '../life/leisure';
 import { busy } from '../life/routine';
 import { shade } from '../world/nature';
+import { onRopes } from '../world/roads';
 import type { Ear, Heard, Spot } from './ear';
 import { BLOWS, click, cry, hush, tone, type Throat } from './voice';
 
@@ -643,6 +644,26 @@ export const SOUNDS = {
       if (ear.winter) return BLOWS.snow(0.16 * loud, pan, at, 1);
       click(260 + r() * 120, 1.2, 0.16 * loud, pan, at, 0.05);
       click(2400 + r() * 1200, 1.2, 0.025 * loud, pan, at + 0.012, 0.05);
+    },
+  },
+  // ropes and planks under those who go over a bridge that hangs
+  ropes: {
+    part: 'people',
+    reach: 14,
+    carry: 14,
+    even: 2,
+    any: true,
+    at: (s) => s.beings.filter((b) => b.v > 0.3 && onRopes(b.x, b.z) && FOLK.has(b.look) && seen(b)),
+    every: much(0.5, 0.7),
+    play(loud, pan, at) {
+      const f = 300 + r() * 160;
+      cry(
+        { pitch: [f, f * 1.25, f * 1.1], mouth: [[1100, 4, 1]], long: 0.3, rise: 0.5, shake: [30, 0.7] },
+        0.05 * loud,
+        pan,
+        at,
+      );
+      click(620 + r() * 200, 4, 0.09 * loud, pan, at + 0.1, 0.05);
     },
   },
   // somebody goes in or comes out

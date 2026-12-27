@@ -90,6 +90,9 @@ What is next is in `TODO.md`: keep it up to date.
   `level`: ask `footing` for the wall. `climbs` in `src/generators/inside.ts` are the stairs in the house that is open.
 - A drawbridge comes by itself where a path meets water right outside a gate (`src/world/moat.ts`), in place of the
   bridge the path would have had. It is laid out anew while it moves (`src/generators/leaf.ts`), outside the chunks.
+- A bridge that hangs (`OF_ROPE` in `src/generators/bridge.ts`) goes from edge to edge and is for those on foot only. Under
+  any bridge with `HEADROOM` one can walk: whoever moves about asks `footOf` in `src/world/roads.ts` for how high up they
+  are, not `floorAt`. What hangs in ropes is put down as `sling`, which sways.
 - The land is done over in blocks of 8 by 8 cells (`rebuildGround` in `src/core/terrain.ts`), and only those where what lies
   near has changed. What varies along a line there follows from the place and never from how far along it is, and `curve`
   parts a line every 12 points, so that what is far from a change stays exactly as it was.

@@ -202,7 +202,7 @@ describe('generators', () => {
         s: k + 1,
         k,
       });
-    for (const k of [0, 1, 2]) {
+    for (const k of [0, 1, 2, 3]) {
       st.bridges.push({
         p: [
           [-12 + k * 8, -9],
@@ -211,6 +211,7 @@ describe('generators', () => {
         s: k + 20,
         k,
       });
+      if (k > 2) continue;
       st.streams.push({
         p: [
           [-10 + k * 8, -14],

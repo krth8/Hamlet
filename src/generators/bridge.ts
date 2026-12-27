@@ -2,16 +2,23 @@ import { curve } from '../core/curves';
 import { H, W, samp } from '../core/grid';
 import { clamp, mix, pick, rng } from '../core/math';
 import type { Pt, Rand, Stroke } from '../core/types';
+import { pole, type P3 } from './craft';
 import { frame, put, setBorn } from './parts';
 import { STEP, drawbridges } from '../world/moat';
 import { MORTAR, ROCK, STONE } from './style';
 
-/** Where a bridge goes and how high it is: along it, `t` runs from 0 to 1 */
-/** `high` tells how much it arches */
+/** What a bridge is made of, the same as its kind */
+export const [OF_STONE, OF_WOOD, OF_ROPE] = [1, 2, 3] as const;
+export type Made = typeof OF_STONE | typeof OF_WOOD | typeof OF_ROPE;
 /** Height of either end, where that is not the ground: a pier that something else goes on from */
 export type Ends = [number | undefined, number | undefined];
-export function deck(pts: Pt[], high = 1, ends: Ends = [undefined, undefined]) {
+/**
+ * Where a bridge goes and how high it is: along it, `t` runs from 0 to 1. `high` tells how much it arches, or how tight
+ * the ropes are that it hangs in.
+ */
+export function deck(pts: Pt[], high = 1, ends: Ends = [undefined, undefined], ropes = false) {
   pts = curve(pts, 0.34);
+  if (ropes) return slung(pts, high, ends);
   const n = pts.length,
     L = (n - 1) * 0.34,
     y0 = ends[0] ?? samp(H, ...pts[0]),
@@ -31,23 +38,47 @@ export function deck(pts: Pt[], high = 1, ends: Ends = [undefined, undefined]) {
     Math.max(mix(y0, y1, t) + rise * lift(t), Math.min(wl + 0.75, mix(y0, y1, t) + 3 * lift(t) + 0.0)) + 0.06;
   return { pts, L, wl, dk };
 }
+/** The same for one that hangs. It goes from edge to edge: where it was drawn further in over the land there is none of it. */
+function slung(pts: Pt[], high: number, ends: Ends) {
+  const ground = (p: Pt) => samp(H, ...p),
+    under = (p: Pt) => Math.max(ground(p), samp(W, ...p)),
+    all = pts.length - 1,
+    [a, b] = [ground(pts[0]!), ground(pts[all]!)],
+    // on a slope it is the line from end to end that the land falls away from
+    open = pts.map((p, i) => under(p) > ground(p) + 0.04 || mix(a, b, i / all) - ground(p) > 0.5),
+    [from, to] = [open.indexOf(true), open.lastIndexOf(true)];
+  if (from >= 0 && !ends[0] && !ends[1]) pts = pts.slice(Math.max(0, from - 3), to + 4);
+  const n = pts.length,
+    L = (n - 1) * 0.34,
+    y0 = ends[0] ?? ground(pts[0]!),
+    y1 = ends[1] ?? ground(pts[n - 1]!);
+  let sag = L * 0.085 * clamp(2 - high, 0, 2);
+  // it is kept clear of what it goes over
+  pts.forEach((p, i) => {
+    const t = i / (n - 1);
+    if (t > 0.15 && t < 0.85) sag = Math.min(sag, (mix(y0, y1, t) - under(p) - 0.4) / (4 * t * (1 - t)));
+  });
+  sag = Math.max(0, sag);
+  return { pts, L, wl: -9, dk: (t: number) => mix(y0, y1, t) - 4 * sag * t * (1 - t) + 0.08 };
+}
 export function bridge(
   line: Pt[],
   seed: number,
   b?: number,
-  wood = false,
+  made: Made = OF_STONE,
   wide = 1,
   high = 1,
   far = false,
   ends?: Ends,
 ) {
-  const { pts, L, wl, dk } = deck(line, high, ends),
+  const { pts, L, wl, dk } = deck(line, high, ends, made === OF_ROPE),
     n = pts.length,
     wid = 0.72 * wide;
   if (n < 4) return;
   const r = rng(seed);
   setBorn(b);
-  if (wood) return timber(pts, r, dk, wide, far);
+  if (made === OF_WOOD) return timber(pts, r, dk, wide, far);
+  if (made === OF_ROPE) return hanging(pts, r, dk, wide, far);
   const na = Math.max(1, Math.round(L / 4.2)),
     sp = L / na;
   for (let i = 0; i < n; i++) {
@@ -216,6 +247,87 @@ function timber(pts: Pt[], r: Rand, dk: (t: number) => number, wide: number, far
   }
 }
 
+/** Half of how wide one that hangs is */
+const SLUNG = 0.62;
+/** Planks in ropes between two gates of poles, which are tied down on the land behind them */
+function hanging(pts: Pt[], r: Rand, dk: (t: number) => number, wide: number, far: boolean) {
+  const n = pts.length,
+    wid = SLUNG * wide,
+    WOOD = ['#a98a68', '#9c7e5e', '#b89a77', '#8f7458'],
+    [ROPE, POST] = ['#c2a878', '#6d5440'],
+    way = (i: number) => {
+      const [a, c] = [pts[Math.max(0, i - 1)]!, pts[Math.min(n - 1, i + 1)]!];
+      return Math.atan2(c[0] - a[0], c[1] - a[1]);
+    },
+    TALL = 1.9,
+    /** a point on it: by its side, and so high over the planks */
+    on = (i: number, e: number, up: number, out = 0): P3 => {
+      const a = way(i),
+        [x, z] = pts[i]!;
+      return [x + Math.cos(a) * e * (wid + out), dk(i / (n - 1)) + up, z - Math.sin(a) * e * (wid + out)];
+    },
+    /** the rope to hold on to comes down from the poles */
+    hold = (i: number) => 0.82 + (TALL - 0.94) * (2 * (i / (n - 1)) - 1) ** 4,
+    rope = (a: P3, b: P3, thick: number, shade = ROPE) => pole(a, b, thick, shade, 'sling');
+  for (let i = 0; i < n; i++) {
+    if (far && i % 2) continue;
+    const t = i / (n - 1),
+      tilt = -Math.atan2(dk(Math.min(1, t + 1 / n)) - dk(Math.max(0, t - 1 / n)), 0.68);
+    frame(pts[i]![0], dk(t), pts[i]![1], way(i));
+    for (const e of far ? [0] : [-0.085, 0.085])
+      put(
+        'sling',
+        (r() - 0.5) * 0.09,
+        -0.03,
+        e,
+        wid * 2 + r() * 0.16,
+        0.06,
+        far ? 0.6 : 0.135,
+        pick(WOOD, r),
+        t * 1.1,
+        tilt + (r() - 0.5) * 0.06,
+        (r() - 0.5) * 0.07,
+        (r() - 0.5) * 0.05,
+        0.9 + r() * 0.18,
+      );
+  }
+  frame(0, 0, 0, 0);
+  const by = far ? 6 : 2;
+  for (const e of [-1, 1]) {
+    for (let i = 0; i < n - 1; i += by) {
+      const j = Math.min(n - 1, i + by);
+      rope(on(i, e, hold(i), 0.05), on(j, e, hold(j), 0.05), 0.065);
+      if (far) continue;
+      rope(on(i, e, -0.09, -0.1), on(j, e, -0.09, -0.1), 0.07, '#a88f64');
+      if (i) rope(on(i, e, -0.05, 0.02), on(i, e, hold(i), 0.05), 0.032);
+    }
+    for (const i of [0, n - 1]) {
+      const a = way(i) + (i ? 0 : Math.PI),
+        [x, y, z] = on(i, e, 0, 0.1),
+        foot = samp(H, x, z),
+        [u, v] = [
+          x + Math.sin(a) * 1.7 + Math.cos(way(i)) * e * 0.3,
+          z + Math.cos(a) * 1.7 - Math.sin(way(i)) * e * 0.3,
+        ],
+        peg = samp(H, u, v);
+      pole([x, foot - 0.4, z], [x, y + TALL + 0.16, z], 0.22, POST);
+      // the wind has no hold on what is tied to the ground
+      pole([x, y + TALL - 0.06, z], [u, peg + 0.12, v], 0.06, ROPE, 'box');
+      if (!far)
+        pole(
+          [u - Math.sin(a) * 0.04, peg - 0.2, v - Math.cos(a) * 0.04],
+          [u + Math.sin(a) * 0.12, peg + 0.26, v + Math.cos(a) * 0.12],
+          0.13,
+          POST,
+        );
+    }
+  }
+  for (const i of [0, n - 1]) {
+    const [a, b] = [on(i, -1.3, TALL - 0.08), on(i, 1.3, TALL - 0.08)];
+    pole(a, b, 0.15, POST);
+  }
+}
+
 /** The stretches of a path that need a bridge over a stream, but for what a drawbridge goes over */
 export function spans(f: Stroke) {
   const out: { p: Pt[]; s: number; ends?: Ends }[] = [];
@@ -249,5 +361,5 @@ export function spans(f: Stroke) {
   }
   return out;
 }
-export const autoBridges = (f: Stroke, wood = false, far = false) =>
-  spans(f).forEach(({ p, s, ends }) => bridge(p, s, f.born, wood, f.w ?? f.wide, f.h, far, ends));
+export const autoBridges = (f: Stroke, made: Made = OF_STONE, far = false) =>
+  spans(f).forEach(({ p, s, ends }) => bridge(p, s, f.born, made, f.w ?? f.wide, f.h, far, ends));

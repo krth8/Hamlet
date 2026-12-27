@@ -162,8 +162,9 @@ export function shelf(g: Group): Shelf {
       };
     case 'roads': {
       const made = kindsOf(t);
-      // a bridge is of stone or wood
-      if (t === 'bridge') made.forEach((c, k) => (c.item = [c.item[0], [AUTO(P.ofStone), P.ofStone, P.ofWood][k]!]));
+      // a bridge is of stone or wood, or hangs in ropes
+      if (t === 'bridge')
+        made.forEach((c, k) => (c.item = [c.item[0], [AUTO(P.ofStone), P.ofStone, P.ofWood, P.hangBridge][k]!]));
       return { things: (['path', 'bridge', 'lamp'] as const).map(toolAs), made };
     }
     case 'build': {

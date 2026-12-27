@@ -36,6 +36,7 @@ it('draws whatever is long with far fewer parts from afar', () => {
     boardwalk: () => st.paths.push({ p: [[-10, 0], [0, 1], [10, 0]], s: 5, k: 3 }), // prettier-ignore
     'stone bridge': () => st.bridges.push({ p: [[-4, 0], [0, 0], [4, 0]], s: 5, k: 1 }), // prettier-ignore
     'wooden bridge': () => st.bridges.push({ p: [[-4, 0], [0, 0], [4, 0]], s: 5, k: 2 }), // prettier-ignore
+    'hanging bridge': () => st.bridges.push({ p: [[-4, 0], [0, 0], [4, 0]], s: 5, k: 3 }), // prettier-ignore
     pickets: () => st.yards.push({ p: line, s: 5, k: 1 }),
     stones: () => st.yards.push({ p: line, s: 5, k: 3 }),
   };

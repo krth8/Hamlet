@@ -27,6 +27,7 @@ import { treeId, woodsOf } from '../core/forest';
 import { B, EDGE, H, W, pathAt, samp, tilesNear } from '../core/grid';
 import { fitHouse, fitLine, levelOf } from './fits';
 import { hauntHouse, hauntLamp, hauntLine, lay, release, sigh, wraith, type Need } from './wraith';
+import { OF_ROPE } from '../generators/bridge';
 import { clamp, noise } from '../core/math';
 import { begun } from '../core/size';
 import { clay, heap, hill, sculpt, slope, steady, type SculptMode } from '../core/sculpt';
@@ -725,7 +726,15 @@ function draw(q0: Hit, key: 'streams' | 'paths' | 'yards' | 'walls' | 'bridges',
         // a path or fence drawn onto a house ends at its wall. Past the house it comes out on the other side.
         [x, z] = (stops && q.wall) || [q.x, q.z];
       if (Math.hypot(x - l[0], z - l[1]) < 0.7) return;
-      f.p.push([x, z]);
+      // ropes are straight, whatever the finger went over down in a gorge
+      if (key === 'bridges' && f.k === OF_ROPE) {
+        const [a, b] = f.p[0]!;
+        f.p = [
+          [a, b],
+          [(a + x) / 2, (b + z) / 2],
+          [x, z],
+        ];
+      } else f.p.push([x, z]);
       drawn = true;
       // a bridge is red until it has reached the other side
       const need = fitLine(key, f);

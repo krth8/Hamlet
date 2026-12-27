@@ -14,7 +14,7 @@ import { grown, outline } from '../core/yards';
 import { meetings, survey, type Place } from '../world/place';
 import { suit } from '../world/suit';
 import { answer, type Answer, type Thing } from '../world/rules';
-import { autoBridges, bridge } from './bridge';
+import { OF_ROPE, OF_STONE, OF_WOOD, autoBridges, bridge, type Made } from './bridge';
 import { house } from './house';
 import { lamp } from './lamp';
 import { lampTurn } from '../core/facing';
@@ -167,7 +167,7 @@ export let world: Answer & { place: Place } = {
 };
 /** Bridges are made of what the houses around them are: wood among log houses, stone elsewhere */
 export function wooden(s: Stroke, k = s.k) {
-  if (k) return k === 2;
+  if (k) return k !== OF_STONE;
   const [x, z] = s.p[s.p.length >> 1]!;
   let near = 14,
     style = 0;
@@ -177,6 +177,7 @@ export function wooden(s: Stroke, k = s.k) {
   }
   return style === 2;
 }
+export const bridgeOf = (s: Stroke, k = s.k): Made => (k === OF_ROPE ? k : wooden(s, k) ? OF_WOOD : OF_STONE);
 /** All chunks of the last build in their order. `lod` is asked anew when only the detail changed, and `sig` is the rest. */
 let steps: { key: string; lod: () => unknown; sig: string; fn: () => void }[] = [];
 function step(key: string, sig: string, fn: () => void, lod: () => unknown = () => '') {
@@ -276,19 +277,19 @@ export function buildParts() {
   for (const b of st.bridges)
     step(
       'b' + b.s,
-      [b.p, b.born, wooden(b), b.w, b.h].join() + '|' + along(b.p, 0.34),
-      () => bridge(b.p, b.s, b.born, wooden(b), b.w, b.h, away(b.s)),
+      [b.p, b.born, bridgeOf(b), b.w, b.h].join() + '|' + along(b.p, 0.34),
+      () => bridge(b.p, b.s, b.born, bridgeOf(b), b.w, b.h, away(b.s)),
       () => away(b.s),
     );
   for (const p of st.paths)
     step(
       'p' + p.s,
-      [p.p, p.born, p.k, wooden(p, p.b ?? 0), p.w, p.h, p.wide].join() +
+      [p.p, p.born, p.k, bridgeOf(p, p.b ?? 0), p.w, p.h, p.wide].join() +
         '|' +
         along(p.p, 0.3) +
         drawbridges.map((d) => (d.path === p.s ? [d.from, d.to, d.tip, d.on].join() : '')).join(''),
       () => {
-        if (p.k !== 3) autoBridges(p, wooden(p, p.b ?? 0), away(p.s));
+        if (p.k !== 3) autoBridges(p, bridgeOf(p, p.b ?? 0), away(p.s));
         path(p, away(p.s));
       },
       () => away(p.s),
