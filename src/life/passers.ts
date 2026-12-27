@@ -8,7 +8,7 @@ import { CLOTH, HEADS, SKIN } from './dress';
 /**
  * Those who only follow the road. A long one that leads out of the village at both ends brings people from one end to the
  * other, on foot or on horseback, and they rest by the wayside. One that ends in the village brings some who look around
- * and go back again. They live elsewhere, so they need no beds here.
+ * and go back again. They live elsewhere, so they need no beds here, but nobody comes before there is a house to pass.
  */
 interface Walk {
   to: Spot;
@@ -172,7 +172,7 @@ export function stepPassers(all: Being[], dt: number) {
   // fewer in the evening, and nobody sets out at night or in the rain
   const quiet = run.light === 2 || run.rain;
   here = here.filter((b) => !b.leaving && walks.has(b.id));
-  const come = quiet || here.length >= MOST ? [] : passBy();
+  const come = quiet || !doors.length || here.length >= MOST ? [] : passBy();
   all.push(...come);
   due = come.length ? (14 + r() * 22) * (run.light === 1 ? 1.8 : 1) : 6;
 }

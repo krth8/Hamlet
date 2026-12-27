@@ -165,8 +165,9 @@ function plan(): Stop[] {
   }
   return stops;
 }
-/** Somebody sets out. False when there is nothing to do, or no road a cart can use. */
+/** Somebody sets out. False when nobody is there to sell to, there is nothing to do, or no road a cart can use. */
 export function setOut(): boolean {
+  if (!doors.length) return false;
   const stops = plan(),
     from = stops[0] && edge(stops[0].by);
   if (!from) return false;

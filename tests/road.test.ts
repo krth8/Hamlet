@@ -15,6 +15,7 @@ import { buildParts } from '../src/generators/build';
 import { thingAt } from '../src/input/things';
 import type { Hit } from '../src/input/pick';
 import { out } from '../src/life/being';
+import { setOut } from '../src/life/carts';
 import { beings, forgetBeings, settle, stepLife } from '../src/life/life';
 import { run } from '../src/state';
 import { turnSky, turnYear } from '../src/weather';
@@ -46,8 +47,21 @@ beforeEach(() => {
   turnSky('fair');
 });
 
-it('brings travellers along a long road, from one end to the other, with nothing else there', () => {
+it('brings nobody along the roads before anything is built', () => {
   st.paths.push({ p: [-26, -9, 9, 26].map((x): Pt => [x, 0]), s: 5 });
+  st.paths.push({ p: [-26, -9, 9, 26].map((z): Pt => [0, z]), s: 6 });
+  build();
+  pass(150, () => expect(beings.filter((b) => /^(v|z)/.test(b.id))).toHaveLength(0));
+  expect(setOut()).toBe(false);
+  st.houses.push(house(8, -8));
+  build();
+  pass(40);
+  expect(onRoad().length).toBeGreaterThan(0);
+  expect(beings.some((b) => b.look === 'cart')).toBe(true);
+});
+it('brings travellers along a long road, from one end to the other, past a single house', () => {
+  st.paths.push({ p: [-26, -9, 9, 26].map((x): Pt => [x, 0]), s: 5 });
+  st.houses.push(house(0, -16));
   build();
   let most = 0,
     rests = 0;
@@ -86,6 +100,7 @@ it.each([
     const a = -26 + i * (long + gap);
     st.paths.push({ p: [a, a + long / 2, a + long].map((x): Pt => [x, i % 2 ? aside : 0]), s: 5 + i });
   }
+  st.houses.push(house(0, -16));
   build();
   expect(roadEnds().map((l) => l.map((e) => Math.sign(e.x) * Math.round(Math.abs(e.x) / 2)))).toEqual([[-13, 13]]);
   const ends = new Map<string, Set<number>>();
@@ -113,10 +128,12 @@ it('keeps roads apart that are far from each other or have a fence between them'
 });
 it('has nobody on a short path, and few set out at night', () => {
   st.paths.push({ p: [-5, 0, 5].map((x): Pt => [x, 0]), s: 5 });
+  st.houses.push(house(0, -16));
   build();
   pass(60, () => expect(onRoad()).toHaveLength(0));
   clearVillage();
   st.paths.push({ p: [-26, 0, 26].map((x): Pt => [x, 0]), s: 6 });
+  st.houses.push(house(0, -16));
   build();
   run.light = 2;
   pass(60, () => expect(onRoad()).toHaveLength(0));
@@ -131,6 +148,7 @@ it('goes to the village and back where the road ends there', () => {
 });
 it('goes around what is built across the road, or gives up', () => {
   st.paths.push({ p: [-26, -9, 9, 26].map((x): Pt => [x, 0]), s: 5 });
+  st.houses.push(house(0, -16));
   build();
   pass(40);
   expect(onRoad().length).toBeGreaterThan(0);
