@@ -15,6 +15,8 @@ export interface Rock {
   slope: number;
   /** for a bundle of pillars in a cliff: how high they are, down from `y`, where they end */
   tall?: number;
+  /** how far its foot leans in, where the wall is so sheer that it would hang in the air */
+  tuck?: number;
 }
 const GAP = 2,
   /** the great rocks that make a mountainside stand further apart */
@@ -43,14 +45,16 @@ export function rocksOf(t: number): Rock[] {
    * hill, so it may stand right under a path or a house along the edge, but never stick up through one or lie on one.
    */
   const vacant = (x: number, z: number, top: number, wide: number) => {
-    const full = wide + 0.4;
+    const full = wide + 0.4,
+      here = high(x, z);
     for (let d = 0; d <= full; d += Math.max(0.7, full / 4)) {
       const n = d ? 6 + Math.round(d * 2) : 1;
       for (let k = 0; k < n; k++) {
         const a = (k / n) * 6.283,
           [u, v] = [x + Math.cos(a) * d, z + Math.sin(a) * d];
-        // none in the way of a stream or a waterfall
-        if (samp(W, u, v) > 0.05) return false;
+        // none in the way of a stream or a waterfall. One far below the wall it stands in may run past its foot.
+        const wet = samp(W, u, v);
+        if (wet > 0.05 && (wet > here - 1.5 || d < full * 0.45)) return false;
         if (!open || high(u, v) > top + 0.1) continue;
         if (
           pathAt(u, v) > 15 ||
@@ -139,8 +143,13 @@ export function rocksOf(t: number): Rock[] {
     if (!k) return;
     const [u, v] = [Math.sin(fall), Math.cos(fall)],
       low = Math.min(...[-0.4, 0, 0.4].map((e) => high(x + (u - v * e) * k * 0.75, z + (v + u * e) * k * 0.75)));
-    if (top - low > 0.5)
-      out.push({ x, y: top, z, size: k, fall, slope, tall: Math.min(top - low + Math.min(1.4, k * 0.5), k * 3.4) });
+    if (top - low <= 0.5) return;
+    const tall = Math.min(top - low + Math.min(1.4, k * 0.5), k * 3.4);
+    // how far out the wall has come where it ends
+    let deep = 0;
+    while (deep < k && high(x + u * deep, z + v * deep) > top - tall) deep += k * 0.12;
+    const tuck = Math.min(0.42, Math.atan(Math.max(0, k * 0.72 - deep) / tall));
+    out.push({ x, y: top, z, size: k, fall, slope, tall, ...(tuck > 0.02 && { tuck }) });
   };
   const c = TILE / PILLAR;
   for (let j = 0; j < c; j++)
@@ -205,10 +214,11 @@ export function rocksOf(t: number): Rock[] {
         // a ledge, or the foot of it
         if (k > 1.2 && y - at(k + 1.2) < 0.7) break;
         while (y <= edge - down) {
-          const size = Math.min(6, (coarse + 0.36 * down) * (0.8 + own() * 0.5));
+          const most = Math.min(6, (coarse + 0.36 * down) * (0.8 + own() * 0.5)),
+            [a, b] = [x + u * (k + 0.1), z + v * (k + 0.1)],
+            size = room(a, b, edge - down, most, 0.7, 0.66) || 1;
           // they are as many as there is room for: the larger the fewer
-          if (own() < (1.5 * coarse) / size)
-            stand(x + u * (k + 0.1), z + v * (k + 0.1), edge - down, size, 0.7, slope, fall);
+          if (own() < (1.9 * coarse) / size) stand(a, b, edge - down, size, 0.7, slope, fall);
           down += size * (0.7 + own() * 0.5);
         }
       }

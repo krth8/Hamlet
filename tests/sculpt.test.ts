@@ -152,3 +152,27 @@ it('has small rocks along an edge and great ones further down, and none that sta
       if (pathAt(x, z) > 60) expect(samp(H, x, z)).toBeGreaterThan(k.y - 0.1);
     }
 });
+it('covers a wall right above a stream too, with nothing hanging in the air', () => {
+  for (let i = 0; i < 260; i++) sculpt(0, 0, 9, 'up', 0, 1 / 60);
+  for (let i = 0; i < 90; i++) sculpt(0, 0, 8, 'flat', 22, 1 / 20);
+  rebuildGround();
+  const wall = () => rocksOf(HOME).filter((k) => k.tall && Math.abs(k.z) < 7 && k.x > 0 && k.x < 16 && k.y > 10),
+    dry = wall().length;
+  expect(dry).toBeGreaterThan(8);
+  st.streams.push({
+    p: [
+      [15, -20],
+      [14, 0],
+      [15, 20],
+    ],
+    s: 6,
+  });
+  rebuildGround();
+  expect(wall().length).toBeGreaterThan(dry * 0.7);
+  for (const k of wall()) {
+    // where it ends its front is in the wall, or it leans in until it is
+    const out = k.size * 0.5 - Math.sin(k.tuck ?? 0) * k.tall!,
+      [u, v] = [Math.sin(k.fall), Math.cos(k.fall)];
+    expect(samp(H, k.x + u * out, k.z + v * out)).toBeGreaterThan(k.y - k.tall! - 1);
+  }
+});

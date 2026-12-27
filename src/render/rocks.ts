@@ -306,7 +306,12 @@ function put({ all, fields, simple }: typeof small, t: number, list: Rock[]) {
     if (k.tall) {
       // upright, and with the lower ones out from the cliff
       Q.setFromEuler(
-        E.set((0.03 - a * 0.17) / Math.max(1, k.slope), k.fall + (b - 0.5) * 1.3, (hash(i + 3, t) - 0.5) * 0.26, 'YXZ'),
+        E.set(
+          k.tuck ?? (0.03 - a * 0.17) / Math.max(1, k.slope),
+          k.fall + (b - 0.5) * 1.3,
+          (hash(i + 3, t) - 0.5) * 0.26,
+          'YXZ',
+        ),
       );
       E.order = 'XYZ';
       Z.set(k.size * (0.95 + b * 0.3), k.tall, k.size);
