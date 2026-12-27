@@ -158,7 +158,7 @@ export const TRADESMEN: Record<number, Draw> = {
   [WINDMILL]() {
     drum(0, 0, 0, 1, 2.05, 1.9, STONES);
     drum(0, 0, 1, 4.4, 1.85, 1.25, WHITE, '#efe6d3');
-    ring(20, 2.05, (x, z, a) => put('stone', x, 1.95, z, 0.78, 0.12, 0.96, PLANK, 0, a));
+    ring(20, 2.05, (x, z, a, i) => put('stone', x, 1.95 + (i % 2) * 0.012, z, 0.78, 0.12, 0.96, PLANK, 0, a));
     ring(16, 2.4, (x, z, a, i) => {
       put('stone', x, 2.3, z, 0.08, 0.7, 0.08, WOOD);
       put('stone', x, 2.65, z, 0.98, 0.07, 0.08, WOOD, 0, a);
@@ -233,7 +233,7 @@ export const TRADESMEN: Record<number, Draw> = {
   // a roof that goes all the way down, and antlers
   [HUNTER]() {
     gable(0, 0, 4.4, 3.6, 0.35, 3.5, SHINGLE, { along: 'z', eave: 0.25, end: 0.5, wall: LOGS });
-    walls(0, 0, 3.4, 3.4, 0, 0.6, 'stone', STONES);
+    walls(0, 0, 3.4, 3.3, 0, 0.6, 'stone', STONES);
     door(0, 0.05, 1.85, 0.75, 1.35, '#5f7048');
     for (const e of [-1, 1]) {
       window(e * 0.95, 1.05, 1.84, 0.34, 0.4);
@@ -637,7 +637,9 @@ export const TRADESMEN: Record<number, Draw> = {
       gable(0, 0, 5.4, 3.2, 2.45, 1.5, SLATE, { wall: R, wood: W });
       for (const x of [-2.7, 2.7]) for (const z of [-1.6, 1.6]) put('stone', x, 1.35, z, 0.18, 2.2, 0.18, W);
       for (const x of [-1.9, -1, 1, 1.9]) window(x, 1.55, 1.64, 0.5, 1, 0, W);
-      for (const z of [-0.7, 0.7]) for (const e of [-1, 1]) window(e * 2.74, 1.55, z, 0.5, 1, e * HALF, W);
+      // where there is no other room on that side
+      for (const z of [-0.7, 0.7])
+        for (const e of [-1, 1]) if (!wings.some((o) => o.e === e)) window(e * 2.74, 1.55, z, 0.5, 1, e * HALF, W);
       // the porch, with the bell above it
       walls(0, 1.9, 1.3, 0.9, 0.2, 3.6, 'plank', W);
       door(0, 0.2, 2.36, 0.75, 1.45, '#4f6f8a', 0, W);
@@ -658,17 +660,17 @@ export const TRADESMEN: Record<number, Draw> = {
         put('box', -2.85 + i * 0.22, 0.98 + (i % 2) * 0.12, 3.38, 0.12, 0.03, 0.02, CREAM, -0.14);
     });
     // a room more on each side, lower than the first and with a door of its own
-    wings.forEach(({ u, e }, i) =>
+    wings.forEach(({ u, e, last }, i) =>
       apart(f, foot, u, back, 0, () => {
         const x = 0;
         walls(x, 0, 3.2, 2.9, 0.25, 1.77, 'plank', R);
-        put('box', x, 0.13, 0, 3.3, 0.26, 3, STONES[1]!);
+        put('box', x, 0.13, 0, 3.38, 0.26, 3.08, STONES[1]!);
         gable(x, 0, 3.2, 2.9, 2.02, 1.35, SLATE, { along: 'z', wall: R, wood: W });
         for (const z of [-1.45, 1.45]) put('stone', x + e * 1.6, 1.15, z, 0.18, 1.8, 0.18, W);
         door(x, 0.2, 1.49, 0.7, 1.35, [GOLD, '#6f9440', '#b9a4d6', BLUE][(i + (e < 0 ? 1 : 0)) % 4]!, 0, W);
         put('stone', x, 0.1, 1.75, 0.9, 0.18, 0.45, STONES[2]!);
         for (const q of [-1, 1]) window(x + q * 1.05, 1.35, 1.49, 0.5, 0.85, 0, W);
-        for (const z of [-0.65, 0.65]) window(x + e * 1.64, 1.35, z, 0.5, 0.85, e * HALF, W);
+        for (const z of last ? [-0.65, 0.65] : []) window(x + e * 1.64, 1.35, z, 0.5, 0.85, e * HALF, W);
         window(x, 2.6, 1.5, 0.4, 0.4, 0, W);
       }),
     );
@@ -968,7 +970,16 @@ export const TRADESMEN: Record<number, Draw> = {
         const top = (i + 1) * 0.22,
           k = keel.findIndex(([, y]) => y >= top),
           [[a, y0], [b, y1]] = [keel[k - 1]!, keel[k]!];
-        put('box', -3, land + 1.34 + top, z, 2 * (a + ((b - a) * (top - y0)) / (y1 - y0)), 0.23, 0.1, B);
+        put(
+          'box',
+          -3,
+          land + 1.34 + top,
+          z,
+          2 * (a + ((b - a) * (top - y0)) / (y1 - y0)),
+          0.23,
+          0.12 + (i % 2) * 0.012,
+          B,
+        );
       }
     pole([-3, land + 3.6, -5.6], [-3, land + 3.6, -1.7], 0.16, DARK);
     door(-3, land, -2.28, 1, 1.5, CREAM);

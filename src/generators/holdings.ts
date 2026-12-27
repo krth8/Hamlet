@@ -614,7 +614,7 @@ export const HELD: Record<number, Draw> = {
     // gables that go up in steps
     for (const e of [-1, 1])
       for (let i = 0; i < 5; i++) {
-        put('box', e * (X - 0.05), 4.05 + i * 0.42, v, 0.3, 0.44, 4 - i * 0.85, B);
+        put('box', e * (X - 0.05), 4.05 + i * 0.42, v, 0.3 + (i % 2) * 0.012, 0.44, 4 - i * 0.85, B);
         put('box', e * (X - 0.05), 4.29 + i * 0.42, v, 0.38, 0.07, 4.1 - i * 0.85, S);
       }
     const n = Math.max(2, Math.floor((X - 1.4) / 1.15));
@@ -682,7 +682,7 @@ export const HELD: Record<number, Draw> = {
       Y = '#ecc45c',
       R = ['#8c4a3a', '#7d4032', '#9a5644'];
     walls(x, z, w - 0.1, d - 0.1, 0, 2.3, 'plaster', Y, CREAM);
-    put('box', x, 0.16, z, w + 0.02, 0.32, d + 0.02, STONES[1]!);
+    put('box', x, 0.16, z, w + 0.1, 0.32, d + 0.1, STONES[1]!);
     gable(x, z, w - 0.1, d - 0.1, 2.3, 1.7, R, { wall: Y, wood: CREAM });
     door(x, 0, front - 0.02, 0.85, 1.55, '#3f6f9e', 0, CREAM);
     for (const u of [-0.95, 0.95, 1.75]) window(x + u, 1.35, front - 0.02, 0.42, 0.75, 0, CREAM);
@@ -750,7 +750,7 @@ export const HELD: Record<number, Draw> = {
     }
     // open at the top, with a bell under a red hat
     walls(x, z, 1.95, 1.95, 0, 5.2, 'stone', W);
-    put('box', x, 0.9, z, 2.05, 0.22, 2.05, F);
+    put('box', x, 0.9, z, 2.13, 0.22, 2.13, F);
     put('box', x, 5.2, z, 2.5, 0.16, 2.5, PLANK[0]!);
     for (const e of [-1, 1]) {
       put('stone', x, 5.75, z + e * 1.15, 2.4, 0.08, 0.08, F);
@@ -760,7 +760,8 @@ export const HELD: Record<number, Draw> = {
         put('box', x - 0.9 + i * 0.3, 5.5, z + e * 1.15, 0.05, 0.5, 0.05, CREAM);
         put('box', x + e * 1.15, 5.5, z - 0.9 + i * 0.3, 0.05, 0.5, 0.05, CREAM);
       }
-      window(x + e * 0.96, 3.4, z, 0.4, 0.6, e * HALF);
+      // clear of the roof beside it
+      window(x + e * 0.96, 4.45, z, 0.4, 0.6, e * HALF);
     }
     const line = [
       [1.65, 0],
@@ -855,7 +856,7 @@ export const HELD: Record<number, Draw> = {
         put(
           'stone',
           left + (long + 0.3) * ((i + 0.5) / n) - 0.15,
-          2.36 - t * deep * Math.sin(lean) + (k % 2) * 0.02,
+          2.36 - t * deep * Math.sin(lean) + (k % 2) * 0.02 + (i % 2) * 0.008,
           z + 0.02 + t * deep * Math.cos(lean),
           (long + 0.3) / n + 0.03,
           0.17,

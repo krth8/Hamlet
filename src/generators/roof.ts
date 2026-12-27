@@ -340,7 +340,8 @@ export function leanRoof(m: Matrix4, w: number, out: number, high: number, low: 
       up = 0.15 / Math.cos(a);
     sward(flat, 0, up - (Math.sin(a) * len) / 2, (Math.cos(a) * len) / 2, w, len, a, spot(85));
   } else P(g, 'box', 0, 0, len / 2, w, 0.09, len, '#5b4231');
-  if (lod) return P(g, straw ? 'thatch' : 'slab', 0, 0.07, len / 2, w, 0.12, len, now.roof[0]!);
+  // wider than the boards under it, or the edges would flicker
+  if (lod) return P(g, straw ? 'thatch' : 'slab', 0, 0.07, len / 2, w + 0.05, 0.12, len + 0.05, now.roof[0]!);
   const rows = Math.max(2, Math.round(len / 0.3)),
     n = Math.max(2, Math.round(w / (straw ? 0.7 : style.tile[1])));
   for (let i = 0; !turf && i < rows; i++) {
@@ -364,5 +365,5 @@ export function leanRoof(m: Matrix4, w: number, out: number, high: number, low: 
       );
     }
   }
-  for (const e of [-1, 1]) P(g, 'stone', (e * w) / 2, 0.04, len / 2, 0.09, 0.2, len + 0.03, style.wood);
+  for (const e of [-1, 1]) P(g, 'stone', (e * w) / 2, 0.04, len / 2, 0.09, 0.22, len + 0.06, style.wood);
 }

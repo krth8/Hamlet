@@ -12,6 +12,10 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
       `src/core/strips.ts`). With an empty scene the ground was 5 of 24 ms a frame on the tablet.
 - [x] Measure the painted ground on the tablet, cool, portrait 715×1050 at 0.7: both near 60, but the GPU lag fell from
       about 45 ms to about 25. `probe-paint` = `0` in localStorage turns it off in dev.
+- [x] Measured a large village (219 people) over 10 minutes from cold: 60 frames a second at first, 51 after two minutes and
+      43 from then on, held there by the heat (47.5 °C at the skin). 38 while the camera moves. What takes the time once it
+      is warm is JavaScript: 9 ms a frame cold, 20 warm.
+- [ ] Less JavaScript a frame, and perhaps a choice of 30 frames a second that keeps it cool.
 - [ ] Measure it warm, over 15 minutes, in the installed web app.
 - [x] Shadows cover what the camera sees, out to 60 m + 3 × its distance (at most 420), and fade at the edge of the map.
       The map is 4096 on computers and 3072 on touch screens. Before, a square around the middle of the view, so what lay
@@ -98,7 +102,7 @@ materials, crafts, shops and services, homes. Leisure and the castle have button
 - [x] People who go up the stairs of a castle, over its bridges and from the wall into its towers, and steps from the yard
       up to the wall
 - [x] Drawbridges where a path goes out of a castle over water, drawn up for the night
-- [ ] The same for ordinary houses: tap a wall or a roof and build right there. First a wing, a bay, a gallery and a dormer,
+- [ ] On hold, it may clash with all the finished buildings. The same for ordinary houses: tap a wall or a roof and build right there. First a wing, a bay, a gallery and a dormer,
       then rooms over the street to the next house. Fewer and more finished choices than for a castle, in the walls and
       roof of the house, with rooms inside, and more beds in a large wing. What is not touched, the game still adorns by
       itself. Begin with a sketch of the four on one house
@@ -172,6 +176,10 @@ Those who are seen with a basket or a cart only show what is written there. `tes
 
 ## Later
 
+- [ ] A plain building that additions make into something: an oven and a counter make it a bakery, a sign and tables a pub.
+      Instead of ever more finished buildings. To be thought through against all that is in the catalogue already
+- [ ] On Google Play and on the web, free, with one ad at the start at most and never while one plays. The Play version as
+      an app of its own around the same build
 - [ ] Years that pass: buildings are renewed, later cars and trains
 - [ ] A mail coach that stops at the inn, a railway station in a later era
 - [ ] More ways to play: a timeline through the eras, and multiplayer where the server holds the truth (the books can be

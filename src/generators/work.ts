@@ -65,7 +65,7 @@ function hut({ u, v, w, d }: Box, r: Rand, up: Up, o: Look) {
     const low = up(a, b) - 0.3;
     put('trunk', a, (low + top) / 2, b, 0.15, top - low, 0.15, DARK, 0.05);
   }
-  if (!o.open) put('stone', u, y - 0.03, v, w + 0.12, 0.1, d + 0.12, WOOD, 0.08);
+  if (!o.open) put('stone', u, y - 0.03, v, w + 0.17, 0.1, d + 0.17, WOOD, 0.08);
   /** boards from one corner to the next, but for a door or a window */
   const side = (a: [number, number], b: [number, number], gap?: [number, number, number]) => {
     const long = Math.hypot(b[0] - a[0], b[1] - a[1]),

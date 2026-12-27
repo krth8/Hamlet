@@ -262,15 +262,14 @@ function planks(m: Matrix4, w: number, d: number, y0: number, y1: number, gaps: 
         const u = ((i + 0.5) / n - 0.5) * f.len,
           shade = 0.84 + spot(f.s + 41, i)() * 0.26,
           thick = 0.09 + (i % 2) * 0.05,
-          g = gaps[f.s]?.find((q) => Math.abs(q.u - u) < q.w / 2 - 0.02);
-        for (const [a, b] of g
-          ? [
-              [y0, g.y - g.h / 2],
-              [g.y + g.h / 2, y1],
-            ]
-          : [[y0, y1]])
-          if (b! - a! > 0.05)
-            P(f.m, 'stone', u, (a! + b!) / 2, 0.01, lod ? 0.12 : k - 0.015, b! - a!, thick, now.wall, 0, 0, 0, shade);
+          // a tower has several windows over each other
+          open = (gaps[f.s] ?? []).filter((q) => Math.abs(q.u - u) < q.w / 2 - 0.02).sort((q, o) => q.y - o.y),
+          ends = [y0, ...open.flatMap((q) => [q.y - q.h / 2, q.y + q.h / 2]), y1];
+        for (let c = 0; c < ends.length; c += 2) {
+          const [a, b] = [ends[c]!, ends[c + 1]!];
+          if (b - a > 0.05)
+            P(f.m, 'stone', u, (a + b) / 2, 0.01, lod ? 0.12 : k - 0.015, b - a, thick, now.wall, 0, 0, 0, shade);
+        }
       }
       if (!gaps[f.s]?.some((g) => g.y - g.h / 2 < y0 + 0.1))
         P(f.m, 'box', 0, y0 + 0.06, 0.06, f.len + 0.22, 0.17, 0.16, trim);

@@ -114,7 +114,22 @@ export function walls(
   }
   if (far && how === 'stone') return put('wall', x, y + h / 2, z, w + 0.1, h, d + 0.1, one(color));
   const thick = how === 'plank' || how === 'log' ? 0.02 : 0.06;
-  put('box', x, y + h / 2, z, w - thick, h, d - thick, one(color), 0, 0, 0, far && how !== 'plaster' ? 0.94 : 0.86);
+  // a little lower than the beam on top of it, or the two would flicker
+  const solid = how === 'timber' ? h - 0.03 : h;
+  put(
+    'box',
+    x,
+    y + solid / 2,
+    z,
+    w - thick,
+    solid,
+    d - thick,
+    one(color),
+    0,
+    0,
+    0,
+    far && how !== 'plaster' ? 0.94 : 0.86,
+  );
   if (far > 1) return;
   for (const [sx, sz, long, a] of [
     [0, d / 2, w, 0],
@@ -222,7 +237,8 @@ export function gable(
       const k = far ? 4 : 9,
         v = (i + 0.5) / k,
         q = 2 * half * (1 - v) * 0.98,
-        long = (X ? w : d) - 0.1;
+        // the boards reach a little over each other, and take turns at standing out
+        long = (X ? w : d) - 0.1 + (i % 2) * 0.012;
       if (far) put('box', x, y + v * rise, z, X ? long : q, rise / k + 0.01, X ? q : long, one(wall));
       else
         for (const e of [-1, 1])

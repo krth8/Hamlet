@@ -442,14 +442,15 @@ export function garden(m: Matrix4, len: number) {
     out = 2.9,
     r = spot(280),
     post = (x: number, z: number) => P(m, 'box', x, ground(m, x, z) + 0.28, z, 0.08, 0.66, 0.08, style.wood);
-  const fence = (x0: number, z0: number, x1: number, z1: number) => {
+  const fence = (x0: number, z0: number, x1: number, z1: number, from = 0) => {
     const L = Math.hypot(x1 - x0, z1 - z0),
       n = Math.max(1, Math.round(L / (lod ? 1.4 : 0.7)));
     for (let i = 0; i < n; i++) {
       const [a, b] = [i / n, (i + 1) / n].map((t) => [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t] as const),
         [ya, yb] = [ground(m, ...a!), ground(m, ...b!)],
         run = L / n;
-      post(...a!);
+      // the post in the corner is there already
+      if (i >= from) post(...a!);
       if (i === n - 1) post(...b!);
       for (const k of [0.24, 0.46])
         P(
@@ -469,7 +470,7 @@ export function garden(m: Matrix4, len: number) {
     }
   };
   fence(-w / 2, 0.5, -w / 2, out);
-  fence(-w / 2, out, w / 2 - 0.9, out);
+  fence(-w / 2, out, w / 2 - 0.9, out, 1);
   fence(w / 2, out, w / 2, 0.5);
   if (lod > 1) return;
   const what = now.h.s % 3;

@@ -120,7 +120,7 @@ const BUILD: Record<number, Build> = {
               (e * wide) / 2,
               y + high / 2,
               back + (k + 0.5) * deep,
-              0.045,
+              0.045 + (k % 2) * 0.01,
               side + 0.04,
               deep + 0.01,
               k % 2 ? LINEN : c,

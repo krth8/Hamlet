@@ -340,8 +340,8 @@ export function schoolIn(w: number, d: number) {
     front: 4.6 + more,
     out,
     wings: [
-      ...Array.from({ length: l }, (_, i) => ({ u: main - far(i), e: -1 })),
-      ...Array.from({ length: r }, (_, i) => ({ u: main + far(i), e: 1 })),
+      ...Array.from({ length: l }, (_, i) => ({ u: main - far(i), e: -1, last: i === l - 1 })),
+      ...Array.from({ length: r }, (_, i) => ({ u: main + far(i), e: 1, last: i === r - 1 })),
     ],
     toys,
   };

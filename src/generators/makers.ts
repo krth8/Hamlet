@@ -600,10 +600,22 @@ export const MADE: Record<number, Draw> = {
     // rows of stone around the stage, each higher than the one before, with cushions on the benches
     const top = tiers.at(-1);
     for (const o of tiers)
-      for (const { at, out, long } of along(o, lip, afar() ? 2.2 : 1.1, AISLE)) {
+      for (const [i, { at, out, long }] of along(o, lip, afar() ? 2.2 : 1.1, AISLE).entries()) {
         const block = (off: number, y: number, h: number, deep: number, c: string | readonly string[], less = 0) => {
           const [x, z] = at(off);
-          put('stone', x, y, z, long * (1 + Math.max(0, off) / o.b) + 0.06 - less, h, deep, c, 0, out);
+          // each lies a little over the next
+          put(
+            'stone',
+            x,
+            y + (i % 2) * 0.008,
+            z,
+            long * (1 + Math.max(0, off) / o.b) + 0.06 - less,
+            h,
+            deep,
+            c,
+            0,
+            out,
+          );
         };
         block(0, o.high / 2, o.high, ROW, STONES);
         block(0.22, o.high + 0.16, 0.26, 0.1, DARK, 0.2);
@@ -666,7 +678,7 @@ export const MADE: Record<number, Draw> = {
               put(
                 'box',
                 x + (u - x) * f,
-                low + rise * f,
+                low + rise * f + ((q + i) % 2) * 0.008,
                 z + (v - z) * f,
                 (wide + (narrow - wide) * f) / strips + 0.02,
                 0.03,
@@ -715,7 +727,7 @@ export const MADE: Record<number, Draw> = {
         gate,
         0.5,
         0.42,
-        0.16,
+        0.16 + (i % 2) * 0.012,
         i % 2 ? CREAM : TEAL,
         0,
         0,

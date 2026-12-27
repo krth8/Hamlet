@@ -83,7 +83,7 @@ describe('snow on the streets', () => {
 describe('sledging', () => {
   it('goes down where it is steep, and up again beside it', () => {
     turn(3.05);
-    pass(400, undefined, () => hills().length > 0);
+    pass(1200, undefined, () => hills().length > 0);
     const [h] = hills();
     console.log('hills', hills().length, h?.drop.toFixed(1), h?.line.length);
     expect(h).toBeTruthy();

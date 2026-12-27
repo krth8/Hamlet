@@ -38,6 +38,12 @@ export function annex(p: Plan, low: Face[], walls: Wall[], top: number) {
   else open(p, f, size, top);
 }
 
+/** The doors and windows side by side along a gallery, on a wall so long */
+export const alongGallery = (len: number) => {
+  const n = Math.max(2, Math.round(len / 0.95));
+  return Array.from({ length: n }, (_, k) => ({ u: ((k + 0.5) / n - 0.5) * (len - 0.3), door: k % 2 === 0 }));
+};
+
 /** Something round against the wall, near the street: the oven of a bakery, or the kiln of a potter */
 function round(p: Plan, f: Face, R: number) {
   const { lod, style } = now,
@@ -171,21 +177,18 @@ function open(p: Plan, f: Face, size: number, top: number) {
   P(f.m, 'box', 0, -0.02, size / 2, len - 0.05, 0.1, size, p.use === SMITHY ? '#6d6257' : style.stone[1]!);
   // the floor of the rooms above, or the boards the roof stands on
   if (rooms) {
-    P(f.m, 'box', 0, FH - 0.06, size / 2, len + 0.1, 0.16, size, style.wood);
+    P(f.m, 'box', 0, FH - 0.06, size / 2 + 0.05, len + 0.16, 0.16, size + 0.1, style.wood);
     return;
   }
   if (gallery) {
     // a door to every room, with a window and a lamp beside it
-    const each = Math.max(2, Math.round(len / 0.95));
     for (let q = 1; q < p.n; q++) {
       D.deck(f.m, 0, q * FH + 0.02, len, size - 0.05, { rail: true });
       // the walls stand further out the higher up they are
       const wall = mul(f.m, T(0, 0, style.jetty * Math.min(q, 2)));
-      for (let k = 0; k < each; k++) {
-        const x = ((k + 0.5) / each - 0.5) * (len - 0.3);
-        if (k % 2) D.windowAt(wall, x, q * FH + 1.05, 0.5, 0.7);
-        else D.doorAt(wall, x, q * FH + 0.03, false);
-      }
+      for (const { u, door } of alongGallery(len))
+        if (door) D.doorAt(wall, u, q * FH + 0.03, false);
+        else D.windowAt(wall, u, q * FH + 1.05, 0.5, 0.7);
       if (lod < 2) D.wallLamp(wall, 0, q * FH + 1.5);
     }
     return;
@@ -316,8 +319,11 @@ function belltower(p: Plan, f: Face, S: number, top: number) {
     log = now.style.name === 'norse',
     high = top + p.rise + 0.55,
     gaps: Gaps = {};
+  // where the roof of the house runs into its sides there are no windows: all the way up at a gable, at the eaves elsewhere
+  const gabled = f.s % 2 === (p.ridge ? 0 : 1),
+    under = (y: number) => y > top - 0.7 && y < top + (gabled ? p.rise : 1);
   for (let y = 1.6; y < high - 0.9; y += 2)
-    for (const s of [0, 1, 3]) (gaps[s] ??= []).push({ u: 0, y, w: 0.5, h: 0.95 });
+    for (const s of under(y) ? [0] : [0, 1, 3]) (gaps[s] ??= []).push({ u: 0, y, w: 0.5, h: 0.95 });
   storey(log ? 'planks' : 'stone', m, S, S, 0, high, gaps, { foot: p.base });
   for (const q of faces(m, S, S))
     for (const o of gaps[q.s] ?? []) D.windowAt(q.m, o.u, o.y, 0.36, 0.8, { pointed: true });

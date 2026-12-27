@@ -1,10 +1,11 @@
+import { clamp } from '../core/math';
 import type { Matrix4 } from 'three/webgpu';
 import type { House } from '../core/types';
 import * as D from './details';
 import { climbs, panes, perches } from './fittings';
 import { P, RY, T, any, begin, clear, faces, ground, mul, now, spot, type Face } from './kit';
 import { setBorn } from './parts';
-import type { Plan, Side } from './plan';
+import { edge, offSide, onSide, type Plan, type Side } from './plan';
 import { leanRoof, roof } from './roof';
 import {
   BAKERY,
@@ -21,7 +22,7 @@ import {
   SMITHY,
   WEAVER,
 } from '../core/uses';
-import { annex, broken, floorAt, steps, tavern } from './forms';
+import { alongGallery, annex, broken, floorAt, steps, tavern } from './forms';
 import { roofed } from './shape';
 import { FH, type Wall } from './style';
 import { look } from './looks';
@@ -126,18 +127,37 @@ export function house(h: House, p: Plan, lod = 0) {
       p.pass && p.pass.axis === s % 2 ? { u: s === 0 || s === 3 ? p.pass.u : -p.pass.u, w: p.pass.w } : null;
 
   // every opening first, so that walls can be laid around them
-  const windows: Window[] = [];
+  const windows: Window[] = [],
+    /** the gable of a porch stands before the window over it */
+    hides = p.porch && style.rise[1] > 0.8 ? p.doors[0] : undefined;
+  /** where the side of a wing covers the end of the house */
+  const covered = (s: Side, u: number) => {
+    const q = p.wing;
+    if (!q || q.s === s) return false;
+    const [x, z] = offSide(s, u, edge(p, s)),
+      [a, out] = onSide(q.s, x, z);
+    return Math.abs(a - q.u) < q.w / 2 + 0.1 && out > edge(p, q.s) - 1.9;
+  };
   for (let s = 0; s < 4; s++)
     for (let f = 0; f < n; f++) {
       const len = s % 2 ? box(f).d : box(f).w;
       if (barn && r() < 0.5) continue;
-      for (const q of spread(len, s * 9 + (f ? 1 : 0))) {
+      let all = spread(len, s * 9 + (f ? 1 : 0));
+      // those of a chapel are in the middle between its buttresses
+      if (holy && s % 2 === (p.ridge ? 1 : 0)) {
+        const bays = Math.max(1, Math.floor((len - 0.5) / 1.35)),
+          mid = (u: number) => (clamp(Math.floor((u / len + 0.5) * bays), 0, bays - 1) + 0.5) / bays - 0.5;
+        all = [...new Set(all.map((o) => mid(o.u)))].map((u) => ({ u: u * (len - 0.3), w: 0.56 }));
+      }
+      for (const q of all) {
+        if (f === 1 && hides?.[0] === s && Math.abs(hides[1] - q.u) < 0.6) continue;
         const half = q.w / 2 + 0.2,
           hit = (u: number, w: number) => Math.abs(u - q.u) < half + w / 2;
         if (f === 0 && p.doors.some((o) => o[0] === s && hit(o[1], barn ? 1.7 : 1.1))) continue;
         const gap = passGap(s);
         if (f === 0 && gap && hit(gap.u, gap.w + 0.35)) continue;
         if (p.wing?.s === s && hit(p.wing.u, p.wing.w)) continue;
+        if (covered(s, q.u)) continue;
         if (p.shut.some((o) => o.s === s && f >= o.from && f <= o.to && Math.abs(o.u - q.u) < o.half + half)) continue;
         if (f === 1 && p.gallery?.s === s && Math.abs(q.u - p.gallery.u) < 0.8 + q.w / 2) continue;
         if (f === 0 && (p.lean === s || p.wheel?.s === s)) continue;
@@ -194,6 +214,18 @@ export function house(h: House, p: Plan, lod = 0) {
           });
       }
     }
+    // the doors out to a balcony, and those along a gallery
+    if (f === 1)
+      for (const [s, u] of [
+        [p.gallery?.s, p.gallery?.u],
+        [p.balcony, 0],
+      ])
+        if (s !== undefined && s >= 0) (gaps[s] ??= []).push({ u: u!, y: FH + 0.8, w: 1.12, h: 1.7 });
+    if (f && p.shape === 'gallery')
+      for (const o of alongGallery(faces(m, w, d)[p.beside!.s]!.len))
+        (gaps[p.beside!.s] ??= []).push(
+          o.door ? { u: o.u, y: f * FH + 0.8, w: 1.12, h: 1.7 } : { u: o.u, y: f * FH + 1.05, w: 0.64, h: 0.84 },
+        );
     const b = box(f);
     storey(walls[f]!, b.m, b.w, b.d, f * FH, (f + 1) * FH, gaps, {
       foot: f || p.stilts ? 0 : p.base,
@@ -260,7 +292,7 @@ export function house(h: House, p: Plan, lod = 0) {
     const t = Math.min(0.78, (across / 2 - 0.15) / reach),
       g = q.e > 0 ? rf : mul(rf, RY(Math.PI));
     if (surface) D.dormer(g, q.e * q.u, surface(t) + 0.02, t * reach);
-    else D.dormer(g, q.e * q.u, top + 0.3, across / 2 + 0.02);
+    else D.dormer(g, q.e * q.u, top + 0.35, across / 2 + 0.3);
   }
   if (p.chimney && p.shape !== 'oven') {
     const [x, z, y] = p.chimney;
@@ -311,7 +343,8 @@ export function house(h: House, p: Plan, lod = 0) {
   const ends = faces(under.m, W, K);
   if (attic)
     for (const s of p.ridge ? [0, 2] : [1, 3])
-      if (p.shape !== 'loft' || s !== p.beside!.s) D.windowAt(ends[s]!.m, 0, top + attic, 0.42, 0.5);
+      if ((p.shape !== 'loft' || s !== p.beside!.s) && !(p.wing?.s === s && Math.abs(p.wing.u) < p.wing.w / 2 + 0.3))
+        gableWindow(ends[s]!.m, top + attic, 0.42, 0.5);
   if (barn) for (const s of p.ridge ? [0, 2] : [1, 3]) hatch(high[s]!.m, top);
 
   if (p.use > 1) trade(p, low, rf, along, across, top, n > 1 ? at(1) : undefined);
@@ -411,14 +444,20 @@ function hatch(g: Matrix4, top: number) {
   P(g, 'stone', 0, top + 1.3, 0.35, 0.12, 0.14, 0.9, style.wood);
 }
 
+/** A window under a ridge, in front of the boards and beams there */
+const gableWindow = (m: Matrix4, y: number, w: number, h: number) =>
+  D.windowAt(now.lod ? m : mul(m, T(0, 0, now.style.name === 'stone' ? 0 : 0.06)), 0, y, w, h);
+
 function wing(p: Plan, walls: Wall[], flowers: boolean) {
-  const q = p.wing!,
+  // a little narrower than planned, or its side would lie in the end of the house and flicker
+  const q = { ...p.wing!, w: p.wing!.w - 0.05 },
     { style } = now,
     f = faces(now.m, p.w, p.d)[q.s]!,
     /** the wing reaches a little into the house, so its roof meets the main one */
     deep = 1.4,
     ext = q.out + deep,
-    g = mul(f.m, T(q.u, 0, q.out - ext / 2)),
+    // and its logs are never quite level with those of the house
+    g = mul(f.m, T(q.u, 0.008, q.out - ext / 2)),
     n = p.n + (q.tall ? 1 : 0),
     grow = (i: number) => (q.tall ? 0 : style.jetty * 2 * Math.min(i, 2)),
     // the part that is higher than the house goes all the way through it
@@ -428,21 +467,23 @@ function wing(p: Plan, walls: Wall[], flowers: boolean) {
     const y = i * FH + 1.1;
     if (i === p.n) {
       const long = through + q.out,
-        t = mul(f.m, T(q.u, 0, q.out - long / 2)),
+        t = mul(f.m, T(q.u, 0.008, q.out - long / 2)),
         rise = Math.min(2.4, q.w * 0.9),
         // the outer side, where there is no roof against it
-        side = q.u > 0 ? 1 : 3;
+        side = q.u > 0 ? 1 : 3,
+        // no window there when that is in the gable of the house
+        lit = p.hip || p.ridge !== (q.s % 2 ? 1 : 0) || Math.abs(q.u) + q.w / 2 < f.len / 2 - 0.3;
       storey(walls[i - 1]!, t, q.w, long, i * FH, (i + 1) * FH, {
         0: [{ u: 0, y, w: wide + 0.24, h: 1 }],
-        [side]: [{ u: 0, y, w: 0.76, h: 1 }],
+        ...(lit && { [side]: [{ u: 0, y, w: 0.76, h: 1 }] }),
       });
       for (const [s, k] of [
         [0, wide],
-        [side, 0.56],
+        [side, lit ? 0.56 : 0],
       ] as const)
-        D.windowAt(faces(t, q.w, long)[s]!.m, 0, y, k, 0.84, { flowers });
+        if (k) D.windowAt(faces(t, q.w, long)[s]!.m, 0, y, k, 0.84, { flowers });
       roof(mul(t, RY(-Math.PI / 2)), long, q.w, n * FH, { rise, window: rise * 0.34 });
-      D.windowAt(faces(t, q.w, long)[0]!.m, 0, n * FH + rise * 0.34, 0.4, 0.48);
+      gableWindow(faces(t, q.w, long)[0]!.m, n * FH + rise * 0.34, 0.4, 0.48);
       return;
     }
     storey(
@@ -469,7 +510,7 @@ function wing(p: Plan, walls: Wall[], flowers: boolean) {
     sag: 0.02,
     window: rise * 0.34,
   });
-  D.windowAt(faces(g, W, E)[0]!.m, 0, n * FH + rise * 0.34, 0.4, 0.48);
+  gableWindow(faces(g, W, E)[0]!.m, n * FH + rise * 0.34, 0.4, 0.48);
 }
 
 function balcony(p: Plan, f: Face) {

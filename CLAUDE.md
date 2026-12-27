@@ -89,3 +89,5 @@ What is next is in `TODO.md`: keep it up to date.
   what people walk on, `src/life` is everyone who lives there, `src/film` the camera that goes by itself when left alone,
   `src/render/post.ts` the picture's effects.
 - Tests that import `input/tools` or `input/things` mock `render/lamps`, `render/stage` and `input/camera`.
+- `tests/seams.test.ts` builds everything and looks for two colours in one plane, which flicker, and for windows that are
+  hidden. What lies on something else stands out from it by a centimetre, and what reaches over its neighbour takes turns.
