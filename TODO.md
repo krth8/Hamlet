@@ -21,7 +21,11 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
       nothing that could be measured, with 1224 lights in a village of 75 houses.
 - [x] Pulling a stream or a path only does over the land right around where it changed, in blocks of 7 m, and the rest of
       the line stays put. In a village of 75 houses on a computer slowed down four times: 803 → 174 ms for each time.
-- [ ] Measure the grades on the tablet: which one it settles on, warm, and what the lights cost on high.
+- [x] The grades on the tablet, warm (47.5 °C at the skin), 75 houses in the evening, upright. The game goes down to low
+      within half a minute, and rightly so. Frames a second standing still, with FXAA: low 50 (715×1050), middle 32–35
+      (1022×1500), high 18 (1328×1950). With 4 samples: middle 29, high 16. Lights cost 9 ms of 56 a frame on high.
+- [ ] The steps between the grades are too long on touch screens: from 20 to 30 to 56 ms. Fewer points in middle and high,
+      and see whether fewer lights at a time make room for them further down.
 - [ ] Less JavaScript a frame, and perhaps a choice of 30 frames a second that keeps it cool.
 - [ ] Measure it warm, over 15 minutes, in the installed web app.
 - [x] Shadows cover what the camera sees, out to 60 m + 3 × its distance (at most 420), and fade at the edge of the map.
@@ -49,8 +53,8 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
       a second. Taken out again: people were smeared and it flickered.
 - [x] Edges are smoothed in the finished picture on touch screens (FXAA, `src/render/edges.ts`), softly enough to leave
       the thin ink lines whole. `Edges` at `#dev` has its numbers, and 4 samples after a reload.
-- [ ] Measure FXAA on the tablet, and see whether far roofs and grass shimmer as the camera moves. If they do: 4 samples on
-      high and ultra there too.
+- [x] FXAA on the tablet: 3–5 ms a frame less than 4 samples in middle, 7 in high.
+- [ ] See whether far roofs and grass shimmer as the camera moves with FXAA.
 - [x] Roofs of turf have the grass of the ground (`turf` and `sward` in `render/parts.ts`), with far fewer parts.
 - [x] Half as many draw calls far off (150 → 69 in a full village, 180 → 74 as far out as it goes): the ground is one
       mesh for each step of detail, and figures there are none of are not drawn. 15–25 % less JavaScript a frame on a
