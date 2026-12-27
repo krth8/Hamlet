@@ -130,6 +130,8 @@ const matrix: Bit = N.nodeObject(new (Spot as Bit)());
 export const spot = (): Bit => matrix.toVar();
 /** The colour of the instance being drawn, for looks that are `tinted` */
 export const tint = (): Bit => varying(vec3(matrix.element(0).w, matrix.element(1).w, matrix.element(2).w));
+/** Where the part itself is */
+export const seat = (): Bit => varying(matrix.element(3).xyz);
 /** Moves a corner, and its normal, from a part to the world */
 export function place(at: Bit, I: Bit = spot(), normal: Bit = null): Bit {
   if (normal) normalLocal.assign(transformNormal(normal, I));

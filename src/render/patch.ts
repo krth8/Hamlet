@@ -27,6 +27,7 @@ import {
   output,
   positionViewDirection,
   positionWorld,
+  seat,
   pow,
   property,
   sin,
@@ -182,7 +183,8 @@ export function dress<M extends T.NodeMaterial>(m: M, o: Look): M {
     tilt.assign(vec3(0));
     const c = vec3(o.color ? o.color() : 1).toVar();
     if (o.tinted) c.mulAssign(tint());
-    if (o.turns) turn(c, positionWorld, o.turns !== 'leaves');
+    // all of a crown in one colour, or the middle of it would be where one colour ends
+    if (o.turns) turn(c, o.tinted ? seat() : positionWorld, o.turns !== 'leaves');
     // in corners, under eaves and beside walls, as baked after the last thing was built
     // blades and tufts take it as the ground under them does
     if (m instanceof Lambert) c.mulAssign(aoAt(positionWorld, o.thin ? vec3(0, 1, 0) : normalWorldGeometry));

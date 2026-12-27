@@ -117,7 +117,12 @@ shapes.pineFar = tree([
   [cone(8), 0, 1.1, 0, 1.8, 1.9, '#fff'],
   [cone(8), 0, 2.2, 0, 1.2, 1.7, '#fff'],
 ]);
-shapes.leafFar = tree([[ball(touch ? 1 : 2), 0, 1.35, 0, 2.25, 2.3, '#fff']]);
+// still a tree and not a ball: with a stem, and a crown that is not quite round
+shapes.leafFar = tree([
+  [new T.CylinderGeometry(0.4, 0.5, 1, 3, 1, true), 0, 0.6, 0, 0.3, 1.5, WOOD],
+  [ball(touch ? 1 : 2), -0.12, 1.95, -0.05, 2, 1.75, '#fff'],
+  [ball(1), 0.55, 1.7, 0.25, 1.45, 1.2, '#fff'],
+]);
 
 const bark = (pine: boolean) =>
     patch({
