@@ -1,9 +1,10 @@
 import { beforeEach, expect, it } from 'vitest';
-import { B, H, samp } from '../src/core/grid';
+import { B, H, HOME, samp } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
-import { sculpt } from '../src/core/sculpt';
+import { TOP, clay, heap, hill, sculpt, slope } from '../src/core/sculpt';
+import { rocksOf } from '../src/core/rocks';
 import { rebuildGround } from '../src/core/terrain';
-import { clearVillage } from '../src/core/village';
+import { clearVillage, mark, undo } from '../src/core/village';
 
 beforeEach(() => {
   clearVillage();
@@ -40,4 +41,83 @@ it('leaves even ground and all outside the brush alone', () => {
   press(3, 'soft', 1);
   expect(samp(B, 0.5, 0)).toBeCloseTo(mid, 1);
   expect(samp(B, 9, 0)).toBeCloseTo(out, 5);
+});
+
+it('raises a mountain that widens as it grows, whatever the brush', () => {
+  const raise = (size: number, seconds: number) => {
+    clearVillage();
+    startLand(false);
+    rebuildGround();
+    let wide = size;
+    for (let i = 0; i < seconds * 60; i++) {
+      wide = heap(0, 0, size, wide, 1 / 60);
+      sculpt(0, 0, wide, 'up', 0, 1 / 60);
+    }
+    return { wide, top: samp(B, 0, 0), side: samp(B, size * 1.5, 0) };
+  };
+  const knoll = raise(1.2, 0.5);
+  expect(knoll.wide).toBeLessThan(2);
+  const high = raise(8, 5);
+  expect(high.top).toBeGreaterThan(30);
+  expect(high.top).toBeLessThanOrEqual(TOP);
+  expect(high.side).toBeGreaterThan(8);
+  expect(steep()).toBeLessThan(6);
+});
+it('pulls out a hill that grass grows on, and lets it shrink again before it is let go of', () => {
+  const was = samp(B, 0, 0),
+    side = samp(B, 18, 0),
+    c = clay();
+  mark();
+  hill(c, 0, 0, 24);
+  expect(samp(B, 18, 0)).toBeGreaterThan(side + 0.5);
+  hill(c, 0, 0, 12);
+  expect(samp(B, 18, 0)).toBeCloseTo(side, 5);
+  expect(samp(B, 0, 0)).toBeCloseTo(was + 12 * 0.45, 0);
+  // a second one on top of it
+  hill(clay(), 0, 0, 12);
+  expect(samp(B, 0, 0)).toBeCloseTo(was + 24 * 0.45, 0);
+  undo();
+  expect(samp(B, 0, 0)).toBeCloseTo(was, 5);
+});
+it('makes an even way up, whatever was in between, and leaves both ends as high as they were', () => {
+  press(9, 'flat', 3, 60, 1);
+  sculpt(0, 0, 1, 'flat', 1, 0.01);
+  for (let i = 0; i < 180; i++) sculpt(18, 0, 8, 'flat', 9, 1 / 60);
+  const [low, high] = [samp(B, 0, 0), samp(B, 18, 0)];
+  expect(high - low).toBeGreaterThan(6);
+  slope(clay(), [0, 0], [18, 0], 4);
+  expect(samp(B, 0, 0)).toBeCloseTo(low, 1);
+  expect(samp(B, 18, 0)).toBeCloseTo(high, 1);
+  for (let x = 0; x < 18; x++) {
+    const up = samp(B, x + 1, 0) - samp(B, x, 0);
+    expect(up).toBeGreaterThanOrEqual(-0.02);
+    expect(up).toBeLessThan(((high - low) / 18) * 1.4);
+    // and level from side to side
+    expect(samp(B, x, 1.5)).toBeCloseTo(samp(B, x, -1.5), 1);
+  }
+});
+it('puts pillars that stand on the ground in a mountainside that was raised, and none on a hill', () => {
+  hill(clay(), 0, 0, 20);
+  rebuildGround();
+  const cliff = () => rocksOf(HOME).filter((k) => k.tall);
+  expect(cliff()).toHaveLength(0);
+  let wide = 8;
+  for (let i = 0; i < 200; i++) {
+    wide = heap(0, 0, 8, wide, 1 / 60);
+    sculpt(0, 0, wide, 'up', 0, 1 / 60);
+  }
+  rebuildGround();
+  const all = cliff();
+  expect(all.length).toBeGreaterThan(40);
+  for (const k of all) {
+    const [u, v] = [Math.sin(k.fall), Math.cos(k.fall)],
+      half = k.size * 0.5;
+    // down into the ground in front, and not far above what is behind
+    expect(k.y - k.tall!).toBeLessThan(samp(H, k.x + u * half, k.z + v * half));
+    expect(k.y - samp(H, k.x, k.z)).toBeLessThan(k.size + 5);
+  }
+  // it is all gone once the land is even
+  for (let i = 0; i < 200; i++) sculpt(0, 0, 40, 'flat', 1, 1 / 20);
+  rebuildGround();
+  expect(cliff().filter((k) => Math.hypot(k.x, k.z) < 25)).toHaveLength(0);
 });

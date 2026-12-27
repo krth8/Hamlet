@@ -331,7 +331,7 @@ export function startUi() {
   $('sub').innerHTML =
     `<div id="tabs" role="group" aria-label="What it is for">${TABS.map((k) => `<button data-tab="${k}" title="${SHELVES[k][0]}">${svg(SHELVES[k][1], 34)}<span>${short(SHELVES[k][0])}</span></button>`).join('')}</div>` +
     '<div class="shelf"><div id="things" role="group" aria-label="What to build"></div><div id="made" class="set"></div></div>' +
-    `<div id="brush"><label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="1.2" max="7" step=".1" value="3.2">${dot(22)}</label></div>`;
+    `<div id="brush"><label title="Brush size">${dot(9)}<input id="size" aria-label="Brush size" type="range" min="0" max="1" step=".01">${dot(22)}</label></div>`;
   const effects = Object.entries(EFFECTS) as [keyof typeof EFFECTS, [string, string]][];
   $('look').innerHTML =
     LEVELS.map(
@@ -392,7 +392,10 @@ export function startUi() {
     showPopup();
   };
   const size = $<HTMLInputElement>('size');
-  size.oninput = () => (tool.size = +size.value);
+  // finer for the small ones, which one sees the difference of
+  const [least, most] = [1.2, 18];
+  size.value = String(Math.sqrt((tool.size - least) / (most - least)));
+  size.oninput = () => (tool.size = least + (most - least) * Number(size.value) ** 2);
 
   for (const [k] of effects) {
     const input = $<HTMLInputElement>('fx-' + k);

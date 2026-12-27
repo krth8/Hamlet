@@ -77,6 +77,8 @@ export const MODES: Record<SculptMode, Item> = {
   down: ['Lower', p('M2 17h6c3 0 3 7 8 7s5-7 8-7h6v11H2Z', GREEN) + p('M16 3v14M11 12l5 5 5-5')],
   flat: ['Flatten', p('M2 20h28v8H2Z', GREEN) + p('M5 16C10 16 11 6 16 6s6 10 11 10', 'none', DASH)],
   soft: ['Smooth', p('M2 21c5-4 9-4 14 0s9 4 14 0v7H2Z', GREEN) + p('m3 14 6-8 5 7 5-8 5 7 5-5', 'none', DASH)],
+  hill: ['Hill', p('M2 28C6 28 8 12 16 12s10 16 14 16Z', GREEN) + p('M16 8H4M7 5 4 8l3 3M16 8h12M25 5l3 3-3 3')],
+  slope: ['Slope', p('M2 25h5L25 11h5v17H2Z', GREEN) + p('M6 17 19 7M14 6l5 1-1 5')],
 };
 
 const tiny = (x: number, y: number) => p(`M${x + 2} ${y}v7h10v-7`, PALE) + p(`m${x} ${y + 1} 7-7 7 7Z`, RED);

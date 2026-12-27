@@ -190,6 +190,9 @@ Those who are seen with a basket or a cart only show what is written there. `tes
       children jump in, a market with pumpkins and apples
 - [x] Winter: streets cleared of snow with shovels (`src/life/shovel.ts`), sledging where the land falls away
       (`sledge.ts`), a Christmas market around a tree (`bazaar.ts`) and fir with lanterns across the streets (`garlands.ts`).
+- [x] Higher land (45 m), wider brushes, a tool for hills and one for slopes; mountains that widen as they are raised
+- [x] Cliffs of pillars and great blocks, on wild mountains and those made by hand
+- [ ] Measure the cliffs on the tablet, in the mountains and while a mountain is raised.
 - [ ] Vineyard, hops and herbs still look the same all year
 - [x] When only the season turns nobody is settled anew (`turned` in `src/life/life.ts`): no more halts of 20 to 55 ms.
 - [ ] Measure the seasons on the tablet: the map of what is shovelled, and the lights over the streets.

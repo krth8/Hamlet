@@ -30,7 +30,7 @@ export function hidden({ yaw, pit, d }: Stand): number {
   const [mx, mz] = [s * far * 0.65, 1 + c * far * 0.65];
   tilesNear(mx, mz, far * 0.45, (t) => {
     for (const k of woodsOf(t)) block(k.x, k.z, k.y + k.size * 3.6, k.size * 1.1);
-    for (const k of rocksOf(t)) if (k.size > 1.5) block(k.x, k.z, k.y + k.size * 0.6, k.size * 0.6);
+    for (const k of rocksOf(t)) if (k.size > 1.5 && !k.tall) block(k.x, k.z, k.y + k.size * 0.6, k.size * 0.6);
   });
   for (let u = 3; u < far * 0.75; u += 3)
     block(s * (far - u), 1 + c * (far - u), wild(s * (far - u), 1 + c * (far - u)), 3);

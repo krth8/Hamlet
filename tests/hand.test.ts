@@ -19,7 +19,7 @@ vi.mock('../src/input/pick', () => ({
 }));
 vi.mock('../src/life/life', () => ({ poke: () => false }));
 
-import { B } from '../src/core/grid';
+import { B, samp } from '../src/core/grid';
 import { rebuildGround } from '../src/core/terrain';
 import { startLand } from '../src/core/scenes';
 import { clearVillage, st } from '../src/core/village';
@@ -86,4 +86,24 @@ it('shapes the land with a quick tap as well', () => {
   touch('down', 1, 10, 10);
   touch('up', 1, 10, 10);
   expect(B.some((v, i) => v !== before[i])).toBe(true);
+});
+it('pulls out a hill with a finger, and puts the land back when a second one comes', () => {
+  Object.assign(tool, { name: 'land', mode: 'hill', size: 3 });
+  const at = () => samp(B, 0, 0),
+    was = at();
+  touch('down', 1, 0, 0);
+  tick(0.2);
+  touch('move', 1, 500, 0);
+  tick(0.016);
+  expect(at()).toBeGreaterThan(was + 3);
+  touch('down', 2, 100, 100);
+  expect(at()).toBeCloseTo(was, 5);
+  touch('up', 1, 500, 0);
+  touch('up', 2, 100, 100);
+  tool.mode = 'slope';
+  touch('down', 3, 0, 0);
+  tick(0.2);
+  touch('up', 3, 0, 0);
+  // a tap is no slope
+  expect(at()).toBeCloseTo(was, 5);
 });

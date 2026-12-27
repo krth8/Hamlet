@@ -29,7 +29,7 @@ import { fitHouse, fitLine, levelOf } from './fits';
 import { hauntHouse, hauntLamp, hauntLine, lay, release, sigh, wraith, type Need } from './wraith';
 import { clamp, noise } from '../core/math';
 import { begun } from '../core/size';
-import { sculpt, type SculptMode } from '../core/sculpt';
+import { clay, heap, hill, sculpt, slope, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
 import { MENU, type Branch } from '../core/catalog';
 import { JETTY, spanOf } from '../core/fun';
@@ -129,6 +129,8 @@ export interface Action {
   move?(q: Hit, moved: number): void;
   /** every frame while held */
   tick?(dt: number): void;
+  /** what is to have the ring around it instead of where the pointer is */
+  ring?(): { x: number; z: number; r: number } | null;
   end(): boolean;
   /** put everything back. Without it, the whole village goes back to the mark. */
   cancel?(): void;
@@ -186,19 +188,68 @@ export function tryHouse(h: House): boolean {
   return !need;
 }
 
+/** Pulled out from where it was pressed: a hill as wide as that, or an even way up or down to there */
+function pullLand(q: Hit, mode: 'hill' | 'slope'): Action {
+  const c = clay(),
+    from: Pt = [q.x, q.z];
+  let to = from,
+    due = mode === 'hill',
+    done = false;
+  const wide = () => clamp(Math.hypot(to[0] - from[0], to[1] - from[1]), Math.max(2.5, tool.size), 40),
+    lay = () => {
+      if (!due) return;
+      due = false;
+      done = true;
+      if (mode === 'hill') hill(c, ...from, wide());
+      else slope(c, from, to, tool.size);
+      change();
+    };
+  return {
+    move(p) {
+      to = [p.x, p.z];
+      // the ground comes up under the pointer, so look for where it would have met it before
+      if (p.sight) {
+        const { o, d } = p.sight,
+          at = (t: number): Pt => [o.x + d.x * t, o.z + d.z * t];
+        for (let t = 1; t < 700; t += 0.35)
+          if (o.y + d.y * t < Math.max(0, c.was(...at(t)))) {
+            const [x, z] = at(t);
+            if (Math.abs(x) < EDGE && Math.abs(z) < EDGE) to = [x, z];
+            break;
+          }
+      }
+      due = mode === 'hill' || done || Math.hypot(to[0] - from[0], to[1] - from[1]) > 1.5;
+    },
+    tick(dt) {
+      if (due) dig(dt);
+      lay();
+    },
+    ring: () => (mode === 'hill' ? { x: from[0], z: from[1], r: wide() } : { x: to[0], z: to[1], r: tool.size }),
+    end() {
+      lay();
+      return done;
+    },
+  };
+}
 function land(q: Hit): Action {
+  const { mode } = tool;
+  if (mode === 'hill' || mode === 'slope') return pullLand(q, mode);
   const level = samp(B, q.x, q.z);
-  let held = 0;
+  let held = 0,
+    wide = tool.size;
   return {
     move: (p) => void (q = p),
     tick(dt) {
       // gentle at first, so that a tap is a small change, and at full strength within a second
       held += dt;
-      sculpt(q.x, q.z, tool.size, tool.mode, level, dt * Math.min(1.25, 0.5 + held));
+      const strong = dt * Math.min(1.25, 0.5 + held);
+      if (mode === 'up') wide = heap(q.x, q.z, tool.size, wide, strong);
+      sculpt(q.x, q.z, wide, mode, level, strong);
       // a finger that only came to move the view is gone again by now
       if (held > 0.15) dig(dt);
       change();
     },
+    ring: () => ({ x: q.x, z: q.z, r: wide }),
     end: () => true,
   };
 }

@@ -33,8 +33,10 @@ let press = (): Action | null => null;
 /** True while the player is holding a tool */
 export const busy = () => drag !== null;
 export const tick = (dt: number) => {
-  if (drag?.kind === 'tool') drag.act.tick?.(dt);
-  else if (drag?.kind === 'wait' && (drag.left -= dt) <= 0) press();
+  if (drag?.kind === 'tool') {
+    drag.act.tick?.(dt);
+    around(drag.act);
+  } else if (drag?.kind === 'wait' && (drag.left -= dt) <= 0) press();
   glide(dt);
 };
 
@@ -74,6 +76,11 @@ const radius = (q: Hit) => {
   return q.h && grabs() ? 0 : 0.6;
 };
 const hover = (q: Hit) => showRing(q.x, q.z, radius(q));
+/** What is being pulled out may have the ring itself */
+const around = (a: Action) => {
+  const o = a.ring?.();
+  if (o) showRing(o.x, o.z, o.r);
+};
 
 /** One finger or the left button uses the tool. Two fingers move, turn and zoom, three tilt; so do the other buttons and the wheel. */
 export function listen(ui: Feedback, changed: () => void) {
@@ -161,6 +168,7 @@ export function listen(ui: Feedback, changed: () => void) {
       const q = aim(e);
       hover(q);
       if (q.ok) drag.act.move?.(q, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
+      around(drag.act);
     }
   });
 
