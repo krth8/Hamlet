@@ -3,7 +3,6 @@ import { buildParts, detailParts, plans, wooden } from './generators/build';
 import { st } from './core/village';
 import { unsettle } from './life/life';
 import { air } from './render/air';
-import { aoChanged } from './render/bake';
 import { tendWoods } from './render/backdrop';
 import { tendRocks } from './render/rocks';
 import { growFlora } from './render/flora';
@@ -45,7 +44,6 @@ export function rebuild() {
   placeLamps();
   air();
   run.shadow = Math.max(run.shadow, 0.1);
-  aoChanged();
   run.cost = performance.now() - t0;
 }
 /** Somebody has moved in or out, which shows in the windows and over the chimney */

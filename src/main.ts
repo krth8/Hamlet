@@ -34,7 +34,6 @@ import {
 } from './render/post';
 // one file is all there is when built, so this cannot be loaded later
 import { devPanel } from './ui/dev';
-import { bakeAO, bakeKnobs } from './render/bake';
 import { air, fallout } from './render/air';
 import { chartSnow } from './render/snow';
 import {
@@ -221,8 +220,6 @@ export function step(now: number) {
   }
   pick();
   draw(dt);
-  // after the frame, so the sun's own copies are picked again before its shadows are drawn
-  bakeAO(cs.x, cs.z);
   if (queue && frame % 15 === 0) void queue.onSubmittedWorkDone().then(() => (work = performance.now() - began));
 }
 
@@ -292,7 +289,6 @@ async function start() {
       'Light shafts': shaftKnobs,
       Edges: edgeKnobs,
       AO: aoKnobs,
-      Baked: bakeKnobs,
     });
   };
   tune();

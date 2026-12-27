@@ -41,17 +41,16 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 - [ ] Glow is 9 passes that each cost about the same whatever their size: fewer levels.
 - [ ] Shafts from the sun and moon (`SHAFT` in `render/post.ts`, knobs at `#dev`): measure them on the tablet (24 steps
       at a quarter of the size), and settle how strong they are by default.
-- [ ] Baked AO (`render/bake.ts`, knobs at `#dev`) is in, on top of SSAO. Measure what a bake and the look-ups cost on
-      the tablet, then decide whether SSAO goes on touch, and how strong each is by default.
+- [x] Baked AO is out again: it was always late, and left shade behind where something was taken away. SSAO does it all.
 - [x] A full village (75 houses, 230 people), warm, landscape 1144×620, before and after twice over: 35 → 42 frames a
       second still, 16 → 25 with the camera moving. What did it: flowers look up what is built in squares (`takenIn` in
       `world/nature.ts`), buildings change detail at most every 150 ms, shadows are drawn once for each step of the sun
       instead of several times, houses are drawn first and the sky last, and the four samples are not written to memory.
 - [x] Mountains cast their shadows into the valley whether they are in view or not (`BEYOND` in `render/stage.ts`).
-- [x] No more halts as the camera moves: figures that look alike share a shader, and details, flowers and baked AO come
+- [x] No more halts as the camera moves: figures that look alike share a shader, and details and flowers come
       a little at a time. On a computer slowed down four times the slowest 1 % of frames went from 84 to 32 ms.
 - [x] Simpler shaders at a distance: noise finer than a pixel is left out (`faint` in `render/parts.ts`), the grass
-      further off is painted once for all land (`afar` in `render/glsl.ts`), and baked AO is looked up only in its block.
+      further off is painted once for all land (`afar` in `render/glsl.ts`).
 - [x] Both measured on the tablet, warm, 89 houses: 24 → 35 frames a second with the camera moving, the slowest 1 % of
       frames 196 → 54 ms. The shaders save 2–3 ms of 24 when looking out over the land, and nothing close by.
 - [x] Edges are smoothed over time (TAA) on touch screens and with 4× MSAA elsewhere: 3 ms a frame less, 44 → 47 frames

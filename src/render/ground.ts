@@ -5,7 +5,6 @@ import { touch } from '../state';
 import { sendLanes, sendTile } from './fields';
 import { afar, askew, cob, drop, drops, fb, grassC, h21, hAt, lawn, mAt, node, run, swept, vn } from './glsl';
 import { grain } from './grain';
-import { aoAt, baked } from './bake';
 import { wither } from './fall';
 import { gloss, own, patch, shine, tilt } from './patch';
 import { SNOW, bare, charted } from './snow';
@@ -325,8 +324,6 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
       .add(1)
       .mul(mix(1, 0.45, ss(0, -1.6, up)))
       .toVar();
-    // in corners and beside walls, as baked after the last thing was built
-    if (start) dark.mulAssign(aoAt(at, n));
     col.mulAssign(dark);
     // grass has a faint sheen. Wet sand, banks and rock glisten, each paving stone lies at its own angle, and snow glitters.
     const wet = max(ss(0.42, 0.12, up.add(wob.mul(0.3))), ss(0.6, 0.95, m.b).mul(0.8))
@@ -527,7 +524,6 @@ export function keepGround() {
       r(U.wet.value),
       U.wet.value ? r(U.night.value) : 0,
       charted,
-      baked,
     ].join();
   if (now !== weather) {
     if (weather) plan.refresh();

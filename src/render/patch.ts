@@ -1,4 +1,3 @@
-import { aoAt } from './bake';
 import * as T from 'three/webgpu';
 import './fields';
 import { lamps } from './lamps';
@@ -185,9 +184,6 @@ export function dress<M extends T.NodeMaterial>(m: M, o: Look): M {
     if (o.tinted) c.mulAssign(tint());
     // all of a crown in one colour, or the middle of it would be where one colour ends
     if (o.turns) turn(c, o.tinted ? seat() : positionWorld, o.turns !== 'leaves');
-    // in corners, under eaves and beside walls, as baked after the last thing was built
-    // blades and tufts take it as the ground under them does
-    if (m instanceof Lambert) c.mulAssign(aoAt(positionWorld, o.thin ? vec3(0, 1, 0) : normalWorldGeometry));
     // the material has no light of its own to give in the case of window panes, and no snow either
     if (o.snow !== false && m instanceof Lambert)
       If(U.snow.greaterThan(0), () => {
