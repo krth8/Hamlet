@@ -28,7 +28,8 @@ export type PartName =
   | 'turf'
   | 'sward'
   | 'dome'
-  | 'onion';
+  | 'onion'
+  | 'draw';
 /** A flat array of one kind of building part. The renderer draws it directly; generators only fill it. */
 export class Batch {
   count = 0;
@@ -75,6 +76,8 @@ export const batches: Record<PartName, Batch> = {
   // round roofs with tiles painted on: seen from afar, and what lies under the tiles up close
   dome: new Batch(300),
   onion: new Batch(300),
+  // drawbridges and their chains, see generators/leaf
+  draw: new Batch(900),
 };
 /** Round roofs from their foot to their top: how far out, where 0.5 is the wall under them, and how high */
 export const BULBS: Record<'dome' | 'onion', [out: number, up: number][]> = {

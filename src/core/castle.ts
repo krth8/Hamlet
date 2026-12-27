@@ -72,6 +72,31 @@ export function faceOf(h: House, t: number): Face {
   return k % 2 ? { t: k * step, far: h.w / 2, half: h.d / 2 } : { t: k * step, far: h.d / 2, half: h.w / 2 };
 }
 
+/** The place in a wall nearest to a point beside it, where a door fits: on which face, how far along, and where that is */
+export function wallAt(h: House, x: number, z: number) {
+  const [u, v] = local(h, x, z),
+    turn =
+      outlineOf(h) === BOX
+        ? Math.abs(u) / h.w > Math.abs(v) / h.d
+          ? (Math.sign(u) * Math.PI) / 2
+          : v > 0
+            ? 0
+            : Math.PI
+        : Math.atan2(u, v),
+    f = faceOf(h, turn),
+    room = f.half - 0.5;
+  if (f.half ? room < 0 : f.far < 0.8) return null;
+  const e = f.half ? clamp(Math.cos(f.t) * u - Math.sin(f.t) * v, -room, room) : 0,
+    a = h.a + f.t;
+  return {
+    t: f.t,
+    u: e,
+    a,
+    x: h.x + Math.sin(a) * f.far + Math.cos(a) * e,
+    z: h.z + Math.cos(a) * f.far - Math.sin(a) * e,
+  };
+}
+
 /** Where a part of this size is when it hangs like this */
 export function stand(on: Hang, h: House, o: House): Pick<House, 'x' | 'z' | 'a' | 'y'> {
   const [w, d] = spanOfPart(h);

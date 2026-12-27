@@ -2,9 +2,10 @@ import * as T from 'three/webgpu';
 import { noise } from '../core/math';
 import { changedFrom } from '../generators/build';
 import { BULBS, batches, partNames, type PartName } from '../generators/parts';
+import { moved } from '../generators/leaf';
 import { FLAT, UNIT } from '../generators/masonry';
 import { ajar, gates } from '../life/doors';
-import { touch } from '../state';
+import { run, touch } from '../state';
 import { wither } from './fall';
 import { lawn, vn } from './glsl';
 import { grain as strokes } from './grain';
@@ -729,6 +730,7 @@ const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
   sward: [meadow(), blades, [0.2, 14, 1]],
   dome: [bulb('dome'), clad('spire'), [0.26, 24]],
   onion: [bulb('onion'), clad('spire'), [0.26, 24]],
+  draw: [box(), bevel, [0.1, 18]],
 };
 /** Tree crowns are the heaviest shapes, so from afar they use rounder numbers. */
 const crown = shapes.leaf[0],
@@ -786,6 +788,10 @@ export const farCrowns = (dist: number) => {
 /** Once a frame: how far the doors and gates have come */
 export function swing() {
   U.gates.value = gates.up;
+  if (moved()) {
+    sent.draw(0, batches.draw.count);
+    run.shadow = Math.max(run.shadow, 0.1);
+  }
   U.ajar.forEach((u, i) => {
     const q = ajar[i];
     (u.value as T.Vector4).set(...(q ?? ([0, 0, 0, 0] as const)));

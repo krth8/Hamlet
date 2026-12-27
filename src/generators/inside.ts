@@ -44,6 +44,20 @@ export interface Seat {
 }
 /** Of the house that is open */
 export let seats: Seat[] = [];
+/** A way from one floor to the next in it. Up a ladder one climbs at its foot, and on a stair one walks from foot to top. */
+export interface Climb {
+  /** the lower of the two */
+  floor: number;
+  /** a step away from the foot, the foot, the top, and a step away from that */
+  by: Pt;
+  foot: Pt;
+  top: Pt;
+  off: Pt;
+  y0: number;
+  y1: number;
+  ladder: boolean;
+}
+export let climbs: Climb[] = [];
 
 export const CLOTH = ['#d98f7c', '#8fb0c9', '#9dbb86', '#e0bd78', '#b79ac4', '#cf9fae'],
   SOOT = '#3c3734',
@@ -52,7 +66,10 @@ export type R = () => number;
 /** Where the piece being made stands: used to turn its places into seats */
 let stage = { y: 0, floor: 0, front: 0, c: null as unknown as Matrix4 };
 export const setStage = (s: typeof stage) => void (stage = s);
-export const noSeats = () => void (seats = []);
+export const noSeats = () => {
+  seats = [];
+  climbs = [];
+};
 type Only = Pick<Seat, 'who' | 'kit'> & { up?: number };
 export function seat(
   g: Matrix4,
@@ -610,7 +627,17 @@ const BOARDS = ['#b48a5c', '#a87e52', '#bd9566'];
 /** A floor, as rows of boards from one wall to the other. With `r` it is round. */
 export function planking(
   c: Matrix4,
-  o: { y: number; back: number; front: number; half: number; r?: number; paved?: boolean; boards?: string[] },
+  o: {
+    y: number;
+    back: number;
+    front: number;
+    half: number;
+    r?: number;
+    paved?: boolean;
+    boards?: string[];
+    /** where one comes up through it: from and to, along it and into the room */
+    hole?: [x0: number, x1: number, z0: number, z1: number];
+  },
 ) {
   const { y, back, front, half, paved = false, boards = BOARDS } = o,
     R = o.r ?? 0,
@@ -619,32 +646,52 @@ export function planking(
     k = paved ? 0.4 : 0.24;
   for (let z = back; z < front - 0.04; z += k) {
     const w = Math.min(k, front - z),
-      a = R ? Math.sqrt(Math.max(0, (R - 0.1) ** 2 - (z + w / 2) ** 2)) : half,
-      n = Math.max(1, Math.round((a * 2) / (paved ? 0.5 : 1.7)));
+      a = R ? Math.sqrt(Math.max(0, (R - 0.1) ** 2 - (z + w / 2) ** 2)) : half;
     if (a < 0.1) continue;
-    for (let i = 0; i < n; i++)
-      P(
-        c,
-        paved ? 'block' : 'stone',
-        ((i + 0.5) / n - 0.5) * a * 2,
-        y + 0.03 + (paved ? (r() - 0.5) * 0.015 : 0),
-        z + w / 2,
-        (a * 2) / n - 0.012,
-        0.07,
-        w - 0.012,
-        any(paved ? style.stone : boards, r),
-        0,
-        0,
-        0,
-        0.9 + r() * 0.2,
-      );
+    const parted = o.hole && z + w > o.hole[2] && z < o.hole[3] ? o.hole : null;
+    for (const [from, to] of parted
+      ? [
+          [-a, Math.min(a, parted[0])],
+          [Math.max(-a, parted[1]), a],
+        ]
+      : [[-a, a]]) {
+      const l = to! - from!,
+        n = Math.max(1, Math.round(l / (paved ? 0.5 : 1.7)));
+      for (let i = 0; l > 0.06 && i < n; i++)
+        P(
+          c,
+          paved ? 'block' : 'stone',
+          from! + ((i + 0.5) / n) * l,
+          y + 0.03 + (paved ? (r() - 0.5) * 0.015 : 0),
+          z + w / 2,
+          l / n - 0.012,
+          0.07,
+          w - 0.012,
+          any(paved ? style.stone : boards, r),
+          0,
+          0,
+          0,
+          0.9 + r() * 0.2,
+        );
+    }
   }
   if (y < 1) return;
   // the boards are nailed to beams, and are closed from below
   const deep = R ? Math.max(back, -R * 0.52) : back;
-  P(c, 'box', 0, y - 0.03, (deep + front) / 2, (R ? R * 1.7 : half * 2) - 0.02, 0.05, front - deep, style.wood);
+  const side = (R ? R * 0.85 : half) - 0.01,
+    under = (x0: number, x1: number, z0: number, z1: number) =>
+      x1 - x0 > 0.02 &&
+      z1 - z0 > 0.02 &&
+      P(c, 'box', (x0 + x1) / 2, y - 0.03, (z0 + z1) / 2, x1 - x0, 0.05, z1 - z0, style.wood);
+  if (o.hole) {
+    const [x0, x1, , z1] = o.hole;
+    under(-side, x0, deep, z1);
+    under(x1, side, deep, z1);
+    under(-side, side, z1, front);
+  } else under(-side, side, deep, front);
   for (let x = -half + 0.25; x < half; x += 0.62) {
-    const from = Math.max(back, R ? -Math.sqrt(Math.max(0, R ** 2 - x * x)) + 0.1 : back);
+    const open = o.hole && x > o.hole[0] - 0.05 && x < o.hole[1] + 0.05 ? o.hole[3] : back,
+      from = Math.max(open, R ? -Math.sqrt(Math.max(0, R ** 2 - x * x)) + 0.1 : back);
     P(c, 'stone', x, y - 0.12, (from + front) / 2, 0.11, 0.13, front - from, style.wood);
   }
 }
@@ -676,10 +723,15 @@ export function interior(h: House, p: Plan) {
     cut = p.r ? p.r * 0.1 : (deep / 2) * (q % 2 === (p.ridge ? 1 : 0) ? 0.1 : 0.3),
     boards = barn ? ['#a98a5e', '#b59668'] : BOARDS,
     stone = p.use === SMITHY || (p.use === KEEP && style.name !== 'norse') || nave;
+  let hole: [number, number, number, number] | undefined;
   const lay = (y: number, back: number, front: number, half: number, paved: boolean) =>
-      planking(c, { y, back, front, half, r: p.r, paved, boards }),
+      planking(c, { y, back, front, half, r: p.r, paved, boards, hole }),
     fill = (list: Piece[], y: number, back: number, half: number, keep = 0) => fillWall(c, list, y, back, half, keep);
-  const steps = !nave && !p.r;
+  const steps = !nave && (!p.r || !!p.part),
+    flat = (x: number, z: number): Pt => {
+      const e = mul(c, T(x, 0, z)).elements;
+      return [e[12]!, e[14]!];
+    };
   for (let f = 0; f < (nave ? 1 : p.n); f++) {
     const more = barn || p.use === KEEP ? 0 : style.jetty * Math.min(f, 2),
       y = f * FH + 0.07,
@@ -698,18 +750,23 @@ export function interior(h: House, p: Plan) {
       front: Math.min(front - 0.22, back + (f ? 1.25 : depth > 2.6 ? 1.28 : depth - 0.25)),
       c,
     };
-    const ladder = steps && f < p.n - 1 && along > 3,
+    // a castle has stairs where there is room, one right over the other, and a ladder where there is not
+    const up = steps && f < p.n - 1 && along > (p.part ? 2.5 : 3) && depth > 1.2,
+      stair = up && !!p.part && !p.r && along > 5.3 && deep > 3,
+      ladder = up && !stair,
+      keep = stair ? 2.35 : ladder ? 0.55 : 0,
       r = spot(830, f);
+    hole = undefined;
     const hall = p.part && roomIn(p, f);
     if (hall) {
       const [list, middle] = hall,
         tall = Math.min(1.85, depth * 0.72);
-      fill(list, y0, back, half, ladder ? 0.5 : 0);
+      fill(list, y0, back, half, keep);
       if (depth > 2.35)
         middle?.(mul(c, T(0, y0, back + (f ? tall : (1.2 + depth) / 2))), half * 2, spot(840), depth - 1.2);
     } else if (f === 0) {
       const [list, middle] = ground(p);
-      fill(list, y0, back, half, ladder ? 0.5 : 0);
+      fill(list, y0, back, half, keep);
       if (depth > 2.35) middle(mul(c, T(0, y0, back + Math.max(1.85, depth * 0.68))), half * 2, spot(840));
       if (!barn && !stone && depth > 2.3)
         P(
@@ -735,13 +792,40 @@ export function interior(h: House, p: Plan) {
               ],
               r,
             );
-      fill(list, y0, back, half, ladder ? 0.5 : 0);
+      fill(list, y0, back, half, keep);
       if (depth > 1.5) P(c, 'cyl', 0, y0 + 0.008, back + 1.2, Math.min(1.5, half), 0.02, 0.6, any(CLOTH, r));
     }
     if (ladder) {
-      const g = mul(c, T(half - 0.3, y, back + 0.5), RX(-0.2));
+      const x0 = half - 0.3,
+        g = mul(c, T(x0, y, back + 0.5), RX(-0.2));
       for (const x of [-0.17, 0.17]) P(g, 'stone', x, FH / 2, 0, 0.05, FH + 0.1, 0.07, WOOD);
       for (let k = 1; k < 8; k++) P(g, 'stone', 0, k * 0.24, 0, 0.32, 0.04, 0.05, DARK);
+      hole = [x0 - 0.3, x0 + 0.3, back - 0.2, back + 0.8];
+      climbs.push({
+        ...{ floor: f, by: flat(x0, back + 1), foot: flat(x0, back + 0.58), top: flat(x0, back + 0.4) },
+        ...{ off: flat(x0, back + 1.02), y0: h.y + y0, y1: h.y + y0 + FH, ladder: true },
+      });
+    }
+    if (stair) {
+      const x0 = half - 2.15,
+        x1 = half - 0.42,
+        n = 8,
+        z = back + 0.33;
+      for (let k = 1; k < n; k++)
+        P(c, 'stone', x0 + ((k - 0.5) / (n - 1)) * (x1 - x0), y + (k * FH) / n, z, 0.3, 0.07, 0.62, WOOD);
+      const tilt = Math.atan2(FH * 0.93, x1 - x0),
+        long = Math.hypot(FH * 0.93, x1 - x0);
+      for (const e of [-0.31, 0.31])
+        P(c, 'stone', (x0 + x1) / 2, y + FH * 0.47, z + e, long, 0.17, 0.06, DARK, 0, 0, tilt);
+      // a rail on the side of the room
+      P(c, 'stone', (x0 + x1) / 2, y + FH * 0.47 + 0.68, z + 0.33, long, 0.06, 0.06, WOOD, 0, 0, tilt);
+      for (const k of [0.04, 0.5, 0.96])
+        P(c, 'stone', x0 + (x1 - x0) * k, y + FH * 0.94 * k + 0.36, z + 0.33, 0.06, 0.72, 0.06, WOOD);
+      hole = [x0 + 0.35, x1 + 0.05, back - 0.2, back + 0.68];
+      climbs.push({
+        ...{ floor: f, by: flat(x0 - 0.05, back + 1), foot: flat(x0 - 0.02, z), top: flat(x1 + 0.1, z) },
+        ...{ off: flat(x1 + 0.1, back + 1), y0: h.y + y0, y1: h.y + y0 + FH, ladder: false },
+      });
     }
     // something on the wall
     if (f && half > 1) {

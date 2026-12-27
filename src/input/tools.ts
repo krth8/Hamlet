@@ -10,6 +10,7 @@ import {
   TEETH,
   family,
   isAloft,
+  carryOf,
   isPart,
   patchOf,
   raze,
@@ -323,6 +324,8 @@ export function buildOn(host: House, spot: Hang, great: PieceKind, ui: Feedback)
     patch = patchOf(spot, host),
     put = () => {
       Object.assign(h, stand(h.on!, h, host));
+      // one that reaches another tower becomes a bridge to walk on
+      if (!h.r && great.top === SPIRE) h.top = carryOf(h)?.how === 'span' ? TEETH : SPIRE;
       it.put(tryHouse(h));
     };
   put();

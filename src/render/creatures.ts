@@ -456,6 +456,12 @@ const moving = (look: Shape) => () => {
       beyond.assign(busy.mul(0.3));
     });
     If(act.equal(13), () => be.assign(sin(t.mul(6)).mul(e).mul(0.4)));
+    // up a ladder, a rung at a time
+    If(is('climb'), () => {
+      const up = sin(t.mul(5)).mul(e).mul(0.5).add(0.5).toVar();
+      be.assign(up.mul(busy).mul(-0.9));
+      beyond.assign(up.mul(busy).mul(1.2));
+    });
     If(act.equal(14), () => be.subAssign(e.mul(0.16).mul(busy)));
     // on their knees
     If(is('weed', 'scrub'), () => {
@@ -638,6 +644,12 @@ const moving = (look: Shape) => () => {
       );
       doing('lean', 1.35);
       doing('sled', sin(t.mul(9)).mul(0.05).add(1.2));
+      doing(
+        'climb',
+        sin(t.mul(5))
+          .mul(select(right, 0.45, -0.45))
+          .add(2),
+      );
       // and about the house
       doing(
         'draw',

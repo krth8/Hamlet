@@ -27,6 +27,9 @@ import { thing } from './things';
 import { fortify } from './castle';
 import { part } from './part';
 import { fort } from '../world/fort';
+import { drawbridges, seekDrawbridges } from '../world/moat';
+import { seekDoors } from '../world/upper';
+import { layLeaves } from './leaf';
 import { CHAPEL } from '../core/uses';
 import { built, inFront } from '../core/castle';
 import { interior } from './inside';
@@ -209,6 +212,7 @@ export function detailParts(most = Infinity) {
     if (!made) spent += performance.now() - t;
   }
   cache = next;
+  layLeaves();
   return left;
 }
 let stages = '';
@@ -222,6 +226,14 @@ export function hasGrown() {
 export function buildParts() {
   steps = [];
   begin();
+  // houses from before, or put there by a scene
+  for (const h of st.houses) h.t ??= suit(h);
+  // walls and houses are planned before anything is built, since the ways over water start at their gates
+  const forts = st.walls.filter((w) => w.p.length > 1).map(fort);
+  seekDoors(forts);
+  plans.clear();
+  for (const h of built()) plans.set(h.s, plan(h));
+  seekDrawbridges(forts, plans);
   const clump = new Map<string, Tree[]>();
   for (const t of st.trees) {
     const k = 't' + Math.floor(t[0] / 6) + '_' + Math.floor(t[1] / 6);
@@ -271,7 +283,10 @@ export function buildParts() {
   for (const p of st.paths)
     step(
       'p' + p.s,
-      [p.p, p.born, p.k, wooden(p, p.b ?? 0), p.w, p.h, p.wide].join() + '|' + along(p.p, 0.3),
+      [p.p, p.born, p.k, wooden(p, p.b ?? 0), p.w, p.h, p.wide].join() +
+        '|' +
+        along(p.p, 0.3) +
+        drawbridges.map((d) => (d.path === p.s ? [d.from, d.to, d.tip, d.on].join() : '')).join(''),
       () => {
         if (p.k !== 3) autoBridges(p, wooden(p, p.b ?? 0), away(p.s));
         path(p, away(p.s));
@@ -293,17 +308,13 @@ export function buildParts() {
     );
     if (open) step('inside', [where, section.front, section.yaw, section.since].join(), () => furnish(f));
   }
-  plans.clear();
   const crossings = meetings();
-  // houses from before, or put there by a scene
-  for (const h of st.houses) h.t ??= suit(h);
   section.aside = section.h ? inFront(section.h, section.sides) : [];
   for (const h of built()) {
     const open = section.h === h,
       gone = section.aside.includes(h),
       lod = () => (open ? 0 : (lods.get(h.s) ?? 0));
-    const p = plan(h);
-    plans.set(h.s, p);
+    const p = plans.get(h.s)!;
     const sig = [
         h.x,
         h.z,
@@ -342,7 +353,6 @@ export function buildParts() {
       () => [+away(y.s), grown(y) ? stageOf(y.s, run.year).toFixed(2) : ''].join(),
     );
   }
-  const forts = st.walls.filter((w) => w.p.length > 1).map(fort);
   for (const f of forts) {
     const lod = () => lods.get(f.wall.s) ?? 0,
       // log houses have no stone to lend
@@ -357,7 +367,7 @@ export function buildParts() {
         f.wall.top,
         f.wall.c,
         f.wall.roof,
-        JSON.stringify([f.corners, f.sides]),
+        JSON.stringify([f.corners, f.sides, f.doors, f.stairs]),
       ].join() +
         '|' +
         along(f.p, 0.8),
@@ -387,4 +397,5 @@ export function buildParts() {
       l.forEach(thing),
     );
   cache = next;
+  layLeaves();
 }

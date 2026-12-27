@@ -1,9 +1,13 @@
-import { isPart, roofAt } from '../core/castle';
-import { H, samp, trodden } from '../core/grid';
+import { BOX, EIGHT, LID, TEETH, isPart, partsOf, roofAt, wallAt } from '../core/castle';
+import { curve } from '../core/curves';
+import { plot } from '../core/fun';
+import { H, W, samp, trodden } from '../core/grid';
 import { outside } from '../core/terrain';
 import type { House, Pt, Stroke } from '../core/types';
 import { st } from '../core/village';
+import { KEEP } from '../core/uses';
 import { PALISADE, bones, stretches, type Bones } from '../core/walls';
+import { FH } from '../generators/style';
 
 export interface Gate {
   /** how far along the stretch */
@@ -41,6 +45,44 @@ export interface Fort {
   p: Pt[];
   corners: Corner[];
   sides: Stretch[];
+  /** the free runs of the walk, one after the other around it */
+  walk: Run[];
+  doors: WalkDoor[];
+  /** the way up to the walk from the yard */
+  stairs: Stairs | null;
+}
+/** A part of the walk with nothing in the way */
+export interface Run {
+  side: number;
+  lo: number;
+  hi: number;
+  /** one can go on from its end to the next one: through a tower, a gatehouse, or only around a bend */
+  on: boolean;
+}
+/** A door from the walk into what stands on it */
+export interface WalkDoor {
+  side: number;
+  /** its middle, which way it looks out, and the height of the walk there */
+  x: number;
+  z: number;
+  a: number;
+  y: number;
+  /** where it is in the wall of a tower, see `wallAt` */
+  t: number;
+  u: number;
+  /** the corner whose tower it is in, or the seed of the part of the castle. Neither: a gatehouse */
+  corner?: number;
+  of?: number;
+}
+/** Steps along the inside of the wall */
+export interface Stairs {
+  side: number;
+  /** how far along the stretch they reach the top, and which way they go down from there */
+  at: number;
+  way: 1 | -1;
+  long: number;
+  y0: number;
+  y1: number;
 }
 /** Half of what a gatehouse takes of the wall */
 export const GATE = 2,
@@ -49,6 +91,8 @@ export const GATE = 2,
 export const HIGH = 2.8,
   /** how much more a roof over the walk needs */
   COVER = 1.75;
+/** The walk is this much over the height of the wall */
+const WALK = 0.09;
 const REACH = 2.2;
 /** What stands on the ground of a castle, near a place on a wall */
 const by = (x: number, z: number): House | undefined => {
@@ -228,7 +272,144 @@ export function fort(wall: Stroke): Fort {
       in: [hidden(held[i], 0, 1), hidden(held[j], len, -1)],
     };
   });
-  return { wall, wood, closed: b.closed, p: b.p, corners, sides };
+  const f: Fort = { wall, wood, closed: b.closed, p: b.p, corners, sides, walk: [], doors: [], stairs: null };
+  if (!wood) {
+    walkOn(f, parts);
+    f.stairs = stairsOf(f);
+  }
+  return f;
+}
+/** The tower on a corner, as a part of a castle like any other */
+export function towerOf({ wall }: Pick<Fort, 'wall'>, c: Corner, i: number): House {
+  const { form = BOX, top = TEETH, high = 0, roof, c: color = 0, born } = wall,
+    lid = c.top + 2 + (roof ? COVER : 0),
+    n = Math.max(1, Math.floor((lid - c.low - LID) / FH)),
+    size = TOWER * 2;
+  return {
+    ...{ x: c.x, z: c.z, y: lid - LID - n * FH, a: c.a, n, s: wall.s + i * 7, c: color, k: 1, u: KEEP, top, born },
+    ...(form ? { w: 0, d: 0, r: TOWER * 1.08 } : { w: size, d: size }),
+    ...(form === EIGHT && { e: 1 }),
+    open: high > 1 ? 0 : 1,
+  } as House;
+}
+export const walkAt = (s: Stretch, along: number) => s.ya + ((s.yb - s.ya) * along) / s.len + WALK;
+/** Finds the free runs of the walk, the doors where it meets something, and where one can go on */
+function walkOn(f: Fort, parts: [number, number][]) {
+  const towers = f.corners.map((c, i) => (c.tower ? towerOf(f, c, i) : null)),
+    castle = partsOf(),
+    r3 = (v: number) => Math.round(v * 1000) / 1000;
+  /** the door at the end of a run, if there is anything to go into */
+  const door = (side: number, at: number, way: 1 | -1): WalkDoor | null => {
+    const s = f.sides[side]!,
+      y = walkAt(s, at),
+      along = Math.atan2(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+    if (s.gates.some((g) => Math.abs(g.at - way * GATE - at) < 0.02)) {
+      const [x, z] = beside(s, at, 0);
+      return { side, x, z, a: along + (way > 0 ? Math.PI : 0), y, t: 0, u: 0 };
+    }
+    for (let t = -0.1; t < 1.7; t += 0.05) {
+      const [x, z] = beside(s, at + way * t, 0),
+        corner = parts[side]!.findIndex((c) => towers[c] && outside(towers[c]!, x, z) < 0),
+        o = corner < 0 ? castle.find((h) => outside(h, x, z) < 0 && h.y < y + 0.1 && roofAt(h) > y) : undefined,
+        h = corner < 0 ? o : towers[parts[side]![corner]!]!;
+      if (!h) continue;
+      const w = roofAt(h) > y + 1.8 ? wallAt(h, x, z) : null;
+      return (
+        w && {
+          ...{ side, x: w.x, z: w.z, a: w.a, y, t: r3(w.t), u: r3(w.u) },
+          ...(o ? { of: o.s } : { corner: parts[side]![corner]! }),
+        }
+      );
+    }
+    return null;
+  };
+  const ends: { lo: WalkDoor | null; hi: WalkDoor | null }[] = [];
+  f.sides.forEach((s, side) => {
+    for (const [lo, hi] of runs(f, s)) {
+      if (hi - lo < 0.5) continue;
+      f.walk.push({ side, lo, hi, on: false });
+      ends.push({ lo: door(side, lo, -1), hi: door(side, hi, 1) });
+    }
+  });
+  f.walk.forEach((run, k) => {
+    const next = f.walk[k + 1] ?? (f.closed && f.walk.length > 1 ? f.walk[0]! : null),
+      { hi } = ends[k]!,
+      { lo } = ends[(k + 1) % ends.length]!;
+    if (!next || (next.side !== run.side && (run.side + 1) % f.sides.length !== next.side)) return;
+    // around a bend there is nothing to go through
+    const open = !hi && !lo && next.side !== run.side && f.sides[run.side]!.len - run.hi < 0.05 && next.lo < 0.05;
+    run.on = open || (!!hi && !!lo && hi.of === lo.of && hi.corner === lo.corner);
+  });
+  for (const { lo, hi } of ends) for (const d of [lo, hi]) if (d) f.doors.push(d);
+}
+/** Half of the width of the steps, and how far from the middle of the wall they are */
+export const STEPS = { half: 0.44, out: -0.95, landing: 0.5 };
+/** Somewhere along the inside of the wall with room for steps down to the yard */
+function stairsOf(f: Fort): Stairs | null {
+  if (f.walk.reduce((l, r) => l + r.hi - r.lo, 0) < 5) return null;
+  const fences = st.yards.flatMap((y) => curve(y.p, 0.4)),
+    free = ([x, z]: Pt) =>
+      samp(W, x, z) - samp(H, x, z) < 0.02 &&
+      samp(H, x, z) > 0.05 &&
+      trodden(x, z) < 60 &&
+      !st.houses.some((h) => outside(h, x, z) < 0.35) &&
+      !st.fun.some((o) => outside(plot(o), x, z) < 0.1) &&
+      !st.trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 0.6) &&
+      !fences.some((q) => Math.hypot(q[0] - x, q[1] - z) < 0.5);
+  for (const r of [...f.walk].sort((a, b) => b.hi - b.lo - (a.hi - a.lo))) {
+    const s = f.sides[r.side]!;
+    if (r.hi - r.lo < 2.4) break;
+    for (const k of [0.5, 0, 1, 0.25, 0.75])
+      for (const way of [1, -1] as const) {
+        const at = r.lo + 0.6 + (r.hi - r.lo - 1.2) * k,
+          y1 = walkAt(s, at);
+        let long = 3,
+          y0 = 0;
+        for (let i = 0; i < 4; i++) {
+          y0 = samp(H, ...beside(s, at + way * long, STEPS.out));
+          long = STEPS.landing + Math.max(0.5, y1 - y0) * 0.95;
+        }
+        const end = at + way * (long + 0.7);
+        if (y1 - y0 < 1 || end < 0.4 || end > s.len - 0.4) continue;
+        let ok = true;
+        for (let t = -STEPS.landing; ok && t <= long + 0.8; t += 0.4) {
+          const x = at + way * t;
+          ok =
+            !s.gates.some((g) => Math.abs(g.at - x) < GATE + 0.3) &&
+            [-0.75, -1.5].every((o) => free(beside(s, x, o))) &&
+            // no tower or wall that comes in at an angle
+            !f.corners.some((c) => c.tower && Math.hypot(...minus(beside(s, x, STEPS.out), c)) < TOWER * 1.42 + 0.5);
+        }
+        if (ok) return { side: r.side, at, way, long, y0, y1 };
+      }
+  }
+  return null;
+}
+const minus = (p: Pt, c: { x: number; z: number }): Pt => [p[0] - c.x, p[1] - c.z];
+/** How high the wall or its steps are under a point, or null for one that is on the ground */
+export function footing(f: Fort, x: number, z: number): number | null {
+  let out: number | null = null,
+    near = 0.62;
+  for (const s of f.sides) {
+    const [u, v] = [(s.b[0] - s.a[0]) / s.len, (s.b[1] - s.a[1]) / s.len],
+      [p, q] = [x - s.a[0], z - s.a[1]],
+      along = p * u + q * v,
+      off = Math.abs(q * u - p * v);
+    if (off < near && along > -1.3 && along < s.len + 1.3)
+      [near, out] = [off, walkAt(s, Math.max(0, Math.min(s.len, along)))];
+  }
+  const { stairs } = f;
+  // across a tower from one stretch to the next
+  if (out === null) for (const c of f.corners) if (!f.wood && Math.hypot(x - c.x, z - c.z) < 1.5) out = c.top + WALK;
+  if (out !== null || !stairs) return out;
+  const s = f.sides[stairs.side]!,
+    [u, v] = [(s.b[0] - s.a[0]) / s.len, (s.b[1] - s.a[1]) / s.len],
+    [p, q] = [x - s.a[0], z - s.a[1]],
+    down = (p * u + q * v - stairs.at) * stairs.way,
+    off = q * u - p * v;
+  if (off < STEPS.out - STEPS.half - 0.15 || off > 0 || down < -STEPS.landing - 0.2 || down > stairs.long) return null;
+  const k = Math.max(0, down - STEPS.landing) / (stairs.long - STEPS.landing);
+  return stairs.y1 + (stairs.y0 - stairs.y1) * k;
 }
 /** A point beside a stretch: how far along, and how far outside it */
 export const beside = (s: Stretch, along: number, out: number): Pt => {

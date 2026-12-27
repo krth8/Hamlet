@@ -36,7 +36,8 @@ import { forgetSledges, keepSledges, stepSledges } from './sledge';
 import { forgetBathing, keepBathing, stepBathing } from './bathing';
 import { passed } from '../core/crops';
 import { forgetSills, stepSills } from './sill';
-import { forgetDoors, stepDoors } from './doors';
+import { forgetDoors, hangHigh, stepDoors } from './doors';
+import { decks, type Door } from '../world/upper';
 import { forgetWatch, stepWatch } from './watch';
 import { forgetWeddings, keepWeddings, stepWeddings } from './wedding';
 import { forgetSweep, keepSweep, stepSweep } from './sweep';
@@ -101,6 +102,14 @@ export function settle() {
   if (!same) {
     chart(plans, place.forts);
     chartStops();
+    const wall = (d: { x: number; z: number; a: number }, k: number): Door['by'] => [
+      d.x + Math.sin(d.a) * k,
+      d.z + Math.cos(d.a) * k,
+    ];
+    hangHigh([
+      ...[...decks.values()].flat(),
+      ...place.forts.flatMap((f) => f.doors.map((d) => ({ into: wall(d, -0.5), by: wall(d, 0.5), y: d.y }))),
+    ]);
   }
   const moving = chartFun(old),
     // before people make plans that go there

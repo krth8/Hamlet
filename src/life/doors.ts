@@ -1,13 +1,17 @@
 import type { Pt } from '../core/types';
 import { bezier } from '../core/math';
 import { batches } from '../generators/parts';
+import { layLeaves, ups } from '../generators/leaf';
+import { drawbridges, type Drawbridge } from '../world/moat';
 import { doors, type Spot } from '../world/roads';
+import type { Door as High } from '../world/upper';
 import { calm, run } from '../state';
 import type { Being, Look } from './being';
 
 /**
  * Doors open for whoever goes in or out, and close behind them. The grilles of the castle gates are up all day. After
- * dark they are let down, and drawn up for those who come.
+ * dark they are let down, and drawn up for those who come. With drawbridges it is the other way around: they are down all
+ * day, are drawn up for the night, and let down for whoever is on the way.
  */
 type Four = [x: number, y: number, z: number, far: number];
 /** What moves just now, for the shader of doors and grilles in render/parts */
@@ -39,16 +43,26 @@ interface Door extends Moving {
 interface Gate extends Moving {
   at: [number, number, number];
 }
-const open = new Map<Spot, Door>(),
+const open = new Map<Spot | High, Door>(),
   raised = new Map<string, Gate>();
 let known: readonly Spot[] = [],
-  by = new Map<number, Spot[]>();
+  by = new Map<number, Spot[]>(),
+  /** doors high up in a castle, which only those who are up there go through */
+  highs: readonly High[] = [];
+export const hangHigh = (all: readonly High[]) => void (highs = all);
+const bridges = new Map<string, Moving & { d: Drawbridge }>();
+let over: readonly Drawbridge[] = [];
 const cell = (x: number, z: number) => Math.floor(x / 3) * 8192 + Math.floor(z / 3);
 
 const BEASTS = new Set<Look>(['dog', 'cat', 'hen', 'duck', 'sheep', 'goat', 'pig', 'bird', 'moth', 'rabbit']);
 /** Which door somebody is on the way through */
-function through(b: Being): Spot | undefined {
+function through(b: Being): Spot | High | undefined {
   if (!b.route.length || b.leaving || BEASTS.has(b.look)) return;
+  if (b.level) {
+    const y = b.level(b.x, b.z),
+      far = (d: High) => Math.hypot(b.x - (d.into[0] + d.by[0]) / 2, b.z - (d.into[1] + d.by[1]) / 2);
+    return highs.find((d) => Math.abs(d.y - y) < 0.5 && far(d) < 0.95);
+  }
   const i = Math.floor(b.x / 3),
     j = Math.floor(b.z / 3),
     end = b.inside ? b.route[b.route.length - 1]! : null;
@@ -60,11 +74,16 @@ function through(b: Being): Spot | undefined {
       }
 }
 /** Finds the leaves of a door among all that was built. From afar there are none, and nothing to move. */
-function hang([x, z]: Pt): Door['hinges'] {
+function hang([x, z]: Pt, y?: number): Door['hinges'] {
   const { matrix: m, count } = batches.door,
     found: number[] = [];
   for (let i = 0; i < count * 16; i += 16)
-    if (Math.hypot(m[i + 12]! - x, m[i + 14]! - z) < 0.85 && m[i + 5]! > 1.4 && Math.hypot(m[i]!, m[i + 2]!) > 0.3)
+    if (
+      Math.hypot(m[i + 12]! - x, m[i + 14]! - z) < 0.85 &&
+      m[i + 5]! > 1.4 &&
+      Math.hypot(m[i]!, m[i + 2]!) > 0.3 &&
+      (y === undefined || Math.abs(m[i + 13]! - y - 0.72) < 0.4)
+    )
       found.push(i);
   const low = Math.min(...found.map((i) => m[i + 13]!)),
     leaves = found.filter((i) => m[i + 13]! < low + 0.4);
@@ -113,12 +132,14 @@ export function stepDoors(beings: readonly Being[], dt: number) {
   move(all, dt, 2.6, 3.4);
   gates.up = Math.min(1, all.now);
   for (const o of [...open.values(), ...raised.values()]) o.idle += dt;
+  stepBridges(beings, night, dt);
   for (const b of beings) {
     const d = through(b);
     if (d) {
       let o = open.get(d);
       if (!o && open.size < MOST - 2) {
-        const hinges = hang(d.into!);
+        // the wall itself is halfway between
+        const hinges = 'y' in d ? hang([(d.into[0] + d.by[0]) / 2, (d.into[1] + d.by[1]) / 2], d.y) : hang(d.into!);
         if (hinges.length) open.set(d, (o = { ...fresh(), hinges }));
       }
       if (o) o.idle = 0;
@@ -151,7 +172,47 @@ export function stepDoors(beings: readonly Being[], dt: number) {
   }
   ajar.length = Math.min(MOST, ajar.length);
 }
+/** Whether somebody is on a drawbridge, or on the way to it */
+function wants(d: Drawbridge, b: Being) {
+  if (!b.route.length || b.inside || b.up || b.level || b.leaving || BEASTS.has(b.look)) return false;
+  const [x, z] = [d.x + (Math.sin(d.a) * d.long) / 2, d.z + (Math.cos(d.a) * d.long) / 2],
+    far = Math.hypot(b.x - x, b.z - z);
+  if (far < d.long / 2 + 0.6) return true;
+  // in good time, so that nobody has to wait for it
+  return far < 13 && b.route.slice(0, 16).some((p) => Math.hypot(p[0] - x, p[1] - z) < d.long / 2 + 0.3);
+}
+function stepBridges(beings: readonly Being[], night: boolean, dt: number) {
+  if (over !== drawbridges) {
+    over = drawbridges;
+    const ids = new Set(over.map((d) => d.id));
+    for (const id of [...bridges.keys()]) if (!ids.has(id)) (bridges.delete(id), ups.delete(id));
+    for (const d of over) {
+      const o = bridges.get(d.id);
+      if (o) o.d = d;
+      else bridges.set(d.id, { ...fresh(), from: +night, to: +night, now: +night, d });
+    }
+  }
+  let any = false;
+  for (const [id, o] of bridges) {
+    o.idle += dt;
+    if (night && beings.some((b) => wants(o.d, b))) o.idle = 0;
+    const was = o.now;
+    go(o, night && o.idle > 2.5 ? 1 : 0);
+    // the chains hold it back, and it never swings past its place
+    o.t += dt / (o.to ? 4.5 : 3);
+    const k = Math.min(1, o.t);
+    o.now = calm || k >= 1 ? o.to : o.from + (o.to - o.from) * k * k * (3 - 2 * k);
+    if (o.now === was && ups.has(id)) continue;
+    ups.set(id, o.now);
+    any = true;
+  }
+  if (any) layLeaves();
+}
 export function forgetDoors() {
+  bridges.clear();
+  ups.clear();
+  over = [];
+
   open.clear();
   raised.clear();
   ajar = [];

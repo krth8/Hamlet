@@ -58,13 +58,14 @@ function openings(p: Plan, side: Side, i: number): Opening[] {
     const u = i === 0 || i === 3 ? p.pass.u : -p.pass.u;
     out.push({ u, y: PASS_TOP / 2 - 0.3, w: p.pass.w, h: PASS_TOP + 0.6, arch: now.style.name !== 'norse', f: -2 });
   }
-  const shut = out.slice();
+  const shut = out.slice(),
+    { high } = part!;
   for (let f = 0; f < n; f++) {
     // whatever is chosen for the rest, the foot of a tower is hard to get into
     const low = !f && !part!.aloft && n > 1 && part!.open !== ARCADE,
       kind = low ? SLITS : part!.open,
       tall = kind === 0 && part!.top === GABLE && f === n - 1,
-      [every, wide, high, y] =
+      [every, wide, h, y] =
         kind === SLITS
           ? [2.4, 0.16, 0.85, 1.1]
           : kind === ARCADE
@@ -80,7 +81,17 @@ function openings(p: Plan, side: Side, i: number): Opening[] {
       if (!f && shut.some((g) => Math.abs(g.u - u) < g.w / 2 + w / 2 + 0.25)) continue;
       // beside a door that stands on another face of something round
       if (!f && !box && p.doors.some((o) => turned(turnOf(p, o) - side.a) * p.r < 1.1)) continue;
-      if (clear(side.m, u, f * FH + y, 0.1)) out.push({ u, y: f * FH + y, w, h: high, f });
+      if (
+        high.some(
+          ([t, v, foot]) =>
+            Math.abs(foot + 0.85 - f * FH - y) < 0.95 + h / 2 &&
+            (part!.form === ROUND
+              ? turned(t - side.a) * p.r < 0.6 + w / 2
+              : turned(t - side.a) < 0.1 && Math.abs(v - u) < 0.55 + w / 2),
+        )
+      )
+        continue;
+      if (clear(side.m, u, f * FH + y, 0.1)) out.push({ u, y: f * FH + y, w, h, f });
     }
   }
   return out;
@@ -220,6 +231,7 @@ export function part(h: House, p: Plan, lod = 0) {
   if (!lod) for (let f = 1; f < p.n; f++) ring(f * FH, 0.13, 0.07);
   sides.forEach((q, i) => windows(p, q, open[i]!));
   ways(p, sides);
+  outside(p);
   if (p.n > 1 && h.s % 2 === 0 && form === BOX)
     for (const q of sides)
       if (q.len > 3.4)
@@ -230,6 +242,13 @@ export function part(h: House, p: Plan, lod = 0) {
   if (crown === TEETH) return flat(p, sides, top);
   if (crown !== GABLE) ring(top - 0.05, 0.2, 0.12);
   cap(p, top);
+}
+/** The way out on a roof or a wall, high up */
+function outside(p: Plan) {
+  for (const [t, u, y] of p.part!.high) {
+    const far = p.r || (Math.round(t / (Math.PI / 2)) % 2 ? p.w : p.d) / 2;
+    D.doorAt(mul(now.m, RY(t), T(0, 0, far)), u, y, false, 0.72);
+  }
 }
 /** Doors with a torch on either side, and the grille where a path goes through */
 function ways(p: Plan, sides: Side[]) {

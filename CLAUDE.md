@@ -79,6 +79,11 @@ What is next is in `TODO.md`: keep it up to date.
   `src/generators/part.ts` draws one, `chambers.ts` says what each floor is for, and `inFront` what is hidden while one
   looks in. The towers of a ring wall are drawn as parts too, and a wall that ends by a part goes into it (`into` in
   `src/world/fort.ts`).
+- Ways about a castle high up follow from how it stands and are never saved: `src/world/upper.ts` finds the doors onto
+  flat parts and bridges (`decks`), and `fort` the runs of the walk, its doors and its steps. Whoever is up there has a
+  `level`: ask `footing` for the wall. `climbs` in `src/generators/inside.ts` are the stairs in the house that is open.
+- A drawbridge comes by itself where a path meets water right outside a gate (`src/world/moat.ts`), in place of the
+  bridge the path would have had. It is laid out anew while it moves (`src/generators/leaf.ts`), outside the chunks.
 - Lists that saves or shaders index into (kinds, acts, kits) are only added to at the end.
 - `src/generators` builds the parts in cached chunks with three levels of detail (`src/lod.ts`), `src/world/roads.ts` is
   what people walk on, `src/life` is everyone who lives there, `src/film` the camera that goes by itself when left alone,

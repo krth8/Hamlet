@@ -39,6 +39,7 @@ import {
   WEAVER,
   isPub,
 } from '../core/uses';
+import { highs } from '../world/upper';
 import { gradeOfHouse, guestsOf, roofed, shapeOf, strip, turretSize, type Shape } from './shape';
 import { FH, STYLES } from './style';
 
@@ -101,6 +102,8 @@ export interface Plan {
     /** a low roof on a shallow one leans on the wall behind it */
     leans: boolean;
     side: boolean;
+    /** doors up on its walls, see world/upper */
+    high: [t: number, u: number, y: number][];
   } | null;
   /** where the things of the trade stand, beside a wall */
   stall: { s: Side; u: number; wide: boolean; tables?: Pt[] } | null;
@@ -760,6 +763,7 @@ export function plan(whole: House, all: House[] = st.houses): Plan {
             aloft,
             leans: leans(h, top),
             side: h.on?.at === 0,
+            high: highs.get(h.s) ?? [],
           }
         : null,
     stall,

@@ -1,9 +1,20 @@
 import type { Matrix4 } from 'three/webgpu';
-import { BOX, EIGHT, LID, TEETH } from '../core/castle';
+import { BOX, TEETH, roofAt } from '../core/castle';
 import type { House } from '../core/types';
 import { KEEP } from '../core/uses';
 import { outside } from '../core/terrain';
-import { COVER, GATE, TOWER, runs, type Corner, type Fort, type Stretch } from '../world/fort';
+import {
+  COVER,
+  GATE,
+  STEPS,
+  TOWER,
+  runs,
+  towerOf,
+  type Corner,
+  type Fort,
+  type Stairs,
+  type Stretch,
+} from '../world/fort';
 import * as D from './details';
 import { blocks } from './masonry';
 import { P, RY, RZ, T, any, begin, faces, ground, mul, now, spot } from './kit';
@@ -11,7 +22,7 @@ import { BURNS, setBorn } from './parts';
 import { part } from './part';
 import { crest, type Plan } from './plan';
 import { roof } from './roof';
-import { FH, STYLES } from './style';
+import { STYLES } from './style';
 import { flag, spire } from './tower';
 
 export const IRON = '#4b545b',
@@ -115,19 +126,11 @@ export function fortify(f: Fort, style: number, lod = 0) {
     if (f.wood) return stakes(s, i, cloth, w.high);
     curtain(s, i, cloth, w.roof ? COVER : 0, w.high);
     if (w.roof) shelter(s, frameOf(s), runs(f, s));
-    // out onto the walk from the part of the castle it ends in
-    for (const e of [0, 1])
-      if (s.in[e]! > 0.2 && s.in[e]! < s.len / 2 - 0.2) {
-        const x = e ? s.len - s.in[1] : s.in[0];
-        D.doorAt(
-          mul(frameOf(s), T(x, 0, 0), RY(e ? -Math.PI / 2 : Math.PI / 2)),
-          0,
-          s.ya + ((s.yb - s.ya) * x) / s.len + 0.09,
-          false,
-          0.7,
-        );
-      }
   });
+  // through the gatehouses. Towers have their own, and the parts of the castle too.
+  for (const d of f.doors)
+    if (d.corner === undefined && d.of === undefined) D.doorAt(mul(T(d.x, 0, d.z), RY(d.a)), 0, d.y, false, 0.66);
+  if (f.stairs) steps(f.sides[f.stairs.side]!, f.stairs);
   f.corners.forEach((c, i) => (f.wood ? lookout(c, i, w.s) : turret(f, c, i)));
 }
 /** x along the stretch, z out of the castle, y as in the world */
@@ -168,7 +171,7 @@ function curtain(s: Stretch, k: number, cloth: string, cover: number, high = 0) 
       }
     }
     if (!g) break;
-    gatehouse(mul(m, T(g.at, 0, 0)), g.y, Math.max(top(g.at) + 1, g.y + 3.9) + cover, cloth);
+    gatehouse(mul(m, T(g.at, 0, 0)), g.y, Math.max(top(g.at) + 1.95, g.y + 3.9) + cover, cloth);
     from = g.at + GATE - 0.1;
   }
 }
@@ -272,15 +275,11 @@ function turret(f: Fort, c: Corner, i: number) {
     return;
   }
   // the same as any other part of a castle
-  const { form = BOX, top = TEETH, high = 0, roof: covered, c: color = 0, born } = f.wall,
-    lid = c.top + 1.5 + (covered ? COVER : 0),
-    n = Math.max(1, Math.floor((lid - c.low - LID) / FH)),
+  const { form = BOX, top = TEETH, c: color = 0 } = f.wall,
     size = TOWER * 2,
-    h = {
-      ...{ x: c.x, z: c.z, y: lid - LID - n * FH, a: c.a, n, s: f.wall.s + i * 7, c: color, k: 1, u: KEEP, top, born },
-      ...(form ? { w: 0, d: 0, r: TOWER * 1.08 } : { w: size, d: size }),
-      ...(form === EIGHT && { e: 1 }),
-    } as House,
+    h = towerOf(f, c, i),
+    { n } = h,
+    lid = roofAt(h),
     plan = {
       ...{ kind: 'tower', style: STYLES.indexOf(now.style), use: KEEP, color, w: size, d: size, r: h.r ?? 0, n },
       ...{
@@ -294,13 +293,98 @@ function turret(f: Fort, c: Corner, i: number) {
         beside: null,
         chimney: null,
       },
-      part: { form, top, open: high > 1 ? 0 : 1, carry: null, aloft: false, leans: false, side: false },
+      part: {
+        ...{ form, top, open: h.open, carry: null, aloft: false, leans: false, side: false },
+        high: f.doors.filter((d) => d.corner === i).map((d) => [d.t, d.u, d.y - h.y]),
+      },
       base: Math.max(0.2, h.y - c.low + 0.4),
     } as unknown as Plan;
   part(h, plan, now.lod);
   if (top === TEETH && n < 3 && (i + f.wall.s) % 2 === 0) flag(m, lid);
 }
 
+/** Steps of stone along the inside of the wall, up to the walk */
+function steps(s: Stretch, { at, way, long, y0, y1 }: Stairs) {
+  const { style, lod } = now,
+    m = mul(frameOf(s), T(at, 0, STEPS.out)),
+    wide = STEPS.half * 2,
+    r = spot(895),
+    low = (x: number) => Math.min(ground(m, x, 0), ground(m, x, -STEPS.half)) - 0.35,
+    slab = (x: number, l: number, y: number) => {
+      const g = low(x);
+      if (y - 0.1 > g)
+        P(
+          m,
+          lod ? 'wall' : 'box',
+          x,
+          (y - 0.1 + g) / 2,
+          0.02,
+          l + 0.01,
+          y - 0.1 - g,
+          wide,
+          lod ? style.far : style.mortar,
+        );
+      P(m, 'block', x, y - 0.06, 0, l + 0.05, 0.14, wide + 0.06, lod ? style.far : any(style.stone, r));
+    };
+  slab(0, STEPS.landing * 2, y1);
+  const n = Math.max(3, Math.round((y1 - y0) / 0.21)),
+    deep = (long - STEPS.landing) / n;
+  for (let i = 0; i < n; i++)
+    slab(way * (STEPS.landing + (i + 0.5) * deep), deep, y1 - ((i + 1) * (y1 - y0)) / (n + 1));
+  // the same stones as the wall behind it, under the line of the steps
+  const [x0, x1] = [Math.min(-way * STEPS.landing, way * long), Math.max(-way * STEPS.landing, way * long)];
+  if (!lod)
+    for (const { x, y, w, h, r: q } of blocks(x0, x1, Math.min(low(x0), low(x1)), y1 - 0.12, 896, [], { unit: 0.27 })) {
+      const t = Math.max(0, x * way + w / 2 - STEPS.landing) / (long - STEPS.landing);
+      if (y + h / 2 > y1 + (y0 - y1) * t - 0.1 || q() > 0.75) continue;
+      P(
+        m,
+        'block',
+        x,
+        y,
+        -STEPS.half + 0.02,
+        w - 0.045,
+        h - 0.045,
+        0.14 + q() * 0.1,
+        any(style.stone, q),
+        0,
+        0,
+        0,
+        0.92 + q() * 0.16,
+      );
+    }
+  if (!lod) {
+    const end = mul(m, T(-way * STEPS.landing, 0, 0), RY((-way * Math.PI) / 2));
+    stones(end, -STEPS.half, STEPS.half, low(-way * STEPS.landing), y1, 0.02, () => -Infinity, 77);
+  }
+  // a rail on the side of the yard
+  const z = -STEPS.half + 0.05,
+    rail = (x0: number, h0: number, x1: number, h1: number) => {
+      const l = Math.hypot(x1 - x0, h1 - h0);
+      P(
+        m,
+        'stone',
+        (x0 + x1) / 2,
+        (h0 + h1) / 2 + 0.72,
+        z,
+        l + 0.06,
+        0.07,
+        0.08,
+        style.wood,
+        0,
+        0,
+        Math.atan2(h1 - h0, x1 - x0),
+      );
+      if (!lod)
+        for (const [x, h] of [
+          [x0, h0],
+          [x1, h1],
+        ] as const)
+          P(m, 'stone', x, h + 0.36, z, 0.08, 0.76, 0.08, style.wood);
+    };
+  rail(-way * STEPS.landing * 0.9, y1, way * STEPS.landing, y1);
+  rail(way * STEPS.landing, y1, way * (long - 0.1), y0 + 0.1);
+}
 /** Posts and a roof over the walk, from one tower to the next */
 function shelter(s: Stretch, m: Matrix4, all: [number, number][]) {
   const { style } = now;

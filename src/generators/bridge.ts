@@ -3,16 +3,19 @@ import { H, W, samp } from '../core/grid';
 import { clamp, mix, pick, rng } from '../core/math';
 import type { Pt, Rand, Stroke } from '../core/types';
 import { frame, put, setBorn } from './parts';
+import { STEP, drawbridges } from '../world/moat';
 import { MORTAR, ROCK, STONE } from './style';
 
 /** Where a bridge goes and how high it is: along it, `t` runs from 0 to 1 */
 /** `high` tells how much it arches */
-export function deck(pts: Pt[], high = 1) {
+/** Height of either end, where that is not the ground: a pier that something else goes on from */
+export type Ends = [number | undefined, number | undefined];
+export function deck(pts: Pt[], high = 1, ends: Ends = [undefined, undefined]) {
   pts = curve(pts, 0.34);
   const n = pts.length,
     L = (n - 1) * 0.34,
-    y0 = samp(H, ...pts[0]),
-    y1 = samp(H, ...pts[n - 1]);
+    y0 = ends[0] ?? samp(H, ...pts[0]),
+    y1 = ends[1] ?? samp(H, ...pts[n - 1]);
   let wl = -9;
   for (const p of pts) {
     const w = samp(W, ...p),
@@ -28,8 +31,17 @@ export function deck(pts: Pt[], high = 1) {
     Math.max(mix(y0, y1, t) + rise * lift(t), Math.min(wl + 0.75, mix(y0, y1, t) + 3 * lift(t) + 0.0)) + 0.06;
   return { pts, L, wl, dk };
 }
-export function bridge(line: Pt[], seed: number, b?: number, wood = false, wide = 1, high = 1, far = false) {
-  const { pts, L, wl, dk } = deck(line, high),
+export function bridge(
+  line: Pt[],
+  seed: number,
+  b?: number,
+  wood = false,
+  wide = 1,
+  high = 1,
+  far = false,
+  ends?: Ends,
+) {
+  const { pts, L, wl, dk } = deck(line, high, ends),
     n = pts.length,
     wid = 0.72 * wide;
   if (n < 4) return;
@@ -204,11 +216,13 @@ function timber(pts: Pt[], r: Rand, dk: (t: number) => number, wide: number, far
   }
 }
 
-/** The stretches of a path that need a bridge over a stream */
+/** The stretches of a path that need a bridge over a stream, but for what a drawbridge goes over */
 export function spans(f: Stroke) {
-  const out: { p: Pt[]; s: number }[] = [];
-  const p = curve(f.p, 0.3),
-    wet = p.map((q) => samp(W, ...q) - samp(H, ...q) > 0.04);
+  const out: { p: Pt[]; s: number; ends?: Ends }[] = [];
+  const p = curve(f.p, STEP),
+    wet = p.map((q) => samp(W, ...q) - samp(H, ...q) > 0.04),
+    own = drawbridges.filter((d) => d.path === f.s);
+  for (const d of own) for (let i = Math.min(d.from, d.to); i <= Math.max(d.from, d.to); i++) wet[i] = false;
   let a = -1;
   for (let i = 0; i <= p.length; i++) {
     if (wet[i] && a < 0) a = i;
@@ -217,14 +231,23 @@ export function spans(f: Stroke) {
       while (e < p.length && e < i + 5)
         if (wet[e]) i = e += 1;
         else e++;
-      const s = Math.max(0, a - 4),
+      let s = Math.max(0, a - 4),
         z = Math.min(p.length - 1, i + 3);
-      if (z - s > 4)
-        out.push({ p: p.slice(s, z + 1).filter((_, k, l) => k % 4 == 0 || k == l.length - 1), s: f.s + a });
+      // it goes on from the end of a drawbridge
+      const before = own.find((d) => d.on && d.to > d.from && d.to >= s && d.to <= a),
+        after = own.find((d) => d.on && d.to < d.from && d.to <= z && d.to >= a);
+      if (before) s = before.to;
+      if (after) z = after.to;
+      if (z - s > 4 || before || after)
+        out.push({
+          p: p.slice(s, z + 1).filter((_, k, l) => k % 4 == 0 || k == l.length - 1),
+          s: f.s + a,
+          ...((before || after) && { ends: [before && before.tip - 0.07, after && after.tip - 0.07] }),
+        });
       a = -1;
     }
   }
   return out;
 }
 export const autoBridges = (f: Stroke, wood = false, far = false) =>
-  spans(f).forEach(({ p, s }) => bridge(p, s, f.born, wood, f.w ?? f.wide, f.h, far));
+  spans(f).forEach(({ p, s, ends }) => bridge(p, s, f.born, wood, f.w ?? f.wide, f.h, far, ends));

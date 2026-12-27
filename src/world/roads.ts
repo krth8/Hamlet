@@ -1,6 +1,7 @@
 import { floors, solids } from '../core/fun';
 import { about, forgetAbout, gates } from './about';
-import { TOWER, beside, type Fort } from './fort';
+import { STEPS, TOWER, beside, type Fort } from './fort';
+import { drawbridges, planksOf } from './moat';
 import { pillars } from '../core/castle';
 import { curve } from '../core/curves';
 import { H, W, groundAt, samp, trodden } from '../core/grid';
@@ -8,7 +9,7 @@ import { outside } from '../core/terrain';
 import type { House, Pt } from '../core/types';
 import { st } from '../core/village';
 import { edge, grown, GARDEN, outline, within } from '../core/yards';
-import { deck, spans } from '../generators/bridge';
+import { deck, spans, type Ends } from '../generators/bridge';
 import { STEEP, boardwalk } from '../generators/path';
 import { gateOf } from '../generators/yard';
 import { body, edge as edgeOf, offSide, world, type Plan } from '../generators/plan';
@@ -138,15 +139,16 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
         else blocks.set(k, [h]);
       }
   }
-  const raise = (line: Pt[], high?: number) => {
-    const { pts, dk } = deck(line, high);
+  const raise = (line: Pt[], high?: number, ends?: Ends) => {
+    const { pts, dk } = deck(line, high, ends);
     if (pts.length > 3) pts.forEach(([x, z], i) => raised.add({ x, z, y: dk(i / (pts.length - 1)) + 0.04 }));
   };
   for (const f of st.paths)
     if (f.k === 3) {
       const { p, y } = boardwalk(f);
       p.forEach(([x, z], i) => raised.add({ x, z, y: y[i]! + 0.06 }));
-    } else for (const s of spans(f)) raise(s.p, f.h);
+    } else for (const s of spans(f)) raise(s.p, f.h, s.ends);
+  for (const d of drawbridges) for (const q of planksOf(d)) raised.add(q);
   for (const b of st.bridges) raise(b.p, b.h);
   const gates: [at: Pt, area: Pt[]][] = [];
   for (const y of st.yards) {
@@ -185,6 +187,14 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
             const [x, z] = beside(s, t, o);
             fences.add({ x, z });
           }
+    if (f.stairs) {
+      const { side, at, way, long } = f.stairs;
+      for (let t = -STEPS.landing; t < long - 0.2; t += 0.25)
+        for (const o of [-1, 0, 1]) {
+          const [x, z] = beside(f.sides[side]!, at + way * t, STEPS.out + o * STEPS.half);
+          fences.add({ x, z });
+        }
+    }
     for (const c of f.corners)
       if (c.tower)
         for (let i = -4; i <= 4; i++)

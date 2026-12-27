@@ -95,8 +95,13 @@ materials, crafts, shops and services, homes. Leisure and the castle have button
 - [x] Castles put together of parts: any wall or roof can be built on, at any floor, and each part has a shape, a top and
       openings of its own (`src/core/castle.ts`). Ring walls join them, can be raised, and have towers to choose and a
       roof over the walk
-- [ ] The same for ordinary houses: bays, wings and galleries wherever one likes
-- [ ] People who go up the stairs of a castle, over its bridges and from the wall into its towers
+- [x] People who go up the stairs of a castle, over its bridges and from the wall into its towers, and steps from the yard
+      up to the wall
+- [x] Drawbridges where a path goes out of a castle over water, drawn up for the night
+- [ ] The same for ordinary houses: tap a wall or a roof and build right there. First a wing, a bay, a gallery and a dormer,
+      then rooms over the street to the next house. Fewer and more finished choices than for a castle, in the walls and
+      roof of the house, with rooms inside, and more beds in a large wing. What is not touched, the game still adorns by
+      itself. Begin with a sketch of the four on one house
 - [ ] Measure a large castle on the tablet
 - [ ] The post rider starts from the post office where there is one, and a fire is something that can happen
 - [ ] Stone is only used by the glassworks and the castle

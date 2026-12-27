@@ -28,7 +28,7 @@ import { batches } from '../src/generators/parts';
 import { out } from '../src/life/being';
 import { beings, poke, settle, stepLife, forgetBeings } from '../src/life/life';
 import { chartWoods, sprouts, sproutsOf } from '../src/world/nature';
-import { beside, fort } from '../src/world/fort';
+import { STEPS, footing, beside, fort } from '../src/world/fort';
 import { clear, doors, fenced, floorAt, route, toWall } from '../src/world/roads';
 import { section, sidesBy } from '../src/generators/section';
 import { seats } from '../src/generators/inside';
@@ -620,14 +620,18 @@ describe('castles', () => {
       for (let t = 0; t <= s.len; t += 0.5)
         expect(s.ya + ((s.yb - s.ya) * t) / s.len - samp(H, ...beside(s, t, 0))).toBeGreaterThan(1.9);
   });
-  it('have guards at the gate and up on the wall, who stay there', () => {
+  it('have guards at the gate and up on the wall, who only leave it by the steps', () => {
     const f = castle();
     const all = kind('guard'),
       up = all.filter((b) => b.level);
     expect(all.filter((b) => b.id.includes('gate'))).toHaveLength(2);
     expect(up.length).toBeGreaterThan(0);
     pass(120, () => {
-      for (const b of up) expect(Math.min(...f.sides.map((s) => edge([s.a, s.b], b.x, b.z)))).toBeLessThan(0.6);
+      for (const b of up) {
+        if (footing(f, b.x, b.z) !== null) continue;
+        const foot = beside(f.sides[f.stairs!.side]!, f.stairs!.at + f.stairs!.way * f.stairs!.long, STEPS.out);
+        expect(Math.hypot(b.x - foot[0], b.z - foot[1])).toBeLessThan(4);
+      }
     });
   });
   it('are saved, can be undone, and old villages open without them', () => {

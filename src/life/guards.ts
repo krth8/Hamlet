@@ -1,6 +1,7 @@
 import type { Pt } from '../core/types';
 import { rng } from '../core/math';
-import { GATE, beside, runs, type Fort } from '../world/fort';
+import { GATE, STEPS, beside, footing, type Fort } from '../world/fort';
+import { clear, floorAt, wet } from '../world/roads';
 import type { Thing } from '../world/rules';
 import { run } from '../state';
 import { being, type Being, type Task } from './being';
@@ -10,22 +11,28 @@ const TABARD = ['#d26a58', '#6f9ab5', '#dda94e', '#8f7fb5'],
   r = Math.random;
 /** What each one is set to do. Looked up anew, since the wall may have changed. */
 const posts = new Map<string, () => Task>();
+/** Which part of the walk each is on, or that they are down in the yard, and what the wall was like then */
+const rounds = new Map<string, { at: number; down: boolean; sig: string }>();
 const next = (b: Being) => posts.get(b.id)?.() ?? { time: 5 };
 
-/** Two at every gate, some up on the wall, and one in the yard who trains */
+/**
+ * Two at every gate, some up on the wall, and one in the yard who trains. Those on the wall go on through the towers and
+ * the gatehouses to the next stretch, and down the steps to the yard now and then.
+ */
 export function guards(forts: Fort[], things: Thing[], old: Map<string, Being>): Being[] {
   posts.clear();
   const out: Being[] = [];
   for (const f of forts) {
     const s = f.wall.s,
       q = rng(s + 3);
-    const add = (name: string, at: Pt, task: () => Task, level?: Being['level']) => {
+    const sig = JSON.stringify([f.walk, f.stairs, f.p]);
+    const add = (name: string, at: Pt, task: () => Task, level?: Being['level'], stays = false) => {
       const id = 'g' + s + '_' + name,
         was = old.get(id),
         skin = SKIN[Math.floor(q() * SKIN.length)]!;
       posts.set(id, task);
       // whoever stood somewhere else is posted anew
-      if (was && Math.hypot(was.x - at[0], was.z - at[1]) > 14)
+      if (was && !stays && Math.hypot(was.x - at[0], was.z - at[1]) > 14)
         Object.assign(was, { x: at[0], z: at[1], route: [], here: 0 });
       const b =
         was ??
@@ -41,14 +48,16 @@ export function guards(forts: Fort[], things: Thing[], old: Map<string, Being>):
           next,
         });
       b.level = level;
-      if (was && level) Object.assign(b, { x: at[0], z: at[1], route: [] });
+      if (was && level && !stays) Object.assign(b, { x: at[0], z: at[1], route: [] });
       out.push(b);
     };
     f.sides.forEach((side, i) => {
       side.gates.forEach((g, k) => {
         for (const e of [-1, 1]) {
-          const at = beside(side, g.at + e * (GATE - 0.35), 1.45),
-            face = beside(side, g.at + e * GATE, 6);
+          let at = beside(side, g.at + e * (GATE - 0.35), 1.45);
+          // where water lies right outside they stand within
+          if (wet(...at)) at = beside(side, g.at + e * (GATE - 0.35), -1.45);
+          const face = beside(side, g.at + e * GATE, 6);
           add(`gate${i}_${k}_${e}`, at, () => ({
             route: [at],
             pace: 0.8,
@@ -59,29 +68,22 @@ export function guards(forts: Fort[], things: Thing[], old: Map<string, Being>):
         }
       });
       if (f.wood || side.len < 6.5 || out.length > 26 || i % 2) return;
-      // back and forth along the walk, from one tower to the next
-      const [from, to] = runs(f, side).reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a), [0, 0]),
-        [lo, hi] = [from + 0.5, to - 0.4];
-      if (hi - lo < 2) return;
-      const walk = (x: number, z: number) => {
-        const t =
-          ((x - side.a[0]) * (side.b[0] - side.a[0]) + (z - side.a[1]) * (side.b[1] - side.a[1])) / side.len ** 2;
-        return side.ya + (side.yb - side.ya) * t + 0.09;
-      };
+      const mine = f.walk
+        .map((run, k) => ({ ...run, k }))
+        .filter((run) => run.side === i)
+        .reduce<{ lo: number; hi: number; k: number } | null>((a, b) => (a && a.hi - a.lo > b.hi - b.lo ? a : b), null);
+      if (!mine || mine.hi - mine.lo < 2.8) return;
+      const id = 'g' + s + '_wall' + i,
+        before = rounds.get(id),
+        same = before?.sig === sig && old.has(id),
+        me = same ? before : { at: mine.k, down: false, sig };
+      rounds.set(id, me);
       add(
         'wall' + i,
-        beside(side, lo + q() * (hi - lo), -0.12),
-        () => {
-          const u = lo + r() * (hi - lo);
-          return {
-            route: [beside(side, u, -0.12)],
-            pace: 0.75,
-            act: 'stand',
-            time: (run.light === 2 ? 3 : 5) + r() * 9,
-            face: beside(side, u + r() * 2 - 1, 5),
-          };
-        },
-        walk,
+        beside(side, mine.lo + 0.5 + q() * (mine.hi - mine.lo - 0.9), -0.12),
+        () => onTheWall(f, me),
+        (x, z) => footing(f, x, z) ?? floorAt(x, z),
+        same,
       );
     });
     const dummy = things.find((t) => t.what === 'dummy' && t.s === s);
@@ -97,4 +99,61 @@ export function guards(forts: Fort[], things: Thing[], old: Map<string, Being>):
     }
   }
   return out;
+}
+
+/** What one of those on the wall does next */
+function onTheWall(f: Fort, me: { at: number; down: boolean }): Task {
+  const { walk, stairs } = f,
+    here = walk[me.at]!,
+    side = f.sides[here.side]!,
+    spot = (k: number) => {
+      const w = walk[k]!;
+      return w.lo + 0.5 + r() * Math.max(0, w.hi - w.lo - 0.9);
+    },
+    on = (k: number, along: number) => beside(f.sides[walk[k]!.side]!, along, -0.12),
+    stand = (k: number, along: number, way: Pt[] = []): Task => ({
+      route: [...way, on(k, along)],
+      pace: 0.75,
+      act: 'stand',
+      time: (run.light === 2 ? 3 : 5) + r() * 9,
+      face: beside(f.sides[walk[k]!.side]!, along + r() * 2 - 1, 5),
+    });
+  if (stairs && stairs.side === here.side && stairs.at > here.lo && stairs.at < here.hi) {
+    const top = beside(side, stairs.at, STEPS.out),
+      foot = beside(side, stairs.at + stairs.way * (stairs.long + 0.45), STEPS.out);
+    if (me.down) {
+      me.down = false;
+      return stand(me.at, spot(me.at), [foot, top, on(me.at, stairs.at)]);
+    }
+    if (r() < 0.25) {
+      me.down = true;
+      const yard = beside(side, stairs.at + stairs.way * (stairs.long + 0.4 + r()), -2.3 - r()),
+        free = clear(foot, yard);
+      return {
+        route: [on(me.at, stairs.at), top, foot, ...(free ? [yard] : [])],
+        pace: 0.75,
+        act: r() < 0.5 ? 'talk' : 'stand',
+        time: 6 + r() * 10,
+        face: beside(side, stairs.at, -7),
+      };
+    }
+  }
+  me.down = false;
+  if (r() < 0.45) {
+    const n = walk.length,
+      ways = [
+        here.on ? { k: (me.at + 1) % n, from: here.hi, into: (o: typeof here) => o.lo } : null,
+        walk[(me.at + n - 1) % n]!.on
+          ? { k: (me.at + n - 1) % n, from: here.lo, into: (o: typeof here) => o.hi }
+          : null,
+      ].filter((w) => !!w),
+      to = ways[Math.floor(r() * ways.length)];
+    if (to && to.k !== me.at) {
+      const last = me.at,
+        o = walk[to.k]!;
+      me.at = to.k;
+      return stand(to.k, spot(to.k), [on(last, to.from), on(to.k, to.into(o))]);
+    }
+  }
+  return stand(me.at, spot(me.at));
 }

@@ -59,6 +59,7 @@ export const ACTS = [
   'rake',
   'pitch',
   'sled',
+  'climb',
 ] as const;
 export type Act = (typeof ACTS)[number];
 /** What someone has in the right hand. The order is known to render/figures, which has the shape of each. */
