@@ -4,6 +4,9 @@ interface Entry {
   at: Map<number, Pt[]>;
 }
 const curves = new WeakMap<Pt[], Entry>();
+/** So many points of a stroke are spaced by themselves, so that a change in one place moves no points further along */
+const TOGETHER = 12,
+  ROUNDS = 3;
 /** Smoothed, evenly spaced version of a drawn stroke. Cached until the stroke grows. */
 export function curve(p: Pt[], step: number): Pt[] {
   let c = curves.get(p);
@@ -16,7 +19,7 @@ function smooth(p: Pt[], step: number): Pt[] {
   // Chaikin smoothing, then even spacing
   if (p.length < 2) return p.map((q) => [...q] as Pt);
   let a = p;
-  for (let n = 0; n < 3; n++) {
+  for (let n = 0; n < ROUNDS; n++) {
     const b: Pt[] = [a[0]!];
     for (let i = 0; i < a.length - 1; i++) {
       const [x, z] = a[i],
@@ -26,23 +29,61 @@ function smooth(p: Pt[], step: number): Pt[] {
     b.push(a[a.length - 1]);
     a = b;
   }
-  const o: Pt[] = [a[0]!];
-  let left = step;
-  for (let i = 1; i < a.length; i++) {
-    let [x, z] = a[i - 1];
-    const [u, v] = a[i];
-    let d = Math.hypot(u - x, v - z);
-    while (d >= left && d > 0) {
-      x += ((u - x) * left) / d;
-      z += ((v - z) * left) / d;
-      o.push([x, z]);
-      d -= left;
-      left = step;
-    }
-    left -= d;
+  // the middle of a step of the stroke stays where it is through all the rounds, so it can be parted there
+  const cuts: number[] = [];
+  for (let i = TOGETHER - 1; i < p.length - 2; i += TOGETHER) {
+    let e = i;
+    for (let n = 0; n < ROUNDS; n++) e = 2 * e + 1;
+    cuts.push(e);
   }
-  const e = a[a.length - 1],
-    l = o[o.length - 1];
-  if (Math.hypot(e[0] - l[0], e[1] - l[1]) > step * 0.3) o.push(e);
+  const o: Pt[] = [a[0]!];
+  let from = 0,
+    start = a[0]!;
+  for (const e of [...cuts, a.length - 1]) {
+    const last = e === a.length - 1,
+      end: Pt = last ? a[e]! : [(a[e]![0] + a[e + 1]![0]) / 2, (a[e]![1] + a[e + 1]![1]) / 2];
+    evenly([start, ...a.slice(from + 1, last ? e : e + 1), end], step, o);
+    from = e;
+    start = end;
+  }
   return o;
+}
+export type Bounds = readonly [x0: number, z0: number, x1: number, z1: number];
+const boxes = new WeakMap<Pt[], Bounds>();
+/** The rectangle around a line that does not change, like what `curve` gives */
+export function boundsOf(p: Pt[]): Bounds {
+  let b = boxes.get(p);
+  if (b) return b;
+  let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, z] of p) {
+    x0 = Math.min(x0, x);
+    z0 = Math.min(z0, z);
+    x1 = Math.max(x1, x);
+    z1 = Math.max(z1, z);
+  }
+  boxes.set(p, (b = [x0, z0, x1, z1]));
+  return b;
+}
+/** Is a point within `r` of a rectangle, measured along each side? */
+export const nearBox = ([x0, z0, x1, z1]: Bounds, x: number, z: number, r: number) =>
+  x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r;
+/** Points along a line, as near to `step` apart as it takes to end at its end. Not its first one. */
+function evenly(a: Pt[], step: number, o: Pt[]) {
+  let all = 0;
+  for (let i = 1; i < a.length; i++) all += Math.hypot(a[i]![0] - a[i - 1]![0], a[i]![1] - a[i - 1]![1]);
+  if (!all) return;
+  const n = Math.max(1, Math.round(all / step));
+  let gone = 0,
+    k = 1;
+  for (let i = 1; i < a.length && k < n; i++) {
+    const [x, z] = a[i - 1]!,
+      [u, v] = a[i]!,
+      d = Math.hypot(u - x, v - z);
+    for (; k < n && (k * all) / n <= gone + d; k++) {
+      const t = d ? ((k * all) / n - gone) / d : 0;
+      o.push([x + (u - x) * t, z + (v - z) * t]);
+    }
+    gone += d;
+  }
+  o.push(a[a.length - 1]!);
 }

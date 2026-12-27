@@ -1,27 +1,32 @@
 import {
   B,
+  BLOCKS,
   C,
   CELLS,
   H,
   N,
+  PARTS,
   SIDE,
   TILES,
   W,
+  WIDE,
   at,
+  blockOf,
+  blocksIn,
+  blocksNear,
   flow,
   gx,
   mask,
   openTile,
   opened,
   samp,
-  tileOf,
-  tilesNear,
+  tileOfBlock,
   version,
   way,
 } from './grid';
 import { mix, noise, rng, ss } from './math';
 import { settle } from './castle';
-import { curve } from './curves';
+import { boundsOf, curve, nearBox } from './curves';
 import { st } from './village';
 import type { Fun, House, Pt, Stroke, Yard } from './types';
 import { bones, stretches } from './walls';
@@ -34,10 +39,10 @@ const D = new Float32Array(N * N),
   K = new Int16Array(N * N),
   seen = new Uint32Array(N * N);
 let pass = 0;
-/** Tiles being redone. Everything else is left as it is. */
-const redo = new Uint8Array(TILES);
+/** Blocks being redone. Everything else is left as it is. */
+const redo = new Uint8Array(BLOCKS * BLOCKS);
 
-/** Nearest curve point for each cell within R of a curve, in the tiles being redone */
+/** Nearest curve point for each cell within R of a curve, in the blocks being redone */
 function near(pts: Pt[], R: number, fn: (cell: number, dist: number, k: number) => void) {
   const hit: number[] = [];
   pass++;
@@ -47,6 +52,9 @@ function near(pts: Pt[], R: number, fn: (cell: number, dist: number, k: number) 
       i1 = Math.min(N - 2, gx(x + R) | 0),
       j0 = Math.max(0, Math.ceil(gx(z - R))),
       j1 = Math.min(N - 2, gx(z + R) | 0);
+    let any = 0;
+    blocksNear(x, z, R, (b) => (any |= redo[b]!));
+    if (!any) continue;
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
         const c = j * N + i,
@@ -63,7 +71,7 @@ function near(pts: Pt[], R: number, fn: (cell: number, dist: number, k: number) 
         }
       }
   }
-  for (const c of hit) if (redo[tileOf(c)]) fn(c, Math.sqrt(D[c]!), K[c]!);
+  for (const c of hit) if (redo[blockOf(c)]) fn(c, Math.sqrt(D[c]!), K[c]!);
 }
 
 type Box = Pick<House, 'x' | 'z' | 'a' | 'w' | 'd' | 'r'>;
@@ -151,9 +159,12 @@ export interface Fall {
   a: number;
 }
 export let falls: Fall[] = [];
-let rivers = new Map<Stroke, River>();
-const width = (s: Stroke, k: number) =>
-  (0.85 + 0.35 * noise(k * 0.09, s.s % 97)) * Math.min(1, 0.55 + k * 0.03) * [1, 0.6, 2][s.k ?? 0]! * (s.w ?? 1);
+/** Half the width at the `k`-th point of its course, which is wide and narrow by where that is, so that it stays so */
+const width = (s: Stroke, k: number, [x, z]: Pt) =>
+  (0.85 + 0.35 * noise(x * 0.36 + (s.s % 97), z * 0.36)) *
+  Math.min(1, 0.55 + k * 0.03) *
+  [1, 0.6, 2][s.k ?? 0]! *
+  (s.w ?? 1);
 /** How far beside its middle a stream shapes the land */
 const reachOf = (s: Stroke) => [3.6, 3.2, 5.6][s.k ?? 0]! * Math.max(1, s.w ?? 1);
 
@@ -167,13 +178,11 @@ function closest(p: Pt[], x: number, z: number): [d: number, k: number] {
   }
   return [Math.sqrt(best), k];
 }
-const box = (p: Pt[]) =>
-  [Math.min, Math.max].flatMap((f) => [0, 1].map((k) => p.reduce((v, q) => f(v, q[k]!), f === Math.min ? 1e9 : -1e9)));
 /** Do two strokes come close enough to run together? */
 function meets(a: Stroke, b: Stroke) {
   const [p, q] = [curve(a.p, 0.25), curve(b.p, 0.25)],
-    gap = width(a, 40) + width(b, 40) + 0.8,
-    [m, n] = [box(p), box(q)];
+    gap = width(a, 40, a.p[0]!) + width(b, 40, b.p[0]!) + 0.8,
+    [m, n] = [boundsOf(p), boundsOf(q)];
   if (m[0]! > n[2]! + gap || n[0]! > m[2]! + gap || m[1]! > n[3]! + gap || n[1]! > m[3]! + gap) return false;
   return p.some((v) => closest(q, ...v)[0] < gap);
 }
@@ -203,7 +212,7 @@ function course(s: Stroke, others: Stroke[]): Pt[] {
     let hit: Pt | null = null;
     for (const o of others) {
       const q = curve(o.p, 0.25),
-        wide = width(o, 40),
+        wide = width(o, 40, p[end ? p.length - 1 : 0]!),
         line = end ? [...p].reverse() : p;
       // drawn a bit too far, across the other
       let over = -1;
@@ -213,7 +222,7 @@ function course(s: Stroke, others: Stroke[]): Pt[] {
       if (over > 0 && line.length - over > 6) p = end ? p.slice(0, p.length - over) : p.slice(over);
       const tip = (end ? p[p.length - 1] : p[0])!,
         [d, k] = closest(q, ...tip);
-      if (d < wide + width(s, 40) + 0.8) hit = q[k]!;
+      if (d < wide + width(s, 40, tip) + 0.8) hit = q[k]!;
     }
     if (!hit) return false;
     const tip = (end ? p[p.length - 1] : p[0])!,
@@ -267,7 +276,7 @@ function gather(g: Stroke[]): River[] {
       if (!a.p.length || !b.p.length) return;
       a.p.forEach((q, i) => {
         const [d, k] = closest(b.p, ...q);
-        if (d < 0.5 * Math.max(width(a.s, i), width(b.s, k))) ties.push([a.l, i, b.l, k]);
+        if (d < 0.5 * Math.max(width(a.s, i, q), width(b.s, k, b.p[k]!))) ties.push([a.l, i, b.l, k]);
       });
     }),
   );
@@ -302,24 +311,29 @@ function finish(s: Stroke, p: Pt[], l: number[], others: { s: Stroke; p: Pt[] }[
         drop = l[Math.max(0, from - 1)]! - l[k]!,
         [a, b] = [p[Math.max(0, k - 3)]!, p[k]!];
       if (drop > 0.9)
-        drops.push({ x: b[0], z: b[1], y: l[k]!, drop, wide: width(s, k), a: Math.atan2(b[0] - a[0], b[1] - a[1]) });
+        drops.push({ x: b[0], z: b[1], y: l[k]!, drop, wide: width(s, k, b), a: Math.atan2(b[0] - a[0], b[1] - a[1]) });
     }
     from = -1;
   }
   const stones: Bank[] = [],
-    R = rng(s.s);
-  for (let k = 3; k < p.length - 2; k++)
+    // each stone comes of the place it lies in, and is still there when the stream is bent somewhere else
+    chance = (q: Pt, n: number) =>
+      rng((Math.round(q[0] * 50) * 7919 + Math.round(q[1] * 50) * 104729 + s.s * 31 + n) | 0);
+  for (let k = 3; k < p.length - 2; k++) {
+    const R = chance(p[k]!, 0);
     if (R() < 0.42 && l[k]! > 0.12) {
       const a = p[k - 1]!,
         b = p[k + 1]!,
         q = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
-        e = (R() < 0.5 ? -1 : 1) * (width(s, k) + 0.05 + R() * 0.35);
+        e = (R() < 0.5 ? -1 : 1) * (width(s, k, p[k]!) + 0.05 + R() * 0.35);
       stones.push([p[k]![0] - ((b[1] - a[1]) / q) * e, p[k]![1] + ((b[0] - a[0]) / q) * e, 0.16 + R() * 0.3, R() * 6]);
     }
+  }
   // boulders that the water foams around
   for (let k = 4; k < p.length - 3; k++) {
+    const R = chance(p[k]!, 1);
     if (R() > 0.3 * rush[k]! || slope[k]! > 0.7 || l[k]! < 0.12) continue;
-    const e = (R() - 0.5) * 1.5 * width(s, k),
+    const e = (R() - 0.5) * 1.5 * width(s, k, p[k]!),
       a = R() * 6;
     stones.push([p[k]![0] + Math.cos(a) * e, p[k]![1] + Math.sin(a) * e, 0.4 + R() * 0.4, a]);
   }
@@ -327,13 +341,13 @@ function finish(s: Stroke, p: Pt[], l: number[], others: { s: Stroke; p: Pt[] }[
   const free = ([x, z]: Bank) =>
     others.every((o) => {
       const [d, k] = closest(o.p, x, z);
-      return d > width(o.s, k) + 0.1;
+      return d > width(o.s, k, o.p[k]!) + 0.1;
     });
   return { p, level: l, rush, banks: stones.filter(free), falls: drops };
 }
 
 /** What the streams near a cell come to together: total weight, then sums of level, width, reach, flow and speed */
-const PARTS = 7,
+const SUMS = 7,
   slot = new Int32Array(N * N);
 /** How softly streams melt together. Lower is softer. */
 const MELT = 2.2;
@@ -344,7 +358,7 @@ function carve(list: [Stroke, River][]) {
   for (const [s, { p, level, rush }] of list) {
     const REACH = reachOf(s);
     near(p, REACH, (c, d, k) => {
-      const r = width(s, k),
+      const r = width(s, k, p[k]!),
         w = Math.exp(-MELT * (d - r)) * ss(REACH, REACH - 0.5, d),
         a = p[Math.max(0, k - 2)]!,
         b = p[Math.min(p.length - 1, k + 2)]!,
@@ -352,9 +366,9 @@ function carve(list: [Stroke, River][]) {
       if (w <= 0) return;
       if (!slot[c]) {
         slot[c] = cells.push(c);
-        for (let i = 0; i < PARTS; i++) sums.push(0);
+        for (let i = 0; i < SUMS; i++) sums.push(0);
       }
-      const o = (slot[c]! - 1) * PARTS;
+      const o = (slot[c]! - 1) * SUMS;
       [1, level[k]!, r, REACH, (b[0] - a[0]) / q, (b[1] - a[1]) / q, rush[k]!].forEach(
         (v, i) => (sums[o + i]! += v * w),
       );
@@ -362,7 +376,7 @@ function carve(list: [Stroke, River][]) {
   }
   cells.forEach((c, n) => {
     slot[c] = 0;
-    const o = n * PARTS,
+    const o = n * SUMS,
       w = sums[o]!,
       [L, r, REACH, fx, fz, fast] = [1, 2, 3, 4, 5, 6].map((i) => sums[o + i]! / w) as [
         number,
@@ -431,7 +445,7 @@ function pad(g: House[]) {
   for (let q = 0; q < cells.length; q += 2) {
     const c = cells[q]!,
       d = cells[q + 1]!;
-    if (!redo[tileOf(c)] || (W[c]! > 0 && d > 0.4)) continue;
+    if (!redo[blockOf(c)] || (W[c]! > 0 && d > 0.4)) continue;
     const leave = Math.max(ss(0.9, 1.6, y - B[c]!), ss(0.1, 0.35, -B[c]!));
     H[c] = mix(y, H[c]!, Math.max(ss(0.35, 2.1, d), leave));
     mask[c * 4 + 1] = Math.max(mask[c * 4 + 1]!, 255 * (1 - ss(0, 0.9, d)) * (1 - leave));
@@ -444,40 +458,79 @@ const vergeOf = (s: Stroke) => VERGE * Math.max(1, s.wide ?? 1);
 /** Houses close enough to a path to have it paved */
 const TOWN = 5;
 const beside = (s: Stroke) => {
-  const p = curve(s.p, 0.2);
-  return st.houses.filter((h) => p.some((q, i) => i % 4 === 0 && outside(h, ...q) < TOWN + 0.5));
+  const p = curve(s.p, 0.2),
+    all = boundsOf(p);
+  return st.houses.filter((h) => {
+    const far = (h.r || Math.hypot(h.w, h.d) / 2) + TOWN + 0.5;
+    if (!nearBox(all, h.x, h.z, far)) return false;
+    return p.some((q, i) => i % 4 === 0 && Math.hypot(q[0] - h.x, q[1] - h.z) < far && outside(h, ...q) < TOWN + 0.5);
+  });
 };
-/** Wear a path into the ground. On a hillside it is cut in, so that it climbs evenly and is level across. */
-function tread(s: Stroke) {
+/** How a path lies on the ground, point by point. All of it is found where the point is or close by. */
+interface Track {
+  p: Pt[];
+  /** its height, and how much the hillside is cut to get there */
+  y: number[];
+  cut: number[];
+  /** how far it is to the nearest house */
+  away: number[];
+  /** what is worn, and how wide */
+  sway: Pt[];
+  wide: number[];
+}
+let tracks = new Map<string, Track>();
+/** On a hillside a path is cut in, so that it climbs evenly and is level across */
+function trackOf(s: Stroke): Track {
   const p = curve(s.p, 0.2),
     n = p.length,
     houses = beside(s),
     away = p.map((q) => distance(houses, ...q)),
     size = s.wide ?? 1,
-    verge = vergeOf(s);
-  let y = p.map((q) => samp(B, ...q));
-  const raw = y;
-  const even = (v: number[], times: number) => {
-    for (let k = 0; k < times; k++)
-      v = v.map((c, i) => (v[Math.max(0, i - 1)]! + c * 2 + v[Math.min(n - 1, i + 1)]!) / 4);
-    return v;
+    raw = p.map((q) => samp(B, ...q));
+  const even = (from: number[], times: number) => {
+    let v = Float64Array.from(from),
+      o = new Float64Array(n);
+    for (let k = 0; k < times; k++) {
+      for (let i = 0; i < n; i++) o[i] = (v[i ? i - 1 : 0]! + v[i]! * 2 + v[i < n - 1 ? i + 1 : i]!) / 4;
+      [v, o] = [o, v];
+    }
+    return [...v];
   };
-  y = even(y, 60);
   // the ends stay where they are
-  y = y.map((v, i) => mix(raw[i]!, v, ss(0, 8, Math.min(i, n - 1 - i))));
-  const cut = even(
-    p.map((q, i) => {
-      const a = p[Math.max(0, i - 3)]!,
-        b = p[Math.min(n - 1, i + 3)]!,
+  const y = even(raw, 60).map((v, i) => mix(raw[i]!, v, ss(0, 8, Math.min(i, n - 1 - i)))),
+    cut = even(
+      p.map((q, i) => {
+        const a = p[Math.max(0, i - 3)]!,
+          b = p[Math.min(n - 1, i + 3)]!,
+          l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+          u = (b[0] - a[0]) / l,
+          v = (b[1] - a[1]) / l,
+          along = Math.abs(samp(B, ...b) - samp(B, ...a)) / l,
+          across = Math.abs(samp(B, q[0] - v * 0.8, q[1] + u * 0.8) - samp(B, q[0] + v * 0.8, q[1] - u * 0.8)) / 1.6;
+        return s.k === 3 ? 0 : ss(0.15, 0.45, Math.max(along, across)) * ss(0.2, 0.6, raw[i]!) * ss(1.2, 2.8, away[i]!);
+      }),
+      8,
+    ),
+    // feet never keep to a line: what is worn sways from side to side, and is now wide, now narrow
+    sway = p.map(([x, z], i): Pt => {
+      const a = p[Math.max(0, i - 2)]!,
+        b = p[Math.min(n - 1, i + 2)]!,
         l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
-        u = (b[0] - a[0]) / l,
-        v = (b[1] - a[1]) / l,
-        along = Math.abs(samp(B, ...b) - samp(B, ...a)) / l,
-        across = Math.abs(samp(B, q[0] - v * 0.8, q[1] + u * 0.8) - samp(B, q[0] + v * 0.8, q[1] - u * 0.8)) / 1.6;
-      return s.k === 3 ? 0 : ss(0.15, 0.45, Math.max(along, across)) * ss(0.2, 0.6, raw[i]!) * ss(1.2, 2.8, away[i]!);
+        off =
+          (noise(x * 0.375 + (s.s % 977), z * 0.375) - 0.5) * 0.9 * (1 - cut[i]!) * ss(0, 9, Math.min(i, n - 1 - i));
+      return [x - ((b[1] - a[1]) / l) * off, z + ((b[0] - a[0]) / l) * off];
     }),
-    8,
-  );
+    wide = p.map(
+      ([x, z]) => (0.78 + 0.5 * noise(x * 0.55 + (s.s % 977) + 40, z * 0.55) - (s.k === 2 ? 0 : 0.1)) * size,
+    );
+  return { p, y, cut, away, sway, wide };
+}
+/** How far beside its middle the wear of a path can reach */
+const wornOf = (s: Stroke) => 1.5 * Math.max(1, s.wide ?? 1);
+/** Wear a path into the ground */
+function tread(s: Stroke, { p, y, cut, away, sway, wide }: Track) {
+  const size = s.wide ?? 1,
+    verge = vergeOf(s);
   near(p, verge, (c, d, k) => {
     if (H[c]! <= W[c]! + 0.03) return;
     H[c] = Math.max(
@@ -490,16 +543,7 @@ function tread(s: Stroke) {
     const paved = s.k === 1 || s.k === 3 ? 0 : s.k === 2 ? 1 : 1 - ss(2.2, TOWN, away[k]!);
     if (mask[c * 4 + 3]! > 150) mask[c * 4 + 3] = Math.min(mask[c * 4 + 3]!, 255 - 94 * paved);
   });
-  // feet never keep to a line: what is worn sways from side to side, and is now wide, now narrow
-  const sway = p.map(([x, z], i): Pt => {
-      const a = p[Math.max(0, i - 2)]!,
-        b = p[Math.min(n - 1, i + 2)]!,
-        l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
-        off = (noise(i * 0.075, s.s % 977) - 0.5) * 0.9 * (1 - cut[i]!) * ss(0, 9, Math.min(i, n - 1 - i));
-      return [x - ((b[1] - a[1]) / l) * off, z + ((b[0] - a[0]) / l) * off];
-    }),
-    wide = p.map((_, i) => (0.78 + 0.5 * noise(i * 0.11 + 40, s.s % 977) - (s.k === 2 ? 0 : 0.1)) * size);
-  near(sway, 1.5 * Math.max(1, size), (c, d, k) => {
+  near(sway, wornOf(s), (c, d, k) => {
     if (H[c]! <= W[c]! + 0.03) return;
     const worn = 1 - ss(0.3, 1.08, d / wide[k]!);
     // where paths meet, the corners are worn round
@@ -517,7 +561,7 @@ function till(y: Yard) {
   for (let j = Math.max(0, j0!); j <= Math.min(N - 1, j1!); j++)
     for (let i = Math.max(0, i0!); i <= Math.min(N - 1, i1!); i++) {
       const c = j * N + i;
-      if (!redo[tileOf(c)] || !within(p, at(i), at(j)) || H[c]! < Math.max(0.2, W[c]!)) continue;
+      if (!redo[blockOf(c)] || !within(p, at(i), at(j)) || H[c]! < Math.max(0.2, W[c]!)) continue;
       mask[c * 4] = Math.max(mask[c * 4]!, 190 * ss(0, 0.5, edge(p, at(i), at(j))));
     }
 }
@@ -531,7 +575,7 @@ function wear(f: Fun) {
   for (let j = Math.max(0, j0!); j <= Math.min(N - 1, j1!); j++)
     for (let i = Math.max(0, i0!); i <= Math.min(N - 1, i1!); i++) {
       const c = j * N + i;
-      if (!redo[tileOf(c)] || H[c]! < Math.max(0.2, W[c]!)) continue;
+      if (!redo[blockOf(c)] || H[c]! < Math.max(0.2, W[c]!)) continue;
       mask[c * 4] = Math.max(mask[c * 4]!, 200 * bare(...local(p, at(i), at(j))));
     }
 }
@@ -571,7 +615,7 @@ function level(f: Fun) {
     }
   const y = Math.max(0.5, n ? sum / n : samp(B, f.x, f.z));
   for (const [c, d, x, z] of cells) {
-    if (!redo[tileOf(c)] || (W[c]! > 0 && W[c]! > H[c]!) || B[c]! < 0) continue;
+    if (!redo[blockOf(c)] || (W[c]! > 0 && W[c]! > H[c]!) || B[c]! < 0) continue;
     H[c] = mix(y, H[c]!, ss(0.1, EVEN, d));
     const by = Math.min(1, ...under.map((p) => outside(p, x, z)));
     mask[c * 4 + 1] = Math.max(mask[c * 4 + 1]!, 255 * (1 - ss(0, 0.6, by)));
@@ -597,108 +641,198 @@ const footing = (w: Stroke): Pt[] => {
   });
 };
 
-const done: string[] = Array(TILES).fill('');
+/** What shaped each block the last time, and which state each tile was in */
+let done = new Map<number, string>();
+const was = new Float64Array(TILES).fill(-1),
+  /** something is built or sculpted in the tile */
+  busy = new Uint8Array(TILES);
 /** Nothing is built or sculpted in the tile, so it can be closed without losing anything. */
-export const idle = (t: number) => done[t]!.endsWith('|');
+export const idle = (t: number) => !busy[t];
 
-/** Village and sculpted ground to finished ground. Only tiles where something changed are redone; they are returned. */
+/** A long text as a short one */
+function brief(text: string) {
+  let [a, b] = [7, 11];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = (Math.imul(a, 31) + c) | 0;
+    b = (Math.imul(b, 131) + c) | 0;
+  }
+  return a.toString(36) + b.toString(36);
+}
+let waterOf = new Map<string, River[]>();
+
+/**
+ * Village and sculpted ground to finished ground. Only the blocks where something changed are redone, and the tiles they
+ * are in are returned. A stream or a path that is bent in one place is another one only there.
+ */
 export function rebuildGround(): number[] {
   settle();
-  const why: string[] = Array(TILES).fill('');
-  /** What shapes the ground, the tiles it reaches, and a text that changes when it does */
+  const why = new Map<number, string>(),
+    say = (b: number, text: string) => why.set(b, (why.get(b) ?? '') + text + ';');
+  /** What shapes the ground, the blocks it reaches, and a text that changes when it does */
   const list = <V>(
     items: V[],
-    reach: (v: V, add: (t: number) => void) => void,
+    reach: (v: V, add: (b: number) => void) => void,
     text: (v: V) => string,
     wide: boolean,
+    /** for what is long: it says for itself what it is in each block, and is told all that it is */
+    tell?: (v: V, sig: string) => void,
   ) =>
     items.map((item) => {
-      const tiles = new Set<number>();
-      reach(item, (t) => tiles.add(t));
+      const blocks = new Set<number>();
+      reach(item, (b) => blocks.add(b));
+      const tiles = new Set([...blocks].map(tileOfBlock));
       tiles.forEach((t) => openTile(t));
       let sig = text(item);
-      // streams and houses look at the ground all along themselves, not just in one tile
+      // streams and houses look at the ground all along themselves, not just in one block
       if (wide) for (const t of tiles) sig += ':' + version[t];
-      for (const t of tiles) why[t] += sig + ';';
-      return { item, tiles };
+      if (tell) tell(item, sig);
+      else {
+        const short = brief(sig);
+        for (const b of blocks) say(b, short);
+      }
+      return { item, blocks };
     });
-  const along = (step: number, R: (s: Stroke) => number) => (s: Stroke, add: (t: number) => void) =>
-    curve(s.p, step).forEach((p) => tilesNear(p[0], p[1], R(s) + C, add));
+  const along = (step: number, R: (s: Stroke) => number) => (s: Stroke, add: (b: number) => void) =>
+      curve(s.p, step).forEach((p) => blocksNear(p[0], p[1], R(s) + C, add)),
+    /** what lies along a line, told to each block it is near */
+    each = (name: string, lines: { p: Pt[]; R: number; at: (k: number) => number[] }[]) => {
+      const sums = new Map<number, number>();
+      lines.forEach(({ p, R, at: numbers }) =>
+        p.forEach((q, k) => {
+          let h = 17;
+          for (const v of [q[0] * 500, q[1] * 500, ...numbers(k)]) h = (Math.imul(h, 16777619) ^ Math.round(v)) | 0;
+          blocksNear(q[0], q[1], R + C, (b) => sums.set(b, (Math.imul(sums.get(b) ?? 5, 31) + h) | 0));
+        }),
+      );
+      for (const [b, h] of sums) say(b, name + h);
+    };
+  const waterNow = new Map<string, River[]>(),
+    tracksNow = new Map<string, Track>(),
+    ways = new Map<Stroke, Track>(),
+    runs = new Map<Stroke, River>();
   const streams = list(
       waters(),
       // two that meet dig a little wider
       (g, add) => g.forEach((s) => along(0.25, (v) => reachOf(v) + 1)(s, add)),
       (g) => 's' + g.map((s) => [s.s, s.k, s.w, s.p].join()),
       true,
+      (g, sig) => {
+        const all = waterOf.get(sig) ?? gather(g);
+        waterNow.set(sig, all);
+        g.forEach((s, i) => {
+          const { p, level, rush } = all[i]!;
+          runs.set(s, all[i]!);
+          // a centimetre more or less of water far downstream is nothing to dig for
+          each('s', [{ p, R: reachOf(s), at: (k) => [level[k]! * 100, width(s, k, p[k]!) * 200, rush[k]! * 25] }]);
+        });
+      },
     ),
     houses = list(
       clusters(),
-      (g, add) => g.forEach((h) => tilesNear(h.x, h.z, footprint(h) + C, add)),
+      (g, add) => g.forEach((h) => blocksNear(h.x, h.z, footprint(h) + C, add)),
       (g) => 'h' + g.map((h) => [h.x, h.z, h.w, h.d, h.r, h.a]),
       true,
     ),
     paths = list(
       st.paths,
       along(0.2, vergeOf),
-      (s) => 'p' + [s.k, s.wide, s.p].join() + beside(s).map((h) => [h.x, h.z, h.w, h.d, h.r, h.a]),
+      (s) => 'p' + [s.s, s.k, s.wide, s.p].join() + beside(s).map((h) => [h.x, h.z, h.w, h.d, h.r, h.a]),
       true,
+      (s, sig) => {
+        const track = tracks.get(sig) ?? trackOf(s),
+          { p, y, cut, away, sway, wide } = track;
+        tracksNow.set(sig, track);
+        ways.set(s, track);
+        const kind = (s.k ?? 0) + (s.wide ?? 1) * 100;
+        each('p', [
+          {
+            p,
+            R: Math.max(vergeOf(s), wornOf(s) + 0.5),
+            at: (k) => [
+              kind,
+              y[k]! * 200,
+              cut[k]! * 100,
+              Math.min(away[k]!, TOWN) * 50,
+              sway[k]![0] * 200,
+              sway[k]![1] * 200,
+              wide[k]! * 100,
+            ],
+          },
+        ]);
+      },
     ),
     fields = list(
       st.yards.filter(dug),
-      (y, add) => outline(y)?.forEach((p) => tilesNear(p[0], p[1], C, add)),
+      (y, add) => {
+        const p = outline(y);
+        if (p?.length) blocksIn(...boundsOf(p), add);
+      },
       (y) => 'f' + y.k + y.p.join(),
       false,
     ),
     plays = list(
       st.fun,
-      (f, add) => tilesNear(f.x, f.z, farOf(f) + C, add),
+      (f, add) => blocksNear(f.x, f.z, farOf(f) + C, add),
       (f) => 'u' + formOf(f),
       true,
     ),
     walls = list(
       st.walls,
-      (w, add) => footing(w).forEach((p) => tilesNear(p[0], p[1], 1.5 + C, add)),
+      (w, add) => footing(w).forEach((p) => blocksNear(p[0], p[1], 1.5 + C, add)),
       (w) => 'w' + w.p.join(),
       false,
     );
 
-  const changed: number[] = [];
+  const changed = new Set<number>(),
+    again: number[] = [];
+  redo.fill(0);
+  busy.fill(0);
   for (let t = 0; t < TILES; t++) {
-    const now = opened[t] ? version[t] + '|' + why[t] : '';
-    redo[t] = +(now !== done[t] && opened[t]!);
-    if (now !== done[t]) changed.push(t);
-    done[t] = now;
-    if (!redo[t]) continue;
-    const i0 = (t % SIDE) * CELLS;
-    for (let j = 0; j < CELLS; j++) {
-      const a = (Math.floor(t / SIDE) * CELLS + j) * N + i0,
-        b = a + CELLS;
-      H.set(B.subarray(a, b), a);
-      W.fill(0, a, b);
-      way.fill(0, a, b);
-      flow.fill(0, a * 2, b * 2);
-      for (let c = a; c < b; c++) {
+    const now = opened[t] ? version[t]! : -1;
+    if (now === was[t]) continue;
+    was[t] = now;
+    changed.add(t);
+    if (now < 0) continue;
+    for (let j = 0; j < PARTS; j++)
+      for (let i = 0; i < PARTS; i++) again.push((Math.floor(t / SIDE) * PARTS + j) * BLOCKS + (t % SIDE) * PARTS + i);
+  }
+  for (const b of why.keys()) busy[tileOfBlock(b)] = 1;
+  for (const b of new Set([...why.keys(), ...done.keys()])) {
+    const t = tileOfBlock(b);
+    if (why.get(b) === done.get(b) || !opened[t]) continue;
+    again.push(b);
+    changed.add(t);
+  }
+  done = why;
+  for (const b of again) {
+    if (redo[b]) continue;
+    redo[b] = 1;
+    const [x, z] = [b % BLOCKS, Math.floor(b / BLOCKS)],
+      from = (v: number) => Math.floor(v / PARTS) * CELLS + (v % PARTS) * WIDE,
+      to = (v: number) => Math.min(from(v) + WIDE, (Math.floor(v / PARTS) + 1) * CELLS);
+    for (let j = from(z); j < to(z); j++) {
+      const [p, q] = [j * N + from(x), j * N + to(x)];
+      H.set(B.subarray(p, q), p);
+      W.fill(0, p, q);
+      way.fill(0, p, q);
+      flow.fill(0, p * 2, q * 2);
+      for (let c = p; c < q; c++) {
         mask[c * 4] = mask[c * 4 + 1] = mask[c * 4 + 2] = 0;
         mask[c * 4 + 3] = 255;
       }
     }
   }
-  const affected = ({ tiles }: { tiles: Set<number> }) => [...tiles].some((t) => redo[t]);
-  const next = new Map<Stroke, River>();
-  const dig: [Stroke, River][] = [];
-  for (const w of streams) {
-    const again = affected(w),
-      old = w.item.map((s) => rivers.get(s)),
-      all = !again && old.every(Boolean) ? (old as River[]) : gather(w.item);
-    w.item.forEach((s, i) => {
-      next.set(s, all[i]!);
-      if (again) dig.push([s, all[i]!]);
-    });
-  }
+  const affected = ({ blocks }: { blocks: Set<number> }) => {
+    for (const b of blocks) if (redo[b]) return true;
+    return false;
+  };
+  const dig = streams.filter(affected).flatMap((w) => w.item.map((s): [Stroke, River] => [s, runs.get(s)!]));
   if (dig.length) carve(dig);
-  rivers = next;
-  banks = [...rivers.values()].flatMap((r) => r.banks);
-  falls = [...rivers.values()].flatMap((r) => r.falls);
+  waterOf = waterNow;
+  tracks = tracksNow;
+  banks = [...runs.values()].flatMap((r) => r.banks);
+  falls = [...runs.values()].flatMap((r) => r.falls);
   for (const h of houses) if (affected(h)) pad(h.item);
   for (const f of fields) if (affected(f)) till(f.item);
   for (const f of plays)
@@ -707,8 +841,8 @@ export function rebuildGround(): number[] {
       wear(f.item);
     }
   for (const w of walls) if (affected(w)) clearFor(w.item);
-  for (const p of paths) if (affected(p)) tread(p.item);
+  for (const p of paths) if (affected(p)) tread(p.item, ways.get(p.item)!);
   // those further up follow the ground that the others stand on now
   settle();
-  return changed;
+  return [...changed].sort((a, b) => a - b);
 }

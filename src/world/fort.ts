@@ -15,6 +15,17 @@ export interface Gate {
   /** height of the way through */
   y: number;
 }
+/** Where water goes under the wall: through a drain with bars in it, or under as many arches as it takes */
+export interface Sluice {
+  /** where along the stretch it begins and ends */
+  lo: number;
+  hi: number;
+  /** height of the water, and of its bed */
+  level: number;
+  bed: number;
+  arches: number;
+  bars: boolean;
+}
 export interface Stretch {
   a: Pt;
   b: Pt;
@@ -23,6 +34,7 @@ export interface Stretch {
   ya: number;
   yb: number;
   gates: Gate[];
+  sluices: Sluice[];
   /** how much of it is inside a part of the castle at either end */
   in: [number, number];
 }
@@ -137,6 +149,51 @@ function ways(q: Pt, o: Pt): { at: number; wide: number }[] {
     if (on || from < 0) continue;
     out.push({ at: (((from + s - 1) / 2) * l) / n, wide: ((s - from) * l) / n });
     from = -1;
+  }
+  return out;
+}
+/** Wider than this, water goes under arches one can row through, and there are bars in no more than a brook's drain */
+const BROOK = 2.6,
+  /** how wide one arch can be, and all of them */
+  ARCH = 5.2,
+  LAKE = 18;
+/** Where the line from q to o goes over water, between `from` and `to` along it */
+function sluices(q: Pt, o: Pt, from: number, to: number): Sluice[] {
+  const l = Math.hypot(o[0] - q[0], o[1] - q[1]),
+    step = 0.2,
+    out: Sluice[] = [],
+    /** how the water stands across the wall there: it may come at a slant */
+    look = (t: number) => {
+      let [level, bed] = [-Infinity, Infinity];
+      for (const e of [-0.5, 0, 0.5]) {
+        const [x, z] = [
+            q[0] + ((o[0] - q[0]) * t) / l - ((o[1] - q[1]) / l) * e,
+            q[1] + ((o[1] - q[1]) * t) / l + ((o[0] - q[0]) / l) * e,
+          ],
+          [w, h] = [samp(W, x, z), samp(H, x, z)];
+        if (w - h > 0.04) level = Math.max(level, w);
+        bed = Math.min(bed, h);
+      }
+      return { level, bed };
+    };
+  let now: { lo: number; level: number; bed: number } | null = null;
+  for (let t = from; t <= to + step; t += step) {
+    const { level, bed } = t <= to ? look(t) : { level: -Infinity, bed: 0 };
+    if (level > -Infinity) {
+      now ??= { lo: t, level, bed };
+      now.level = Math.max(now.level, level);
+      now.bed = Math.min(now.bed, bed);
+      continue;
+    }
+    if (now) {
+      const lo = Math.max(from, now.lo - 0.25),
+        hi = Math.min(to, t - step + 0.25),
+        wide = hi - lo;
+      // a wall that is built out into a lake stands on its bed
+      if (wide > 0.7 && wide < LAKE)
+        out.push({ ...now, lo, hi, arches: Math.max(1, Math.ceil(wide / ARCH - 0.15)), bars: wide < BROOK });
+    }
+    now = null;
   }
   return out;
 }
@@ -262,6 +319,15 @@ export function fort(wall: Stroke): Fort {
           gates.push({ at, y: samp(H, p.x + ((q.x - p.x) * at) / len, p.z + ((q.z - p.z) * at) / len) });
       }
     }
+    // between the towers and the gatehouses, which stand on the bottom
+    const free: [number, number][] = [],
+      ends = [p, q].map((c) => (c.tower ? TOWER : 0.55)) as [number, number];
+    let from = Math.max(ends[0], hidden(held[i], 0, 1)) + 0.1;
+    for (const g of [...gates].sort((a, b) => a.at - b.at)) {
+      free.push([from, g.at - GATE - 0.05]);
+      from = g.at + GATE + 0.05;
+    }
+    free.push([from, len - Math.max(ends[1], hidden(held[j], len, -1)) - 0.1]);
     return {
       a: [p.x, p.z],
       b: [q.x, q.z],
@@ -269,6 +335,7 @@ export function fort(wall: Stroke): Fort {
       ya: p.top,
       yb: q.top,
       gates,
+      sluices: free.flatMap(([lo, hi]) => (hi > lo ? sluices([p.x, p.z], [q.x, q.z], lo, hi) : [])),
       in: [hidden(held[i], 0, 1), hidden(held[j], len, -1)],
     };
   });

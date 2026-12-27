@@ -995,7 +995,7 @@ input::-moz-range-thumb {
   background: var(--red);
   scale: 1.25;
 }
-/* sheets one reads: in the same place whatever they are about, over the toolbar and never over the middle */
+/* sheets one reads: in the same place whatever they are about, over the toolbar */
 .tray,
 #sub {
   font:
@@ -1024,6 +1024,28 @@ input::-moz-range-thumb {
   right: 8px;
   bottom: calc(84px + env(safe-area-inset-bottom));
   max-height: calc(var(--h, 100vh) * 0.62);
+}
+/* what is about one thing lies where the shelves lie, in the middle over the toolbar */
+:root:not(.slim) #sheet {
+  left: 0;
+  right: 0;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  width: min(480px, calc(var(--w, 100vw) - 16px));
+  max-height: calc(var(--h, 100vh) * 0.52);
+  margin-inline: auto;
+}
+@media (min-width: 700px) {
+  /* and is as wide as they are where there is much to choose, and so lower */
+  :root:not(.slim) #sheet:is([data-wide], :has(.grid)) {
+    width: 682px;
+  }
+  :root:not(.slim) #sheet[data-wide] .set {
+    grid-template-columns: 66px auto 66px 1fr;
+    column-gap: 12px;
+  }
+  :root:not(.slim) #sheet .grid {
+    grid-template-columns: repeat(8, 1fr);
+  }
 }
 /* they come up softly, and go the same way */
 .tray,

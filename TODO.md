@@ -19,6 +19,8 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
       finds it by itself, the player can choose, and it only goes up as a village is opened.
 - [x] Windows, forges, ovens and the lanterns on buildings throw real light, on high and ultra. On a computer it cost
       nothing that could be measured, with 1224 lights in a village of 75 houses.
+- [x] Pulling a stream or a path only does over the land right around where it changed, in blocks of 7 m, and the rest of
+      the line stays put. In a village of 75 houses on a computer slowed down four times: 803 → 174 ms for each time.
 - [ ] Measure the grades on the tablet: which one it settles on, warm, and what the lights cost on high.
 - [ ] Less JavaScript a frame, and perhaps a choice of 30 frames a second that keeps it cool.
 - [ ] Measure it warm, over 15 minutes, in the installed web app.
@@ -104,6 +106,7 @@ materials, crafts, shops and services, homes. Leisure and the castle have button
 - [x] Castles put together of parts: any wall or roof can be built on, at any floor, and each part has a shape, a top and
       openings of its own (`src/core/castle.ts`). Ring walls join them, can be raised, and have towers to choose and a
       roof over the walk
+- [x] Water through a ring wall: a drain with bars for a brook, arches for a river, and shorter stakes over it in a palisade
 - [x] People who go up the stairs of a castle, over its bridges and from the wall into its towers, and steps from the yard
       up to the wall
 - [x] Drawbridges where a path goes out of a castle over water, drawn up for the night

@@ -12,6 +12,7 @@ import {
   towerOf,
   type Corner,
   type Fort,
+  type Sluice,
   type Stairs,
   type Stretch,
 } from '../world/fort';
@@ -141,13 +142,16 @@ function curtain(s: Stretch, k: number, cloth: string, cover: number, high = 0) 
     m = frameOf(s),
     top = (x: number) => s.ya + ((s.yb - s.ya) * x) / s.len;
   // the free runs between gates
-  const cuts = [...s.gates].sort((a, b) => a.at - b.at);
+  const cuts = [
+    ...s.gates.map((g) => ({ from: g.at - GATE + 0.1, to: g.at + GATE - 0.1, g, w: null })),
+    ...s.sluices.map((w) => ({ from: w.lo, to: w.hi, g: null, w })),
+  ].sort((a, b) => a.from - b.from);
   let from = 0;
-  for (const g of [...cuts, null]) {
-    const to = g ? g.at - GATE + 0.1 : s.len,
+  for (const cut of [...cuts, null]) {
+    const to = cut ? cut.from : s.len,
       n = Math.max(1, Math.round((to - from) / 1.6)),
       bay = (to - from) / n;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n && bay > 0.05; i++) {
       const x = from + (i + 0.5) * bay,
         y = top(x),
         low = Math.min(...[-0.5, 0, 0.5].flatMap((e) => [-0.5, 0.5].map((z) => ground(m, x + e * bay, z)))) - 0.4,
@@ -170,9 +174,104 @@ function curtain(s: Stretch, k: number, cloth: string, cover: number, high = 0) 
         P(m, 'block', x, foot + 0.05, 0.6, bay + 0.02, 0.14, 0.6, style.stone[2]!, 0.35);
       }
     }
-    if (!g) break;
-    gatehouse(mul(m, T(g.at, 0, 0)), g.y, Math.max(top(g.at) + 1.95, g.y + 3.9) + cover, cloth);
-    from = g.at + GATE - 0.1;
+    if (!cut) break;
+    const { g, w } = cut;
+    if (g) gatehouse(mul(m, T(g.at, 0, 0)), g.y, Math.max(top(g.at) + 1.95, g.y + 3.9) + cover, cloth);
+    if (w) overWater(m, w, top);
+    from = cut.to;
+  }
+}
+/** How thick a pier between two arches is */
+const PIER = 0.8;
+/** The wall where water goes under it: arches on piers, or a low drain with bars in it */
+function overWater(m: Matrix4, w: Sluice, top: (x: number) => number) {
+  const { style, lod } = now,
+    fill = lod ? style.far : style.mortar,
+    each = (w.hi - w.lo + PIER) / w.arches,
+    half = (each - PIER) / 2,
+    r = spot(870, Math.round(w.lo * 5));
+  for (let i = 0; i < w.arches; i++) {
+    const x = w.lo + half + i * each,
+      y = top(x),
+      // where the arch begins to bend, and how high it goes: round if there is room for that
+      foot = w.level + (w.bars ? 0.05 : 0.3),
+      rise = Math.max(0.35, Math.min(half, y - 0.6 - foot)),
+      crown = foot + rise,
+      last = i === w.arches - 1,
+      [x0, x1] = [x - half, x + half + (last ? 0 : PIER)];
+    P(m, 'box', x, (crown + y) / 2, 0, half * 2, y - crown, 1, fill);
+    // the shoulders over the arch
+    for (const e of [-1, 1])
+      for (let k = 0; k < 5; k++) {
+        const a = Math.asin((k + 0.5) / 5),
+          wide = half - Math.cos(a) * half;
+        if (wide < 0.02) continue;
+        P(m, 'box', x + e * (half - wide / 2), foot + ((k + 0.5) / 5) * rise, 0, wide, rise / 5 + 0.01, 0.96, fill);
+      }
+    if (!last) {
+      const at = x + half + PIER / 2,
+        low = w.bed - 0.4;
+      P(m, 'box', at, (low + y) / 2, 0, PIER, y - low, 1, fill);
+      // it parts the water with an edge on both sides
+      for (const z of [-0.5, 0.5]) {
+        P(
+          m,
+          'block',
+          at,
+          (low + foot + 0.1) / 2,
+          z,
+          PIER * 0.72,
+          foot + 0.1 - low,
+          PIER * 0.72,
+          style.stone[1]!,
+          0,
+          0.785,
+        );
+        if (!lod) P(m, 'block', at, foot + 0.12, z * 1.08, PIER * 1.05, 0.14, 0.5, style.stone[2]!);
+      }
+    }
+    P(m, 'block', (x0 + x1) / 2, y + 0.03, -0.05, x1 - x0 + 0.02, 0.12, 1.16, style.stone[2]!);
+    teeth(m, x0, x1, y + 0.06, 0.5);
+    // bars across a drain, and the points of a grille that is drawn up under an arch
+    const bars = Math.max(3, Math.round(half / 0.13));
+    for (let k = 0; k < bars; k++) {
+      const u = ((k + 0.5) / bars - 0.5) * 2,
+        over = foot + Math.sqrt(1 - u * u) * rise,
+        low = w.bars ? w.bed - 0.1 : over - 0.3;
+      if (lod && k % 2) continue;
+      P(m, 'box', x + u * half, (low + over) / 2 + 0.03, 0.2, 0.06, over - low + 0.1, 0.06, IRON);
+      if (!w.bars && !lod) P(m, 'cone', x + u * half, low - 0.05, 0.2, 0.1, 0.16, 0.1, IRON, Math.PI);
+    }
+    if (w.bars) P(m, 'box', x, foot + rise * 0.3, 0.2, half * 1.9, 0.07, 0.08, IRON);
+    if (lod) continue;
+    for (const z of [-0.5, 0.5]) {
+      const over = (u: number) => {
+        const k = Math.abs(u - x) / half;
+        return k < 1 ? foot + Math.sqrt(1 - k * k) * rise + 0.5 : foot;
+      };
+      stones(m, x0, x1, foot, y, z, over, 870 + i * 2 + (z > 0 ? 1 : 0));
+      // the ring of stones that carries it
+      const n = Math.max(7, Math.round((half + rise) * 3.2));
+      for (let k = 0; k < n; k++) {
+        const a = (Math.PI * (k + 0.5)) / n,
+          turn = Math.atan2(Math.sin(a) * half, Math.cos(a) * rise);
+        P(
+          m,
+          'block',
+          x + Math.cos(a) * (half + 0.1),
+          foot + Math.sin(a) * (rise + 0.1),
+          z * 1.04,
+          0.34,
+          ((half + rise) * Math.PI) / 2 / n + 0.03,
+          0.22,
+          any(style.stone, r),
+          0,
+          0,
+          turn,
+          k === n >> 1 ? 1.12 : 1.03,
+        );
+      }
+    }
   }
 }
 
@@ -416,15 +515,20 @@ function stakes(s: Stretch, k: number, cloth: string, high = 0) {
     n = Math.round(s.len / (lod ? 0.62 : 0.31)),
     r = spot(880, k),
     logs = ['#a5805e', '#94714f', '#b58f6b', '#9c7a58'];
-  const free = (x: number, room: number) => !s.gates.some((g) => Math.abs(g.at - x) < room);
+  const free = (x: number, room: number) => !s.gates.some((g) => Math.abs(g.at - x) < room),
+    over = (x: number) => s.sluices.find((w) => x > w.lo && x < w.hi);
   for (let i = 0; i < n; i++) {
     const x = ((i + 0.5) / n) * s.len;
     if (!free(x, 1.35)) continue;
-    const y = ground(m, x, 0),
-      h = 2.05 + high + r() * 0.3,
+    const dry = ground(m, x, 0),
+      wet = over(x),
+      // over water they hang from the beams, and end a little over it
+      y = wet ? wet.level + 0.75 : dry,
+      h = 2.05 + high + r() * 0.3 - (wet ? 0.55 : 0),
       w = (s.len / n) * (1.05 + r() * 0.1),
       c = any(logs, r);
     P(m, 'trunk', x, y + h / 2 - 0.2, (r() - 0.5) * 0.05, w, h + 0.4, 0.32, c, 0, r() * 6);
+    if (wet) P(m, 'cone', x, y - 0.5, 0, w * 0.9, 0.3, 0.28, c, Math.PI);
     P(m, 'cone', x, y + h + 0.14, 0, w * 0.92, 0.36, 0.3, '#d9bd92');
   }
   const bays = Math.max(1, Math.round(s.len / 1.6));
@@ -432,7 +536,7 @@ function stakes(s: Stretch, k: number, cloth: string, high = 0) {
     const [x0, x1] = [(i / bays) * s.len, ((i + 1) / bays) * s.len],
       x = (x0 + x1) / 2;
     if (!free(x, 1.35 + (x1 - x0) / 2)) continue;
-    const [y0, y1] = [ground(m, x0, 0), ground(m, x1, 0)];
+    const [y0, y1] = [x0, x1].map((u) => Math.max(ground(m, u, 0), (over(u)?.level ?? -99) + 0.2)) as [number, number];
     for (let h = 0.7; h < 1.6 + high; h += 0.85)
       for (const z of [-0.2, 0.2])
         P(
@@ -449,6 +553,17 @@ function stakes(s: Stretch, k: number, cloth: string, high = 0) {
           0,
           Math.atan2(y1 - y0, x1 - x0),
         );
+  }
+  for (const w of s.sluices) {
+    // posts in the water, and a beam that carries the rest
+    const n = Math.max(1, Math.round((w.hi - w.lo) / 2.4)),
+      y = w.level + 0.62;
+    for (let i = 0; i <= n; i++) {
+      const x = w.lo + ((w.hi - w.lo) * i) / n,
+        low = Math.min(w.bed, ground(m, x, 0)) - 0.4;
+      P(m, 'trunk', x, (low + y + 0.5) / 2, 0.24, 0.24, y + 0.5 - low, 0.24, logs[1]!);
+    }
+    P(m, 'trunk', (w.lo + w.hi) / 2, y, 0.24, 0.24, w.hi - w.lo + 0.7, 0.24, logs[2]!, 0, 0, Math.PI / 2);
   }
   for (const g of s.gates) {
     const q = mul(m, T(g.at, g.y, 0));

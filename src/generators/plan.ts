@@ -1,5 +1,5 @@
 import { TALLER } from './marks';
-import { curve } from '../core/curves';
+import { boundsOf, curve, nearBox } from '../core/curves';
 import {
   BOX,
   DOME,
@@ -234,6 +234,7 @@ function paths(h: House, length: (s: Side) => number) {
   };
   for (const f of st.paths) {
     const p = curve(f.p, 0.3);
+    if (!nearBox(boundsOf(p), h.x, h.z, reach)) continue;
     const out = p.map((q) => (Math.abs(q[0] - h.x) < reach && Math.abs(q[1] - h.z) < reach ? outside(h, ...q) : FAR));
     if (!out.some((o) => o < FAR)) continue;
     const l = (i: number) => local(h, ...p[i]!);

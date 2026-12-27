@@ -57,7 +57,14 @@ export function survey(
   return { areas, crossings, forts, steps };
 }
 
+let met: { of: Pt[][]; at: Crossing[] } = { of: [], at: [] };
 export function meetings(): Crossing[] {
+  const of = st.paths.map((f) => curve(f.p, 0.3));
+  // it follows from the paths alone, and they are seldom what has changed
+  if (of.length !== met.of.length || of.some((p, i) => p !== met.of[i])) met = { of, at: meet() };
+  return met.at;
+}
+function meet(): Crossing[] {
   const cells = new Map<string, [Pt, number][]>(),
     out: Crossing[] = [],
     cell = 0.8,

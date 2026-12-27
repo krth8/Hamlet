@@ -1,10 +1,10 @@
 import { Color } from 'three/webgpu';
 import { cropOf, growthAt, stageOf, type Crop, type Growth } from '../core/crops';
-import { curve } from '../core/curves';
+import { boundsOf, curve, nearBox } from '../core/curves';
 import { H, W, samp, trodden } from '../core/grid';
 import { clamp, pick, rng } from '../core/math';
 import { outside } from '../core/terrain';
-import type { Pt, Rand, Yard } from '../core/types';
+import type { House, Pt, Rand, Yard } from '../core/types';
 import { st } from '../core/village';
 import { FENCE, FIELD, GARDEN, ORCHARD, PICKET, POLES, STONES, edge, grown, outline, within } from '../core/yards';
 import { run } from '../state';
@@ -71,8 +71,8 @@ function postsOn(line: Pt[], bay: number): Pt[] {
     posts.push(line[line.length - 1]!);
   return posts;
 }
-const blocked = ([x, z]: Pt) =>
-  st.houses.some((h) => outside(h, x, z) < 0.12) || samp(H, x, z) < Math.max(-0.25, samp(W, x, z) - 0.5);
+const blocked = ([x, z]: Pt, houses: House[]) =>
+  houses.some((h) => outside(h, x, z) < 0.12) || samp(H, x, z) < Math.max(-0.25, samp(W, x, z) - 0.5);
 /** open where a path goes through */
 const trod = (a: Pt, b: Pt) =>
   [0, 0.25, 0.5, 0.75, 1].some((t) => trodden(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) > 70);
@@ -85,24 +85,34 @@ export function gateOf(y: Yard): [Pt, Pt] | null {
   if (!area) return null;
   const posts = postsOn(y.k === GARDEN ? [...area, area[0]!] : closed(y), BAY),
     goals: [x: number, z: number, more: number][] = [
-      ...st.paths.flatMap((f) => curve(f.p, 0.8).map((q): [number, number, number] => [...q, 0])),
+      ...st.paths.flatMap((f) => {
+        const p = curve(f.p, 0.8);
+        return nearBox(boundsOf(p), ...area[0]!, 30) ? p.map((q): [number, number, number] => [...q, 0]) : [];
+      }),
       ...st.houses.map((h): [number, number, number] => [h.x, h.z, 1]),
     ].filter(([x, z]) => Math.abs(x - area[0]![0]) < 30 && Math.abs(z - area[0]![1]) < 30);
+  const all = boundsOf(posts),
+    by = st.houses.filter((h) => nearBox(all, h.x, h.z, (h.r || Math.hypot(h.w, h.d) / 2) + 3.5));
   let best = 1e9,
     gate: [Pt, Pt] | null = null;
   for (let i = 0; i < posts.length - 2; i++) {
     const [a, b] = [posts[i]!, posts[i + 1]!];
-    if (blocked(a) || blocked(b)) continue;
-    if (trod(a, b)) return null;
+    if (trod(a, b)) {
+      if (blocked(a, by) || blocked(b, by)) continue;
+      return null;
+    }
     const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
-      d = goals.length ? Math.min(...goals.map((g) => Math.hypot(g[0] - x, g[1] - z) + g[2])) : i;
+      d = goals.length ? Math.min(...goals.map((g) => Math.hypot(g[0] - x, g[1] - z) + g[2])) : i,
+      home = Math.min(30, ...st.houses.map((h) => Math.hypot(h.x - x, h.z - z)));
+    // it can never be the best one
+    if (d + home * 0.1 >= best - 0.01) continue;
+    if (blocked(a, by) || blocked(b, by)) continue;
     // there must be room to walk in, and rather not along a wall
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
-      by = [-1, -0.5, 0.5, 1].map((e): Pt => [x + ((b[1] - a[1]) / l) * e, z - ((b[0] - a[0]) / l) * e]),
-      room = Math.min(2, ...st.houses.flatMap((h) => by.map((p) => outside(h, ...p)))),
-      home = Math.min(30, ...st.houses.map((h) => Math.hypot(h.x - x, h.z - z))),
+      beside = [-1, -0.5, 0.5, 1].map((e): Pt => [x + ((b[1] - a[1]) / l) * e, z - ((b[0] - a[0]) / l) * e]),
+      room = Math.min(2, ...by.flatMap((h) => beside.map((p) => outside(h, ...p)))),
       cost = d + (2 - room) * 3 + home * 0.1;
-    if (room > 0.35 && !by.some(blocked) && cost < best - 0.01) [best, gate] = [cost, [a, b]];
+    if (room > 0.35 && !beside.some((p) => blocked(p, by)) && cost < best - 0.01) [best, gate] = [cost, [a, b]];
   }
   return gate;
 }
@@ -133,12 +143,14 @@ function fence(line: Pt[], kind: number, seed: number, far: boolean, way: [Pt, P
   const open = (a: Pt, b: Pt) =>
     trod(a, b) ||
     (!!way && Math.hypot(a[0] - way[0][0], a[1] - way[0][1]) + Math.hypot(b[0] - way[1][0], b[1] - way[1][1]) < 0.1);
+  const all = boundsOf(posts),
+    by = st.houses.filter((h) => nearBox(all, h.x, h.z, (h.r || Math.hypot(h.w, h.d) / 2) + 0.5));
   let gate: Pt | null = null;
   for (let i = 0; i < posts.length - 1; i++) {
     const a = posts[i]!,
       b = posts[i + 1]!,
       wait = i * bay * 0.06;
-    if (blocked(a) || blocked(b)) {
+    if (blocked(a, by) || blocked(b, by)) {
       gate = null;
       continue;
     }

@@ -338,6 +338,8 @@ function draw() {
     (read
       ? '<div class="now" role="status"></div><div class="all"></div><button class="more" data-do="more"></button>'
       : `<div class="turned">${page === 'edit' ? changes() : choices()}</div>`);
+  // three rows or more go two and two
+  box().toggleAttribute('data-wide', page === 'edit' && box().querySelectorAll('.set > h3').length > 2);
   if (!tell()) return hold(null);
   box().scrollTop = 0;
   box().hidden = false;
@@ -380,15 +382,12 @@ export function stepSheet(dt: number) {
 /* ---- keeping what it is about in sight ---- */
 /** where the camera was sent, until the player takes it somewhere else */
 let aimed: { x: number; z: number } | null = null;
-/** What is left of the screen beside the sheet and the buttons */
+/** What is left of the screen over the sheet, and under the buttons */
 function free() {
   const top = realm.mode === 'life' ? 122 : 70,
     b = box(),
-    low = view.h - 84,
-    over = b.offsetWidth > view.w * 0.55;
-  return over
-    ? { x0: 0, x1: view.w, y0: top, y1: Math.min(low, b.offsetTop) }
-    : { x0: 0, x1: b.offsetLeft, y0: top, y1: low };
+    low = view.h - 84;
+  return { x0: 0, x1: view.w, y0: top, y1: Math.min(low, b.offsetTop) };
 }
 function frame() {
   tall = box().offsetHeight;

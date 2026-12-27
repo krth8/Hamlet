@@ -46,6 +46,24 @@ export const at = (i: number) => i * C - S / 2;
 /** Column or row of nodes to column or row of tiles */
 export const band = new Uint8Array(N).map((_, i) => Math.min(SIDE - 1, Math.floor(i / CELLS)));
 export const tileOf = (cell: number) => band[Math.floor(cell / N)]! * SIDE + band[cell % N]!;
+/** The ground is redone in blocks, `PARTS` x `PARTS` to a tile, so that a small change costs little */
+export const PARTS = 8,
+  WIDE = Math.ceil(CELLS / PARTS),
+  BLOCKS = SIDE * PARTS;
+const blockBand = new Uint8Array(N).map(
+  (_, i) => band[i]! * PARTS + Math.min(PARTS - 1, Math.floor((i - band[i]! * CELLS) / WIDE)),
+);
+export const blockOf = (cell: number) => blockBand[Math.floor(cell / N)]! * BLOCKS + blockBand[cell % N]!;
+export const tileOfBlock = (b: number) =>
+  Math.floor(Math.floor(b / BLOCKS) / PARTS) * SIDE + Math.floor((b % BLOCKS) / PARTS);
+/** Blocks that a rectangle reaches */
+export function blocksIn(x0: number, z0: number, x1: number, z1: number, add: (b: number) => void) {
+  const c = (v: number) => blockBand[clamp(Math.round(v), 0, N - 1)]!,
+    [i0, j0, i1, j1] = [c(gx(x0) - 1), c(gx(z0) - 1), c(gx(x1) + 1), c(gx(z1) + 1)];
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) add(j * BLOCKS + i);
+}
+export const blocksNear = (x: number, z: number, r: number, add: (b: number) => void) =>
+  blocksIn(x - r, z - r, x + r, z + r, add);
 /** Middle of a tile */
 export const middle = (t: number) =>
   [((t % SIDE) - (SIDE - 1) / 2) * TILE, (Math.floor(t / SIDE) - (SIDE - 1) / 2) * TILE] as const;
