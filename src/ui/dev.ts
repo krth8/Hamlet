@@ -20,7 +20,8 @@ const kept = (): Record<string, Record<string, number | [number, number]>> => {
   }
 };
 
-export function devPanel(groups: Record<string, Knob[]>) {
+/** `off` says why a group does nothing just now, if so. Gives what to call when that may have changed. */
+export function devPanel(groups: Record<string, Knob[]>, off: (group: string) => string = () => '') {
   const saved = kept(),
     first: Record<string, Record<string, number>> = {};
   for (const [g, knobs] of Object.entries(groups)) {
@@ -44,7 +45,9 @@ export function devPanel(groups: Record<string, Knob[]>) {
     reset = document.createElement('button'),
     copy = document.createElement('button'),
     all = document.createElement('button'),
+    note = document.createElement('div'),
     body = document.createElement('div');
+  note.style.cssText = 'margin-top:6px;font-weight:600;color:#a03a22';
   head.style.cssText = 'display:flex;gap:6px;align-items:center';
   pick.innerHTML = Object.keys(groups)
     .map((g) => `<option>${g}</option>`)
@@ -54,7 +57,7 @@ export function devPanel(groups: Record<string, Knob[]>) {
   copy.textContent = 'copy';
   all.textContent = 'copy all';
   head.append(open, pick, reset, copy, all);
-  box.append(head, body);
+  box.append(head, note, body);
   document.body.append(box);
   const values = (g: string) => Object.fromEntries((groups[g] ?? []).map((k) => [k.name, +k.get().toFixed(4)]));
   /** To the clipboard, or into a field to copy by hand where the browser says no */
@@ -85,7 +88,12 @@ export function devPanel(groups: Record<string, Knob[]>) {
       /* not kept */
     }
   };
+  const warn = () => {
+    note.textContent = off(pick.value);
+    note.hidden = !note.textContent;
+  };
   const show = () => {
+    warn();
     body.innerHTML = '';
     for (const k of groups[pick.value] ?? []) {
       const row = document.createElement('label'),
@@ -126,4 +134,5 @@ export function devPanel(groups: Record<string, Knob[]>) {
   for (const e of ['pointerdown', 'wheel', 'keydown'])
     box.addEventListener(e, (ev) => ev.stopPropagation(), { passive: true });
   show();
+  return warn;
 }

@@ -59,7 +59,7 @@ import { rebuild, redetail, relight } from './rebuild';
 import { modeOf, readBooks, readSave, saveBooks } from './save';
 import { unpackGoods } from './life/goods';
 import { pacer } from './core/pace';
-import { grader, keepGrade, regrade, whenFine } from './quality';
+import { fine, grader, keepGrade, regrade, whenFine } from './quality';
 import { run, touch } from './state';
 import { stepDay, unpackDay } from './clock';
 import { stepWeather, unpackSky } from './weather';
@@ -283,13 +283,18 @@ async function start() {
   const tune = () => {
     if (tuned || !/dev/.test(location.hash)) return;
     tuned = true;
-    devPanel({
-      'Sun and moon': lightKnobs,
-      Fog: fogKnobs,
-      'Light shafts': shaftKnobs,
-      Edges: edgeKnobs,
-      AO: aoKnobs,
-    });
+    whenFine(
+      devPanel(
+        {
+          'Sun and moon': lightKnobs,
+          Fog: fogKnobs,
+          'Light shafts': shaftKnobs,
+          Edges: edgeKnobs,
+          AO: aoKnobs,
+        },
+        (group) => (group === 'AO' && !fine.shade ? 'Inactive: held at 30 fps' : ''),
+      ),
+    );
   };
   tune();
   addEventListener('hashchange', tune);
