@@ -28,6 +28,7 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
       buildings, and only a lower grade if that is too much too. It tries for 60 again each time a village is opened.
 - [x] Measured on the tablet, 75 houses at middle: 30 even frames standing still (nine of ten within 35 ms), 28 on the
       move with a few halts of 150 to 220 ms. It never went down to low.
+- [ ] How warm does it get in the long run? 47 degrees after four minutes at 30 frames, and still rising.
 - [ ] The steps between the grades are too long on touch screens: from 20 to 30 to 56 ms. Fewer points in middle and high,
       and see whether fewer lights at a time make room for them further down.
 - [ ] Less JavaScript a frame.
