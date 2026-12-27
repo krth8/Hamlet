@@ -143,11 +143,11 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
         rock = mix(vec3(0.2, 0.185, 0.165), vec3(0.46, 0.42, 0.36), strata.mul(0.65).add(fine.mul(0.25)));
       col.assign(mix(col, mix(rock, vec3(0.17, 0.23, 0.07), ss(0.55, 0.75, fb(p.mul(0.9).add(4))).mul(0.6)), rk));
     });
-    const hi = ss(24, 40, up.add(wob.mul(14))).toVar(),
+    const hi = ss(30, 50, up.add(wob.mul(14))).toVar(),
       snow = ss(0.45, 0.7, n.y).toVar();
     col.assign(mix(col, mix(vec3(0.3, 0.29, 0.25), vec3(0.44, 0.42, 0.37), q), hi.mul(0.85)));
-    col.assign(mix(col, vec3(0.86, 0.89, 0.93), ss(44, 54, up.add(vn(p.mul(0.11)).sub(0.5).mul(16))).mul(snow)));
-    snow.mulAssign(ss(44, 54, up));
+    col.assign(mix(col, vec3(0.86, 0.89, 0.93), ss(54, 64, up.add(vn(p.mul(0.11)).sub(0.5).mul(16))).mul(snow)));
+    snow.mulAssign(ss(54, 64, up));
     const beach = ss(0.55, 0.2, up.add(wob.mul(0.5))).toVar();
     col.assign(mix(col, mix(vec3(0.52, 0.42, 0.26), vec3(0.68, 0.58, 0.39), fine.add(q).mul(0.5)), beach));
     const mud = ss(0.55, 0.9, m.b).toVar();
@@ -329,12 +329,14 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
     const wet = max(ss(0.42, 0.12, up.add(wob.mul(0.3))), ss(0.6, 0.95, m.b).mul(0.8))
         .mul(step(-0.05, up))
         .toVar(),
-      open = max(max(rk, max(pa, stone)), max(beach, max(mud, hi)));
+      open = max(max(pa, stone), max(beach, mud));
     gloss.assign(
       q
         .mul(0.16)
         .add(0.2)
-        .mul(close.z.mul(U.night.mul(-1.2).add(1.6)).add(1).max(0.2)),
+        .mul(close.z.mul(U.night.mul(-1.2).add(1.6)).add(1).max(0.2))
+        // a steep bank turned to the moon would be white with it
+        .mul(ss(0.55, 0.95, n.y).mul(0.75).add(0.25)),
     );
     shine.assign(13);
     own.assign(open.oneMinus().mul(0.8));

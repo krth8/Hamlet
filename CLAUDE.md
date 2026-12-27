@@ -96,7 +96,8 @@ What is next is in `TODO.md`: keep it up to date.
 - Land is shaped in `src/core/sculpt.ts`: brushes that work while held, and what is pulled out (`clay`: a hill, a slope),
   which is laid anew from how the land was until it is let go of. What is raised widens as it grows (`heap`).
 - Stones follow from the shape of the land alone (`src/core/rocks.ts`): bundles of pillars where it is a cliff (`tall`),
-  great blocks at the foot, small stones between. `src/render/rocks.ts` draws them, one tile a frame.
+  great blocks at the foot, small stones between. Along an edge they are small, and larger and larger down the wall below
+  it. None stands up through a path or a house: ask `room` for how large one can be. `src/render/rocks.ts` draws them, one tile a frame.
 - Where water passes a ring wall follows from the land (`Sluice` in `src/world/fort.ts`), and is never saved.
 - All sound is made by code (`src/sounds`): `library.ts` is the list, with who makes each sound, how far along the ground
   (`reach`) and from how high up (`carry`) it is heard, and `even` to level it against the others. Small things are only

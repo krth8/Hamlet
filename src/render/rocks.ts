@@ -223,9 +223,9 @@ const material = patch({
       rock = mix(vec3(0.27, 0.25, 0.225), vec3(0.53, 0.49, 0.42), band.mul(0.55).add(q.mul(0.35)));
     gloss.mulAssign(top.oneMinus());
     return mix(
-      mix(rock, grassC(p.xz).mul(1.05), top.mul(0.8).mul(ss(44, 24, p.y))),
+      mix(rock, grassC(p.xz).mul(1.05), top.mul(0.8).mul(ss(52, 30, p.y))),
       vec3(0.86, 0.89, 0.93),
-      ss(0.35, 0.6, up.add(wob.mul(0.3))).mul(ss(40, 50, p.y)),
+      ss(0.35, 0.6, up.add(wob.mul(0.3))).mul(ss(50, 60, p.y)),
     );
   },
 });
@@ -251,7 +251,7 @@ const sort = (cap: number, near: T.BufferGeometry, simple: T.BufferGeometry, far
 const small = sort(touch ? 30000 : 60000, near, far, detail),
   great = sort(touch ? 14000 : 24000, blockNear, blockFar, wide),
   /** two kinds of bundles, so that one does not see the same again */
-  cliffs = [9, 23].map((seed) => sort(touch ? 8000 : 14000, pillars(seed, false), pillars(seed, true), wide)),
+  cliffs = [9, 23].map((seed) => sort(touch ? 10000 : 16000, pillars(seed, false), pillars(seed, true), wide)),
   sorts = [small, great, ...cliffs];
 const M = new T.Matrix4(),
   Q = new T.Quaternion(),
@@ -263,11 +263,11 @@ const M = new T.Matrix4(),
   tint = new T.Color();
 function lay(t: number) {
   const list = rocksOf(t),
-    big = list.filter((k) => k.size > GREAT);
+    big = list.filter((k) => k.size > GREAT || k.tall);
   put(
     small,
     t,
-    list.filter((k) => k.size <= GREAT),
+    list.filter((k) => k.size <= GREAT && !k.tall),
   );
   put(
     great,
@@ -305,7 +305,9 @@ function put({ all, fields, simple }: typeof small, t: number, list: Rock[]) {
     tint.setRGB(1 + (a - 0.5) * 0.12, 1, 1 - (a - 0.5) * 0.12).multiplyScalar(0.88 + b * 0.3);
     if (k.tall) {
       // upright, and with the lower ones out from the cliff
-      Q.setFromEuler(E.set(0.03 - a * 0.17, k.fall + (b - 0.5) * 1.3, (hash(i + 3, t) - 0.5) * 0.26, 'YXZ'));
+      Q.setFromEuler(
+        E.set((0.03 - a * 0.17) / Math.max(1, k.slope), k.fall + (b - 0.5) * 1.3, (hash(i + 3, t) - 0.5) * 0.26, 'YXZ'),
+      );
       E.order = 'XYZ';
       Z.set(k.size * (0.95 + b * 0.3), k.tall, k.size);
       mark(to, i, M.compose(V.set(k.x, k.y, k.z), Q, Z), tint);

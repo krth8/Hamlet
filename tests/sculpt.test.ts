@@ -1,10 +1,10 @@
 import { beforeEach, expect, it } from 'vitest';
-import { B, H, HOME, samp } from '../src/core/grid';
+import { B, H, HOME, pathAt, samp } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
 import { TOP, clay, heap, hill, sculpt, slope } from '../src/core/sculpt';
 import { rocksOf } from '../src/core/rocks';
 import { rebuildGround } from '../src/core/terrain';
-import { clearVillage, mark, undo } from '../src/core/village';
+import { clearVillage, mark, st, undo } from '../src/core/village';
 
 beforeEach(() => {
   clearVillage();
@@ -120,4 +120,35 @@ it('puts pillars that stand on the ground in a mountainside that was raised, and
   for (let i = 0; i < 200; i++) sculpt(0, 0, 40, 'flat', 1, 1 / 20);
   rebuildGround();
   expect(cliff().filter((k) => Math.hypot(k.x, k.z) < 25)).toHaveLength(0);
+});
+it('has small rocks along an edge and great ones further down, and none that stand up through a path', () => {
+  let wide = 8;
+  for (let i = 0; i < 200; i++) {
+    wide = heap(0, 0, 8, wide, 1 / 60);
+    sculpt(0, 0, wide, 'up', 0, 1 / 60);
+  }
+  for (let i = 0; i < 90; i++) sculpt(0, 0, 11, 'flat', 20, 1 / 20);
+  // along the edge, and close to it at one end
+  st.paths.push({
+    p: [
+      [-7, -2],
+      [0, 5],
+      [7, 7],
+    ],
+    s: 5,
+  });
+  rebuildGround();
+  const top = samp(H, 0, 0),
+    all = rocksOf(HOME).filter((k) => k.tall && Math.hypot(k.x, k.z) < 24),
+    mean = (l: typeof all) => l.reduce((n, k) => n + k.size, 0) / l.length,
+    [edge, below] = [all.filter((k) => k.y > top - 1.5), all.filter((k) => k.y < top - 8)];
+  expect(edge.length).toBeGreaterThan(20);
+  expect(below.length).toBeGreaterThan(20);
+  expect(Math.max(...edge.map((k) => k.size))).toBeLessThan(2.6);
+  expect(mean(below)).toBeGreaterThan(mean(edge) * 2);
+  for (const k of rocksOf(HOME))
+    for (let a = 0; a < 6.2; a += 0.5) {
+      const [x, z] = [k.x + Math.cos(a) * k.size * 0.5, k.z + Math.sin(a) * k.size * 0.5];
+      if (pathAt(x, z) > 60) expect(samp(H, x, z)).toBeGreaterThan(k.y - 0.1);
+    }
 });
