@@ -105,7 +105,8 @@ function adapt(ms: number) {
   else if (found) keepGrade();
 }
 
-const due = pacer(60);
+const due = pacer(60),
+  dueCalm = pacer(30);
 let /** seconds since the books were last put away */ unsaved = 0,
   /** when the buildings last got the detail they need */
   detailed = 0;
@@ -122,7 +123,7 @@ export function step(now: number) {
     !panelOpen();
   // phones and tablets with quick screens stop near 60. A computer draws as fast as its screen.
   const began = performance.now();
-  const drawn = !touch || due(now);
+  const drawn = !touch || (grader.calm ? dueCalm : due)(now);
   if (idle ? ms < 30 : !drawn) return;
   last = now;
   const dt = Math.min(0.05, ms / 1000 || 0.016);

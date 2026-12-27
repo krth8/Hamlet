@@ -1,7 +1,7 @@
 import { Grader, HIGH, MIDDLE, ULTRA, type Kept } from './core/grade';
 import { touch } from './state';
 
-const KEY = 'lysningen-grade';
+const KEY = 'lysningen-fine';
 /** What each grade means, from low to ultra */
 const GRADES = {
   /** at most so many points of the picture for each point of the page */
@@ -34,7 +34,7 @@ function kept(): Kept {
     return first;
   }
 }
-export const grader = new Grader(kept(), touch ? 180 : 40);
+export const grader = new Grader(kept(), touch ? 180 : 40, touch);
 grader.open();
 export function keepGrade() {
   try {
@@ -47,8 +47,9 @@ keepGrade();
 
 const meant = (g: number) =>
   Object.fromEntries(Object.entries(GRADES).map(([k, v]) => [k, v[Math.min(ULTRA, Math.max(0, g))]])) as Fine;
-/** What the grade means just now */
-export const fine: Fine = meant(grader.grade);
+/** What the grade means just now, and what is left out where only 30 frames a second are drawn */
+const now = (): Fine => ({ ...meant(grader.grade), ...(grader.calm && { glow: 0 }) });
+export const fine: Fine = now();
 const heard: (() => void)[] = [];
 /** Do this now, and each time the grade is another */
 export function whenFine(f: () => void) {
@@ -58,7 +59,7 @@ export function whenFine(f: () => void) {
 /** The grade may be another. `seen`: somebody is watching, so nobody they see is to vanish. */
 export function regrade(seen = false) {
   const { people } = fine;
-  Object.assign(fine, meant(grader.grade));
+  Object.assign(fine, now());
   if (seen) fine.people = Math.max(people, fine.people);
   keepGrade();
   for (const f of heard) f();

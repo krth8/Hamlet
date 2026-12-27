@@ -2,6 +2,9 @@
  * How finely the game is drawn, in four grades from low to ultra. The game finds the grade by itself: it goes down when
  * the device cannot keep up, and up again once there has been room to spare, but not until a village is next opened, so
  * that nothing changes before the player's eyes.
+ *
+ * A tablet or a phone that cannot keep 50 frames a second is first given 30 even ones at the same grade, without light
+ * from windows and the like. That looks better than a coarser picture, and keeps it cooler.
  */
 export const LOW = 0,
   MIDDLE = 1,
@@ -24,6 +27,9 @@ const SLOW = 20,
   GOOD = 17.8,
   EASY = 9,
   LONG = 40,
+  /** the same two where only 30 a second are drawn */
+  SLOW_CALM = 40,
+  LONG_CALM = 60,
   /** frames before anything is judged, and more of them when a village has just been opened and all is made ready */
   FEW = 60,
   FIRST = 240,
@@ -40,10 +46,16 @@ export class Grader {
   private easy = 0;
   /** and too slow */
   private slow = 0;
-  /** `patience`: how many seconds there must be room, which is long where the device grows warm */
+  /** 30 frames a second are enough, until a village is next opened */
+  calm = false;
+  /**
+   * `patience`: how many seconds there must be room, which is long where the device grows warm. `rests`: it is given 30
+   * frames a second before a lower grade.
+   */
   constructor(
     readonly kept: Kept,
     private patience: number,
+    private rests = false,
   ) {}
   get grade() {
     return this.kept.pick < 0 ? this.kept.at : this.kept.pick;
@@ -59,12 +71,13 @@ export class Grader {
       k.at++;
       if (k.at >= k.over) k.over = ULTRA + 1;
     }
-    k.room = false;
+    k.room = this.calm = false;
     this.again(FIRST);
   }
   /** The player wants this one, or -1 for whatever the game finds */
   choose(pick: number) {
     this.kept.pick = pick;
+    this.calm = false;
     this.again();
   }
   /** Judge from now on, once so many frames have gone by */
@@ -78,15 +91,19 @@ export class Grader {
    */
   frame(ms: number, work = 0): -1 | 0 | 1 {
     // one long wait, while a house is built, is not a slow device
-    const wait = Math.min(ms, LONG);
+    const wait = Math.min(ms, this.calm ? LONG_CALM : LONG);
     this.average = this.average ? this.average * 0.95 + wait * 0.05 : wait;
     this.work = this.work && work ? this.work * 0.97 + work * 0.03 : work;
     if (++this.frames < 0) return 0;
     const k = this.kept;
-    this.slow = this.average < SLOW ? 0 : this.slow + wait / 1000;
+    this.slow = this.average < (this.calm ? SLOW_CALM : SLOW) ? 0 : this.slow + wait / 1000;
     if (this.slow > LASTS) {
       this.again();
       k.room = false;
+      if (this.rests && !this.calm) {
+        this.calm = true;
+        return -1;
+      }
       if (k.pick >= 0) return 0;
       if (k.at > LOW) {
         k.over = k.at--;

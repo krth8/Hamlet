@@ -59,6 +59,39 @@ describe('how finely the game is drawn', () => {
     }
     expect(opened).toBe(6);
   });
+  describe('on a tablet', () => {
+    const tablet = (o: Partial<Kept> = {}) =>
+      new Grader({ pick: -1, at: MIDDLE, room: false, over: ULTRA + 1, wait: 0, ...o }, 180, true);
+    it('gives 30 even frames a second before a coarser picture', () => {
+      const g = tablet();
+      expect(play(g, 8, 24)).toEqual([-1]);
+      expect(g.calm).toBe(true);
+      expect(g.grade).toBe(MIDDLE);
+      expect(play(g, 60, 33.3)).toEqual([]);
+      expect(g.grade).toBe(MIDDLE);
+    });
+    it('goes down when 30 are too many as well', () => {
+      const g = tablet();
+      play(g, 8, 24);
+      play(g, 12, 48);
+      expect(g.calm).toBe(true);
+      expect(g.grade).toBe(LOW);
+    });
+    it('tries for more when a village is opened or a grade is chosen, and keeps to 30 for a grade chosen by hand too', () => {
+      const g = tablet();
+      play(g, 8, 24);
+      g.open();
+      expect(g.calm).toBe(false);
+      g.choose(HIGH);
+      play(g, 30, 56);
+      expect([g.calm, g.grade]).toEqual([true, HIGH]);
+    });
+    it('is left alone while it keeps up', () => {
+      const g = tablet();
+      play(g, 60, 17);
+      expect(g.calm).toBe(false);
+    });
+  });
   it('leaves the grade alone when the player has chosen it', () => {
     const g = from();
     g.choose(ULTRA);

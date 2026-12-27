@@ -63,6 +63,7 @@ What is next is in `TODO.md`: keep it up to date.
 - Lights that come and go (fires, the tree, strings over the street) are handed in with `shed` in `src/life/lights.ts`.
 - How finely the game is drawn is one of four grades (`src/quality.ts`, a single table): ask `fine` for whatever may cost
   more on a strong device, and `whenFine` to hear when it changes. `src/core/grade.ts` judges which one fits.
+  A touch screen that cannot keep 50 frames a second first gets 30 even ones, without `glow` (`calm`).
 - All that is put down as `glass` and is lit throws light by itself on high and ultra (`src/generators/shining.ts`): around
   itself with `BURNS` and `EMBERS`, and otherwise out along its own z, which must point away from the wall.
 - The ground shader samples 16 textures, which is all WebGPU allows: another map must share one (`texO` has two in it).

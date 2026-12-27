@@ -24,9 +24,12 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 - [x] The grades on the tablet, warm (47.5 °C at the skin), 75 houses in the evening, upright. The game goes down to low
       within half a minute, and rightly so. Frames a second standing still, with FXAA: low 50 (715×1050), middle 32–35
       (1022×1500), high 18 (1328×1950). With 4 samples: middle 29, high 16. Lights cost 9 ms of 56 a frame on high.
+- [x] A touch screen that cannot keep 50 frames a second is given 30 even ones at the same grade, without light from
+      buildings, and only a lower grade if that is too much too. It tries for 60 again each time a village is opened.
+- [ ] Measure that on the tablet: does middle hold 30, and how warm does it get?
 - [ ] The steps between the grades are too long on touch screens: from 20 to 30 to 56 ms. Fewer points in middle and high,
       and see whether fewer lights at a time make room for them further down.
-- [ ] Less JavaScript a frame, and perhaps a choice of 30 frames a second that keeps it cool.
+- [ ] Less JavaScript a frame.
 - [ ] Measure it warm, over 15 minutes, in the installed web app.
 - [x] Shadows cover what the camera sees, out to 60 m + 3 × its distance (at most 420), and fade at the edge of the map.
       The map is 4096 on computers and 3072 on touch screens. Before, a square around the middle of the view, so what lay
