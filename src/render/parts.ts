@@ -5,6 +5,7 @@ import { BULBS, batches, partNames, type PartName } from '../generators/parts';
 import { moved } from '../generators/leaf';
 import { FLAT, UNIT } from '../generators/masonry';
 import { ajar, gates } from '../life/doors';
+import { fine, whenFine } from '../quality';
 import { run, touch } from '../state';
 import { wither } from './fall';
 import { lawn, vn } from './glsl';
@@ -52,6 +53,7 @@ import {
   spot,
   ss,
   varyingProperty,
+  shared,
   vec2,
   vec3,
   vec4,
@@ -735,7 +737,8 @@ const shapes: Record<PartName, [T.BufferGeometry, Look, Gloss?]> = {
 /** Tree crowns are the heaviest shapes, so from afar they use rounder numbers. */
 const crown = shapes.leaf[0],
   crownFar = blob(2),
-  CROWN = touch ? 40 : 70;
+  crownAt = shared(1);
+whenFine(() => (crownAt.value = fine.crowns));
 /** Houses hide the most of all, so they are drawn first and less is worked out behind them */
 const FIRST = -3;
 const sent = {} as Record<PartName, (from: number, n: number) => void>;
@@ -754,7 +757,7 @@ for (const k of partNames) {
     const herd = new Herd(matrix, {
       material,
       near: g,
-      ...(k === 'leaf' && { simple: crownFar, far: CROWN }),
+      ...(k === 'leaf' && { simple: crownFar, far: crownAt }),
       shadow: lit && !corny,
       receive: lit,
       order: corny ? 0.6 : FIRST,
@@ -782,7 +785,7 @@ for (const k of partNames) {
 }
 /** Where the GPU does not choose by itself, all crowns change at once */
 export const farCrowns = (dist: number) => {
-  if (crowns) crowns.geometry = dist > CROWN ? crownFar : crown;
+  if (crowns) crowns.geometry = dist > fine.crowns ? crownFar : crown;
 };
 
 /** Once a frame: how far the doors and gates have come */

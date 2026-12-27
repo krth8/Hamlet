@@ -57,5 +57,6 @@ export function relight() {
 export function redetail(most?: number) {
   if (detailParts(most)) run.detail = true;
   uploadParts();
+  placeLamps();
   run.shadow = Math.max(run.shadow, 0.1);
 }

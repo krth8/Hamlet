@@ -332,6 +332,25 @@ export const EFFECTS = {
   ],
 } satisfies Record<string, Item>;
 
+/** How finely the game is drawn, from coarse to fine: more and more leaves on a twig. The first leaves it to the game. */
+const twig = (n: number) =>
+  p('M16 29V' + [21, 15, 10, 8][n - 1], 'none') +
+  [
+    'M16 22c0-5-3-7-8-7 0 5 3 7 8 7Z',
+    'M16 18c0-5 3-7 8-7 0 5-3 7-8 7Z',
+    'M16 13c0-5-3-7-8-7 0 5 3 7 8 7Z',
+    'M16 9c-3-3-3-5 0-8 3 3 3 5 0 8Z',
+  ]
+    .slice(0, n)
+    .map((d) => p(d, GREEN))
+    .join('');
+export const GRADES: Item[] = [
+  ['Drawn as finely as this device can', AUTO(twig(2))],
+  ['Drawn simply', twig(1)],
+  ['Drawn well', twig(2)],
+  ['Drawn finely', twig(3)],
+  ['Drawn as finely as can be', twig(4)],
+];
 export const SOUND: Item = ['Sound', p('M4 12h6l7-7v22l-7-7H4Z', GOLD) + p('M21 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18')];
 export const MUSIC: Item = [
   'Music',

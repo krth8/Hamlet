@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { C, H, N, SIDE, TILE, band, gx, mask, opened } from '../core/grid';
 import { clamp, noise, rng, ss } from '../core/math';
+import { fine } from '../quality';
 import { touch } from '../state';
 import { wither } from './fall';
 import { drop, hAt, inTile, mAt, open, painted, vn } from './glsl';
@@ -40,7 +41,6 @@ import {
 let grass: T.Mesh<T.InstancedBufferGeometry>,
   blades = 0;
 
-export const quality = { grass: 1 };
 const GN = (touch ? 30000 : 60000) * (gpu ? 1.5 : 1),
   gO = new Float32Array(GN * 4),
   gA = new Float32Array(GN * 4),
@@ -302,8 +302,7 @@ export function growGrass() {
 }
 /** Fewer, wider blades when zoomed out */
 export function thin(dist: number) {
-  const f =
-    clamp(44 / dist, touch ? 0.4 : 0.7, 1) * quality.grass * (1 - 0.86 * U.ink.value) * (1 - 0.7 * U.snow.value);
+  const f = clamp(44 / dist, fine.meadow, 1) * fine.grass * (1 - 0.86 * U.ink.value) * (1 - 0.7 * U.snow.value);
   gWide.value = Math.min(1.7, 1 / Math.sqrt(f)) * (1 - 0.35 * U.snow.value);
   if (gpu) {
     if (gMany.value !== GN * f) stir();

@@ -144,7 +144,7 @@ export interface HerdLook {
   /** the shape up close, and the one from `far` metres away */
   near: T.BufferGeometry;
   simple?: T.BufferGeometry;
-  far?: number;
+  far?: Bit;
   shadow?: boolean;
   receive?: boolean;
   /** what hides much of the rest is drawn first, so less is worked out that is not seen. The ground is 0. */

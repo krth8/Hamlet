@@ -15,6 +15,11 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 - [x] Measured a large village (219 people) over 10 minutes from cold: 60 frames a second at first, 51 after two minutes and
       43 from then on, held there by the heat (47.5 °C at the skin). 38 while the camera moves. What takes the time once it
       is warm is JavaScript: 9 ms a frame cold, 20 warm.
+- [x] Four grades, from low to ultra, for how finely it is drawn (`src/quality.ts`, judged by `src/core/grade.ts`). The game
+      finds it by itself, the player can choose, and it only goes up as a village is opened.
+- [x] Windows, forges, ovens and the lanterns on buildings throw real light, on high and ultra. On a computer it cost
+      nothing that could be measured, with 1224 lights in a village of 75 houses.
+- [ ] Measure the grades on the tablet: which one it settles on, warm, and what the lights cost on high.
 - [ ] Less JavaScript a frame, and perhaps a choice of 30 frames a second that keeps it cool.
 - [ ] Measure it warm, over 15 minutes, in the installed web app.
 - [x] Shadows cover what the camera sees, out to 60 m + 3 × its distance (at most 420), and fade at the edge of the map.
@@ -71,8 +76,8 @@ changing its options, or its pass is silently dropped.
 To try changes on the tablet before they are out: `adb reverse tcp:5200 tcp:5200`, `npm run dev -- --port 5200` and
 open `http://localhost:5200/`. That address has its own localStorage, so put a copy of the village there.
 
-Already in place: about 60 frames a second, or 72 where the screen does 144 (`src/core/pace.ts`), half rate when idle, lower resolution when it
-is slow (`adapt` in `src/main.ts`), three levels of detail (`src/lod.ts`).
+Already in place: about 60 frames a second, or 72 where the screen does 144 (`src/core/pace.ts`), half rate when idle, a lower grade when it
+is slow (`src/quality.ts`), three levels of detail (`src/lod.ts`).
 
 ## Now: more to build
 

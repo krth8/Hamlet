@@ -7,12 +7,13 @@ import { outside } from '../core/terrain';
 import { st } from '../core/village';
 import { around, mark } from '../core/marks';
 import { COARSE, NEAR, wild, wildGrid } from '../core/wild';
+import { fine, whenFine } from '../quality';
 import { touch } from '../state';
 import { groundMaterial } from './ground';
 import { Flocks } from './herd';
 import { patch } from './patch';
 import { U, cam, gpu, scene } from './stage';
-import { normalGeometry, place, positionGeometry, spot } from './tsl';
+import { normalGeometry, place, positionGeometry, shared, spot } from './tsl';
 
 /**
  * Pregenerated land for everything that is not open for building: small tiles in the area that can be, with less detail
@@ -138,7 +139,8 @@ interface Wood {
 }
 const woods: Wood[] = [],
   planted: { pine: Wood; leaf: Wood }[] = [];
-const DETAIL = touch ? 45 : 90;
+const simpler = shared(1);
+whenFine(() => (simpler.value = fine.trees * 1.3));
 /** All trees of a kind are one herd where the GPU can choose among them, tree by tree. Flocks are tiles, and after those the land around. */
 const herds = gpu
   ? (['pine', 'leaf'] as const).map(
@@ -147,7 +149,7 @@ const herds = gpu
           material: bark(k === 'pine'),
           near: shapes[k + 'Near']!,
           simple: shapes[k + 'Far']!,
-          far: DETAIL * 1.3,
+          far: simpler,
           shadow: true,
           order: -1,
         }),
@@ -161,7 +163,7 @@ function settle(key: number, pine: boolean, list: WildTree[]) {
 export function detailWoods() {
   for (const { near, far } of woods) {
     const b = far.boundingSphere!;
-    near.visible = b.center.distanceTo(cam.position) - b.radius < DETAIL;
+    near.visible = b.center.distanceTo(cam.position) - b.radius < fine.trees;
     far.visible = !near.visible;
   }
 }

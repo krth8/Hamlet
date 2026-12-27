@@ -5,10 +5,11 @@ import { st } from './core/village';
 import { lods } from './generators/build';
 import { cam, U } from './render/stage';
 import { batches } from './generators/parts';
-import { run, touch } from './state';
+import { fine } from './quality';
+import { run } from './state';
 
 /** Distances from the camera where buildings lose their loose stones, and then their beams */
-const STEPS = touch ? [48, 120] : [72, 170];
+const steps = () => [fine.stones, fine.beams];
 /** A building must pass the step by this much, so it does not flicker between two levels */
 const SLACK = 0.08;
 /** Shrinks the distances when a crowded town would use up the parts, so that none go missing */
@@ -19,7 +20,8 @@ export function pickDetail(most = 3) {
   const used = Math.max(...(['stone', 'box', 'tile'] as const).map((k) => batches[k].count / batches[k].cap));
   if (used > 0.8) squeeze = Math.max(0.3, squeeze * 0.97);
   else if (used < 0.45) squeeze = Math.min(1, squeeze * 1.01);
-  const { x: cx, y: cy, z: cz } = cam.position,
+  const near = steps(),
+    { x: cx, y: cy, z: cz } = cam.position,
     away = (x: number, z: number) => Math.hypot(x - cx, groundAt(x, z) - cy, z - cz),
     // all that is drawn as a line is as near as its nearest part
     lines = [...st.paths, ...st.bridges, ...st.yards].map((f) => {
@@ -43,8 +45,7 @@ export function pickDetail(most = 3) {
     let lod = 0;
     // fresh buildings keep every stone while they pop up
     if (h.born === undefined || U.t.value - h.born > 5)
-      for (const [i, step] of STEPS.entries())
-        if (h.d > step * squeeze * (old > i ? 1 - SLACK : 1 + SLACK)) lod = i + 1;
+      for (const [i, step] of near.entries()) if (h.d > step * squeeze * (old > i ? 1 - SLACK : 1 + SLACK)) lod = i + 1;
     lod = Math.min(lod, h.most);
     if (lod === old) continue;
     lods.set(h.s, lod);

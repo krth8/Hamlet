@@ -17,6 +17,7 @@ import { cv, setLight, turnRain, turnSeason } from './render/stage';
 import { modeOf, newSlot, picture, readBooks, readSave, saveNow, turnTo } from './save';
 import { unpackGoods } from './life/goods';
 import type { Mode } from './core/needs';
+import { grader, regrade } from './quality';
 import { calm, run } from './state';
 
 /** A small picture of what is in view, for the menu */
@@ -45,6 +46,8 @@ export function overlook() {
 
 /** Everything that was worked out from the old landscape is done over. */
 function arrive() {
+  grader.open();
+  regrade();
   renewBackdrop();
   forgetRocks();
   forgetFields();

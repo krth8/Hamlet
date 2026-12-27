@@ -328,7 +328,7 @@ export function buildParts() {
       room = [h.x, h.z, h.a, h.y.toFixed(3), JSON.stringify(p), section.front, section.since].join(),
       make = () => {
         // nobody has lit anything in there
-        setDim(dark.has(h.s) ? 0.12 : 1);
+        setDim(dark.has(h.s) ? 0.05 : 1);
         if (p.part) part(h, p, lod());
         else house(h, p, lod());
         setDim(1);

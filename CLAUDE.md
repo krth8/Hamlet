@@ -61,6 +61,10 @@ What is next is in `TODO.md`: keep it up to date.
 - The stage and the theatre are one place, put down as the tiniest (`first` in its `Span`): small enough it is `openAir` (`src/core/makers.ts`), without a house, a crew or
   rooms, and a troupe comes by. What the crew of a larger one plays is a table in `src/life/plays.ts`.
 - Lights that come and go (fires, the tree, strings over the street) are handed in with `shed` in `src/life/lights.ts`.
+- How finely the game is drawn is one of four grades (`src/quality.ts`, a single table): ask `fine` for whatever may cost
+  more on a strong device, and `whenFine` to hear when it changes. `src/core/grade.ts` judges which one fits.
+- All that is put down as `glass` and is lit throws light by itself on high and ultra (`src/generators/shining.ts`): around
+  itself with `BURNS` and `EMBERS`, and otherwise out along its own z, which must point away from the wall.
 - The ground shader samples 16 textures, which is all WebGPU allows: another map must share one (`texO` has two in it).
 - An inn has rooms to live in (`rentersIn`, beds like any other) and rooms for travellers (`roomsIn`), who only visit.
 - In a `cosy` village nothing goes wrong and nothing warns. Whatever has consequences asks for `realm.mode === 'life'`.

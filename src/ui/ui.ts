@@ -22,6 +22,7 @@ import { FX } from '../render/post';
 import { setLight } from '../render/stage';
 import { save } from '../save';
 import { levels, setLevel } from '../sound';
+import { grader, regrade, whenFine } from '../quality';
 import { calm, run } from '../state';
 import {
   EFFECTS,
@@ -29,6 +30,7 @@ import {
   FILM,
   FILM_AUTO,
   FULL,
+  GRADES,
   NO,
   SETTINGS,
   SKIES,
@@ -342,6 +344,7 @@ export function startUi() {
           `<label title="${n}">${svg(i, 32)}<input id="fx-${k}" aria-label="${n}" type="range" min="0" max="1" step=".01"></label>`,
       )
       .join('') +
+    `<div id="grade" role="group" aria-label="How finely it is drawn">${GRADES.map(([n, i], k) => `<button data-grade="${k - 1}" ${named(n)}>${svg(i, 34)}</button>`).join('')}</div>` +
     `<div id="reel"><button id="roll" ${named('Watch the village by itself')}>${svg(FILM, 32)}</button>` +
     `<button id="alone" ${named('Watch by itself when left alone')} aria-pressed="${filmAuto()}">${svg(FILM_AUTO, 32)}</button></div>` +
     '<div id="fps" hidden></div>';
@@ -408,6 +411,20 @@ export function startUi() {
     loud.value = String(levels[k]);
     loud.oninput = () => setLevel(k, +loud.value);
   }
+  $('grade').onclick = (e) => {
+    const g = button(e)?.dataset.grade;
+    if (g === undefined) return;
+    grader.choose(+g);
+    regrade();
+  };
+  whenFine(() => {
+    for (const b of $('grade').children) {
+      const g = +(b as HTMLElement).dataset.grade!;
+      press(b, g === grader.kept.pick);
+      // what the game has found by itself
+      b.classList.toggle('found', grader.kept.pick < 0 && g === grader.grade);
+    }
+  });
   $('roll').onclick = startFilm;
   $('alone').onclick = () => {
     setFilmAuto(!filmAuto());

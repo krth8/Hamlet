@@ -18,6 +18,7 @@ import {
 import * as D from './details';
 import { bells } from './fittings';
 import { P, RX, RY, RZ, T, any, faces, ground, mul, now, spot, type Face } from './kit';
+import { EMBERS } from './parts';
 import { GLAZES, STRIPES, glazed, reel } from './looks';
 import { BIG, bracket, pretzel } from './marks';
 import { guestsOf, staffOf } from './shape';
@@ -329,7 +330,8 @@ export function trade(p: Plan, low: Face[], rf: Matrix4, along: number, across: 
         0.62,
         any(style.stone, r),
       );
-    P(g, 'box', -0.75, h + 0.68, 0.42, 0.62, 0.05, 0.42, '#e8803c');
+    // glowing coals, and it is their underside that is hottest
+    P(g, 'glass', -0.75, h + 0.68, 0.42, 0.62, 0.05, 0.42, 0, Math.PI, 0, 0, EMBERS);
     for (let k = 0; k < 7; k++)
       P(
         g,

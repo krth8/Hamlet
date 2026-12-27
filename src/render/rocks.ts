@@ -3,6 +3,7 @@ import { TILES, middle, tilesNear } from '../core/grid';
 import { around, mark } from '../core/marks';
 import { hash, noise, rng, ss as ramp } from '../core/math';
 import { type Rock, rocksOf } from '../core/rocks';
+import { fine, whenFine } from '../quality';
 import { touch } from '../state';
 import { grassC, vn } from './glsl';
 import { Flocks } from './herd';
@@ -16,6 +17,7 @@ import {
   positionGeometry,
   positionWorld,
   spot,
+  shared,
   ss,
   vec2,
   vec3,
@@ -71,9 +73,10 @@ const material = patch({
 const fields: (T.InstancedMesh | undefined)[] = Array(TILES),
   stale = new Set<number>(),
   REACH = touch ? 230 : 290,
-  DETAIL = touch ? 35 : 60;
+  detail = shared(1);
+whenFine(() => (detail.value = fine.rocks));
 /** With all of them in one herd, the GPU chooses what to show */
-const all = gpu ? new Flocks(touch ? 30000 : 60000, { material, near, simple: far, far: DETAIL, shadow: true }) : null,
+const all = gpu ? new Flocks(touch ? 30000 : 60000, { material, near, simple: far, far: detail, shadow: true }) : null,
   laid = new Set<number>();
 const M = new T.Matrix4(),
   Q = new T.Quaternion(),
@@ -178,7 +181,7 @@ export function detailRocks() {
     }
     if (!m) continue;
     m.visible = d < REACH && m.count > 0;
-    m.geometry = d < DETAIL ? near : far;
+    m.geometry = d < fine.rocks ? near : far;
   }
   if (next < 0) return;
   lay(next);

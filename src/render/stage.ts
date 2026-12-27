@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import { clock, dayMode } from '../clock';
+import { fine, whenFine } from '../quality';
 import { calm, run, touch } from '../state';
 import { type Bit, Fn, min, mix, shared, ss, texture, vec2 } from './tsl';
 const LAMP = new T.Color('#ffc35c').multiplyScalar(1.7);
@@ -18,7 +19,6 @@ await R3.init();
 const back = R3.backend as Bit;
 /** Can the GPU work things out by itself? In WebGL, and on the simplest kind of WebGPU, it only draws. */
 export const gpu: boolean = !!back.isWebGPUBackend && !back.compatibilityMode;
-R3.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.3 : 2));
 R3.shadowMap.enabled = true;
 R3.shadowMap.type = T.PCFShadowMap;
 // the last pass of post.ts does both of these
@@ -32,9 +32,15 @@ export const sun = new T.DirectionalLight(0xffffff, 3);
 const hemi = new T.HemisphereLight(0xffffff, 0x6d7a4a, 1.4);
 sun.castShadow = true;
 /** The shadows reach as far as the camera sees, so the map is larger than it would be around one spot */
-const MAP = touch ? 3072 : 4096;
-sun.shadow.mapSize.set(MAP, MAP);
+let MAP = 0;
 sun.shadow.bias = -0.0009;
+whenFine(() => {
+  R3.setPixelRatio(Math.min(devicePixelRatio, fine.pixels));
+  if (MAP === fine.shadows) return;
+  MAP = fine.shadows;
+  sun.shadow.mapSize.set(MAP, MAP);
+  run.shadow = Math.max(run.shadow, 0.1);
+});
 sun.shadow.autoUpdate = false;
 // the player's layer, and that of what only casts shadows
 sun.shadow.camera.layers.enable(1);
@@ -179,7 +185,7 @@ const seen = Array.from({ length: 10 }, () => new T.Vector3()),
   side = new T.Vector3(),
   rise = new T.Vector3(),
   toSun = new T.Vector3(),
-  box = { cx: NaN, cy: NaN, hw: 0, hh: 0, sun: new T.Vector3(), ready: false },
+  box = { cx: NaN, cy: NaN, hw: 0, hh: 0, sun: new T.Vector3(), map: 0, ready: false },
   CORNERS = [
     [-1, -1],
     [1, -1],
@@ -243,8 +249,9 @@ function aimSun() {
     },
     cx = snap((x0 + x1) / 2, hw),
     cy = snap((y0 + y1) / 2, hh);
-  if (cx === box.cx && cy === box.cy && hw === box.hw && hh === box.hh && toSun.equals(box.sun)) return;
-  Object.assign(box, { cx, cy, hw, hh });
+  if (box.map === MAP && cx === box.cx && cy === box.cy && hw === box.hw && hh === box.hh && toSun.equals(box.sun))
+    return;
+  Object.assign(box, { cx, cy, hw, hh, map: MAP });
   box.sun.copy(toSun);
   // the middle of the map, where its ray from the sun meets the ground
   const up = Math.max(0.05, toSun.y),

@@ -11,6 +11,7 @@ import { plans } from '../generators/build';
 import { spots, type Place } from '../world/place';
 import { toWall, clear, doors, housesBy, joined, lengthOf, net, route, spot, wet, type Spot } from '../world/roads';
 import type { Herd, Thing } from '../world/rules';
+import { fine } from '../quality';
 import { run, touch } from '../state';
 import { move, newGame, type Game } from './games';
 import { downwind, kiteRoom } from './toys';
@@ -232,9 +233,7 @@ let wells: { by: Spot; at: Pt }[] = [],
   /** and those that somebody was on the way to */
   awaited = new Set<number>();
 
-/** Who can be seen. The books in life/goods count everybody, however many there are. */
-const MOST = touch ? 90 : 220,
-  /** how far from home somebody works */
+const /** how far from home somebody works */
   REACH = 80,
   /** and how far to lend a hand */
   NEARBY = 50,
@@ -1395,7 +1394,8 @@ export function folk(place: Place, things: Thing[], old: Map<string, Being>, her
       place = trades.find((t) => t.h === h) ?? null,
       // a large one has more hands than one
       staff = place ? Math.min(FAMILY, 1 + place.hands.length) : 0;
-    for (let i = 0; i < n && many < MOST; i++) {
+    // the books in life/goods count everybody, however many are seen
+    for (let i = 0; i < n && many < fine.people; i++) {
       many++;
       const id = 'p' + h.s + '_' + i,
         q = rng(h.s * 31 + i * 7),

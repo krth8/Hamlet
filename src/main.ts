@@ -7,7 +7,7 @@ import { batches } from './generators/parts';
 import { camera, cs, ct, fit } from './input/camera';
 import { busy, listen, tick } from './input/pointer';
 import { growFlora, showFlora } from './render/flora';
-import { growGrass, moveGrass, quality, thin } from './render/grass';
+import { growGrass, moveGrass, thin } from './render/grass';
 import { lightLamps, placeLamps } from './render/lamps';
 import { pick } from './render/herd';
 import { detailRocks } from './render/rocks';
@@ -60,6 +60,7 @@ import { rebuild, redetail, relight } from './rebuild';
 import { modeOf, readBooks, readSave, saveBooks } from './save';
 import { unpackGoods } from './life/goods';
 import { pacer } from './core/pace';
+import { grader, keepGrade, regrade, whenFine } from './quality';
 import { run, touch } from './state';
 import { stepDay, unpackDay } from './clock';
 import { stepWeather, unpackSky } from './weather';
@@ -77,36 +78,31 @@ let frame = 0,
   /** the number `flames` had when light and smoke were last seen to */
   burning = 0,
   last = 0,
-  counted = 0,
-  average = 0,
-  cuts = 0,
   touched = 0;
 for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown'])
   addEventListener(e, () => (touched = performance.now()), { passive: true, capture: true });
 
 document.addEventListener('visibilitychange', () => {
   touched = performance.now();
+  grader.again();
   // it may be a while, or for good
   if (document.hidden) saveBooks();
 });
 
-/**
- * Step resolution, then grass, down when the device cannot hold 50 frames a second. Tablets are held by the size of
- * what they can draw, so they may go lower: at 0.85 the Lenovo Idea Tab Pro kept 45 when warm, at 0.7 near 60.
- */
-const LEAST = touch ? 0.7 : 0.85;
+/** How long the last frames took to work out and to draw, in milliseconds. Asked now and then, and only WebGPU says. */
+let work = 0;
+const queue = gpu
+  ? (R3.backend as unknown as { device: { queue: { onSubmittedWorkDone(): Promise<unknown> } } }).device.queue
+  : null;
+/** Keep to what the device can do, see core/grade */
 function adapt(ms: number) {
-  average = average ? average * 0.95 + ms * 0.05 : ms;
-  if (++counted % 30 === 0 && panelOpen())
-    showSpeed(`${Math.round(1000 / average)} fps · ${PW} × ${PH} · ${gpu ? 'WebGPU' : backend}`);
-  if (counted < 76 || average < 20 || cuts > 4 || (cuts > 2 && R3.getPixelRatio() <= LEAST)) return;
-  cuts++;
-  counted = average = 0;
-  if (cuts === 3) quality.grass = 0.65;
-  else {
-    R3.setPixelRatio(Math.max(LEAST, R3.getPixelRatio() * 0.85));
-    fit();
-  }
+  const found = grader.frame(ms, work);
+  if (frame % 30 === 0 && panelOpen())
+    showSpeed(
+      `${Math.round(1000 / grader.pace)} fps · ${PW} × ${PH} · ${gpu ? 'WebGPU' : backend}${work ? ` · ${work.toFixed(1)} ms` : ''}`,
+    );
+  if (found < 0) regrade(true);
+  else if (found) keepGrade();
 }
 
 const due = pacer(60);
@@ -125,6 +121,7 @@ export function step(now: number) {
     performance.now() - touched > 2500 &&
     !panelOpen();
   // phones and tablets with quick screens stop near 60. A computer draws as fast as its screen.
+  const began = performance.now();
   const drawn = !touch || due(now);
   if (idle ? ms < 30 : !drawn) return;
   last = now;
@@ -225,6 +222,7 @@ export function step(now: number) {
   draw(dt);
   // after the frame, so the sun's own copies are picked again before its shadows are drawn
   bakeAO(cs.x, cs.z);
+  if (queue && frame % 15 === 0) void queue.onSubmittedWorkDone().then(() => (work = performance.now() - began));
 }
 
 const loading = document.getElementById('load')!,
@@ -261,6 +259,11 @@ async function start() {
   turnSeason(Infinity);
   fit();
   overlook();
+  whenFine(() => {
+    fit();
+    placeLamps();
+    run.detail = true;
+  });
   startUi();
   listen(ui, changed);
   camera(1);
