@@ -178,8 +178,9 @@ Those who are seen with a basket or a cart only show what is written there. `tes
 
 - [ ] A plain building that additions make into something: an oven and a counter make it a bakery, a sign and tables a pub.
       Instead of ever more finished buildings. To be thought through against all that is in the catalogue already
-- [ ] On Google Play and on the web, free, with one ad at the start at most and never while one plays. The Play version as
-      an app of its own around the same build
+- [ ] On Google Play and on the web, free, with one ad at the start at most and never while one plays. None the first ten
+      times it is opened, and about a dollar, once, takes them away for good. The Play version as an app of its own around
+      the same build. A new personal account needs 12 testers for 14 days first
 - [ ] Years that pass: buildings are renewed, later cars and trains
 - [ ] A mail coach that stops at the inn, a railway station in a later era
 - [ ] More ways to play: a timeline through the eras, and multiplayer where the server holds the truth (the books can be
