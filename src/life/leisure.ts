@@ -356,7 +356,7 @@ function pastime(v: Venue, s: Seat, i: number, child: boolean): Task[] {
         tasks.push(
           { act: 'scoop', time: 1.4, face: s.face },
           { act: 'throw', time: 0.9, face: s.face },
-          { hold: () => ((v.go[lane(v, i)] = time), false) },
+          { hold: () => ((v.go[lane(v, i)] = time), (strike.x = v.f.x), (strike.z = v.f.z), strike.n++, false) },
           { act: 'stand', time: ROLL, face: s.face },
           { act: r() < 0.6 ? 'cheer' : 'stand', time: SET - ROLL, face: s.face },
         );
@@ -512,6 +512,8 @@ function take(v: Venue, i: number, b: Being, child: boolean): Outing {
     },
   };
 }
+/** The last ball that was bowled at the skittles, and how many there have been */
+export const strike = { x: 0, z: 0, n: 0 };
 /** A place for someone from elsewhere, or for one of those on the stage */
 export function guests(v: Venue, b: Being, child: boolean, cast?: 0 | 1): Outing | null {
   if (cast !== undefined) return take(v, cast, b, false);
@@ -551,6 +553,9 @@ export const leave = (b: Being) => {
   for (const v of venues)
     for (const s of v.seats) if (s.whose === b.id) Object.assign(s, { whose: '', until: 0, on: null, used: 0 });
 };
+
+/** Carousels that go round just now */
+export const turning = () => venues.filter((v) => v.k === CAROUSEL && v.go[1]! > 0.1).map((v) => v.f);
 
 const COLTS = ['#f4ecdb', '#8a5f42', '#c9b08a', '#5e4e44'];
 const RIBBONS = ['#c4685a', '#6f94ad', '#d9a94f', '#f1e5ca', '#7f9a68', '#9a7ba8'];

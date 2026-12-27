@@ -15,7 +15,7 @@ import { drawWraith } from './render/wraith';
 import { drawCreatures, meetCreature } from './render/creatures';
 import { flames } from './life/lights';
 import { beings, lights, stepLife } from './life/life';
-import { stepSound } from './sound';
+import { earKnobs, stepSound } from './sound';
 import { stepSection } from './render/section';
 import { detailGround, keepGround } from './render/ground';
 import { closeUp, filmNow, filming, startFilm, stepFilm } from './film/film';
@@ -188,6 +188,8 @@ export function step(now: number) {
       yaw: cs.yaw,
       light: run.light,
       winter: run.winter,
+      autumn: run.autumn,
+      spring: run.spring,
       rain: U.rain.value * (1 - U.snow.value),
     },
     () => beings,
@@ -291,6 +293,7 @@ async function start() {
           'Light shafts': shaftKnobs,
           Edges: edgeKnobs,
           AO: aoKnobs,
+          Sound: earKnobs,
         },
         (group) => (group === 'AO' && !fine.shade ? 'Inactive: held at 30 fps' : ''),
       ),

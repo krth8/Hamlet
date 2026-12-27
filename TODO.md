@@ -211,3 +211,7 @@ Those who are seen with a basket or a cart only show what is written there. `tes
       kept there as they are); friendly or not
 - [ ] Other themes, such as Middle Eastern and science fiction
 - [ ] License texts for three.js and the fonts inside the app
+
+## Sound
+
+- [ ] Level the new sounds by ear (`Sound` in `#dev`): so far they are only levelled by what was measured.

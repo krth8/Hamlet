@@ -98,6 +98,9 @@ What is next is in `TODO.md`: keep it up to date.
 - Stones follow from the shape of the land alone (`src/core/rocks.ts`): bundles of pillars where it is a cliff (`tall`),
   great blocks at the foot, small stones between. `src/render/rocks.ts` draws them, one tile a frame.
 - Where water passes a ring wall follows from the land (`Sluice` in `src/world/fort.ts`), and is never saved.
+- All sound is made by code (`src/sounds`): `library.ts` is the list, with who makes each sound, how far along the ground
+  (`reach`) and from how high up (`carry`) it is heard, and `even` to level it against the others. Small things are only
+  heard close by. A new building or act gets its sound there. `EARS` are the knobs for it in `#dev`.
 - Lists that saves or shaders index into (kinds, acts, kits) are only added to at the end.
 - `src/generators` builds the parts in cached chunks with three levels of detail (`src/lod.ts`), `src/world/roads.ts` is
   what people walk on, `src/life` is everyone who lives there, `src/film` the camera that goes by itself when left alone,
