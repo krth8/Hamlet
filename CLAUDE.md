@@ -90,6 +90,8 @@ What is next is in `TODO.md`: keep it up to date.
   `level`: ask `footing` for the wall. `climbs` in `src/generators/inside.ts` are the stairs in the house that is open.
 - A drawbridge comes by itself where a path meets water right outside a gate (`src/world/moat.ts`), in place of the
   bridge the path would have had. It is laid out anew while it moves (`src/generators/leaf.ts`), outside the chunks.
+- The camera turns about a point with a height of its own (`ct.y`): dragged, it is put onto the land along the line of sight
+  (`src/input/pivot.ts`), and what is chosen is looked at with `lookAt`, which keeps its height until one moves on.
 - A bridge that hangs (`OF_ROPE` in `src/generators/bridge.ts`) goes from edge to edge and is for those on foot only. Under
   any bridge with `HEADROOM` one can walk: whoever moves about asks `footOf` in `src/world/roads.ts` for how high up they
   are, not `floorAt`. What hangs in ropes is put down as `sling`, which sways.

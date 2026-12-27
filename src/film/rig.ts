@@ -1,5 +1,5 @@
 import { groundAt } from '../core/grid';
-import { mix, ss } from '../core/math';
+import { ss } from '../core/math';
 
 /** What the camera looks at, turned this way, this far up and this far away. The same as in input/camera. */
 export interface Rig {
@@ -9,11 +9,9 @@ export interface Rig {
   pit: number;
   d: number;
 }
-/** Close up the camera looks at people, and from further away at the ground */
-export const aimAt = (r: Rig) => {
-  const near = 1 - ss(10, 26, r.d);
-  return Math.max(0, groundAt(r.x, r.z)) * mix(0.6, 1, near) + 1.3 * near;
-};
+/** Close up the camera looks at people, and from further away at the ground they stand on */
+export const headAt = (d: number) => 1.3 * (1 - ss(10, 26, d));
+export const aimAt = (r: Rig) => Math.max(0, groundAt(r.x, r.z)) + headAt(r.d);
 /** Where the camera is */
 export function eyeOf(r: Rig, y = aimAt(r)): [number, number, number] {
   const c = Math.cos(r.pit) * r.d;

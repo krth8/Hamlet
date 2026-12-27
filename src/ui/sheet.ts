@@ -1,5 +1,6 @@
 import { view } from '../view';
-import { H, samp } from '../core/grid';
+import { H, groundAt, samp } from '../core/grid';
+import { headAt } from '../film/rig';
 import {
   BOX,
   EIGHT,
@@ -28,7 +29,7 @@ import { plans, styleBy } from '../generators/build';
 import { styleOf } from '../generators/plan';
 import { SHAPES, shapeOf } from '../generators/shape';
 import { STYLES } from '../generators/style';
-import { ct, lim, pan } from '../input/camera';
+import { ct, lim, lookAt, pan } from '../input/camera';
 import type { Thing } from '../input/things';
 import { PLAIN, buildOn, carryPart, roofFor, type Action, type Feedback } from '../input/tools';
 import type { Hit } from '../input/pick';
@@ -398,18 +399,12 @@ function frame() {
 }
 function center(o: { x: number; z: number }) {
   const { x0, x1, y0, y1 } = free();
-  ct.x = o.x;
-  ct.z = o.z;
-  // a little below the middle: it stands up from there. A castle is seen whole.
+  // a part of a castle is looked at itself. All else stands up from the ground, and has that a little below the middle.
   const part = page === 'edit' && house && isPart(house) ? house : null,
-    up = part
-      ? ((midOf(part) * view.h) / (2 * ct.d * Math.tan((cam.fov * Math.PI) / 360))) * Math.cos(ct.pit)
-      : (y1 - y0) * 0.1;
-  pan((x0 + x1 - view.w) / 2, (y0 + y1 - view.h) / 2 + up);
+    y = part ? part.y + highOf(part) / 2 : Math.max(0, house?.y ?? groundAt(o.x, o.z)) + headAt(ct.d);
+  lookAt(o.x, y, o.z, (x0 + x1 - view.w) / 2, (y0 + y1 - view.h) / 2 + (part ? 0 : (y1 - y0) * 0.1));
   aimed = { x: ct.x, z: ct.z };
 }
-/** How far over the ground the middle of a part of a castle is */
-const midOf = (h: House) => h.y + highOf(h) / 2 - Math.max(0, samp(H, h.x, h.z));
 /** Step back from a castle, to have room to build on it */
 function stepBack(h: House, all: House[] = [h]) {
   const { x0, x1, y0, y1 } = free(),
@@ -446,7 +441,8 @@ function clear() {
     { x0, x1, y0, y1 } = free();
   if (!p) return;
   const within = (v: number, a: number, b: number) => (a > b ? (a + b) / 2 : Math.max(a, Math.min(b, v))) - v;
-  pan(within(p[0], x0 + 70, x1 - 70), within(p[1], y0 + 50, y1 - 70));
+  const [dx, dy] = [within(p[0], x0 + 70, x1 - 70), within(p[1], y0 + 50, y1 - 70)];
+  if (dx || dy) lookAt(ct.x, ct.y, ct.z, dx, dy);
 }
 
 /* ---- changing it ---- */
