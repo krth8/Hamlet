@@ -46,7 +46,11 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
 - [x] Both measured on the tablet, warm, 89 houses: 24 → 35 frames a second with the camera moving, the slowest 1 % of
       frames 196 → 54 ms. The shaders save 2–3 ms of 24 when looking out over the land, and nothing close by.
 - [x] Edges are smoothed over time (TAA) on touch screens and with 4× MSAA elsewhere: 3 ms a frame less, 44 → 47 frames
-      a second. `Edges` at `#dev` has the other one after a reload. FXAA and SMAA broke up the thin ink lines.
+      a second. Taken out again: people were smeared and it flickered.
+- [x] Edges are smoothed in the finished picture on touch screens (FXAA, `src/render/edges.ts`), softly enough to leave
+      the thin ink lines whole. `Edges` at `#dev` has its numbers, and 4 samples after a reload.
+- [ ] Measure FXAA on the tablet, and see whether far roofs and grass shimmer as the camera moves. If they do: 4 samples on
+      high and ultra there too.
 - [x] Roofs of turf have the grass of the ground (`turf` and `sward` in `render/parts.ts`), with far fewer parts.
 - [x] Half as many draw calls far off (150 → 69 in a full village, 180 → 74 as far out as it goes): the ground is one
       mesh for each step of detail, and figures there are none of are not drawn. 15–25 % less JavaScript a frame on a

@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { S, TILE } from '../core/grid';
 import { touch } from '../state';
+import { EDGES, smoothed } from './edges';
 import { askew, fb, grassC, vn } from './glsl';
 import { type Hours, R3, TUNE, U, balance, byHour, cam, redrawShadows, scene } from './stage';
 import {
@@ -52,13 +53,14 @@ try {
 const rt = (o: T.RenderTargetOptions = {}) =>
   new T.RenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false, ...o });
 /**
- * How edges are made smooth. Four samples of everything are the sharpest in motion, and cost 3 ms a frame more on the
- * tablet than one sample that is moved a little each frame and gathered over time, so there it is the latter. Chosen as
- * the page opens, since pictures with one and four samples are read in different ways.
+ * How edges are made smooth. Four samples of everything are the sharpest, and cost 3 ms a frame more on the tablet than
+ * one sample with its edges smoothed in the finished picture (`edges.ts`), so there it is the latter. Chosen as the page
+ * opens, since pictures with one and four samples are read in different ways.
  */
-const gathers = !!Number(localStorage.getItem('lysningen-taa') ?? touch);
+const FOUR = 'lysningen-samples',
+  four = !!Number(localStorage.getItem(FOUR) ?? !touch);
 // only what the four samples come to is used, so a tablet need not write each of them to memory
-const rS = rt({ depthBuffer: true, samples: gathers ? 1 : 4, storeMultisampledColorBuffer: false }),
+const rS = rt({ depthBuffer: true, samples: four ? 4 : 1, storeMultisampledColorBuffer: false }),
   rA = rt(),
   rA2 = rt(),
   rC = rt(),
@@ -521,117 +523,35 @@ const pUp = up
     });
   })
   .reverse();
-const grainy = shared(gathers ? 0 : 0.018),
-  /** the finished picture, before its edges are smoothed */
-  rF = rt({ type: T.UnsignedByteType }),
-  past = [rt(), rt()],
-  old = shared(new T.Matrix4()),
-  /** how much of the new picture is taken in, all of it when there is no old one */
-  fresh = shared(1);
-const noise = (): Bit =>
+/** the finished picture, before its edges are smoothed */
+const rF = rt({ type: T.UnsignedByteType });
+const grain = (): Bit =>
   ign(screenCoordinate.xy.add(U.t.mul(60).mod(64).mul(5.6)))
     .sub(0.5)
     .mul(0.018);
-/** The old picture between its points, with a curve that keeps it sharp. Straight lines blur it more for each frame. */
-const crisp = (from: T.RenderTarget, q: Bit): Bit => {
-  const at = q.mul(whole).toVar(),
-    mid = floor(at.sub(0.5)).add(0.5).toVar(),
-    f = at.sub(mid).toVar(),
-    w0 = f.mul(f.mul(f.mul(-0.5).add(1)).sub(0.5)).toVar(),
-    w1 = f.mul(f).mul(f.mul(1.5).sub(2.5)).add(1),
-    w2 = f.mul(f.mul(f.mul(-1.5).add(2)).add(0.5)).toVar(),
-    w3 = f.mul(f).mul(f.mul(0.5).sub(0.5)).toVar(),
-    both = w1.add(w2).toVar(),
-    a = mid.sub(1).mul(px).toVar(),
-    b = mid.add(w2.div(both)).mul(px).toVar(),
-    c = mid.add(2).mul(px).toVar(),
-    // the four corners weigh next to nothing
-    parts: [x: Bit, y: Bit, k: Bit][] = [
-      [b.x, a.y, both.x.mul(w0.y)],
-      [a.x, b.y, w0.x.mul(both.y)],
-      [b.x, b.y, both.x.mul(both.y)],
-      [c.x, b.y, w3.x.mul(both.y)],
-      [b.x, c.y, both.x.mul(w3.y)],
-    ],
-    sum = vec4(0).toVar();
-  for (const [x, y, k] of parts) sum.addAssign(vec4(see(from, vec2(x, y)).rgb, 1).mul(k));
-  return max(sum.rgb.div(sum.a), 0);
-};
-/** The picture a little askew each frame, gathered over many: where each point was in the last one is known by its depth */
-const pTAA = past.map((out, i) =>
-  pass(out, (u) => {
-    const at = (x: number, y: number) => see(rF, u.add(vec2(x, y).mul(px))).rgb,
-      c = at(0, 0).toVar(),
-      sum = c.toVar(),
-      sq = c.mul(c).toVar();
-    for (const [x, y] of [
-      [-1, 0],
-      [1, 0],
-      [0, -1],
-      [0, 1],
-      [-1, -1],
-      [1, -1],
-      [-1, 1],
-      [1, 1],
-    ] as const) {
-      const q = at(x, y).toVar();
-      sum.addAssign(q);
-      sq.addAssign(q.mul(q));
-    }
-    const mean = sum.div(9).toVar(),
-      wide = sqrt(max(sq.div(9).sub(mean.mul(mean)), 0)).toVar(),
-      w = cm.mul(vec4(vp(u), 1)),
-      p = old.mul(w).toVar(),
-      q = vec2(p.x.div(p.w).mul(0.5).add(0.5), p.y.div(p.w).mul(-0.5).add(0.5)).toVar(),
-      had = crisp(past[1 - i]!, q).toVar(),
-      was = clamp(had, mean.sub(wide), mean.add(wide)).toVar(),
-      // and what is nothing like it was has something else going past in front of it
-      other = ss(0.04, 0.3, length(had.sub(was))).mul(0.3),
-      // what moves over the picture forgets sooner
-      gone = length(q.sub(u).mul(whole)),
-      out2 = abs(q.x.sub(0.5))
-        .max(abs(q.y.sub(0.5)))
-        .greaterThan(0.5);
-    return vec4(mix(was, c, select(out2, 1, max(fresh, ss(0.5, 12, gone).mul(0.16).add(0.1).add(other)))), 1);
-  }),
-);
-const pGathered = past.map((from) =>
-  pass(null, (u) => {
-    // what was gathered over time has become a little soft
-    const at = (x: number, y: number) => see(from, u.add(vec2(x, y).mul(px))).rgb,
-      c = at(0, 0).toVar(),
-      by = at(-1, 0).add(at(1, 0)).add(at(0, -1)).add(at(0, 1)).mul(0.25);
-    return vec4(clamp(c.add(c.sub(by).mul(0.35)), 0, 1).add(noise()), 1);
-  }),
-);
-/** Halton's numbers, spread evenly over a point of the picture */
-const ASKEW = Array.from({ length: 8 }, (_, i) =>
-  [2, 3].map((b) => {
-    let f = 1,
-      r = 0;
-    for (let k = i + 1; k > 0; k = Math.floor(k / b)) r += (f /= b) * (k % b);
-    return r - 0.5;
-  }),
-);
-let taken = 0;
-/** 0 is four samples. It shows once the page has opened again. */
 export const edgeKnobs = [
   {
-    name: 'TAA 0-1',
+    // it shows once the page has opened again
+    name: '4 samples 0-1',
     min: 0,
     max: 1,
     step: 1,
-    get: () => Number(localStorage.getItem('lysningen-taa') ?? touch),
-    set: (to: number) => localStorage.setItem('lysningen-taa', String(to)),
+    get: () => Number(four),
+    set: (to: number) => localStorage.setItem(FOUR, String(to)),
   },
+  ...knobs(EDGES, [
+    ['soft', 0, 1, 0.05],
+    ['least', 0.02, 0.4, 0.01],
+  ] as const),
 ];
+/** The picture with its colours, as it is seen */
 const drawLast = (u: Bit) => {
   const g = (q: Bit) => {
       const a = see(rC, q).toVar(),
         b = see(rD, q).toVar();
       return select(dof.lessThan(0.01), a.rgb, mix(a.rgb, b.rgb, ss(0.6, 2.2, max(abs(a.a), b.a))));
     },
-    { ink, night: ng, t } = U,
+    { ink, night: ng } = U,
     q = u.sub(0.5).toVar(),
     r = dot(q, q).toVar(),
     c = g(u).toVar();
@@ -664,13 +584,15 @@ const drawLast = (u: Bit) => {
     );
     e.assign(mix(e, mix(k, e.mul(vec3(1.05, 1, 0.95)), ng.mul(ng).mul(0.6)), ink));
   });
-  const grain = ign(screenCoordinate.xy.add(t.mul(60).mod(64).mul(5.6)))
-    .sub(0.5)
-    .mul(grainy);
-  return vec4(e.add(grain), 1);
+  return e;
 };
-const pLast = pass(null, drawLast),
-  pFine = pass(rF, drawLast);
+const pLast = four
+  ? pass(null, (u) => vec4(drawLast(u).add(grain()), 1))
+  : pass(rF, (u) => {
+      const e = drawLast(u);
+      return vec4(e, dot(e, vec3(0.3, 0.59, 0.11)));
+    });
+const pEdges = pass(null, (u) => vec4(smoothed(rF.texture, u, px).rgb.add(grain()), 1));
 const pFocus = [0, 1].map((i) =>
   pass(focus[i]!, () => {
     const s = float(0).toVar();
@@ -690,8 +612,7 @@ export function sizePost() {
   PH = v.y;
   const z = (t: T.RenderTarget, k: number) => t.setSize(Math.max(2, Math.ceil(PW / k)), Math.max(2, Math.ceil(PH / k)));
   z(rS, 1);
-  if (gathers) [rF, ...past].forEach((t) => z(t, 1));
-  fresh.value = 1;
+  if (!four) z(rF, 1);
   z(rC, 1);
   z(rA, 2);
   z(rA2, 2);
@@ -723,13 +644,8 @@ export function draw(dt: number) {
   line.value = FX.line;
   cm.value.copy(cam.matrixWorld);
   ease.value = 1 - Math.exp(-dt * 5);
-  if (gathers) {
-    const [x, y] = ASKEW[taken++ % 8]!;
-    cam.setViewOffset(PW, PH, x!, y!, PW, PH);
-  }
   R3.setRenderTarget(rS);
   R3.render(scene, cam);
-  if (gathers) cam.clearViewOffset();
   turn = 1 - turn;
   pFocus[turn]!();
   near.value = focus[turn]!.texture;
@@ -756,12 +672,8 @@ export function draw(dt: number) {
   pAir();
   if (FX.dof > 0.01) pDof();
   if (FX.glow > 0.01) for (const p of [...pDown, ...pUp]) p();
-  if (!gathers) return pLast();
-  pFine();
-  pTAA[taken % 2]!();
-  pGathered[taken % 2]!();
-  fresh.value = 0;
-  (old.value as T.Matrix4).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  pLast();
+  if (!four) pEdges();
 }
 
 const painting = new T.RenderTarget(touch ? 768 : 1024, touch ? 768 : 1024, { depthBuffer: false }),
