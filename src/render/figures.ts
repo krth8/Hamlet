@@ -2143,34 +2143,58 @@ function sledge() {
   for (let i = 0; i < n; i++) f.add(rod(at(i), at(i + 1), 0.009, 0.009, 3), '#cdb98f', [0, (i + 0.5) / n, 0], 0);
   return f;
 }
-/** Beads on a green cord. Each part sits where it hangs from, and `y` is how far along it is, see render/creatures. */
+/**
+ * Fir on a cord with berries, bows and stars of straw, and one lantern with a candle in the middle. Each part sits where
+ * it hangs from, and `y` is how far along it is, see render/creatures.
+ */
 function garland() {
   const f = new Figure(0),
-    n = 34;
+    n = 34,
+    iron = '#3a3b40';
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n,
-      e = i % 2 ? 1 : -1;
-    // fir twigs that hide the cord between the lights
-    f.add(rod([0, 0.012, -0.19], [0, 0.012, 0.19], 0.026, 0.026, 4), '#3f6240', [0, t, 0]);
+      e = i % 2 ? 1 : -1,
+      on: Joint = [0, t, 0];
+    f.add(rod([0, 0.012, -0.19], [0, 0.012, 0.19], 0.026, 0.026, 4), '#3f6240', on);
     for (const k of [-0.1, 0.02, 0.12])
-      f.add(rod([0, 0.012, k], [e * 0.085, -0.07, k + 0.05], 0.026, 0.005, 3), '#4c7449', [0, t, 0]);
-    f.add(rod([0, 0, 0], [0, -0.06, 0], 0.008, 0.008, 3), '#5b4a38', [0, t, 0]);
-    f.add(
-      up(
-        [
-          [-0.17, 0.016],
-          [-0.125, 0.054],
-          [-0.06, 0.026],
-        ],
-        6,
-      ),
-      i % 5 === 2 ? '#ffb27a' : FLAME,
-      [0, t, 1],
-    );
-    // a red bow now and then
+      f.add(rod([0, 0.012, k], [e * 0.085, -0.07, k + 0.05], 0.026, 0.005, 3), '#4c7449', on);
+    for (const k of [0, 1, 2])
+      if (hash(i, k) > 0.35) {
+        const [x, y, z] = [e * (0.02 + k * 0.016), -0.03 - hash(k, i) * 0.03, (k - 1) * 0.08];
+        f.add(rod([x, y, z], [x, y - 0.034, z], 0.02, 0.013, 5), '#b5382c', on);
+      }
+    // away from the lantern: a red bow or a star of straw now and then
+    if (Math.abs(t - 0.5) < 0.06) continue;
     if (i % 6 === 3)
-      for (const k of [-1, 1]) f.add(rod([0, 0, 0], [k * 0.11, 0.045, 0.02], 0.016, 0.05, 4), '#b5432f', [0, t, 0]);
+      for (const k of [-1, 1]) {
+        f.add(rod([0, 0, 0], [k * 0.11, 0.045, 0.02], 0.016, 0.05, 4), '#b5432f', on);
+        f.add(rod([0, 0, 0], [k * 0.05, -0.15, 0.02], 0.012, 0.024, 4), '#b5432f', on);
+      }
+    if (i % 6 === 0) {
+      f.add(rod([0, 0, 0], [0, -0.12, 0], 0.005, 0.005, 3), '#cdb98f', on);
+      for (let k = 0; k < 4; k++) {
+        const [c, d] = [Math.cos((k * Math.PI) / 4) * 0.085, Math.sin((k * Math.PI) / 4) * 0.085];
+        f.add(rod([-c, -0.18 - d, k * 0.004], [c, -0.18 + d, k * 0.004], 0.009, 0.009, 4), '#e3c479', on);
+      }
+    }
   }
+  const mid: Joint = [0, 0.5, 0];
+  f.add(rod([0, 0, 0], [0, -0.14, 0], 0.009, 0.009, 4), iron, mid);
+  f.add(
+    up(
+      [
+        [-0.25, 0.17],
+        [-0.13, 0.025],
+      ],
+      4,
+    ),
+    iron,
+    mid,
+  );
+  f.add(box(0, -0.38, 0, 0.18, 0.26, 0.18), FLAME, [LIT[0], 0.5, 0]);
+  for (const x of [-0.095, 0.095])
+    for (const z of [-0.095, 0.095]) f.add(box(x, -0.38, z, 0.025, 0.28, 0.025), iron, mid);
+  f.add(box(0, -0.53, 0, 0.24, 0.035, 0.24), iron, mid);
   return f;
 }
 /** A tall fir with snow on its boughs, candles, balls, a star, and parcels at its foot */

@@ -1,4 +1,4 @@
-/** Lights that come and go with what people do: a bonfire, a tree with candles, garlands over the street */
+/** Lights that come and go with what people do: a bonfire, a tree with candles, lanterns over the street */
 export interface Light {
   s: number;
   x: number;

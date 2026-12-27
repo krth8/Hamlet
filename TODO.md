@@ -26,7 +26,8 @@ The Lenovo Idea Tab Pro is the least that the game should run well on. It began 
       (1022×1500), high 18 (1328×1950). With 4 samples: middle 29, high 16. Lights cost 9 ms of 56 a frame on high.
 - [x] A touch screen that cannot keep 50 frames a second is given 30 even ones at the same grade, without light from
       buildings, and only a lower grade if that is too much too. It tries for 60 again each time a village is opened.
-- [ ] Measure that on the tablet: does middle hold 30, and how warm does it get?
+- [x] Measured on the tablet, 75 houses at middle: 30 even frames standing still (nine of ten within 35 ms), 28 on the
+      move with a few halts of 150 to 220 ms. It never went down to low.
 - [ ] The steps between the grades are too long on touch screens: from 20 to 30 to 56 ms. Fewer points in middle and high,
       and see whether fewer lights at a time make room for them further down.
 - [ ] Less JavaScript a frame.
@@ -187,7 +188,7 @@ Those who are seen with a basket or a cart only show what is written there. `tes
 - [x] Summer and autumn: haymaking with haystacks, more bathing, a bonfire at midsummer; leaves raked into heaps that
       children jump in, a market with pumpkins and apples
 - [x] Winter: streets cleared of snow with shovels (`src/life/shovel.ts`), sledging where the land falls away
-      (`sledge.ts`), a Christmas market around a tree (`bazaar.ts`) and lights across the streets (`garlands.ts`).
+      (`sledge.ts`), a Christmas market around a tree (`bazaar.ts`) and fir with lanterns across the streets (`garlands.ts`).
 - [ ] Vineyard, hops and herbs still look the same all year
 - [x] When only the season turns nobody is settled anew (`turned` in `src/life/life.ts`): no more halts of 20 to 55 ms.
 - [ ] Measure the seasons on the tablet: the map of what is shovelled, and the lights over the streets.

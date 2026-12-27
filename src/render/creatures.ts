@@ -250,7 +250,7 @@ function still(look: Shape) {
   if (GLOWS.has(look) || look === 'garland')
     lit.assign(
       step(0.5, attribute('aLimb', 'vec4').z)
-        .mul(mix(0.16, look === 'garland' ? 1.9 : 1, U.night))
+        .mul(mix(0.16, 1, U.night))
         .mul(
           sin(U.t.mul(2.3).add(p.y.mul(31)).add(p.x.mul(17)))
             .mul(0.16)

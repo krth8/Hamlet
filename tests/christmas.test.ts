@@ -151,7 +151,7 @@ describe('Christmas', () => {
     pass(20);
     expect(yuletree()).toBeNull();
   });
-  it('has lights over the streets that somebody hangs up', () => {
+  it('has fir and lanterns over the streets that somebody hangs up', () => {
     turn(3.3);
     pass(2);
     const all = garlands();

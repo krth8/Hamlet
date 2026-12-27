@@ -16,8 +16,8 @@ import { comeTo, type Leaner } from './sill';
 import { mustTakeIn } from './washing';
 
 /**
- * Strings of lights through the dark time of the year: from one street lamp to the next, and across the street from window
- * to window. Somebody goes from lamp to lamp with a pole, or hauls them out from a window.
+ * Fir with a lantern in the middle through the dark time of the year: from one street lamp to the next, and across the
+ * street from window to window. Somebody goes from lamp to lamp with a pole, or hauls them out from a window.
  */
 type At = [x: number, y: number, z: number];
 export interface Garland {
@@ -43,6 +43,8 @@ let all: Garland[] = [],
 export const garlands = (): readonly Garland[] => all;
 /** How much one hangs in the middle, for its length. Known to render/creatures. */
 export const SAG = 0.045;
+/** How far below the cord the candle in the lantern is, see `garland` in render/figures */
+const CANDLE = 0.38;
 const at = ({ a, b }: { a: At; b: At }, t: number): At => [
   a[0] + (b[0] - a[0]) * t,
   a[1] + (b[1] - a[1]) * t,
@@ -62,12 +64,13 @@ function hang(a: At, b: At, key: string): Garland {
   look.pose = () => ({ x: a[0], y: a[1], z: a[2], a: turn, pitch });
   return { key, a, b, long: Math.hypot(long, b[1] - a[1]), up: 0, look, until: 0 };
 }
-/** High enough for whoever goes by, and for riders where there is a road */
+/** High enough for whoever goes by under the lantern, and for riders where there is a road */
 function free(a: At, b: At, long: number) {
   for (let i = 1; i < 12; i++) {
     const t = i / 12,
       [x, y, z] = at({ a, b }, t);
-    if (y - long * SAG * 4 * t * (1 - t) - groundAt(x, z) < (pathAt(x, z) > 90 ? 2.15 : 1.4)) return false;
+    if (y - long * SAG * 4 * t * (1 - t) - (i === 6 ? 0.35 : 0) - groundAt(x, z) < (pathAt(x, z) > 90 ? 2.15 : 1.4))
+      return false;
     if (shade(x, z) > 0.4 || housesBy(x, z).some((h) => outside(h, x, z) < 0.15)) return false;
   }
   return true;
@@ -136,7 +139,7 @@ function places(): Place[] {
   }
   return found.slice(0, MOST);
 }
-/** Up with the lights on the next pair of lamps */
+/** Up with the fir on the next pair of lamps */
 export function decking(home: Spot): Chore | null {
   if (!yule(run.year)) return null;
   const far = (g: Garland) => Math.hypot(g.a[0] - home.x, g.a[2] - home.z),
@@ -226,7 +229,7 @@ export function stepGarlands(beings: Being[], dt: number) {
     'garlands',
     shine.map((g) => {
       const [x, y, z] = at(g, 0.5);
-      return { s: g.look.s + 0.75, x, z, at: () => [x, y - g.long * SAG, z] };
+      return { s: g.look.s + 0.75, x, z, at: () => [x, y - g.long * SAG - CANDLE, z] };
     }),
   );
 }

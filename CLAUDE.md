@@ -60,7 +60,8 @@ What is next is in `TODO.md`: keep it up to date.
   ground, a few places each frame with `seek`.
 - The stage and the theatre are one place, put down as the tiniest (`first` in its `Span`): small enough it is `openAir` (`src/core/makers.ts`), without a house, a crew or
   rooms, and a troupe comes by. What the crew of a larger one plays is a table in `src/life/plays.ts`.
-- Lights that come and go (fires, the tree, strings over the street) are handed in with `shed` in `src/life/lights.ts`.
+- There is no electricity: all light is from a flame, in a lantern, a lamp, a candle or a fire.
+- Lights that come and go (fires, the tree, lanterns over the street) are handed in with `shed` in `src/life/lights.ts`.
 - How finely the game is drawn is one of four grades (`src/quality.ts`, a single table): ask `fine` for whatever may cost
   more on a strong device, and `whenFine` to hear when it changes. `src/core/grade.ts` judges which one fits.
   A touch screen that cannot keep 50 frames a second first gets 30 even ones, without `glow` (`calm`).
