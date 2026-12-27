@@ -1,3 +1,4 @@
+import type { Pt } from './types';
 import {
   B,
   C,
@@ -170,29 +171,93 @@ export function hill(c: Clay, x: number, z: number, radius: number) {
     return d < 1 ? was + radius * RISE * (1 - d * d) ** 2 : was;
   });
 }
-/** An even way up or down from one place to another, which keep the heights they have */
-export function slope(
-  c: Clay,
-  [ax, az]: readonly [number, number],
-  [bx, bz]: readonly [number, number],
-  width: number,
-) {
-  const [u, v] = [bx - ax, bz - az],
-    long = u * u + v * v || 1,
-    [from, to] = [c.was(ax, az), c.was(bx, bz)],
-    /** as wide as this it is even, and beside it the land leans down or up to it, further out the more there is to it */
+/** What was drawn by hand, without the shaking of it. Both ends stay where they are. */
+export function steady(line: readonly Pt[]): Pt[] {
+  let out = line.map(([x, z]): Pt => [x, z]);
+  for (let n = 0; n < 4; n++)
+    out = out.map((p, i, l): Pt => {
+      const [a, b] = [l[i - 1], l[i + 1]];
+      return a && b ? [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4] : p;
+    });
+  return out;
+}
+/** How far beside a slope the land is filled up */
+const POCKET = 10;
+/**
+ * An even way up or down along a line, from the height the land has where it begins to the one it has where it ends. In a
+ * meadow the land leans gently to it. In a mountainside it is a ledge, and the wall above and below stays as it is.
+ */
+export function slope(c: Clay, line: readonly Pt[], width: number) {
+  const first = line[0]!,
+    last = line.at(-1)!,
+    [from, to] = [c.was(...first), c.was(...last)],
     core = width * 0.6,
-    bank = 16,
-    out = core + bank;
+    steps = line.slice(1).map((p, i) => Math.hypot(p[0] - line[i]![0], p[1] - line[i]![1])),
+    all = steps.reduce((a, b) => a + b, 0) || 1,
+    /** how steep the land is across a place, as it was */
+    steep = ([x, z]: Pt) => {
+      const e = Math.max(1.5, width);
+      return Math.hypot(c.was(x + e, z) - c.was(x - e, z), c.was(x, z + e) - c.was(x, z - e)) / (2 * e);
+    };
+  let gone = 0;
+  const parts = steps.map((long, i) => {
+    const [a, b] = [line[i]!, line[i + 1]!],
+      at = gone / all,
+      wall = ss(0.5, 1.2, Math.max(steep(a), steep(b)));
+    gone += long;
+    return { a, u: b[0] - a[0], v: b[1] - a[1], long, at, share: long / all, wall, out: core + mix(16, 3.5, wall) };
+  });
+  const most = Math.max(core + POCKET, ...parts.map((p) => p.out)),
+    [xs, zs] = [line.map((p) => p[0]), line.map((p) => p[1])];
   c.shape(
-    [Math.min(ax, bx) - out, Math.min(az, bz) - out, Math.max(ax, bx) + out, Math.max(az, bz) + out],
+    [Math.min(...xs) - most, Math.min(...zs) - most, Math.max(...xs) + most, Math.max(...zs) + most],
     (x, z, was) => {
-      const t = clamp(((x - ax) * u + (z - az) * v) / long, 0, 1),
-        off = Math.hypot(x - ax - u * t, z - az - v * t);
-      if (off > out) return was;
-      // gently on and off at both ends
-      const y = mix(from, to, mix(t, ss(0, 1, t), 0.5));
-      return mix(y, was, ss(core, core + clamp(Math.abs(y - was) * 1.7, width * 0.5, bank), off));
+      let [sum, high, much] = [0, 0, 0],
+        /** the nearest place on the line: how far off, how high it is there, and how far past an end of it this is */
+        [near, past, nx, nz] = [Infinity, 0, 0, 0],
+        /** how high the line is by here, evened out between the parts of it so that no steps come of it */
+        [close, about] = [0, 0];
+      for (const [i, p] of parts.entries()) {
+        const [dx, dz] = [x - p.a[0], z - p.a[1]],
+          along = (dx * p.u + dz * p.v) / (p.long * p.long || 1),
+          k = clamp(along, 0, 1),
+          off = Math.hypot(dx - p.u * k, dz - p.v * k);
+        if (off > most) continue;
+        const t = p.at + p.share * k,
+          // gently on and off at both ends
+          y = mix(from, to, mix(t, ss(0, 1, t), 0.5));
+        if (off < near) {
+          [near, nx, nz] = [off, (dx - p.u * k) / (off || 1), (dz - p.v * k) / (off || 1)];
+          past = (i === 0 && along < 0) || (i === parts.length - 1 && along > 1) ? Math.abs(along - k) * p.long : 0;
+        }
+        const pull = 1 / (off * off + 0.05) ** 2;
+        close += pull;
+        about += pull * y;
+        if (off > p.out) continue;
+        const // as wide as `core` it is even, and beside it the land leans to it, further out the more there is to it
+          bank = clamp(Math.abs(y - was) * mix(1.7, 0.3, p.wall), width * mix(0.5, 0.25, p.wall), p.out - core),
+          here = 1 - ss(core, core + bank, off),
+          // the nearest part of it decides, and where it comes by twice they part it between them
+          w = here * pull;
+        sum += w;
+        high += w * y;
+        much = Math.max(much, here);
+      }
+      const level = close ? about / close : -Infinity,
+        y = sum ? mix(was, high / sum, much) : was;
+      if (y >= level || near < core || near > core + POCKET) return y;
+      // no ditch is left between a raised way and the mountainside that goes on up beside it, unless there is water in it:
+      // the land leans gently from the way to the foot of that
+      let top = -Infinity;
+      for (let s = core; s <= core + POCKET + 4; s += 1.5)
+        top = Math.max(top, c.was(x + nx * (s - near), z + nz * (s - near)));
+      const lean = level - (near - core) * 0.25,
+        fill =
+          ss(-1, 0.5, top - level) *
+          (1 - ss(POCKET * 0.6, POCKET, near - core)) *
+          (1 - ss(0, 2, past)) *
+          ss(0.3, 1, was);
+      return mix(y, Math.max(y, lean), fill);
     },
   );
 }

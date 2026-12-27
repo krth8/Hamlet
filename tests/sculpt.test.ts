@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest';
 import { B, H, HOME, pathAt, samp } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
-import { TOP, clay, heap, hill, sculpt, slope } from '../src/core/sculpt';
+import { TOP, clay, heap, hill, sculpt, slope, steady } from '../src/core/sculpt';
 import { rocksOf } from '../src/core/rocks';
 import { rebuildGround } from '../src/core/terrain';
 import { clearVillage, mark, st, undo } from '../src/core/village';
@@ -85,7 +85,14 @@ it('makes an even way up, whatever was in between, and leaves both ends as high 
   for (let i = 0; i < 180; i++) sculpt(18, 0, 8, 'flat', 9, 1 / 60);
   const [low, high] = [samp(B, 0, 0), samp(B, 18, 0)];
   expect(high - low).toBeGreaterThan(6);
-  slope(clay(), [0, 0], [18, 0], 4);
+  slope(
+    clay(),
+    [
+      [0, 0],
+      [18, 0],
+    ],
+    4,
+  );
   expect(samp(B, 0, 0)).toBeCloseTo(low, 1);
   expect(samp(B, 18, 0)).toBeCloseTo(high, 1);
   for (let x = 0; x < 18; x++) {
@@ -174,5 +181,42 @@ it('covers a wall right above a stream too, with nothing hanging in the air', ()
     const out = k.size * 0.5 - Math.sin(k.tuck ?? 0) * k.tall!,
       [u, v] = [Math.sin(k.fall), Math.cos(k.fall)];
     expect(samp(H, k.x + u * out, k.z + v * out)).toBeGreaterThan(k.y - k.tall! - 1);
+  }
+});
+it('takes a slope along the line that was drawn, as a ledge up around a mountain', () => {
+  let wide = 8;
+  for (let i = 0; i < 170; i++) {
+    wide = heap(0, 0, 8, wide, 1 / 60);
+    sculpt(0, 0, wide, 'up', 0, 1 / 60);
+  }
+  for (let i = 0; i < 90; i++) sculpt(0, 0, 8, 'flat', 18, 1 / 20);
+  // half way around it, closer and closer to the top
+  const line = Array.from({ length: 30 }, (_, i): [number, number] => {
+      const [a, far] = [(i / 29) * 3.6, 20 - (i / 29) * 14];
+      return [Math.cos(a) * far, Math.sin(a) * far];
+    }),
+    drawn = steady(line),
+    [low, high] = [samp(B, ...line[0]!), samp(B, ...line[29]!)],
+    middle = samp(B, 0, -3);
+  expect(high - low).toBeGreaterThan(8);
+  slope(clay(), drawn, 2);
+  const way = drawn.map((p) => samp(B, ...p));
+  expect(way[0]).toBeCloseTo(low, 0);
+  expect(way[29]).toBeCloseTo(high, 0);
+  // it only goes up, and nowhere much steeper than elsewhere
+  way.slice(1).forEach((y, i) => {
+    expect(y - way[i]!).toBeGreaterThan(-0.15);
+    expect(y - way[i]!).toBeLessThan(((high - low) / 29) * 2.6);
+  });
+  // what is not beside it is as it was
+  expect(samp(B, 0, -3)).toBeCloseTo(middle, 3);
+  // and no ditch is left between it and the mountain: going in from it, the land never falls far before it rises
+  for (const i of [6, 10, 14, 18]) {
+    const [x, z] = drawn[i]!,
+      far = Math.hypot(x, z);
+    for (let d = 1; d < 6; d++) {
+      const k = Math.max(0, far - d) / far;
+      expect(samp(B, x * k, z * k), `${i} ${d}`).toBeGreaterThan(way[i]! - 0.4 - d * 0.35);
+    }
   }
 });

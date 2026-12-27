@@ -95,6 +95,7 @@ What is next is in `TODO.md`: keep it up to date.
   parts a line every 12 points, so that what is far from a change stays exactly as it was.
 - Land is shaped in `src/core/sculpt.ts`: brushes that work while held, and what is pulled out (`clay`: a hill, a slope),
   which is laid anew from how the land was until it is let go of. What is raised widens as it grows (`heap`).
+  A slope follows the line that is drawn, from the height where it begins to the one where it ends, and is a ledge in a wall.
 - Stones follow from the shape of the land alone (`src/core/rocks.ts`): bundles of pillars where it is a cliff (`tall`),
   great blocks at the foot, small stones between. Along an edge they are small, and larger and larger down the wall below
   it. None stands up through a path or a house: ask `room` for how large one can be. `src/render/rocks.ts` draws them, one tile a frame.

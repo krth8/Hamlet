@@ -29,7 +29,7 @@ import { fitHouse, fitLine, levelOf } from './fits';
 import { hauntHouse, hauntLamp, hauntLine, lay, release, sigh, wraith, type Need } from './wraith';
 import { clamp, noise } from '../core/math';
 import { begun } from '../core/size';
-import { clay, heap, hill, sculpt, slope, type SculptMode } from '../core/sculpt';
+import { clay, heap, hill, sculpt, slope, steady, type SculptMode } from '../core/sculpt';
 import { localStyle, mark, st, undo, unmark } from '../core/village';
 import { MENU, type Branch } from '../core/catalog';
 import { JETTY, spanOf } from '../core/fun';
@@ -191,7 +191,10 @@ export function tryHouse(h: House): boolean {
 /** Pulled out from where it was pressed: a hill as wide as that, or an even way up or down to there */
 function pullLand(q: Hit, mode: 'hill' | 'slope'): Action {
   const c = clay(),
-    from: Pt = [q.x, q.z];
+    from: Pt = [q.x, q.z],
+    /** where a slope has been drawn so far, and how far it is from one point to the next */
+    line: Pt[] = [from],
+    gap = Math.max(1.2, tool.size * 0.4);
   let to = from,
     due = mode === 'hill',
     done = false;
@@ -201,7 +204,7 @@ function pullLand(q: Hit, mode: 'hill' | 'slope'): Action {
       due = false;
       done = true;
       if (mode === 'hill') hill(c, ...from, wide());
-      else slope(c, from, to, tool.size);
+      else slope(c, steady([...line, to]), tool.size);
       change();
     };
   return {
@@ -217,6 +220,12 @@ function pullLand(q: Hit, mode: 'hill' | 'slope'): Action {
             if (Math.abs(x) < EDGE && Math.abs(z) < EDGE) to = [x, z];
             break;
           }
+      }
+      if (mode === 'slope') {
+        // whoever goes back the way they came takes away what they drew
+        const back = line.findIndex((p) => Math.hypot(p[0] - to[0], p[1] - to[1]) < gap);
+        if (back >= 0) line.length = back + 1;
+        else line.push(to);
       }
       due = mode === 'hill' || done || Math.hypot(to[0] - from[0], to[1] - from[1]) > 1.5;
     },
