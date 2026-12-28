@@ -94,8 +94,10 @@ What is next is in `TODO.md`: keep it up to date.
   the hand, and only its height follows the land, little by little (`hover`). Before it is turned it is put onto what is
   seen in the middle (`settle`). What is chosen is looked at with `lookAt`, which keeps its height until one moves on.
 - A tool can be on the shelf of another group too (`LENT` in `src/input/tools.ts`): ask `groupNow` for the one that is
-  open. `social` in the catalog puts a house where people meet (chapel, pub) with what is for idle hours. Its `branch`
-  still says what it is in the books.
+  open. `shelf` in the catalog moves a building to another group, and `too` puts it there as well. Its `branch` still
+  says what it is in the books.
+- Pulled by an end a line goes on in one sweep the way it was going (`drawnOut` in `src/core/bend.ts`), and what was there
+  stays. Pulled elsewhere it is bent.
 - A bridge that hangs (`OF_ROPE` in `src/generators/bridge.ts`) goes from edge to edge and is for those on foot only. Under
   any bridge with `HEADROOM` one can walk: whoever moves about asks `footOf` in `src/world/roads.ts` for how high up they
   are, not `floorAt`. What hangs in ropes is put down as `sling`, which sways.

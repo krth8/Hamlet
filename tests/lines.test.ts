@@ -1,5 +1,6 @@
 import { beforeEach, expect, it } from 'vitest';
-import { flowing, nearestOn, rub, untangled } from '../src/core/bend';
+import { drawnOut, flowing, nearestOn, rub, untangled } from '../src/core/bend';
+import { curve } from '../src/core/curves';
 import { startLand } from '../src/core/scenes';
 import { H, samp } from '../src/core/grid';
 import { rebuildGround } from '../src/core/terrain';
@@ -85,4 +86,69 @@ it('smooths only the part that was pulled', () => {
     off = (from: number, to: number) => Math.max(...q.filter(([x]) => x > from && x < to).map(([, z]) => Math.abs(z)));
   expect(off(5, 18)).toBeLessThan(0.15);
   expect(off(24, 40)).toBeGreaterThan(0.2);
+});
+
+/** the sharpest turn there is over a metre and a half of it, in radians */
+const sharpest = (p: Pt[]) => {
+  const c = curve(p, 0.5);
+  let most = 0;
+  for (let i = 3; i < c.length - 3; i++) {
+    const a = Math.atan2(c[i]![1] - c[i - 3]![1], c[i]![0] - c[i - 3]![0]),
+      b = Math.atan2(c[i + 3]![1] - c[i]![1], c[i + 3]![0] - c[i]![0]);
+    most = Math.max(most, Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))));
+  }
+  return most;
+};
+it('goes on in the same sweep when it is drawn out by its end', () => {
+  // a quarter of a circle, drawn on to half of one
+  const ring = (n: number) =>
+      Array.from({ length: n }, (_, i): Pt => [Math.sin(i * 0.07) * 10, Math.cos(i * 0.07) * 10]),
+    p = ring(23),
+    o = drawnOut(p, 0, -10).p;
+  expect(o.slice(0, 22)).toEqual(p.slice(0, 22));
+  for (const q of o) expect(Math.hypot(...q)).toBeCloseTo(10, 0);
+  expect(o.at(-1)).toEqual([0, -10]);
+  // what is before its beginning is added so that the rest is parted as before
+  expect((o.length - p.length) % 12).toBe(0);
+});
+it('ends where the finger is without a crease, wherever that is', () => {
+  const p = Array.from({ length: 40 }, (_, i): Pt => [i * 0.7 - 27.3, 0]);
+  for (let a = 0; a < 6.28; a += 0.2)
+    for (const r of [0.3, 1, 4, 12]) {
+      const to: Pt = [Math.cos(a) * r, Math.sin(a) * r],
+        o = drawnOut(p, ...to).p;
+      expect(Math.hypot(o.at(-1)![0] - to[0], o.at(-1)![1] - to[1])).toBeLessThan(1e-6);
+      expect(o[0]).toEqual(p[0]);
+      expect(sharpest(o), `${a} ${r}`).toBeLessThan(0.65);
+    }
+  // pulled back along itself it gets shorter
+  expect(long(drawnOut(p, -10, 0).p)).toBeCloseTo(17.3, 1);
+  // and a short one may be turned around altogether
+  expect(drawnOut([[0, 0], [2, 0]], -5, 0).p.at(-1)).toEqual([-5, 0]); // prettier-ignore
+});
+it('draws a path out by either end, and leaves the rest where it was', async () => {
+  const { thingAt } = await import('../src/input/things');
+  for (const end of [0, 1]) {
+    clearVillage();
+    const f = { p: line, s: 3, k: 2 };
+    st.paths.push(f);
+    const thing = thingAt({
+        x: 0,
+        z: 0,
+        ok: true,
+        far: 60 - samp(H, 0, 0),
+        sight: { o: { x: 0, y: 60, z: 0.01 }, d: { x: 0, y: -1, z: 0 } },
+      } as never)!,
+      grips = thing.grips().filter((g) => g.kind === 'bend'),
+      g = end ? grips.at(-1)! : grips[0]!,
+      way = end ? 1 : -1;
+    g.pull()(way * 6, 6, 0);
+    g.settle!();
+    const [a, b] = end ? [f.p[0]!, f.p.at(-1)!] : [f.p.at(-1)!, f.p[0]!];
+    expect(a[0]).toBeCloseTo(-way * 10);
+    expect(b[0]).toBeCloseTo(way * 16);
+    expect(b[1]).toBeCloseTo(6);
+    expect(nearestOn(f.p, way * 5, 0).far).toBeLessThan(0.1);
+    expect(sharpest(f.p)).toBeLessThan(0.4);
+  }
 });

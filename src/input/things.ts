@@ -1,5 +1,5 @@
 import { openAir } from '../core/makers';
-import { GAP, along, bend, flowing, joints, nearestOn, round, supple, untangled } from '../core/bend';
+import { GAP, along, bend, drawnOut, flowing, joints, nearestOn, round, supple, untangled } from '../core/bend';
 import { PALISADE, outOf } from '../core/walls';
 import { treeId, woodsOf } from '../core/forest';
 import { curve } from '../core/curves';
@@ -172,6 +172,27 @@ const flipper = (f: Stroke): Grip => ({
     else f.flip = true;
   },
 });
+/** Pulled by an end a line grows from there, and all of it that was stays where it is */
+function ender(f: Stroke, last: boolean, smoothed?: (u: number, span: number) => void): Grip {
+  const turned = (p: Pt[]) => (last ? p : [...p].reverse());
+  let part = 0;
+  return {
+    kind: 'bend',
+    at: () => on(...along(f.p, +last)),
+    pull() {
+      const was = f.p,
+        p = turned(supple(f.p)),
+        [x, z] = p[p.length - 1]!;
+      return (dx, dz) => {
+        const o = drawnOut(p, x + dx, z + dz);
+        part = 1 - o.from;
+        f.p = dx || dz ? turned(o.p) : was;
+      };
+    },
+    // as far back as to where it left the line, and a little further
+    settle: smoothed && (() => smoothed(+last, Math.max(0.05, part * 1.5))),
+  };
+}
 /** Bridges are pulled by their ends and bent in the middle, and everything else in more places */
 const loops = (f: Stroke, tool: ToolName) => (tool === 'farm' || tool === 'tower') && round(f.p);
 const bender = (
@@ -194,7 +215,11 @@ function bends(f: Stroke, tool: ToolName, smoothed?: (u: number, span: number) =
   const bridge = tool === 'bridge',
     closed = loops(f, tool),
     list = bridge ? [0, 0.5, 1] : joints(f.p, closed);
-  return list.map((u) => bender(f, tool, u, bridge && u !== 0.5 ? 1 : 1 / (list.length - (closed ? 0 : 1)), smoothed));
+  return list.map((u) =>
+    !bridge && !closed && (!u || u === 1)
+      ? ender(f, !!u, tool === 'path' || tool === 'stream' ? smoothed : undefined)
+      : bender(f, tool, u, bridge && u !== 0.5 ? 1 : 1 / (list.length - (closed ? 0 : 1)), smoothed),
+  );
 }
 
 /** What a fence closes in can be a farm of some kind. What only is a line, or is grown on, cannot. */
@@ -266,6 +291,8 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
       if (far > reach) return null;
       if (tool === 'bridge')
         return fitting(bender(f, tool, u < 0.25 ? 0 : u > 0.75 ? 1 : 0.5, Math.abs(u - 0.5) > 0.25 ? 1 : 0.5));
+      if (!loops(f, tool) && Math.min(u, 1 - u) * p.length * 0.5 < 0.8)
+        return fitting(ender(f, u > 0.5, tool === 'path' || tool === 'stream' ? smoothed : undefined));
       return fitting(bender(f, tool, u, Math.min(0.5, GAP / Math.max(1, p.length * 0.5)), smoothed));
     },
     grips: () => [

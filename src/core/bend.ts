@@ -50,6 +50,59 @@ export function bend(p: Pt[], u: number, span: number, dx: number, dz: number, c
     return [clamp(x + dx * w, -EDGE, EDGE), clamp(z + dz * w, -EDGE, EDGE)];
   });
 }
+/** The furthest a stretch that is drawn out turns away from where the line was going, half of that, and its least radius */
+const SWING = (75 * Math.PI) / 180,
+  TIGHT = 3,
+  STEP = 0.7,
+  /** `curve` parts a line every so many points. Before its beginning so many are added, or the rest would move with them. */
+  PART = 12;
+/**
+ * The line with its last end drawn out to a point. All of it stays as it is, and from there it goes on in one even sweep
+ * the way it was going. Where that would be too sharp, for one who pulls it aside or back, the sweep begins further back.
+ * `from` is where it begins, as a part of the new length.
+ */
+export function drawnOut(p: Pt[], x: number, z: number): { p: Pt[]; from: number } {
+  const s = lengths(p),
+    all = s.at(-1)!,
+    to: Pt = [clamp(x, -EDGE, EDGE), clamp(z, -EDGE, EDGE)];
+  let i = p.length - 1;
+  const at = (d: number): Pt => {
+    while (i > 1 && s[i - 1]! > d) i--;
+    while (i < p.length - 1 && s[i]! < d) i++;
+    const [a, b] = [p[i - 1]!, p[i]!],
+      t = clamp((d - s[i - 1]!) / (s[i]! - s[i - 1]! || 1), 0, 1);
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  };
+  const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  for (let d = all; ; d = Math.max(0, d - 0.1)) {
+    // the way it goes there, with as much of a turn as it had on the way
+    const q = at(d),
+      a = at(Math.max(0, d - 1)),
+      b = at(Math.max(0, d - 2)),
+      ahead = d < 0.2 ? at(Math.min(all, 0.5)) : q,
+      way = Math.atan2(ahead[1] - a[1], ahead[0] - a[0]),
+      now = way + (d > 2 ? clamp(turn(way - Math.atan2(a[1] - b[1], a[0] - b[0])) / 2, -0.25, 0.25) : 0),
+      far = Math.hypot(to[0] - q[0], to[1] - q[1]),
+      off = far > 1e-6 ? turn(Math.atan2(to[1] - q[1], to[0] - q[0]) - now) : 0;
+    if (d > 0 && far > 1e-6 && (Math.abs(off) > SWING || far < 2 * TIGHT * Math.abs(Math.sin(off)))) continue;
+    // an arc that leaves the line along it and ends at the point. From its very beginning a line may go any way.
+    const half = clamp(off, -SWING, SWING),
+      long = Math.abs(half) > 1e-4 ? (far * half) / Math.sin(half) : far,
+      first = now + off - half,
+      kept = p.filter((_, k) => s[k]! < d - 0.05 || (!k && d > 0)),
+      out: Pt[] = [...kept, q];
+    let n = Math.ceil(long / STEP);
+    if (far > 1e-6) while ((out.length + n - p.length) % PART) n++;
+    for (let k = 1; k <= n && far > 1e-6; k++) {
+      const t = k / n,
+        w = half * t,
+        c = Math.abs(half) > 1e-4 ? (far * Math.sin(w)) / Math.sin(half) : far * t;
+      out.push(k === n ? to : [q[0] + Math.cos(first + w) * c, q[1] + Math.sin(first + w) * c]);
+    }
+    if (out.length < 2) return { p, from: 1 };
+    return { p: out, from: d / (d + long || 1) };
+  }
+}
 /**
  * A line drawn by hand without the shaking of the hand: evenly spaced, and in soft curves. The ends stay where they are,
  * and what was drawn straight stays straight. `much` is how much of that is done at each part of its length, from 0 to 1.

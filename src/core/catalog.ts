@@ -65,6 +65,8 @@ export const FARM = -1,
   DAIRY = -5,
   HENS = -6;
 
+/** Groups in the toolbar, see GROUPS in input/tools: where people meet, along the roads, and what keeps watch */
+export type Elsewhere = 'fun' | 'roads' | 'castle';
 export interface Kind {
   id: number;
   branch: Branch;
@@ -81,8 +83,9 @@ export interface Kind {
   grows?: boolean;
   /** for land: its kind in core/yards */
   yard?: number;
-  /** where people meet: it stands with what is for idle hours, whatever goes in and out there */
-  social?: boolean;
+  /** the group in the toolbar where it stands instead of on the shelf of its branch, or as well as there */
+  shelf?: Elsewhere;
+  too?: Elsewhere;
   /** not on any shelf: it comes with something else, or is only in villages from before */
   hidden?: boolean;
 }
@@ -94,7 +97,7 @@ export const CATALOG: Kind[] = [
     { id: FARM, yard: FIELD, good: 'grain', grows: true },
     { id: GROVE, yard: ORCHARD, good: 'fruit', grows: true },
     { id: PATCH, yard: GARDEN, good: 'greens', grows: true },
-    { id: 0, yard: FENCE },
+    { id: 0, yard: FENCE, too: 'roads' },
     { id: U.BARN },
     { id: FOLD, good: 'wool', hidden: true },
     { id: DAIRY, good: 'milk', hidden: true },
@@ -146,21 +149,21 @@ export const CATALOG: Kind[] = [
     { id: idOf(T.MARKET), uses: ['greens', 'fruit', 'grapes', 'cheese', 'eggs', 'meat', 'honey', 'pots'] },
     { id: U.FISHER, uses: ['fish'] },
     { id: U.FLORIST },
-    { id: U.PUB, social: true, uses: ['beer', 'wine', 'bread', 'fish', 'cheese'] },
+    { id: U.PUB, shelf: 'fun', uses: ['beer', 'wine', 'bread', 'fish', 'cheese'] },
     { id: idOf(T.DOCTOR), uses: ['herbs'] },
     { id: idOf(T.HOSPITAL), uses: ['herbs'] },
     { id: idOf(T.TOWNHALL) },
     { id: idOf(T.POST) },
     { id: idOf(T.WASHHOUSE) },
-    { id: idOf(T.FIREHOUSE) },
+    { id: idOf(T.FIREHOUSE), shelf: 'castle' },
     { id: idOf(T.SCHOOL) },
     { id: idOf(T.LIBRARY) },
-    { id: U.CHAPEL, social: true },
+    { id: U.CHAPEL, shelf: 'fun' },
     { id: idOf(T.HARBOUR) },
     { id: idOf(T.CARTER), uses: ['grain'] },
-    { id: idOf(T.STOP) },
+    { id: idOf(T.STOP), too: 'roads' },
   ]),
-  ...by('home', [{ id: U.HOME }, { id: U.INN, uses: ['beer', 'wine', 'bread', 'meat', 'eggs'] }]),
+  ...by('home', [{ id: U.HOME }, { id: U.INN, too: 'fun', uses: ['beer', 'wine', 'bread', 'meat', 'eggs'] }]),
   ...by(
     'fun',
     [

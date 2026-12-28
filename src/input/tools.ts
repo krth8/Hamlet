@@ -83,8 +83,12 @@ export const GROUPS = {
 export type Group = keyof typeof GROUPS;
 export const groupOf = (t: ToolName) =>
   (Object.keys(GROUPS) as Group[]).find((g) => (GROUPS[g] as ToolName[]).includes(t))!;
-/** Tools that are on the shelf of another group as well: a church where people meet, and a fence along a road */
-const LENT: Partial<Record<Group, ToolName[]>> = { roads: ['farm'], fun: ['house'] };
+/** Tools that are on the shelf of another group as well: a church where people meet, and a fence along a road. See `shelf` and `too` in core/catalog. */
+const LENT: Partial<Record<Group, ToolName[]>> = {
+  roads: ['farm', 'serve'],
+  fun: ['house'],
+  castle: ['serve'],
+};
 /** The group whose shelf the tool was taken from */
 export const groupNow = () => (bench.at && LENT[bench.at]?.includes(tool.name) ? bench.at : groupOf(tool.name));
 /** The shelves for buildings, in the order goods go through them, and the one that is open */

@@ -1,5 +1,5 @@
 import { FENCE, FIELD } from '../core/yards';
-import { CATALOG, MENU, idOf, isPlace, kindOf, type Kind, type Menu } from '../core/catalog';
+import { CATALOG, MENU, idOf, isPlace, kindOf, type Elsewhere, type Kind, type Menu } from '../core/catalog';
 import { DOME, GABLE, ONION, SIDE, carryOf, crownOf, isAloft } from '../core/castle';
 import { WALLED } from '../core/made';
 import type { House } from '../core/types';
@@ -128,7 +128,7 @@ function building({ id, yard, branch }: Kind, style: number, at?: Group): Choice
   if (isPlace(id)) {
     const by = branch as Menu,
       k = MENU[by].findIndex((o) => idOf(o) === id);
-    return { ...kindsOf(by)[k]!, on: t === by && (kinds[by] ?? 0) === k, pick: () => (use(by), void (kinds[by] = k)) };
+    return { ...kindsOf(by)[k]!, on: t === by && (kinds[by] ?? 0) === k, pick: () => (use(by, at), void (kinds[by] = k)) };
   }
   return {
     item: drawn(id, SIGNS[id]!, style),
@@ -140,23 +140,24 @@ function building({ id, yard, branch }: Kind, style: number, at?: Group): Choice
 export function takeUp(id: number) {
   const o = kindOf(id);
   if (!o) return;
-  if (o.social) return building(o, 0, 'fun').pick();
+  if (o.shelf) return building(o, 0, o.shelf).pick();
   // the other two have groups of their own
   const tab = TABS.find((k) => k === o.branch);
   if (tab) bench.tab = tab;
   building(o, 0).pick();
 }
 /** What each group had out the last time: a tool, and what it was to make where other groups have that tool too */
-const last: Partial<Record<Group, { t: ToolName; use?: number; farm?: number }>> = {};
+const last: Partial<Record<Group, { t: ToolName; use?: number; kind?: number }>> = {};
 /** Keep in mind what is chosen now, for when its group is opened again */
-export const remember = () => void (last[groupNow()] = { t: tool.name, use: trade.use, farm: kinds.farm });
+export const remember = () => void (last[groupNow()] = { t: tool.name, use: trade.use, kind: kinds[tool.name] });
 /** Take up what a group had the last time */
 export function openGroup(g: Group) {
-  const { t, use: u, farm } = last[g] ?? { t: GROUPS[g][0]! };
+  const { t, use: u, kind } = last[g] ?? { t: GROUPS[g][0]! };
   use(t, g);
   if (t === 'house') trade.use = u;
   // the same fence wherever it is taken from
-  if (t === 'farm') kinds.farm = (farm ?? 0) < FIELD ? fence : farm;
+  if (t === 'farm') kinds.farm = (kind ?? 0) < FIELD ? fence : kind;
+  if (t in MENU) kinds[t] = kind;
 }
 /** What was chosen last from each shelf of buildings */
 const latest: Partial<Record<Tab, number>> = {};
@@ -171,6 +172,9 @@ export function shelf(g: Group): Shelf {
     now = kinds.farm ?? 0,
     style = Math.max(0, (kinds.house ?? 0) - 1),
     houses = () => kindsOf('house', [['Like the neighbours', AUTO(P.ofFrame)], ...MADE]),
+    /** what is there from other shelves */
+    others = (at: Elsewhere) =>
+      CATALOG.filter((o) => o.shelf === at || o.too === at).map((o) => building(o, style, at)),
     fences = () => kindsOf('farm').slice(FENCE, FIELD);
   if (now < FIELD) fence = now;
   switch (g) {
@@ -191,12 +195,12 @@ export function shelf(g: Group): Shelf {
         made: t === 'land' ? [] : kindsOf(t),
       };
     case 'roads': {
-      const made = t === 'farm' ? fences() : kindsOf(t);
+      const made = t === 'farm' ? fences() : t === 'serve' ? wallsOf(t) : kindsOf(t);
       // a bridge is of stone or wood, or hangs in ropes
       if (t === 'bridge')
         made.forEach((c, k) => (c.item = [c.item[0], [AUTO(P.ofStone), P.ofStone, P.ofWood, P.hangBridge][k]!]));
       return {
-        things: [...(['path', 'bridge', 'lamp'] as const).map(toolAs), building(kindOf(0)!, style, 'roads')],
+        things: [...(['path', 'bridge', 'lamp'] as const).map(toolAs), ...others('roads')],
         made,
       };
     }
@@ -213,7 +217,7 @@ export function shelf(g: Group): Shelf {
                 },
               ]
             : []),
-          ...CATALOG.filter((o) => o.branch === tab && !o.hidden && !o.social).map((o) => building(o, style)),
+          ...CATALOG.filter((o) => o.branch === tab && !o.hidden && !o.shelf).map((o) => building(o, style)),
         ].map((c, k) => ({ ...c, pick: () => ((latest[tab] = k), c.pick()) })),
         made: t === 'house' ? houses() : t === 'farm' && now < FIELD ? fences() : wallsOf(t),
       };
@@ -227,6 +231,7 @@ export function shelf(g: Group): Shelf {
             pick: () => (use('tower'), void (kinds.tower = k)),
           })),
           ...own('watch'),
+          ...others('castle'),
         ],
         made:
           t !== 'tower'
@@ -239,7 +244,7 @@ export function shelf(g: Group): Shelf {
       };
     case 'fun':
       return {
-        things: [...CATALOG.filter((o) => o.social).map((o) => building(o, style, 'fun')), ...own('fun')],
+        things: [...others('fun'), ...own('fun')],
         made: t === 'house' ? houses() : wallsOf(t),
       };
     default:

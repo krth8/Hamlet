@@ -72,9 +72,13 @@ describe('the shelves of the builders', () => {
     openTab('serve');
     expect(names('build')).not.toContain('Chapel');
     expect(names('fun')).toEqual(expect.arrayContaining(['Chapel', 'Pub', 'Theatre']));
+    expect(names('build')).not.toContain('Fire station');
+    expect(names('castle')).toContain('Fire station');
+    expect(names('build')).toContain('Stop for the coach');
+    expect(names('fun')).toContain('Inn');
     openTab('raw');
     expect(names('build')).toContain('Fence');
-    expect(names('roads')).toContain('Fence');
+    expect(names('roads')).toEqual(expect.arrayContaining(['Fence', 'Stop for the coach']));
     // each group comes back to its own, though they share a tool
     openTab('home');
     shelf('build').things[0]!.pick();
