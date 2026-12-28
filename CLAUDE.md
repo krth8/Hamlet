@@ -63,6 +63,8 @@ What is next is in `TODO.md`: keep it up to date.
 - There is no electricity: all light is from a flame, in a lantern, a lamp, a candle or a fire.
 - Low clouds come with rain and snow (`CLOUDS` in `src/render/post.ts`): a few steps along each ray, at a quarter of the
   size, and thin in front of what one looks at (`U.near`). `clouds` in `src/quality.ts` is how many steps.
+- Rain, snow and leaves (`falling` in `src/render/air.ts`) are only where the camera looks, however high up it is. Each has a
+  depth of its own and keeps its place over the land, so it is no film on the screen.
 - The hills behind all land are painted on the sky. They take their light from `U.land`, and their feet stand in the haze.
 - Lights that come and go (fires, the tree, lanterns over the street) are handed in with `shed` in `src/life/lights.ts`.
 - How finely the game is drawn is one of four grades (`src/quality.ts`, a single table): ask `fine` for whatever may cost

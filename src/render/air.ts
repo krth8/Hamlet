@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
 import { H, samp } from '../core/grid';
-import { clamp, hash } from '../core/math';
+import { hash } from '../core/math';
 import { fire, fires, from } from '../core/fun';
 import { FOUNTAIN, tradeOf } from '../core/trades';
 import { falls } from '../core/terrain';
@@ -11,7 +11,7 @@ import { st } from '../core/village';
 import { glow } from '../life/lights';
 import { touch } from '../state';
 import { roofsChanged } from './snow';
-import { U, scene } from './stage';
+import { U, cam, scene } from './stage';
 import {
   type Bit,
   Fn,
@@ -185,105 +185,137 @@ const DROPS = 26,
     (a, q) =>
       vec4(mix(vec3(0.9, 0.95, 0.95), vec3(0.13, 0.22, 0.36), U.night.mul(U.night)), a.mul(ss(1, 0.1, length(q)))),
   );
-/** Snow that falls around where the camera looks, over more land and in larger flakes from further out */
-const sky = shared(new T.Vector3()),
-  flakes = spots(
-    touch ? 260 : 480,
+/** Where the camera is, and which way it looks */
+const eye = shared(new T.Vector3()),
+  ahead = shared(new T.Vector3(0, 0, -1));
+/**
+ * What comes down is only there where the camera looks, wherever that is and however high up. Each piece has a depth of
+ * its own from `near` to `far`, as many of them close by as far off, and goes round in a box out there that is just wide
+ * enough for the picture. The box follows the camera while what is in it keeps its place over the land, so one moves
+ * through it. `speed` is in metres a second at a depth, and `sway` a part of the box.
+ */
+const falling = (p: Bit, near: number, far: number, speed: (deep: Bit) => Bit, sway?: (s: Bit) => Bit) => {
+  const s = attribute('aS', 'float'),
+    deep = float(near)
+      .mul(pow(float(far / near), fract(s.mul(97))))
+      .toVar(),
+    wide = deep.mul(1.6).toVar(),
+    // most are small and slow, and a few are large and fast
+    luck = pow(fract(s.mul(23)).max(1e-4), 1.6).toVar(),
+    gone = U.t.mul(luck.mul(1.1).add(0.5)).mul(speed(deep)).div(wide),
+    mid = eye.add(ahead.mul(deep)).toVar(),
+    q = p.add(gone).toVar();
+  if (sway) q.addAssign(sway(s));
+  q.assign(fract(q.sub(mid.div(wide))).sub(0.5));
+  const at = mid.add(q.mul(wide)).toVar();
+  return {
+    s,
+    luck,
+    at,
+    /** how far away it is. Sizes are parts of that, so that all are about as large in the picture. */
+    off: length(at.sub(eye)).toVar(),
+    /** none is seen to come or go at the side of its box, or right in front of the lens */
+    pass: ss(0.5, 0.4, length(q)).mul(ss(near * 0.3, near * 0.6, length(at.sub(eye)))),
+  };
+};
+/** No larger than nothing when it is not to be seen, so that it costs nothing to draw */
+const seen = (pass: Bit) => step(0.004, pass);
+const flakes = spots(
+    touch ? 2000 : 4400,
     { aS: 1 },
     (p) => {
-      const s = attribute('aS', 'float'),
-        wide = sky.z.mul(1.3).toVar(),
-        t = U.t.mul(fract(s.mul(23)).mul(0.5).add(0.75)).toVar(),
-        // each keeps its place over the land while the camera moves
-        q = p.xz.add(vec2(t.mul(0.035).add(sin(t.mul(0.9).add(s.mul(60))).mul(0.012)), t.mul(0.012))).toVar();
-      q.assign(fract(q.sub(sky.xy.div(wide))).sub(0.5));
-      const fall = fract(p.y.sub(t.mul(0.09))).toVar();
-      return {
-        at: vec3(q.x.mul(wide).add(sky.x), fall.mul(wide.mul(0.45)), q.y.mul(wide).add(sky.y)),
-        size: sky.z.mul(fract(s.mul(41)).mul(0.0045).add(0.0035)),
-        pass: ss(0, 0.1, fall)
-          .mul(ss(1, 0.85, fall))
-          .mul(ss(0.5, 0.35, length(q)))
+      const { s, luck, at, off, pass } = falling(
+          p,
+          2.5,
+          140,
+          (d) => vec3(0.3, -1, 0.1).mul(d.div(d.add(18)).mul(1.9)),
+          (s) => {
+            // each is taken by the wind in its own time
+            const own = U.t.mul(fract(s.mul(61)).mul(0.9).add(0.4)).add(s.mul(60));
+            return vec3(sin(own), sin(own.mul(1.7)).mul(0.4), cos(own.mul(0.8))).mul(0.014);
+          },
+        ),
+        // the more it snows the more of them there are
+        much = pass
           .mul(U.snow)
-          // the more it snows the more of them there are
           .mul(ss(s.sub(0.15), s, U.rain))
-          .mul(0.85),
-      };
+          .mul(0.85)
+          .toVar();
+      return { at, size: off.mul(luck.mul(0.0042).add(0.0019)).mul(seen(much)), pass: much };
     },
     (a, q) =>
       vec4(mix(vec3(0.97, 0.98, 1), vec3(0.45, 0.55, 0.8), U.night.mul(U.night)), a.mul(ss(1, 0.35, length(q)))),
-  );
-/** Leaves on the wind in the same way, a few at a time and now and then */
-const leaves = spots(
-  touch ? 40 : 70,
-  { aS: 1 },
-  (p) => {
-    const s = attribute('aS', 'float'),
-      wide = sky.z.mul(1.2).toVar(),
-      t = U.t.mul(fract(s.mul(23)).mul(0.4).add(0.8)).toVar(),
-      q = p.xz.add(vec2(t.mul(0.05).add(sin(t.mul(1.7).add(s.mul(60))).mul(0.02)), t.mul(0.02))).toVar();
-    q.assign(fract(q.sub(sky.xy.div(wide))).sub(0.5));
-    const fall = fract(p.y.sub(t.mul(0.045))).toVar(),
-      // turning over as they come down
-      flat = abs(sin(t.mul(3.1).add(s.mul(90))))
-        .mul(0.75)
-        .add(0.25);
-    return {
-      at: vec3(q.x.mul(wide).add(sky.x), fall.mul(wide.mul(0.3)), q.y.mul(wide).add(sky.y)),
-      size: vec2(1, flat)
-        .mul(sky.z)
-        .mul(fract(s.mul(41)).mul(0.003).add(0.0065)),
-      pass: ss(0, 0.1, fall)
-        .mul(ss(1, 0.85, fall))
-        .mul(ss(0.5, 0.35, length(q)))
-        .mul(ss(0.6, 1, U.fall)),
-    };
-  },
-  (a, q) =>
-    vec4(
-      mix(vec3(0.86, 0.55, 0.16), vec3(0.2, 0.19, 0.3), U.night.mul(U.night)),
-      a.mul(ss(1, 0.7, length(vec2(q.x, q.y.mul(1.3))))),
-    ),
-);
-for (let i = 0; i < leaves.at.count; i++) leaves.at.setXYZ(i, hash(i, 23), hash(i, 24), hash(i, 25));
-/** Rain in the same way, only straight down, in streaks, and in a hurry */
-const streaks = spots(
-  touch ? 380 : 700,
-  { aS: 1 },
-  (p) => {
-    const s = attribute('aS', 'float'),
-      wide = sky.z.mul(1.25).toVar(),
-      t = U.t.mul(fract(s.mul(23)).mul(0.25).add(0.95)).toVar(),
-      fall = fract(p.y.sub(t.mul(float(26).div(wide.add(10))))).toVar(),
-      // blown a little to the side on the way
-      q = p.xz.add(vec2(fall.mul(-0.05), 0)).toVar();
-    q.assign(fract(q.sub(sky.xy.div(wide))).sub(0.5));
-    return {
-      at: vec3(q.x.mul(wide).add(sky.x), fall.mul(wide.mul(0.5)), q.y.mul(wide).add(sky.y)),
-      size: vec2(0.0019, fract(s.mul(41)).mul(0.028).add(0.032)).mul(sky.z),
-      pass: ss(0, 0.06, fall)
-        .mul(ss(0.5, 0.35, length(q)))
+  ),
+  /** Leaves on the wind in the same way, a few at a time and now and then */
+  leaves = spots(
+    touch ? 90 : 170,
+    { aS: 1 },
+    (p) => {
+      const { s, luck, at, off, pass } = falling(
+          p,
+          4,
+          90,
+          (d) => vec3(0.9, -0.8, 0.35).mul(d.div(d.add(18)).mul(1.8)),
+          (s) => vec3(sin(U.t.mul(1.7).add(s.mul(60))).mul(0.02), 0, 0),
+        ),
+        // turning over as they come down
+        flat = abs(sin(U.t.mul(3.1).add(s.mul(90))))
+          .mul(0.75)
+          .add(0.25),
+        much = pass.mul(ss(0.6, 1, U.fall)).toVar();
+      return {
+        at,
+        size: vec2(1, flat).mul(off).mul(luck.mul(0.004).add(0.0055)).mul(seen(much)),
+        pass: much,
+      };
+    },
+    (a, q) =>
+      vec4(
+        mix(vec3(0.86, 0.55, 0.16), vec3(0.2, 0.19, 0.3), U.night.mul(U.night)),
+        a.mul(ss(1, 0.7, length(vec2(q.x, q.y.mul(1.3))))),
+      ),
+  ),
+  /** the way rain is blown while it falls */
+  blown = new T.Vector3(-0.1, 1, 0).normalize(),
+  /** Rain, in streaks and in a hurry */
+  streaks = spots(
+    touch ? 2600 : 5600,
+    { aS: 1 },
+    (p) => {
+      const { s, luck, at, off, pass } = falling(p, 2.5, 140, (d) =>
+          vec3(-blown.x, -blown.y, 0).mul(d.div(d.add(12)).mul(13)),
+        ),
         // the heavier it rains the more of them there are
-        .mul(ss(s.sub(0.15), s, U.rain))
-        .mul(U.snow.oneMinus())
-        .mul(0.34),
-    };
-  },
-  (a, q) =>
-    vec4(
-      mix(vec3(0.86, 0.92, 0.95), vec3(0.3, 0.4, 0.62), U.night.mul(U.night)),
-      a.mul(ss(1, 0.2, abs(q.x))).mul(ss(1, 0.1, abs(q.y))),
-    ),
-  // the way they are blown while they fall
-  new T.Vector3(-0.1, 1, 0).normalize(),
-);
-for (let i = 0; i < streaks.at.count; i++) streaks.at.setXYZ(i, hash(i, 13), hash(i, 14), hash(i, 15));
-for (let i = 0; i < flakes.at.count; i++) flakes.at.setXYZ(i, hash(i, 3), hash(i, 4), hash(i, 5));
-export function fallout(x: number, z: number, dist: number) {
+        much = pass
+          .mul(ss(s.sub(0.15), s, U.rain))
+          .mul(U.snow.oneMinus())
+          .mul(luck.mul(0.16).add(0.32))
+          .toVar();
+      return {
+        at,
+        size: vec2(luck.mul(0.0006).add(0.0012), luck.mul(0.036).add(0.014)).mul(off).mul(seen(much)),
+        pass: much,
+      };
+    },
+    (a, q) =>
+      vec4(
+        mix(vec3(0.86, 0.92, 0.95), vec3(0.3, 0.4, 0.62), U.night.mul(U.night)),
+        a.mul(ss(1, 0.2, abs(q.x))).mul(ss(1, 0.1, abs(q.y))),
+      ),
+    blown,
+  );
+for (const [o, k] of [
+  [flakes, 3],
+  [streaks, 13],
+  [leaves, 23],
+] as const)
+  for (let i = 0; i < o.at.count; i++) o.at.setXYZ(i, hash(i, k), hash(i, k + 1), hash(i, k + 2));
+export function fallout() {
   flakes.mesh.visible = U.snow.value * U.rain.value > 0;
   streaks.mesh.visible = U.rain.value > 0 && U.snow.value < 1;
   leaves.mesh.visible = U.fall.value > 0.6;
-  sky.value.set(x, z, clamp(dist, 14, 120));
+  eye.value.copy(cam.position);
+  cam.getWorldDirection(ahead.value);
 }
 for (const p of [smoke, flies, spray, flakes, streaks, leaves]) {
   seeds(p.rest.aS!);

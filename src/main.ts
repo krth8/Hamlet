@@ -165,7 +165,7 @@ export function step(now: number) {
   if (frame % 20 === 0 && hasGrown()) run.detail = true;
   turnRain(dt);
   chartSnow(cs.x, cs.z);
-  fallout(cs.x, cs.z, cs.d);
+  fallout();
   lightLamps(dt);
   shade(cs.d);
   detailWoods();
