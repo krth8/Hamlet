@@ -50,6 +50,206 @@ export function bend(p: Pt[], u: number, span: number, dx: number, dz: number, c
     return [clamp(x + dx * w, -EDGE, EDGE), clamp(z + dz * w, -EDGE, EDGE)];
   });
 }
+/** as near as this to where it was, as a part of how far it went, a line is folded */
+const FOLD = 0.55,
+  /** how far to each side the line comes along, for every metre it is pulled. Less than half of pi, and it could fold. */
+  ALONG = 1.8;
+/**
+ * Where the beads are on a line, as parts of its length. They stay where they were put for as long as the line is the
+ * same, and are spread evenly over one that nobody has pulled at.
+ */
+const beads = new WeakMap<Pt[], number[]>();
+export const beadsOf = (p: Pt[], closed: boolean) => beads.get(p) ?? spread(p, closed);
+function spread(p: Pt[], closed: boolean) {
+  const u = joints(p, closed);
+  if (closed) u.push(1);
+  // none in a fold, where the line comes back to nearly where it was: a curve through that would be folded too
+  const all = lengths(p).at(-1)!,
+    far = (i: number, j: number) => Math.hypot(...minus(along(p, u[j]!), along(p, u[i]!))),
+    /** how much longer the way is for going by there */
+    detour = (k: number) => (k > 0 && k < u.length - 1 ? far(k - 1, k) + far(k, k + 1) - far(k - 1, k + 1) : -1);
+  for (let k = 1; k < u.length && u.length > 2;)
+    if (far(k - 1, k) < FOLD * (u[k]! - u[k - 1]!) * all) {
+      u.splice(detour(k) > detour(k - 1) ? k : k - 1, 1);
+      k = Math.max(1, k - 2);
+    } else k++;
+  beads.set(p, u);
+  return u;
+}
+const minus = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]],
+  unit = ([x, z]: Pt): Pt => {
+    const l = Math.hypot(x, z) || 1;
+    return [x / l, z / l];
+  };
+/** The way a soft curve goes at b, on its way from a to c: the nearer of them counts the most */
+function through(a: Pt, b: Pt, c: Pt): Pt {
+  const [u, v] = [minus(b, a), minus(c, b)],
+    [l, m] = [Math.hypot(...u) || 1e-6, Math.hypot(...v) || 1e-6],
+    t: Pt = [(u[0] * m) / l + (v[0] * l) / m, (u[1] * m) / l + (v[1] * l) / m];
+  return Math.hypot(...t) > 1e-6 ? unit(t) : unit([-u[1], u[0]]);
+}
+/** The other end of an arc that leaves along t */
+function mirrored(t: Pt, chord: Pt): Pt {
+  const c = unit(chord),
+    d = 2 * (t[0] * c[0] + t[1] * c[1]);
+  return [c[0] * d - t[0], c[1] * d - t[1]];
+}
+/** So many points evenly along a line, its ends among them */
+function paced(p: Pt[], n: number): Pt[] {
+  const s = lengths(p),
+    o: Pt[] = [p[0]!];
+  let i = 1;
+  for (let k = 1; k < n - 1; k++) {
+    const d = (s.at(-1)! * k) / (n - 1);
+    while (i < p.length - 1 && s[i]! < d) i++;
+    const [a, b] = [p[i - 1]!, p[i]!],
+      t = clamp((d - s[i - 1]!) / (s[i]! - s[i - 1]! || 1), 0, 1);
+    o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+  }
+  o.push(p[p.length - 1]!);
+  return o;
+}
+/**
+ * The line with bead `i` of `at` put somewhere else. The further it is pulled, the more of its neighbours come along, so
+ * that it neither gets pointed nor folds. From two beads before those to two after them the line is drawn anew, as one
+ * soft curve through the beads: whatever it did between them is gone. The rest stays exactly as it was, and so do the
+ * ends of a line that is open.
+ */
+export function threaded(p: Pt[], at: number[], i: number, x: number, z: number, closed = false): Pt[] {
+  const s = lengths(p),
+    all = s.at(-1)!,
+    n = at.length - 1,
+    knots = at.map((u) => along(p, u)),
+    to: Pt = [clamp(x, -EDGE, EDGE), clamp(z, -EDGE, EDGE)],
+    by = minus(to, knots[i]!);
+  knots[i] = to;
+  // the ends of a ring go together, with the gap that may be between them
+  const other = closed && i === 0 ? n : closed && i === n ? 0 : -1;
+  if (other >= 0) knots[other] = [knots[other]![0] + by[0], knots[other]![1] + by[1]];
+  const moved = [i],
+    span = Math.max(GAP, Math.hypot(...by) * ALONG);
+  at.forEach((u, k) => {
+    if (k === i || k === other) return;
+    let d = Math.abs(u - at[i]!) * all,
+      room = (u < at[i]! ? at[i]! : 1 - at[i]!) * all;
+    if (closed) [d, room] = [Math.min(d, all - d), all / 2];
+    const s = Math.min(span, room),
+      w = d < s ? 0.5 + 0.5 * Math.cos((Math.PI * d) / s) : 0;
+    if (w < 0.01) return;
+    knots[k] = [knots[k]![0] + by[0] * w, knots[k]![1] + by[1] * w];
+    moved.push(k);
+  });
+  const anew = Array.from({ length: n }, (_, j) => {
+    const near = (k: number) => j >= k - 2 && j <= k + 1;
+    return moved.some((m) => near(m) || (closed && (near(m + n) || near(m - n))));
+  });
+  /** how the line itself goes at a bead, where what is new meets what is left */
+  const going = (k: number) => {
+    const d = 1 / (all || 1);
+    return unit(minus(along(p, Math.min(1, at[k]! + d)), along(p, Math.max(0, at[k]! - d))));
+  };
+  const gap = closed ? minus(knots[0]!, knots[n]!) : null,
+    way = knots.map((q, k): Pt | null => {
+      const [before, after] = [anew[k ? k - 1 : closed ? n - 1 : -1], anew[k < n ? k : closed ? 0 : -1]];
+      if (before === false || after === false) return going(k);
+      const a = k ? knots[k - 1]! : gap && ([knots[n - 1]![0] + gap[0], knots[n - 1]![1] + gap[1]] as Pt),
+        c = k < n ? knots[k + 1]! : gap && ([knots[1]![0] - gap[0], knots[1]![1] - gap[1]] as Pt);
+      return a && c ? through(a, q, c) : null;
+    });
+  // an end that is free runs out in the same turn
+  const out: Pt[] = [],
+    where: number[] = [0];
+  let long = 0;
+  const add = (q: Pt) => {
+    const l = out[out.length - 1];
+    if (l) long += Math.hypot(q[0] - l[0], q[1] - l[1]);
+    out.push(q);
+  };
+  for (let j = 0; j < n;) {
+    let e = j + 1;
+    while (e < n && anew[e] === anew[j]) e++;
+    const [from, till] = [at[j]! * all, at[e]! * all],
+      inside = p.filter((_, k) => s[k]! > from + 0.05 && s[k]! < till - 0.05),
+      were = p.filter((_, k) => s[k]! > from - 0.05 && s[k]! < till + 0.05).length;
+    if (!anew[j]) {
+      if (!j) add(knots[0]!);
+      inside.forEach(add);
+      add(knots[e]!);
+      j = e;
+      continue;
+    }
+    const fine: Pt[] = [knots[j]!];
+    for (let k = j; k < e; k++) {
+      const [a, b] = [knots[k]!, knots[k + 1]!],
+        chord = minus(b, a),
+        l = Math.hypot(...chord),
+        u = way[k] ?? (way[k + 1] ? mirrored(way[k + 1]!, chord) : unit(chord)),
+        v = way[k + 1] ?? mirrored(u, chord),
+        m = Math.max(2, Math.ceil(l / 0.25));
+      for (let q = 1; q <= m; q++) {
+        const t = q / m,
+          [h, o] = [t * t * (3 - 2 * t), l * t * (1 - t)];
+        fine.push([
+          a[0] + chord[0] * h + o * ((1 - t) * u[0] - t * v[0]),
+          a[1] + chord[1] * h + o * ((1 - t) * u[1] - t * v[1]),
+        ]);
+      }
+    }
+    let count = Math.max(2, Math.ceil(lengths(fine).at(-1)! / STEP) + 1);
+    while ((count - were) % PART) count++;
+    paced(fine, count).forEach((q, k) => (k || !j) && add(q));
+    j = e;
+  }
+  // they are where they were put, wherever along the new line that is
+  const l = lengths(out);
+  let k = 0;
+  for (let j = 1; j < n; j++) {
+    let [best, far] = [k, Infinity];
+    const limit = l[k]! + 3 * Math.hypot(...minus(knots[j]!, knots[j - 1]!)) + 1;
+    for (let q = k; q < out.length && l[q]! <= limit; q++) {
+      const d = Math.hypot(...minus(out[q]!, knots[j]!));
+      if (d < far - 1e-9) [best, far] = [q, d];
+    }
+    k = best;
+    where.push(l[k]! / (long || 1));
+  }
+  where.push(1);
+  beads.set(out, where);
+  return out;
+}
+/** The same line from its other end */
+export function turnedAround(p: Pt[]): Pt[] {
+  const q = [...p].reverse(),
+    u = beads.get(p);
+  if (u) beads.set(q, u.map((v) => 1 - v).reverse()); // prettier-ignore
+  return q;
+}
+/** Beads where they are far from each other, and none where they are close. Those that are left stay where they are. */
+export function tidied(p: Pt[], closed: boolean) {
+  const all = lengths(p).at(-1)!,
+    old = beadsOf(p, closed),
+    u = [0];
+  old.slice(1).forEach((v, k) => {
+    const from = u[u.length - 1]!,
+      gap = (v - from) * all,
+      end = k === old.length - 2;
+    if (gap < GAP * 0.4 && !(end && u.length === 1)) {
+      if (end) u[u.length - 1] = 1;
+      return;
+    }
+    const n = Math.max(1, Math.round(gap / (GAP * 1.2)));
+    for (let q = 1; q <= n; q++) u.push(q === n ? v : from + ((v - from) * q) / n);
+  });
+  beads.set(p, u);
+}
+/** One more bead, where the line is taken hold of. Gives back which one that is, or the one that is there already. */
+export function beadAt(p: Pt[], at: number[], u: number): { at: number[]; i: number } {
+  const all = lengths(p).at(-1)!,
+    near = at.findIndex((v) => Math.abs(v - u) * all < GAP * 0.35);
+  if (near >= 0) return { at, i: near };
+  const i = at.findIndex((v) => v > u);
+  return { at: [...at.slice(0, i), u, ...at.slice(i)], i };
+}
 /** The furthest a stretch that is drawn out turns away from where the line was going, half of that, and its least radius */
 const SWING = (75 * Math.PI) / 180,
   TIGHT = 3,
@@ -59,14 +259,13 @@ const SWING = (75 * Math.PI) / 180,
 /**
  * The line with its last end drawn out to a point. All of it stays as it is, and from there it goes on in one even sweep
  * the way it was going. Where that would be too sharp, for one who pulls it aside or back, the sweep begins further back.
- * `from` is where it begins, as a part of the new length.
  */
-export function drawnOut(p: Pt[], x: number, z: number): { p: Pt[]; from: number } {
+export function drawnOut(p: Pt[], at: number[], x: number, z: number): Pt[] {
   const s = lengths(p),
     all = s.at(-1)!,
     to: Pt = [clamp(x, -EDGE, EDGE), clamp(z, -EDGE, EDGE)];
   let i = p.length - 1;
-  const at = (d: number): Pt => {
+  const spot = (d: number): Pt => {
     while (i > 1 && s[i - 1]! > d) i--;
     while (i < p.length - 1 && s[i]! < d) i++;
     const [a, b] = [p[i - 1]!, p[i]!],
@@ -76,10 +275,10 @@ export function drawnOut(p: Pt[], x: number, z: number): { p: Pt[]; from: number
   const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   for (let d = all; ; d = Math.max(0, d - 0.1)) {
     // the way it goes there, with as much of a turn as it had on the way
-    const q = at(d),
-      a = at(Math.max(0, d - 1)),
-      b = at(Math.max(0, d - 2)),
-      ahead = d < 0.2 ? at(Math.min(all, 0.5)) : q,
+    const q = spot(d),
+      a = spot(Math.max(0, d - 1)),
+      b = spot(Math.max(0, d - 2)),
+      ahead = d < 0.2 ? spot(Math.min(all, 0.5)) : q,
       way = Math.atan2(ahead[1] - a[1], ahead[0] - a[0]),
       now = way + (d > 2 ? clamp(turn(way - Math.atan2(a[1] - b[1], a[0] - b[0])) / 2, -0.25, 0.25) : 0),
       far = Math.hypot(to[0] - q[0], to[1] - q[1]),
@@ -99,8 +298,15 @@ export function drawnOut(p: Pt[], x: number, z: number): { p: Pt[]; from: number
         c = Math.abs(half) > 1e-4 ? (far * Math.sin(w)) / Math.sin(half) : far * t;
       out.push(k === n ? to : [q[0] + Math.cos(first + w) * c, q[1] + Math.sin(first + w) * c]);
     }
-    if (out.length < 2) return { p, from: 1 };
-    return { p: out, from: d / (d + long || 1) };
+    if (out.length < 2) return p;
+    // the beads before it stay, and there are new ones from there on
+    const total = lengths(out).at(-1)!,
+      u = at.filter((v, k) => !k || v * all < Math.min(d, total) - GAP * 0.4).map((v) => (v * all) / total),
+      last = u[u.length - 1]!,
+      m = Math.max(1, Math.round(((1 - last) * total) / GAP));
+    for (let k = 1; k <= m; k++) u.push(k === m ? 1 : last + ((1 - last) * k) / m);
+    beads.set(out, u);
+    return out;
   }
 }
 /**

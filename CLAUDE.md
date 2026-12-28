@@ -97,7 +97,8 @@ What is next is in `TODO.md`: keep it up to date.
   open. `shelf` in the catalog moves a building to another group, and `too` puts it there as well. Its `branch` still
   says what it is in the books.
 - Pulled by an end a line goes on in one sweep the way it was going (`drawnOut` in `src/core/bend.ts`), and what was there
-  stays. Pulled elsewhere it is bent.
+  stays. Pulled elsewhere it is drawn anew as one soft curve through its beads (`threaded`), and the further it is
+  pulled, the more of them come along. `beadsOf` knows where they are: they stay where they were put while the game runs.
 - A bridge that hangs (`OF_ROPE` in `src/generators/bridge.ts`) goes from edge to edge and is for those on foot only. Under
   any bridge with `HEADROOM` one can walk: whoever moves about asks `footOf` in `src/world/roads.ts` for how high up they
   are, not `floorAt`. What hangs in ropes is put down as `sling`, which sways.

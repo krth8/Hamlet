@@ -1,5 +1,18 @@
 import { openAir } from '../core/makers';
-import { GAP, along, bend, drawnOut, flowing, joints, nearestOn, round, supple, untangled } from '../core/bend';
+import {
+  along,
+  beadAt,
+  beadsOf,
+  bend,
+  drawnOut,
+  nearestOn,
+  round,
+  supple,
+  threaded,
+  tidied,
+  turnedAround,
+  untangled,
+} from '../core/bend';
 import { PALISADE, outOf } from '../core/walls';
 import { treeId, woodsOf } from '../core/forest';
 import { curve } from '../core/curves';
@@ -172,54 +185,50 @@ const flipper = (f: Stroke): Grip => ({
     else f.flip = true;
   },
 });
-/** Pulled by an end a line grows from there, and all of it that was stays where it is */
-function ender(f: Stroke, last: boolean, smoothed?: (u: number, span: number) => void): Grip {
-  const turned = (p: Pt[]) => (last ? p : [...p].reverse());
-  let part = 0;
+/**
+ * Everything but a bridge goes in a soft curve through its beads. Pulled by an end it grows from there. `u`: it is taken
+ * hold of somewhere along it, where there may be no bead yet.
+ */
+function beaded(f: Stroke, tool: ToolName, n: number, settled: () => void, u?: number): Grip {
+  const where = () => u ?? beadsOf(f.p, loops(f, tool))[n] ?? 1;
   return {
     kind: 'bend',
-    at: () => on(...along(f.p, +last)),
+    at: () => on(...along(f.p, where())),
     pull() {
       const was = f.p,
-        p = turned(supple(f.p)),
-        [x, z] = p[p.length - 1]!;
+        closed = loops(f, tool),
+        p = supple(was),
+        now = beadsOf(was, closed),
+        { at, i } = u === undefined ? { at: now, i: n } : beadAt(p, now, u),
+        [x, z] = along(p, at[i]!),
+        last = i === at.length - 1;
       return (dx, dz) => {
-        const o = drawnOut(p, x + dx, z + dz);
-        part = 1 - o.from;
-        f.p = dx || dz ? turned(o.p) : was;
+        if (!dx && !dz) return void (f.p = was);
+        if (closed || (i && !last)) return void (f.p = threaded(p, at, i, x + dx, z + dz, closed));
+        // what was drawn with a shaking hand is made even first, or it would go on in any direction
+        const even = threaded(p, at, i, x, z),
+          line = last ? even : turnedAround(even),
+          o = drawnOut(line, beadsOf(line, false), x + dx, z + dz);
+        f.p = last ? o : turnedAround(o);
       };
     },
-    // as far back as to where it left the line, and a little further
-    settle: smoothed && (() => smoothed(+last, Math.max(0.05, part * 1.5))),
+    settle: settled,
   };
 }
-/** Bridges are pulled by their ends and bent in the middle, and everything else in more places */
+/** Bridges are pulled by their ends and bent in the middle, and everything else at each of its beads */
 const loops = (f: Stroke, tool: ToolName) => (tool === 'farm' || tool === 'tower') && round(f.p);
-const bender = (
-  f: Stroke,
-  tool: ToolName,
-  u: number,
-  span: number,
-  smoothed?: (u: number, span: number) => void,
-): Grip => ({
+const bender = (f: Stroke, u: number, span: number): Grip => ({
   kind: 'bend',
   at: () => on(...along(f.p, u)),
   pull() {
-    const p = supple(f.p),
-      closed = loops(f, tool);
-    return (dx, dz) => void (f.p = bend(p, u, span, dx, dz, closed));
+    const p = supple(f.p);
+    return (dx, dz) => void (f.p = bend(p, u, span, dx, dz));
   },
-  settle: tool === 'path' || tool === 'stream' ? () => smoothed?.(u, span) : undefined,
 });
-function bends(f: Stroke, tool: ToolName, smoothed?: (u: number, span: number) => void): Grip[] {
-  const bridge = tool === 'bridge',
-    closed = loops(f, tool),
-    list = bridge ? [0, 0.5, 1] : joints(f.p, closed);
-  return list.map((u) =>
-    !bridge && !closed && (!u || u === 1)
-      ? ender(f, !!u, tool === 'path' || tool === 'stream' ? smoothed : undefined)
-      : bender(f, tool, u, bridge && u !== 0.5 ? 1 : 1 / (list.length - (closed ? 0 : 1)), smoothed),
-  );
+function bends(f: Stroke, tool: ToolName, settled: () => void): Grip[] {
+  if (tool === 'bridge') return [0, 0.5, 1].map((u) => bender(f, u, u === 0.5 ? 0.5 : 1));
+  const n = beadsOf(f.p, loops(f, tool)).length - +loops(f, tool);
+  return upTo(n).map((i) => beaded(f, tool, i, settled));
 }
 
 /** What a fence closes in can be a farm of some kind. What only is a line, or is grown on, cannot. */
@@ -239,17 +248,16 @@ const circle = (x: number, z: number, r: number) =>
 
 function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' | 'walls', f: Stroke, n: number): Thing {
   const all = upTo(n);
-  /** No creases and tangles after a pull, near where that was. Bridges, walls and fences may have corners. */
-  const smoothed = (u: number, span: number) => {
-    const { p } = f,
-      near = (v: number) => {
-        const d = Math.abs(v - u) / (span * 1.5);
-        return d < 1 ? 0.5 + 0.5 * Math.cos(Math.PI * d) : 0;
-      },
-      hits = (l: Pt[]) => st.houses.filter((h) => l.some((q) => outside(h, ...q) < -0.1)).length,
-      free = !fitLine(key, f);
-    f.p = flowing(untangled(p, tool === 'path' ? 0.85 * (f.wide ?? 1) : (f.w ?? 1)), 1.5, near);
-    if (hits(f.p) > hits(p) || (free && fitLine(key, f))) f.p = p;
+  /** No tangles after a pull. Bridges, walls and fences may have them. */
+  const settled = () => {
+    if (tool === 'path' || tool === 'stream') {
+      const { p } = f,
+        hits = (l: Pt[]) => st.houses.filter((h) => l.some((q) => outside(h, ...q) < -0.1)).length,
+        free = !fitLine(key, f);
+      f.p = untangled(p, tool === 'path' ? 0.85 * (f.wide ?? 1) : (f.w ?? 1));
+      if (f.p !== p && (hits(f.p) > hits(p) || (free && fitLine(key, f)))) f.p = p;
+    }
+    tidied(f.p, loops(f, tool));
   };
   /** It keeps the last shape that could be, and only a ghost follows the finger further. */
   const fitting = (g: Grip): Grip => ({
@@ -290,13 +298,11 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
         { u, far } = nearestOn(p, x, z);
       if (far > reach) return null;
       if (tool === 'bridge')
-        return fitting(bender(f, tool, u < 0.25 ? 0 : u > 0.75 ? 1 : 0.5, Math.abs(u - 0.5) > 0.25 ? 1 : 0.5));
-      if (!loops(f, tool) && Math.min(u, 1 - u) * p.length * 0.5 < 0.8)
-        return fitting(ender(f, u > 0.5, tool === 'path' || tool === 'stream' ? smoothed : undefined));
-      return fitting(bender(f, tool, u, Math.min(0.5, GAP / Math.max(1, p.length * 0.5)), smoothed));
+        return fitting(bender(f, u < 0.25 ? 0 : u > 0.75 ? 1 : 0.5, Math.abs(u - 0.5) > 0.25 ? 1 : 0.5));
+      return fitting(beaded(f, tool, 0, settled, u));
     },
     grips: () => [
-      ...bends(f, tool, smoothed).map(fitting),
+      ...bends(f, tool, settled).map(fitting),
       ...(tool === 'bridge' ? [widen(f, () => f.p, 0.5, 0.72), arch(f, () => f.p)] : []),
       ...(tool === 'path' ? [widen(f, () => f.p, 0.5, 0.85, 'wide')] : []),
       ...(tool === 'tower' ? [higher(f), flipper(f)] : []),
