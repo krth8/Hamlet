@@ -96,6 +96,8 @@ interface Body {
   /** How much darker it is at the end, by wear and under water */
   dark: Bit;
 }
+/** How much the ground glistens, of what each thing on it would by itself */
+const GLINT = 0.5;
 
 /**
  * One painted ground for all land. `start` reads paths and wear from the village, `wild` works out its colours per pixel
@@ -438,7 +440,11 @@ export function groundMaterial(kind: 'start' | 'wild' | 'far') {
   return patch({
     snow: false,
     gloss: [0.05, 10],
-    color,
+    color: () => {
+      const c = color();
+      gloss.mulAssign(GLINT);
+      return c;
+    },
     at: start ? raised : undefined,
     normal:
       kind !== 'far' ? () => normalize(normalViewGeometry.add(cameraViewMatrix.mul(vec4(dome, 0)).xyz)) : undefined,

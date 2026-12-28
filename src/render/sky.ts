@@ -103,13 +103,21 @@ const paint = (n: Bit, h: Bit, t: Bit, ng: Bit, day: Bit): Bit => {
         .mul(0.05 - 0.006 * i)
         .add(0.062 - 0.0165 * i)
         .toVar(),
-      g = mix(mix(vec3(0.42, 0.56, 0.62), vec3(0.36, 0.46, 0.17), i / 3), h, 0.55 - 0.13 * i)
-        .mul(mix(1, 0.45, ng.mul(ng)))
+      // they have the season and the light that the land in front of them has
+      own = mix(
+        mix(vec3(0.42, 0.56, 0.62), mix(vec3(0.36, 0.46, 0.17), vec3(0.5, 0.35, 0.14), U.fall.mul(0.6)), i / 3),
+        vec3(0.8, 0.86, 0.96),
+        U.snow.mul(0.85),
+      ),
+      g = mix(own.mul(U.land).mul(ng.mul(-0.6).add(1)), h, 0.55 - 0.13 * i)
         .mul(
           vn(d.mul(60).add(vec2(n.y.mul(190), 0)))
             .mul(0.14)
             .add(0.93),
-        );
+        )
+        .toVar();
+    // the land fades into the haze before it ends, so their feet stand in it and only the tops are clear of it
+    g.assign(mix(g, h, ss(0.05, -0.008, n.y).mul(0.92)));
     p.assign(mix(p, g, smoothstep(y.sub(0.0012), y.add(0.0012), n.y).oneMinus()));
   }
   return p;

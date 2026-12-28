@@ -12,13 +12,15 @@ export const [OF_STONE, OF_WOOD, OF_ROPE] = [1, 2, 3] as const;
 export type Made = typeof OF_STONE | typeof OF_WOOD | typeof OF_ROPE;
 /** Height of either end, where that is not the ground: a pier that something else goes on from */
 export type Ends = [number | undefined, number | undefined];
+/** The way it goes: what hangs in ropes is straight from end to end, however its line or path was drawn */
+export const wayOf = (p: Pt[], made?: number): Pt[] => (made === OF_ROPE ? [p[0]!, p[p.length - 1]!] : p);
 /**
  * Where a bridge goes and how high it is: along it, `t` runs from 0 to 1. `high` tells how much it arches, or how tight
  * the ropes are that it hangs in.
  */
 export function deck(pts: Pt[], high = 1, ends: Ends = [undefined, undefined], ropes = false) {
+  if (ropes) return slung(curve(wayOf(pts, OF_ROPE), 0.34), high, ends);
   pts = curve(pts, 0.34);
-  if (ropes) return slung(pts, high, ends);
   const n = pts.length,
     L = (n - 1) * 0.34,
     y0 = ends[0] ?? samp(H, ...pts[0]),
@@ -330,7 +332,8 @@ function hanging(pts: Pt[], r: Rand, dk: (t: number) => number, wide: number, fa
 
 /** The stretches of a path that need a bridge over a stream, but for what a drawbridge goes over */
 export function spans(f: Stroke) {
-  const out: { p: Pt[]; s: number; ends?: Ends }[] = [];
+  /** `from` and `to` are the parts of the path's length that it goes over */
+  const out: { p: Pt[]; s: number; from: number; to: number; ends?: Ends }[] = [];
   const p = curve(f.p, STEP),
     wet = p.map((q) => samp(W, ...q) - samp(H, ...q) > 0.04),
     own = drawbridges.filter((d) => d.path === f.s);
@@ -354,6 +357,8 @@ export function spans(f: Stroke) {
         out.push({
           p: p.slice(s, z + 1).filter((_, k, l) => k % 4 == 0 || k == l.length - 1),
           s: f.s + a,
+          from: s / (p.length - 1),
+          to: z / (p.length - 1),
           ...((before || after) && { ends: [before && before.tip - 0.07, after && after.tip - 0.07] }),
         });
       a = -1;

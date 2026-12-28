@@ -68,6 +68,8 @@ const rS = rt({ depthBuffer: true, samples: four ? 4 : 1, storeMultisampledColor
   rD = rt(),
   /** light that falls through the sky past what stands in front of the sun, at a quarter of the size */
   rH = rt(),
+  /** clouds that lie among the hills, at a quarter of the size: their light, how thick, and how far off the land is */
+  rL = rt(),
   down = [0, 1, 2, 3, 4].map(() => rt()),
   up = [0, 1, 2, 3].map(() => rt()),
   // What the middle of the screen shows is in focus. One pixel holds that distance and eases to each new one.
@@ -263,6 +265,104 @@ const pShaft = pass(rH, (u) => {
   return vec4(s.div(n).mul(fall), 0, 0, 1);
 });
 
+/**
+ * Clouds that come in low when it rains or snows, and lie among the hills: mountains stand up through them. They are
+ * banks of noise that drift with the wind, looked through a few steps at a time. In front of what one looks at they are
+ * thin, so that the village is never lost in them.
+ */
+export const CLOUDS = {
+  /** how thick they are, in all and per metre */
+  amount: shared(1),
+  dense: shared(0.05),
+  /** metres up to where they begin and end */
+  low: shared(7),
+  high: shared(34),
+  /** how much of the land lies under them, and how large the banks are, in metres */
+  cover: shared(0.5),
+  size: shared(55),
+  /** how much of them is left in front of what one looks at */
+  front: shared(0.12),
+  /** none further away than this */
+  far: shared(620),
+};
+export const cloudKnobs = knobs(CLOUDS, [
+  ['amount', 0, 3, 0.05],
+  ['dense', 0.005, 0.2, 0.005],
+  ['low', -5, 60, 1],
+  ['high', 5, 120, 1],
+  ['cover', 0, 1, 0.01],
+  ['size', 10, 200, 5],
+  ['front', 0, 1, 0.01],
+  ['far', 100, 1200, 20],
+] as const);
+/** how much of them there is now */
+const cloudK = shared(0),
+  cloudN = shared(8);
+/** How thick they are at a place, from 0 to 1 */
+const bank = (p: Bit): Bit => {
+  const wind = vec2(U.t.mul(0.9), U.t.mul(0.35)),
+    q = p.xz.add(wind).div(CLOUDS.size).toVar(),
+    up = p.y.sub(CLOUDS.low).div(CLOUDS.high.sub(CLOUDS.low)).toVar(),
+    // two sets of noise that slide over each other with the height, so that they are heaps and not walls
+    n = vn(q.add(up.mul(0.35)))
+      .mul(0.58)
+      .add(vn(askew(q, 2.3).add(vec2(up.mul(-0.9), U.t.mul(0.012)))).mul(0.28))
+      .add(vn(askew(q, 5.6).add(vec2(up.mul(1.7), up.mul(1.1).sub(U.t.mul(0.03))))).mul(0.14)),
+    edge = CLOUDS.cover.oneMinus().mul(0.7).add(0.2).add(up.mul(up).mul(0.3));
+  return ss(edge, edge.add(0.24), n)
+    .mul(ss(0, 0.22, up))
+    .mul(ss(1, 0.55, up));
+};
+const pCloud = pass(rL, (u) => {
+  const d = lin(u).toVar(),
+    eye = cm.element(3).xyz.toVar(),
+    v = vp(u, d),
+    way = cm.mul(vec4(v, 1)).xyz.sub(eye).toVar(),
+    long = length(way).toVar(),
+    ray = way.div(long).toVar(),
+    // the part of the ray that is between their lowest and their highest
+    ry = select(abs(ray.y).lessThan(1e-4), float(1e-4), ray.y).toVar(),
+    t0 = CLOUDS.low.sub(eye.y).div(ry).toVar(),
+    t1 = CLOUDS.high.sub(eye.y).div(ry).toVar(),
+    from = max(min(t0, t1), 0).toVar(),
+    to = min(max(t0, t1), min(long, CLOUDS.far)).toVar(),
+    light = float(0).toVar(),
+    clear = float(1).toVar();
+  If(to.greaterThan(from), () => {
+    const jit = ign(screenCoordinate.xy).toVar(),
+      side = U.sun.mul(9).toVar(),
+      was = from.toVar();
+    Loop({ start: int(0), end: int(cloudN), type: 'int', condition: '<' }, ({ i }: Bit) => {
+      // shorter steps close by
+      const k = float(i).add(1).div(cloudN),
+        next = mix(from, to, pow(k, 1.4)).toVar(),
+        t = mix(was, next, jit).toVar(),
+        p = eye.add(ray.mul(t)).toVar(),
+        n = bank(p).toVar();
+      If(n.greaterThan(0.004), () => {
+        const seen = mix(CLOUDS.front, 1, ss(U.near.mul(0.85), U.near.mul(1.3).add(35), t)).mul(
+            ss(CLOUDS.far, CLOUDS.far.mul(0.6), t),
+          ),
+          pass = exp(n.mul(seen).mul(cloudK).mul(CLOUDS.dense).mul(next.sub(was)).negate()).toVar(),
+          // lit where there is less of it towards the light, and further up
+          l = clamp(
+            n
+              .sub(bank(p.add(side)))
+              .mul(0.7)
+              .add(0.35)
+              .add(ss(CLOUDS.low, CLOUDS.high, p.y).mul(0.5)),
+            0,
+            1,
+          );
+        light.addAssign(l.mul(clear).mul(pass.oneMinus()));
+        clear.mulAssign(pass);
+      });
+      was.assign(next);
+    });
+  });
+  return vec4(light, clear.oneMinus(), d, 1);
+});
+
 /** The place at the middle of the nearest point. Depth is only known there, and this is worked out at half the size. */
 const at = (q: Bit, d?: Bit): Bit => vp(floor(q.mul(whole)).add(0.5).mul(px).toVar(), d);
 const pAO = pass(rA, (u) => {
@@ -418,6 +518,34 @@ const pAir = pass(rC, (u) => {
     c.assign(c.mul(left).add(veil.mul(left.oneMinus())));
     c.assign(
       mix(c, hor.mul(1.05).add(sunC.mul(pow(sn, 5).mul(0.5).add(0.06))), min(FOG.most, exp(m.negate()).oneMinus())),
+    );
+  });
+  If(cloudK.greaterThan(0), () => {
+    // the places around it that are as far off, so that nothing near gets a rim of cloud
+    const s = vec3(0).toVar();
+    for (const [x, y] of [
+      [-1.5, -0.5],
+      [0.5, -1.5],
+      [1.5, 0.5],
+      [-0.5, 1.5],
+      [0, 0],
+    ] as const) {
+      const q = see(rL, u.add(vec2(x, y).mul(px).mul(4))).toVar();
+      s.addAssign(vec3(q.rg, 1).mul(max(abs(q.b.sub(d)).div(d).mul(-6).add(1), 0.002)));
+    }
+    s.divAssign(s.z);
+    // painted in what light there is: the sky's from all around, and the sun's or the moon's from its side
+    const white = mix(hor, vec3(dot(hor, vec3(0.21, 0.72, 0.07))), 0.35).toVar(),
+      shady = white.mul(0.72),
+      bright = white
+        .mul(1.3)
+        .add(sunC.mul(0.16))
+        .add(mix(0.05, 0.012, ng));
+    c.assign(
+      c
+        .mul(s.y.oneMinus())
+        .add(shady.mul(s.y.sub(s.x).max(0)))
+        .add(bright.mul(s.x)),
     );
   });
   // shafts against the light, over all of it, a little blurred
@@ -619,6 +747,7 @@ export function sizePost() {
   z(rA2, 2);
   z(rD, 2);
   z(rH, 4);
+  z(rL, 4);
   down.forEach((t, i) => z(t, 4 << i));
   up.forEach((t, i) => z(t, 4 << i));
   whole.value.set(PW, PH);
@@ -632,7 +761,9 @@ export const opening = { close: 0 };
 const toSun = new T.Vector3(),
   ahead = new T.Vector3();
 /** how much of the shade in corners there is now */
-let shade = fine.shade;
+let shade = fine.shade,
+  /** how much of the low clouds has come */
+  cloudy = 0;
 export function draw(dt: number) {
   const t = Math.tan((cam.fov * Math.PI) / 360);
   vw.value.set(t * cam.aspect, t);
@@ -674,6 +805,14 @@ export function draw(dt: number) {
   if (Math.max(Math.abs(ahead.x), Math.abs(ahead.y)) > 1.5) shaftK.value = 0;
   if (shaftK.value > 0.002) pShaft();
   else shaftK.value = 0;
+  // they gather with the rain, and are the last of it to go
+  const thick = U.rain.value > 0 ? 0.45 + 0.55 * U.rain.value : 0;
+  cloudy += T.MathUtils.clamp(thick - cloudy, -dt / 30, dt / 9);
+  cloudK.value = cloudy * (CLOUDS.amount.value as number);
+  if (cloudK.value > 0.002) {
+    cloudN.value = fine.clouds;
+    pCloud();
+  } else cloudK.value = 0;
   pAir();
   if (FX.dof > 0.01) pDof();
   if (FX.glow > 0.01) for (const p of [...pDown, ...pUp]) p();

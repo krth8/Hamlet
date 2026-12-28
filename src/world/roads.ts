@@ -6,11 +6,11 @@ import { pillars } from '../core/castle';
 import { curve } from '../core/curves';
 import { H, W, groundAt, samp, trodden } from '../core/grid';
 import { outside } from '../core/terrain';
-import type { House, Pt } from '../core/types';
+import type { House, Pt, Stroke } from '../core/types';
 import { st } from '../core/village';
 import { run } from '../state';
 import { edge, grown, GARDEN, outline, within } from '../core/yards';
-import { OF_ROPE, deck, spans, type Ends } from '../generators/bridge';
+import { OF_ROPE, deck, spans, wayOf, type Ends } from '../generators/bridge';
 import { STEEP, boardwalk } from '../generators/path';
 import { gateOf } from '../generators/yard';
 import { body, edge as edgeOf, offSide, world, type Plan } from '../generators/plan';
@@ -151,6 +151,21 @@ export function gentle([a, b]: Pt, [c, d]: Pt, under = false) {
   return true;
 }
 
+/** Where one walks along a path: straight over what hangs in ropes, however it was drawn there */
+function tread(f: Stroke): Pt[] {
+  const p = curve(f.p, 0.5);
+  if (f.b !== OF_ROPE || f.k === 3) return p;
+  const over = spans(f);
+  return p.map((q, i) => {
+    const u = i / (p.length - 1),
+      s = over.find((o) => u > o.from && u < o.to);
+    if (!s) return q;
+    const [a, b] = wayOf(s.p, OF_ROPE) as [Pt, Pt],
+      t = (u - s.from) / (s.to - s.from);
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  });
+}
+
 let charted = new Map<number, Plan>();
 export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
   charted = plans;
@@ -255,7 +270,7 @@ export function chart(plans: Map<number, Plan>, forts: Fort[] = []) {
   ] as const)
     for (const f of strokes) {
       const first = nodes.length,
-        p = curve(f.p, 0.5);
+        p = strokes === st.bridges ? curve(wayOf(f.p, f.k), 0.5) : tread(f);
       let last = -1;
       p.forEach(([x, z], k) => {
         const shut = wet(x, z) || housesBy(x, z).some((h) => outside(h, x, z) < -0.15 && !plans.get(h.s)?.pass);

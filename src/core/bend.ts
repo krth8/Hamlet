@@ -36,19 +36,21 @@ export function supple(p: Pt[]): Pt[] {
   const s = lengths(p);
   return p.length > 3 && s.every((v, i) => !i || v - s[i - 1]! < 1.4) ? p : curve(p, 0.7).slice();
 }
-/**
- * The line with one place of it pulled along. What is near comes with it, as far as `span`, a part of the length.
- * Nothing is done to the line itself.
- */
-export function bend(p: Pt[], u: number, span: number, dx: number, dz: number, closed = false): Pt[] {
-  const s = lengths(p),
-    all = s.at(-1)! || 1;
-  return p.map(([x, z], i) => {
-    let d = Math.abs(s[i]! / all - u);
-    if (closed) d = Math.min(d, 1 - d);
-    const w = d < span ? 0.5 + 0.5 * Math.cos((Math.PI * d) / span) : 0;
-    return [clamp(x + dx * w, -EDGE, EDGE), clamp(z + dz * w, -EDGE, EDGE)];
-  });
+/** Does it go straight from end to end, but for the shaking of a hand? */
+export function isStraight(p: Pt[]): boolean {
+  const [a, b] = [p[0]!, p[p.length - 1]!],
+    l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return (
+    l > 0 &&
+    lengths(p).at(-1)! < l * 1.1 &&
+    p.every((q) => Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / l < 0.1 + l * 0.02)
+  );
+}
+/** The same with one end put somewhere else: it stays straight */
+export function swung(p: Pt[], last: boolean, x: number, z: number): Pt[] {
+  const to: Pt = [clamp(x, -EDGE, EDGE), clamp(z, -EDGE, EDGE)],
+    [a, b] = last ? [p[0]!, to] : [to, p[p.length - 1]!];
+  return curve([a, b], STEP).slice();
 }
 /** as near as this to where it was, as a part of how far it went, a line is folded */
 const FOLD = 0.55,

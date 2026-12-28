@@ -3,11 +3,12 @@ import {
   along,
   beadAt,
   beadsOf,
-  bend,
   drawnOut,
+  isStraight,
   nearestOn,
   round,
   supple,
+  swung,
   threaded,
   tidied,
   turnedAround,
@@ -52,7 +53,7 @@ import { fitLine } from './fits';
 import { haunt, hauntLine, lay, type Need } from './wraith';
 import { STONES, grown, outline, within } from '../core/yards';
 import { TREE } from '../generators/style';
-import { OF_ROPE, spans } from '../generators/bridge';
+import { OF_ROPE, spans, wayOf } from '../generators/bridge';
 import { stands } from '../generators/trees';
 import { standing } from '../world/nature';
 import { HIGH } from '../world/fort';
@@ -146,9 +147,15 @@ function widen(f: Stroke, line: () => Pt[], u: number, half: number, own: 'w' | 
   };
 }
 const ropes = (f: Stroke) => (st.bridges.includes(f) ? f.k : f.b) === OF_ROPE;
+/** Beside it, across from where it is made wider, so that it never lies on top of a bead */
 const arch = (f: Stroke, line: () => Pt[]): Grip => ({
   kind: 'top',
-  at: () => on(...along(line(), 0.5), 1.3),
+  at() {
+    const [x, z] = along(line(), 0.5),
+      [u, v] = across(line(), 0.5),
+      d = 0.72 * (f.w ?? f.wide ?? 1) + 0.9;
+    return [x - u * d, floorAt(x, z) + 1, z - v * d];
+  },
   pull() {
     const h = f.h ?? 1;
     // one that hangs has its ropes pulled tight, and is no higher than that
@@ -186,8 +193,8 @@ const flipper = (f: Stroke): Grip => ({
   },
 });
 /**
- * Everything but a bridge goes in a soft curve through its beads. Pulled by an end it grows from there. `u`: it is taken
- * hold of somewhere along it, where there may be no bead yet.
+ * Every line goes in a soft curve through its beads. Pulled by an end it grows from there. `u`: it is taken hold of
+ * somewhere along it, where there may be no bead yet.
  */
 function beaded(f: Stroke, tool: ToolName, n: number, settled: () => void, u?: number): Grip {
   const where = () => u ?? beadsOf(f.p, loops(f, tool))[n] ?? 1;
@@ -215,20 +222,22 @@ function beaded(f: Stroke, tool: ToolName, n: number, settled: () => void, u?: n
     settle: settled,
   };
 }
-/** Bridges are pulled by their ends and bent in the middle, and everything else at each of its beads */
 const loops = (f: Stroke, tool: ToolName) => (tool === 'farm' || tool === 'tower') && round(f.p);
-const bender = (f: Stroke, u: number, span: number): Grip => ({
+/** A straight bridge is swung by its ends, and stays straight. One that hangs always is, and cannot be bent. */
+const swinger = (f: Stroke, last: boolean): Grip => ({
   kind: 'bend',
-  at: () => on(...along(f.p, u)),
+  at: () => on(...f.p[last ? f.p.length - 1 : 0]!),
   pull() {
-    const p = supple(f.p);
-    return (dx, dz) => void (f.p = bend(p, u, span, dx, dz));
+    const p = f.p,
+      [x, z] = p[last ? p.length - 1 : 0]!;
+    return (dx, dz) => void (f.p = dx || dz ? swung(p, last, x + dx, z + dz) : p);
   },
 });
 function bends(f: Stroke, tool: ToolName, settled: () => void): Grip[] {
-  if (tool === 'bridge') return [0, 0.5, 1].map((u) => bender(f, u, u === 0.5 ? 0.5 : 1));
-  const n = beadsOf(f.p, loops(f, tool)).length - +loops(f, tool);
-  return upTo(n).map((i) => beaded(f, tool, i, settled));
+  if (tool === 'bridge' && ropes(f)) return [false, true].map((last) => swinger(f, last));
+  const n = beadsOf(f.p, loops(f, tool)).length - +loops(f, tool),
+    stiff = tool === 'bridge' && isStraight(f.p);
+  return upTo(n).map((i) => (stiff && (!i || i === n - 1) ? swinger(f, i > 0) : beaded(f, tool, i, settled)));
 }
 
 /** What a fence closes in can be a farm of some kind. What only is a line, or is grown on, cannot. */
@@ -247,7 +256,8 @@ const circle = (x: number, z: number, r: number) =>
   upTo(33).map((i): Pt => [x + Math.cos((i / 32) * 6.2832) * r, z + Math.sin((i / 32) * 6.2832) * r]);
 
 function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' | 'walls', f: Stroke, n: number): Thing {
-  const all = upTo(n);
+  const all = upTo(n),
+    way = () => (tool === 'bridge' ? wayOf(f.p, f.k) : f.p);
   /** No tangles after a pull. Bridges, walls and fences may have them. */
   const settled = () => {
     if (tool === 'path' || tool === 'stream') {
@@ -291,19 +301,19 @@ function stroke(tool: ToolName, key: 'streams' | 'paths' | 'bridges' | 'yards' |
     seed: key === 'yards' ? f.s : undefined,
     remove: () => void (st[key] = st[key].filter((o) => o !== f)),
     get mark() {
-      return curve(f.p, 0.5);
+      return curve(way(), 0.5);
     },
     holdAt(x, z, reach) {
-      const p = curve(f.p, 0.5),
+      const p = curve(way(), 0.5),
         { u, far } = nearestOn(p, x, z);
       if (far > reach) return null;
-      if (tool === 'bridge')
-        return fitting(bender(f, u < 0.25 ? 0 : u > 0.75 ? 1 : 0.5, Math.abs(u - 0.5) > 0.25 ? 1 : 0.5));
+      if (tool === 'bridge' && (ropes(f) || (isStraight(f.p) && Math.abs(u - 0.5) > 0.4)))
+        return fitting(swinger(f, u > 0.5));
       return fitting(beaded(f, tool, 0, settled, u));
     },
     grips: () => [
       ...bends(f, tool, settled).map(fitting),
-      ...(tool === 'bridge' ? [widen(f, () => f.p, 0.5, 0.72), arch(f, () => f.p)] : []),
+      ...(tool === 'bridge' ? [widen(f, way, 0.5, 0.72), arch(f, way)] : []),
       ...(tool === 'path' ? [widen(f, () => f.p, 0.5, 0.85, 'wide')] : []),
       ...(tool === 'tower' ? [higher(f), flipper(f)] : []),
       ...(tool === 'stream' ? [widen(f, () => f.p, 0.4, [1, 0.6, 2][f.k ?? 0]!)] : []),
@@ -320,8 +330,10 @@ const crossing = (f: Stroke, p: Pt[]): Thing => ({
     else delete f.b;
     f.born = born;
   },
-  mark: curve(p, 0.5),
-  grips: () => [widen(f, () => p, 0.5, 0.72), arch(f, () => p)],
+  get mark() {
+    return curve(wayOf(p, f.b), 0.5);
+  },
+  grips: () => [widen(f, () => wayOf(p, f.b), 0.5, 0.72), arch(f, () => wayOf(p, f.b))],
 });
 const move = (t: Tree): Grip => ({
   kind: 'move',
@@ -829,7 +841,8 @@ export function thingAt(q: Hit): Thing | null {
     for (const [id, w] of standing(tile))
       add(meetsTree(sight, w.x, w.z, w.y, w.pine ? 1 : 2, w.size), 0, () => grew(id, w));
   });
-  for (const f of st.bridges) add(line(curve(f.p, 0.5), 1, 0.9, floorAt), 0, () => stroke('bridge', 'bridges', f, 4));
+  for (const f of st.bridges)
+    add(line(curve(wayOf(f.p, f.k), 0.5), 1, 0.9, floorAt), 0, () => stroke('bridge', 'bridges', f, 4));
   for (const f of st.walls) add(line(curve(f.p, 0.5), 3, 0.8), 0, () => stroke('tower', 'walls', f, 2));
   for (const f of st.yards) {
     add(line(curve(f.p, 0.5), 0.8, 0.35), 0, () => stroke('farm', 'yards', f, 7));

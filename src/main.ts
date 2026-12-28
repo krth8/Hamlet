@@ -26,6 +26,7 @@ import {
   aoKnobs,
   draw,
   edgeKnobs,
+  cloudKnobs,
   fogKnobs,
   opening as lens,
   lightKnobs,
@@ -290,6 +291,7 @@ async function start() {
         {
           'Sun and moon': lightKnobs,
           Fog: fogKnobs,
+          'Low clouds': cloudKnobs,
           'Light shafts': shaftKnobs,
           Edges: edgeKnobs,
           AO: aoKnobs,

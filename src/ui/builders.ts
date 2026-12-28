@@ -128,7 +128,11 @@ function building({ id, yard, branch }: Kind, style: number, at?: Group): Choice
   if (isPlace(id)) {
     const by = branch as Menu,
       k = MENU[by].findIndex((o) => idOf(o) === id);
-    return { ...kindsOf(by)[k]!, on: t === by && (kinds[by] ?? 0) === k, pick: () => (use(by, at), void (kinds[by] = k)) };
+    return {
+      ...kindsOf(by)[k]!,
+      on: t === by && (kinds[by] ?? 0) === k,
+      pick: () => (use(by, at), void (kinds[by] = k)),
+    };
   }
   return {
     item: drawn(id, SIGNS[id]!, style),

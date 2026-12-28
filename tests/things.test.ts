@@ -7,8 +7,9 @@ import type { Pt } from '../src/core/types';
 import { clearVillage, pack, st, unpack } from '../src/core/village';
 import { buildParts, forgetChunks } from '../src/generators/build';
 import { batches } from '../src/generators/parts';
-import { along, bend, round, supple } from '../src/core/bend';
-import { floorAt } from '../src/world/roads';
+import { along, beadsOf, isStraight, nearestOn, threaded } from '../src/core/bend';
+import { OF_ROPE } from '../src/generators/bridge';
+import { floorAt, hung } from '../src/world/roads';
 import type { Hit } from '../src/input/pick';
 import { thingAt } from '../src/input/things';
 import { settle, forgetBeings } from '../src/life/life';
@@ -36,6 +37,9 @@ const line = (x: number): Pt[] => [
   [x, 3],
   [x, 8],
 ];
+
+/** halfway between the ends of a line */
+const middleOf = (p: Pt[]): Pt => [(p[0]![0] + p.at(-1)![0]) / 2, (p[0]![1] + p.at(-1)![1]) / 2];
 
 beforeEach(() => {
   forgetChunks();
@@ -156,17 +160,40 @@ it('takes hold of a bridge by its ends, its middle, its side and its top', () =>
   expect(b.w).toBeGreaterThan(1.3);
 });
 
-it('bends a line where it is pulled and nowhere else, and keeps a ring closed', () => {
-  const p = line(0),
-    q = bend(supple(p), 0.5, 0.25, 3, 0);
-  expect(along(q, 0)).toEqual([0, -8]);
-  expect(Math.max(...q.map((c) => c[0]))).toBeGreaterThan(2.7);
-  expect(along(q, 0.9)[0]).toBeCloseTo(0);
-  const ring = Array.from({ length: 40 }, (_, i): Pt => [Math.cos(i * 0.157) * 6, Math.sin(i * 0.157) * 6]);
-  expect(round(ring)).toBe(true);
-  const r = bend(ring, 0, 0.2, 4, 0, true);
-  expect(r[0]![0]).toBeCloseTo(10);
-  expect(r.at(-1)![0]).toBeGreaterThan(9.5);
+it('bends a bridge softly at its beads, and swings a straight one by its ends', () => {
+  st.bridges.push({ p: line(0), s: 1 });
+  build();
+  const b = st.bridges[0]!,
+    beads = () => tap(...along(b.p, 0.5), 1)!.grips().filter((g) => g.kind === 'bend'); // prettier-ignore
+  expect(beads().length).toBeGreaterThan(3);
+  beads()[0]!.pull()(3, 0, 0);
+  expect(isStraight(b.p)).toBe(true);
+  const mid = beads()[2]!,
+    [x, , z] = mid.at();
+  mid.pull()(2.5, 0, 0);
+  expect(isStraight(b.p)).toBe(false);
+  expect(nearestOn(b.p, x + 2.5, z).far).toBeLessThan(0.1);
+  // now that it bends, it goes on in the same sweep from its end
+  build();
+  const was = along(b.p, 0.4);
+  beads().at(-1)!.pull()(0, 4, 0);
+  expect(nearestOn(b.p, ...was).far).toBeLessThan(0.1);
+});
+
+it('keeps a bridge that hangs straight, however it was drawn', () => {
+  const p = threaded(line(0), beadsOf(line(0), false), 2, 4, 0);
+  st.bridges.push({ p, s: 1, k: OF_ROPE });
+  build();
+  const b = st.bridges[0]!,
+    g = tap(...middleOf(p), 1)!.grips();
+  expect(g.map((q) => q.kind)).toEqual(['bend', 'bend', 'side', 'top']);
+  expect(hung[0]!.at.x).toBeCloseTo((p[0]![0] + p.at(-1)![0]) / 2);
+  g[1]!.pull()(2, 1, 0);
+  expect(isStraight(b.p)).toBe(true);
+  // as one of stone it could be bent again
+  b.k = 1;
+  build();
+  expect(tap(...middleOf(b.p), 1)!.grips().length).toBeGreaterThan(5);
 });
 
 it('makes wild trees the player’s own when they are moved or made larger', () => {

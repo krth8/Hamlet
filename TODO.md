@@ -193,6 +193,8 @@ Those who are seen with a basket or a cart only show what is written there. `tes
 - [x] Higher land (45 m), wider brushes, a tool for hills and one for slopes; mountains that widen as they are raised
 - [x] Cliffs of pillars and great blocks, on wild mountains and those made by hand
 - [x] A slope that follows the line that is drawn, and bridges that hang over a gorge, with room for a road below
+- [x] Low clouds among the hills when it rains or snows, and hills in the distance that have the light of the hour
+- [ ] Measure the low clouds on the tablet: `Low clouds` at `#dev`, and `clouds` in `src/quality.ts` for how many steps.
 - [ ] Measure the cliffs on the tablet, in the mountains and while a mountain is raised.
 - [ ] Vineyard, hops and herbs still look the same all year
 - [x] When only the season turns nobody is settled anew (`turned` in `src/life/life.ts`): no more halts of 20 to 55 ms.

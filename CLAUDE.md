@@ -61,6 +61,9 @@ What is next is in `TODO.md`: keep it up to date.
 - The stage and the theatre are one place, put down as the tiniest (`first` in its `Span`): small enough it is `openAir` (`src/core/makers.ts`), without a house, a crew or
   rooms, and a troupe comes by. What the crew of a larger one plays is a table in `src/life/plays.ts`.
 - There is no electricity: all light is from a flame, in a lantern, a lamp, a candle or a fire.
+- Low clouds come with rain and snow (`CLOUDS` in `src/render/post.ts`): a few steps along each ray, at a quarter of the
+  size, and thin in front of what one looks at (`U.near`). `clouds` in `src/quality.ts` is how many steps.
+- The hills behind all land are painted on the sky. They take their light from `U.land`, and their feet stand in the haze.
 - Lights that come and go (fires, the tree, lanterns over the street) are handed in with `shed` in `src/life/lights.ts`.
 - How finely the game is drawn is one of four grades (`src/quality.ts`, a single table): ask `fine` for whatever may cost
   more on a strong device, and `whenFine` to hear when it changes. `src/core/grade.ts` judges which one fits.
@@ -99,6 +102,8 @@ What is next is in `TODO.md`: keep it up to date.
 - Pulled by an end a line goes on in one sweep the way it was going (`drawnOut` in `src/core/bend.ts`), and what was there
   stays. Pulled elsewhere it is drawn anew as one soft curve through its beads (`threaded`), and the further it is
   pulled, the more of them come along. `beadsOf` knows where they are: they stay where they were put while the game runs.
+- Bridges of stone and wood have beads like all other lines, and a straight one stays straight when it is pulled by an end
+  (`swung`). One that hangs is always straight, whatever its line does: ask `wayOf` for the way a bridge goes.
 - A bridge that hangs (`OF_ROPE` in `src/generators/bridge.ts`) goes from edge to edge and is for those on foot only. Under
   any bridge with `HEADROOM` one can walk: whoever moves about asks `footOf` in `src/world/roads.ts` for how high up they
   are, not `floorAt`. What hangs in ropes is put down as `sling`, which sways.

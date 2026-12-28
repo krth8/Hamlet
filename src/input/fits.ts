@@ -6,6 +6,7 @@ import { TALLEST, buried, family, isAloft, isPart, reachOf } from '../core/castl
 import type { House, Pt, Stroke } from '../core/types';
 import { st } from '../core/village';
 import { grown, outline, within } from '../core/yards';
+import { wayOf } from '../generators/bridge';
 import { world } from '../generators/plan';
 import { covers } from './things';
 import type { Need } from './wraith';
@@ -53,7 +54,7 @@ export function fitHouse(h: House): Need | null {
 }
 /** A bridge goes from land to land, over water, a hollow or a path */
 export function fitBridge(f: Stroke): Need | null {
-  const p = curve(f.p, 0.34),
+  const p = curve(wayOf(f.p, f.k), 0.34),
     n = p.length;
   if (n < 4) return 'banks';
   // it may as well begin at the door of a house, or at the water's edge

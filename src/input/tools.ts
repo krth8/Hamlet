@@ -27,7 +27,7 @@ import { treeId, woodsOf } from '../core/forest';
 import { B, EDGE, H, W, pathAt, samp, tilesNear } from '../core/grid';
 import { fitHouse, fitLine, levelOf } from './fits';
 import { hauntHouse, hauntLamp, hauntLine, lay, release, sigh, wraith, type Need } from './wraith';
-import { OF_ROPE } from '../generators/bridge';
+import { OF_ROPE, wayOf } from '../generators/bridge';
 import { clamp, noise } from '../core/math';
 import { begun } from '../core/size';
 import { clay, heap, hill, sculpt, slope, steady, type SculptMode } from '../core/sculpt';
@@ -664,7 +664,9 @@ function erase(q0: Hit): Action {
     st.fun = st.fun.filter((f) => !covers(f, q.x, q.z));
     // a bridge goes before the path or stream under it
     if (total() === before)
-      st.bridges = st.bridges.filter((f) => !curve(f.p, 0.3).some((p) => Math.hypot(p[0] - q.x, p[1] - q.z) < 0.8));
+      st.bridges = st.bridges.filter(
+        (f) => !curve(wayOf(f.p, f.k), 0.3).some((p) => Math.hypot(p[0] - q.x, p[1] - q.z) < 0.8),
+      );
     return total() !== before;
   };
   const lines = (q: Hit) => {
@@ -761,6 +763,12 @@ function draw(q0: Hit, key: 'streams' | 'paths' | 'yards' | 'walls' | 'bridges',
       }
       if (drawn && key === 'streams') {
         f.p = flowing(untangled(f.p, 1));
+        change();
+      }
+      if (drawn && key === 'bridges' && f.k !== OF_ROPE) {
+        // the shaking of the hand is no part of it, as long as it still reaches both banks
+        const soft = flowing(f.p, 2);
+        if (!fitLine(key, { ...f, p: soft })) f.p = soft;
         change();
       }
       if (drawn && key === 'walls') guardThe(f, st.houses);

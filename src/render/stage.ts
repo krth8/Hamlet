@@ -70,6 +70,8 @@ export const U = {
   hor: shared(new T.Color()),
   top: shared(new T.Color()),
   night: shared(0),
+  /** the light that falls on land far away, where that of a bright afternoon is 1 */
+  land: shared(new T.Color(1, 1, 1)),
   /** 1 when snow lies on everything */
   snow: shared(0),
   /** 1 when leaves are new and wild trees are in bloom */
@@ -89,6 +91,8 @@ export const U = {
   gates: shared(1),
   /** where the haze starts and where it hides everything */
   fog: shared(new T.Vector2(350, 950)),
+  /** how far away it is that one looks at */
+  near: shared(60),
   /** fine heights and wear of open land, one layer per tile, and which tiles are open. See fields.ts */
   H: null as Bit,
   M: null as Bit,
@@ -270,6 +274,7 @@ function aimSun() {
 }
 /** The haze backs away as the camera zooms out, so the village stays clear from far above. */
 export function haze(dist: number) {
+  U.near.value = dist;
   const out = Math.max(0, dist - 95);
   U.fog.value.set(350 + out * 1.1, 950 + out * 0.5);
   fog.near = U.fog.value.x;
@@ -320,7 +325,8 @@ function lightAt(hour: number, to: Light): Light {
   to.moon = a.moon;
   return to;
 }
-const now = read(LIGHTS[0]!);
+const now = read(LIGHTS[0]!),
+  NOONLIGHT = read(NOON);
 let from = read(LIGHTS[0]!),
   goal = from,
   progress = 1;
@@ -332,6 +338,11 @@ const bright = () => 1 - U.rain.value * (0.62 - 0.3 * now.w),
   CLOUD = [new T.Color('#b4c0c3'), new T.Color('#8c9ca5')] as const,
   DARK = [new T.Color('#26375c'), new T.Color('#101a36')] as const,
   haze0 = new T.Color();
+/** What land gets from the sky, and from the sun or the moon as it stands on it on the whole */
+const lit = (L: Light, sun: number, to: T.Color) =>
+  to.setRGB(
+    ...(['r', 'g', 'b'] as const).map((k) => L.h[k] * L.hi + L.c[k] * L.i * 0.6 * sun) as [number, number, number], // prettier-ignore
+  );
 /** Colours of sky and light, as the time of day and the weather have them */
 function tinge() {
   const k = U.rain.value,
@@ -345,6 +356,9 @@ function tinge() {
     .copy(sun.color)
     .multiplyScalar(now.i / 3)
     .multiplyScalar(bright());
+  lit(now, bright(), U.land.value);
+  const noon = lit(NOONLIGHT, 1, haze0);
+  U.land.value.setRGB(U.land.value.r / noon.r, U.land.value.g / noon.g, U.land.value.b / noon.b);
   grey(U.hor.value, now.hor, 0);
   grey(U.top.value, now.top, 1);
   fog.color.copy(U.hor.value);

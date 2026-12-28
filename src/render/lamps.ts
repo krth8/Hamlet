@@ -67,8 +67,8 @@ export function lightLamps(dt: number) {
   if (still) return;
   still = true;
   all.forEach((l, k) => {
-    // each takes its own time, between 3 and 7 seconds
-    const speed = dark ? 1 / (3 + (l.s % 41) / 10) : 0.7;
+    // each takes its own time, between 1 and 2.4 seconds
+    const speed = dark ? 3 / (3 + (l.s % 41) / 10) : 0.7;
     l.up = calm ? +dark : clamp(l.up + (dark ? dt : -dt) * speed, 0, 1);
     if (l.up !== +dark) still = false;
     at[k * 4 + 3] = l.up * l.up * (3 - 2 * l.up) * l.power;

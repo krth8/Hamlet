@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { bend } from '../src/core/bend';
+import { along, beadAt, beadsOf, threaded } from '../src/core/bend';
 import { curve } from '../src/core/curves';
 import { B, H, N, TILES, W, at, edited, openTile, opened, tilesNear, touched } from '../src/core/grid';
 import { startLand } from '../src/core/scenes';
@@ -8,6 +8,12 @@ import type { Pt, Stroke } from '../src/core/types';
 import { clearVillage, st } from '../src/core/village';
 
 const line = (z: number): Pt[] => Array.from({ length: 90 }, (_, i): Pt => [-45 + i, z + 3 * Math.sin(i / 9)]);
+/** The line pulled a little aside at a part of its length */
+const pulled = (p: Pt[], u: number, dz: number) => {
+  const { at, i } = beadAt(p, beadsOf(p, false), u),
+    [x, z] = along(p, at[i]!);
+  return threaded(p, at, i, x, z + dz);
+};
 beforeAll(() => {
   startLand(false);
   tilesNear(0, 0, 60, (t) => {
@@ -32,9 +38,9 @@ describe('a change is only made where it is', () => {
   it('leaves the points of a line where they were, away from where it is bent', () => {
     const p = line(0),
       a = curve(p, 0.25),
-      b = curve(bend(p, 0.5, 0.05, 0, 3), 0.25),
+      b = curve(pulled(p, 0.5, 3), 0.25),
       same = (q: Pt) => b.some((o) => o[0] === q[0] && o[1] === q[1]);
-    expect(a.filter((q) => Math.abs(q[0]) > 20).every(same)).toBe(true);
+    expect(a.filter((q) => Math.abs(q[0]) > 28).every(same)).toBe(true);
     expect(a.filter((q) => Math.abs(q[0]) < 2).some(same)).toBe(false);
     // and they are still evenly spaced
     for (let i = 1; i < b.length; i++)
@@ -49,7 +55,7 @@ describe('a change is only made where it is', () => {
     st.houses.push(house);
     rebuildGround();
     const [h0, stones] = [H.slice(), banks.slice()];
-    f.p = bend(f.p, 0.3, 0.05, 0, 2);
+    f.p = pulled(f.p, 0.3, 2);
     rebuildGround();
     let far = 0,
       near = 0;

@@ -1,6 +1,6 @@
 import { from } from '../core/fun';
 import type { Fun, Rand } from '../core/types';
-import { rng } from '../core/math';
+import { clamp, rng } from '../core/math';
 import { frame, put as lay, type PartName } from './parts';
 import { FRAME, LOG } from '../core/made';
 import { STONE, blend } from './style';
@@ -77,9 +77,7 @@ export function ring(n: number, R: number, fn: (x: number, z: number, a: number,
 export function pole(a: P3, b: P3, thick: number, color: Tint, part: PartName = 'trunk') {
   const [x, y, z] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
     long = Math.hypot(x, y, z) || 1,
-    lean = Math.acos(y / long),
-    way = Math.atan2(x, z),
-    // exactly level and straight back it could lean any way there is
+    // exactly level it could turn about itself any way there is
     flat = (v: number) => (Math.abs(v) < 1e-9 ? 0 : v);
   put(
     part,
@@ -90,9 +88,9 @@ export function pole(a: P3, b: P3, thick: number, color: Tint, part: PartName = 
     long,
     thick,
     color,
-    Math.asin(Math.sin(lean) * Math.cos(way)),
+    Math.atan2(flat(z / long), flat(y / long)),
     0,
-    -Math.atan2(flat(Math.sin(lean) * Math.sin(way)), flat(Math.cos(lean))),
+    -Math.asin(clamp(x / long, -1, 1)),
   );
 }
 /** Four walls around a middle, from a height and up */
