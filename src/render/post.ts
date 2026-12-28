@@ -270,8 +270,8 @@ const pShaft = pass(rH, (u) => {
 
 /**
  * Clouds that come in low when it rains or snows: heaps scattered over the land, each at a height of its own above what
- * lies under it (`LIE`), so that some hang about the hills and others over the tops. They drift with the wind. In front of
- * what one looks at from close by they are thin, so that the village is never lost in them.
+ * lies under it (`LIE`), so that some hang about the hills and others over the tops. They drift with the wind, and
+ * are there from close by as well.
  */
 export const CLOUDS = {
   /** how thick they are, in all and per metre */
@@ -285,8 +285,8 @@ export const CLOUDS = {
   /** how much of the land lies under them, and how large they are, in metres */
   cover: shared(0.42),
   size: shared(48),
-  /** how much of them is left in front of what one looks at from close by. From far away none are taken from. */
-  front: shared(0.25),
+  /** how much of them is left in front of what one looks at from close by, where 1 is all */
+  front: shared(1),
   /** none further away than this. It is beyond the land: they go on in front of the sky, out to where it meets them. */
   far: shared(3000),
 };
@@ -395,8 +395,8 @@ const pCloud = pass(rL, (u) => {
               below = (y: Bit) => ramp(y).sub(ramp(y.sub(top))),
               part = below(y1).sub(below(y0)).div(y1.sub(y0)),
               seen = mix(thin, 1, ss(U.near.mul(0.85), U.near.mul(1.3).add(35), s)).mul(
-                // and one never looks out from inside of one
-                ss(CLOUDS.far, CLOUDS.far.mul(0.4), s).mul(ss(15, 120, s)),
+                // and none lies right on the lens
+                ss(CLOUDS.far, CLOUDS.far.mul(0.4), s).mul(ss(1, 12, s)),
               ),
               pass = exp(n.mul(part).mul(seen).mul(cloudK).mul(CLOUDS.dense).mul(next.sub(was)).negate()).toVar(),
               // lit where there is less of it towards the light, and on top
