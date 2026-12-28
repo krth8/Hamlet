@@ -83,10 +83,14 @@ export const GROUPS = {
 export type Group = keyof typeof GROUPS;
 export const groupOf = (t: ToolName) =>
   (Object.keys(GROUPS) as Group[]).find((g) => (GROUPS[g] as ToolName[]).includes(t))!;
+/** Tools that are on the shelf of another group as well: a church where people meet, and a fence along a road */
+const LENT: Partial<Record<Group, ToolName[]>> = { roads: ['farm'], fun: ['house'] };
+/** The group whose shelf the tool was taken from */
+export const groupNow = () => (bench.at && LENT[bench.at]?.includes(tool.name) ? bench.at : groupOf(tool.name));
 /** The shelves for buildings, in the order goods go through them, and the one that is open */
 export const TABS = ['raw', 'craft', 'serve', 'home'] as const satisfies Branch[];
 export type Tab = (typeof TABS)[number];
-export const bench = { tab: 'home' as Tab };
+export const bench = { tab: 'home' as Tab, at: undefined as Group | undefined };
 export const tool = { name: 'look' as ToolName, mode: 'up' as SculptMode, size: 3.2 };
 /** The kind each builder makes, an index in KINDS. For houses 0 follows the neighbours and the styles come after. */
 export const kinds: Partial<Record<ToolName, number>> = {};
@@ -759,7 +763,7 @@ function draw(q0: Hit, key: 'streams' | 'paths' | 'yards' | 'walls' | 'bridges',
       if (drawn) return it.settle();
       // a tap draws nothing, but may be meant for one that is there
       const old = thingAt(q0);
-      if (old && groupOf(old.tool) === groupOf(tool.name)) ui.choose(old);
+      if (old && [groupOf(tool.name), groupNow()].includes(groupOf(old.tool))) ui.choose(old);
       return false;
     },
     cancel: it.cancel,

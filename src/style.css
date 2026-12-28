@@ -925,7 +925,6 @@ input::-moz-range-thumb {
   font-size: 14.5px;
   line-height: 1;
   border-radius: 9px 9px 0 0;
-  box-shadow: inset 0 -4px 0 var(--own);
 }
 #tabs [aria-pressed='true'] svg {
   color: var(--ink);
@@ -1022,6 +1021,7 @@ input::-moz-range-thumb {
 .slim .tray {
   left: 8px;
   right: 8px;
+  width: auto;
   bottom: calc(84px + env(safe-area-inset-bottom));
   max-height: calc(var(--h, 100vh) * 0.62);
 }
@@ -1493,33 +1493,14 @@ input::-moz-range-thumb {
 #tools svg {
   transition: transform 0.3s cubic-bezier(0.3, 1.35, 0.5, 1);
 }
-/* the colour of a builder is a line under it, and all of its button when it is chosen */
-#tools button::after {
-  content: '';
-  position: absolute;
-  left: 9px;
-  right: 9px;
-  bottom: 0;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--own, none);
-}
-#tools button[data-g]:not([data-g='look'], [data-g='erase']) svg {
-  margin-top: -6px;
-}
+/* the colour of a builder fills its button when it is chosen */
 #tools [aria-pressed='true'] {
   color: inherit;
   background: var(--own, var(--gold));
   box-shadow: inset 0 0 0 2px var(--ink);
 }
-#tools [aria-pressed='true']::after {
-  opacity: 0;
-}
 #tools [aria-pressed='true'] svg {
   transform: scale(1.06);
-}
-#tools button[data-g][aria-pressed='true'] svg {
-  translate: 0 3px;
 }
 /* looking and removing are not builders */
 #tools [data-g='look'] {

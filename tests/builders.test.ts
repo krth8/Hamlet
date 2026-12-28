@@ -2,12 +2,12 @@ import { STAGE } from '../src/core/fun';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearVillage, st } from '../src/core/village';
 import { TRADES } from '../src/core/trades';
-import { BARN, INN, KEEP } from '../src/core/uses';
+import { BARN, CHAPEL, INN, KEEP } from '../src/core/uses';
 import { buildParts, forgetChunks } from '../src/generators/build';
 import { batches } from '../src/generators/parts';
 import { CATALOG, MENU, kindOf } from '../src/core/catalog';
-import { GROUPS, TABS, bench, castle, groupOf, kinds, tool, trade, type Group } from '../src/input/tools';
-import { openTab, shelf } from '../src/ui/builders';
+import { GROUPS, TABS, bench, castle, groupNow, kinds, tool, trade, type Group } from '../src/input/tools';
+import { openGroup, openTab, remember, shelf, takeUp } from '../src/ui/builders';
 
 // there is no screen to draw on here
 vi.mock('../src/render/lamps', () => ({ MAX: 24 }));
@@ -25,13 +25,13 @@ describe('the shelves of the builders', () => {
   const builders = (Object.keys(GROUPS) as Group[]).filter((g) => g !== 'look' && g !== 'erase');
   it('chooses exactly what is pressed, and stays with the builder', () => {
     for (const [g, tab] of builders.flatMap((g) => (g === 'build' ? TABS : [undefined]).map((t) => [g, t] as const))) {
-      tool.name = GROUPS[g][0]!;
+      openGroup(g);
       if (tab) openTab(tab);
       const n = shelf(g).things.length;
       expect(n).toBeGreaterThan(1);
       for (let i = 0; i < n; i++) {
         shelf(g).things[i]!.pick();
-        expect(groupOf(tool.name)).toBe(g);
+        expect(groupNow()).toBe(g);
         expect(shelf(g).things.map((c) => c.on)).toEqual(shelf(g).things.map((_, k) => k === i));
         for (let m = 0; m < shelf(g).made.length; m++) {
           shelf(g).made[m]!.pick();
@@ -66,6 +66,26 @@ describe('the shelves of the builders', () => {
     openTab('craft');
     expect(tool.name).toBe(was);
     expect(shelf('build').things[4]!.on).toBe(true);
+  });
+  it('has the church among what is social, and the fence by the roads as well as on the farm', () => {
+    const names = (g: Group) => shelf(g).things.map((c) => c.item[0]);
+    openTab('serve');
+    expect(names('build')).not.toContain('Chapel');
+    expect(names('fun')).toEqual(expect.arrayContaining(['Chapel', 'Pub', 'Theatre']));
+    openTab('raw');
+    expect(names('build')).toContain('Fence');
+    expect(names('roads')).toContain('Fence');
+    // each group comes back to its own, though they share a tool
+    openTab('home');
+    shelf('build').things[0]!.pick();
+    remember();
+    takeUp(CHAPEL);
+    expect(groupNow()).toBe('fun');
+    remember();
+    openGroup('build');
+    expect([groupNow(), trade.use]).toEqual(['build', undefined]);
+    openGroup('fun');
+    expect([groupNow(), trade.use]).toEqual(['fun', CHAPEL]);
   });
 });
 

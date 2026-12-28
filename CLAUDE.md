@@ -90,8 +90,12 @@ What is next is in `TODO.md`: keep it up to date.
   `level`: ask `footing` for the wall. `climbs` in `src/generators/inside.ts` are the stairs in the house that is open.
 - A drawbridge comes by itself where a path meets water right outside a gate (`src/world/moat.ts`), in place of the
   bridge the path would have had. It is laid out anew while it moves (`src/generators/leaf.ts`), outside the chunks.
-- The camera turns about a point with a height of its own (`ct.y`): dragged, it is put onto the land along the line of sight
-  (`src/input/pivot.ts`), and what is chosen is looked at with `lookAt`, which keeps its height until one moves on.
+- The camera turns about a point with a height of its own (`ct.y`, `src/input/pivot.ts`). Dragged, it goes just as far as
+  the hand, and only its height follows the land, little by little (`hover`). Before it is turned it is put onto what is
+  seen in the middle (`settle`). What is chosen is looked at with `lookAt`, which keeps its height until one moves on.
+- A tool can be on the shelf of another group too (`LENT` in `src/input/tools.ts`): ask `groupNow` for the one that is
+  open. `social` in the catalog puts a house where people meet (chapel, pub) with what is for idle hours. Its `branch`
+  still says what it is in the books.
 - A bridge that hangs (`OF_ROPE` in `src/generators/bridge.ts`) goes from edge to edge and is for those on foot only. Under
   any bridge with `HEADROOM` one can walk: whoever moves about asks `footOf` in `src/world/roads.ts` for how high up they
   are, not `floorAt`. What hangs in ropes is put down as `sling`, which sways.

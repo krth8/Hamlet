@@ -16,7 +16,7 @@ import { isAloft, isPart } from '../core/castle';
 import { H, samp } from '../core/grid';
 import { canUndo, undo } from '../core/village';
 import { ring } from '../input/ring';
-import { GROUPS, TABS, bench, type Feedback, type Tab, type Group, type ToolName, groupOf, tool } from '../input/tools';
+import { TABS, bench, type Feedback, type Tab, type Group, type ToolName, groupNow, tool } from '../input/tools';
 import type { Thing } from '../input/things';
 import { FX } from '../render/post';
 import { setLight } from '../render/stage';
@@ -52,7 +52,7 @@ import {
   svg,
   SHELVES,
 } from './icons';
-import { openTab, shelf, takeUp, type Choice } from './builders';
+import { openGroup, openTab, remember, shelf, takeUp, type Choice } from './builders';
 import { openPlace, opened as inside } from '../render/section';
 import { ct } from '../input/camera';
 import { pullLine, startGrips } from './grips';
@@ -83,9 +83,7 @@ let expanded = false,
   tucked = false;
 
 /** Groups with something to choose from */
-const hasPanel = (g: Group) => g !== 'look' && g !== 'erase',
-  /** the tool each group had the last time */
-  latest: Partial<Record<Group, ToolName>> = {};
+const hasPanel = (g: Group) => g !== 'look' && g !== 'erase';
 
 const choice = ({ item: [name, icon], on }: Choice, data: string) =>
     `<button ${data} aria-pressed="${on}" title="${name}">${svg(icon, 42)}<span>${short(name)}</span></button>`,
@@ -119,11 +117,11 @@ function placePopup() {
   pop.style.setProperty('--tip', Math.max(20, Math.min(w - 20, x - left)) - 2 + 'px');
 }
 function showPopup() {
-  const out = expanded && hasPanel(groupOf(tool.name));
+  const out = expanded && hasPanel(groupNow());
   $('sub').hidden = !out || tucked;
   $('held').hidden = !out || !tucked;
   if (out && tucked) {
-    const [name, icon] = (shelf(groupOf(tool.name)).things.find((c) => c.on) ?? shelf('build').things[0]!).item;
+    const [name, icon] = (shelf(groupNow()).things.find((c) => c.on) ?? shelf('build').things[0]!).item;
     $('held').innerHTML =
       `${svg(icon, 42)}<span><b>${name}</b>${HOW[tool.name] ?? 'Tap where it should stand'}</span>${svg(UP, 20)}`;
   }
@@ -134,8 +132,7 @@ function showPopup() {
     .querySelectorAll<HTMLElement>('[data-g]')
     .forEach(
       (b) =>
-        hasPanel(b.dataset.g as Group) &&
-        b.setAttribute('aria-expanded', String(b.dataset.g === groupOf(tool.name) && out)),
+        hasPanel(b.dataset.g as Group) && b.setAttribute('aria-expanded', String(b.dataset.g === groupNow() && out)),
     );
   placePopup();
 }
@@ -273,9 +270,9 @@ export function openDials(open: boolean) {
 }
 function refresh() {
   const t = tool.name,
-    group = groupOf(t),
+    group = groupNow(),
     { things, made } = shelf(group);
-  latest[group] = t;
+  remember();
   document.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => press(b, b.dataset.g === group));
   showSky();
   $('pop').dataset.of = group;
@@ -352,10 +349,10 @@ export function startUi() {
   $('tools').onclick = (e) => {
     const name = button(e)?.dataset.g as Group | undefined;
     if (!name) return;
-    const again = name === groupOf(tool.name);
+    const again = name === groupNow();
     expanded = hasPanel(name) && !(again && expanded);
     tucked = false;
-    if (!again) tool.name = latest[name] ?? GROUPS[name][0]!;
+    if (!again) openGroup(name);
     hold(null);
     ring.visible = false;
     refresh();
@@ -374,14 +371,14 @@ export function startUi() {
   $('sub').onclick = (e) => {
     const b = button(e),
       { thing, made, tab } = b?.dataset ?? {},
-      now = shelf(groupOf(tool.name)),
+      now = shelf(groupNow()),
       before = tool.name;
     if (!b) return;
     if (tab) openTab(tab as Tab);
     if (thing) {
       now.things[+thing]!.pick();
       // the shelves of buildings are large, and a phone is not
-      tucked = view.w <= 480 && ['build', 'castle', 'fun'].includes(groupOf(tool.name));
+      tucked = view.w <= 480 && ['build', 'castle', 'fun'].includes(groupNow());
     }
     if (made) now.made[+made]!.pick();
     refresh();

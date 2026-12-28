@@ -44,7 +44,7 @@ export const TOOLS: Record<ToolName, Item> = {
   serve: ['Shops and services', Q.market],
   watch: ['Watch', Q.lookout],
   tree: ['Trees', P.mixed],
-  fun: ['Leisure', P.tent],
+  fun: ['Social', P.tent],
   lamp: ['Lantern', P.lantern],
   erase: [
     'Remove',
@@ -58,7 +58,7 @@ export const FAMILIES: Record<Group, Item> = {
   land: ['Land', P.hills],
   roads: ['Roads', P.gravel],
   build: ['Buildings', P.timbered],
-  fun: ['Leisure', P.tent],
+  fun: ['Social', P.tent],
   castle: ['Castle and watch', P.castle],
   erase: TOOLS.erase,
 };

@@ -5,7 +5,19 @@ import { WALLED } from '../core/made';
 import type { House } from '../core/types';
 import { BARN, CHAPEL, HOME, MILL } from '../core/uses';
 import type { SculptMode } from '../core/sculpt';
-import { TABS, bench, castle, kinds, tool, trade, type Group, type Tab, type ToolName } from '../input/tools';
+import {
+  GROUPS,
+  TABS,
+  bench,
+  castle,
+  groupNow,
+  kinds,
+  tool,
+  trade,
+  type Group,
+  type Tab,
+  type ToolName,
+} from '../input/tools';
 import { AUTO, KINDS, MODES, SIGNS, TOOLS, USES, type Item } from './icons';
 import { PICTURES as P } from './pictures';
 
@@ -80,7 +92,7 @@ export function partAs(h: House, wood: boolean): Item {
   return as(top === GABLE ? 4 : small ? 2 : 3);
 }
 
-const use = (t: ToolName) => void (tool.name = t),
+const use = (t: ToolName, at?: Group) => void ((tool.name = t), (bench.at = at)),
   /** a kind of what a tool makes */
   kindsOf = (t: ToolName, list = KINDS[t]!): Choice[] =>
     list.map((item, k) => ({ item, on: (kinds[t] ?? 0) === k, pick: () => void (kinds[t] = k) })),
@@ -100,8 +112,8 @@ const wallsOf = (t: ToolName): Choice[] =>
 const own = (t: ToolName): Choice[] =>
   kindsOf(t).map((c) => ({ ...c, on: c.on && tool.name === t, pick: () => (use(t), c.pick()) }));
 
-/** One building on a shelf, whichever tool it is that makes it */
-function building({ id, yard, branch }: Kind, style: number): Choice {
+/** One building on a shelf, whichever tool it is that makes it. `at`: the shelf of a group that has borrowed it. */
+function building({ id, yard, branch }: Kind, style: number, at?: Group): Choice {
   const t = tool.name;
   if (yard !== undefined) {
     const now = kinds.farm ?? 0,
@@ -110,7 +122,7 @@ function building({ id, yard, branch }: Kind, style: number): Choice {
     return {
       item: yard < FIELD ? ['Fence', KINDS.farm![fence]![1]] : KINDS.farm![yard]!,
       on: t === 'farm' && (yard < FIELD ? now < FIELD : now === yard),
-      pick: () => (use('farm'), void (kinds.farm = k)),
+      pick: () => (use('farm', at), void (kinds.farm = k)),
     };
   }
   if (isPlace(id)) {
@@ -121,17 +133,30 @@ function building({ id, yard, branch }: Kind, style: number): Choice {
   return {
     item: drawn(id, SIGNS[id]!, style),
     on: t === 'house' && trade.use === id,
-    pick: () => (use('house'), void (trade.use = id)),
+    pick: () => (use('house', at), void (trade.use = id)),
   };
 }
 /** Any building at all, picked up by its number in core/catalog */
 export function takeUp(id: number) {
   const o = kindOf(id);
   if (!o) return;
+  if (o.social) return building(o, 0, 'fun').pick();
   // the other two have groups of their own
   const tab = TABS.find((k) => k === o.branch);
   if (tab) bench.tab = tab;
   building(o, 0).pick();
+}
+/** What each group had out the last time: a tool, and what it was to make where other groups have that tool too */
+const last: Partial<Record<Group, { t: ToolName; use?: number; farm?: number }>> = {};
+/** Keep in mind what is chosen now, for when its group is opened again */
+export const remember = () => void (last[groupNow()] = { t: tool.name, use: trade.use, farm: kinds.farm });
+/** Take up what a group had the last time */
+export function openGroup(g: Group) {
+  const { t, use: u, farm } = last[g] ?? { t: GROUPS[g][0]! };
+  use(t, g);
+  if (t === 'house') trade.use = u;
+  // the same fence wherever it is taken from
+  if (t === 'farm') kinds.farm = (farm ?? 0) < FIELD ? fence : farm;
 }
 /** What was chosen last from each shelf of buildings */
 const latest: Partial<Record<Tab, number>> = {};
@@ -142,7 +167,12 @@ export function openTab(tab: Tab) {
 }
 
 export function shelf(g: Group): Shelf {
-  const t = tool.name;
+  const t = tool.name,
+    now = kinds.farm ?? 0,
+    style = Math.max(0, (kinds.house ?? 0) - 1),
+    houses = () => kindsOf('house', [['Like the neighbours', AUTO(P.ofFrame)], ...MADE]),
+    fences = () => kindsOf('farm').slice(FENCE, FIELD);
+  if (now < FIELD) fence = now;
   switch (g) {
     case 'land':
       return {
@@ -161,17 +191,17 @@ export function shelf(g: Group): Shelf {
         made: t === 'land' ? [] : kindsOf(t),
       };
     case 'roads': {
-      const made = kindsOf(t);
+      const made = t === 'farm' ? fences() : kindsOf(t);
       // a bridge is of stone or wood, or hangs in ropes
       if (t === 'bridge')
         made.forEach((c, k) => (c.item = [c.item[0], [AUTO(P.ofStone), P.ofStone, P.ofWood, P.hangBridge][k]!]));
-      return { things: (['path', 'bridge', 'lamp'] as const).map(toolAs), made };
+      return {
+        things: [...(['path', 'bridge', 'lamp'] as const).map(toolAs), building(kindOf(0)!, style, 'roads')],
+        made,
+      };
     }
     case 'build': {
-      const style = Math.max(0, (kinds.house ?? 0) - 1),
-        now = kinds.farm ?? 0,
-        tab = bench.tab;
-      if (now < FIELD) fence = now;
+      const tab = bench.tab;
       return {
         things: [
           ...(tab === 'home'
@@ -183,14 +213,9 @@ export function shelf(g: Group): Shelf {
                 },
               ]
             : []),
-          ...CATALOG.filter((o) => o.branch === tab && !o.hidden).map((o) => building(o, style)),
+          ...CATALOG.filter((o) => o.branch === tab && !o.hidden && !o.social).map((o) => building(o, style)),
         ].map((c, k) => ({ ...c, pick: () => ((latest[tab] = k), c.pick()) })),
-        made:
-          t === 'house'
-            ? kindsOf('house', [['Like the neighbours', AUTO(P.ofFrame)], ...MADE])
-            : t === 'farm' && now < FIELD
-              ? kindsOf('farm').slice(FENCE, FIELD)
-              : wallsOf(t),
+        made: t === 'house' ? houses() : t === 'farm' && now < FIELD ? fences() : wallsOf(t),
       };
     }
     case 'castle':
@@ -213,7 +238,10 @@ export function shelf(g: Group): Shelf {
               })),
       };
     case 'fun':
-      return { things: own('fun'), made: wallsOf(t) };
+      return {
+        things: [...CATALOG.filter((o) => o.social).map((o) => building(o, style, 'fun')), ...own('fun')],
+        made: t === 'house' ? houses() : wallsOf(t),
+      };
     default:
       return { things: [], made: [] };
   }

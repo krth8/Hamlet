@@ -81,6 +81,8 @@ export interface Kind {
   grows?: boolean;
   /** for land: its kind in core/yards */
   yard?: number;
+  /** where people meet: it stands with what is for idle hours, whatever goes in and out there */
+  social?: boolean;
   /** not on any shelf: it comes with something else, or is only in villages from before */
   hidden?: boolean;
 }
@@ -144,7 +146,7 @@ export const CATALOG: Kind[] = [
     { id: idOf(T.MARKET), uses: ['greens', 'fruit', 'grapes', 'cheese', 'eggs', 'meat', 'honey', 'pots'] },
     { id: U.FISHER, uses: ['fish'] },
     { id: U.FLORIST },
-    { id: U.PUB, uses: ['beer', 'wine', 'bread', 'fish', 'cheese'] },
+    { id: U.PUB, social: true, uses: ['beer', 'wine', 'bread', 'fish', 'cheese'] },
     { id: idOf(T.DOCTOR), uses: ['herbs'] },
     { id: idOf(T.HOSPITAL), uses: ['herbs'] },
     { id: idOf(T.TOWNHALL) },
@@ -153,7 +155,7 @@ export const CATALOG: Kind[] = [
     { id: idOf(T.FIREHOUSE) },
     { id: idOf(T.SCHOOL) },
     { id: idOf(T.LIBRARY) },
-    { id: U.CHAPEL },
+    { id: U.CHAPEL, social: true },
     { id: idOf(T.HARBOUR) },
     { id: idOf(T.CARTER), uses: ['grain'] },
     { id: idOf(T.STOP) },
