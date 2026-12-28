@@ -4,6 +4,7 @@ import { fine } from '../quality';
 import { touch } from '../state';
 import { EDGES, smoothed } from './edges';
 import { askew, fb, grassC, vn } from './glsl';
+import { LIE } from './lie';
 import { type Hours, R3, TUNE, U, balance, byHour, cam, redrawShadows, scene } from './stage';
 import {
   type Bit,
@@ -266,20 +267,22 @@ const pShaft = pass(rH, (u) => {
 });
 
 /**
- * Clouds that come in low when it rains or snows, and lie among the hills: mountains stand up through them. They are
- * banks of noise that drift with the wind, looked through a few steps at a time. In front of what one looks at from close
- * by they are thin, so that the village is never lost in them.
+ * Clouds that come in low when it rains or snows: heaps scattered over the land, each at a height of its own above what
+ * lies under it (`LIE`), so that some hang about the hills and others over the tops. They drift with the wind. In front of
+ * what one looks at from close by they are thin, so that the village is never lost in them.
  */
 export const CLOUDS = {
   /** how thick they are, in all and per metre */
   amount: shared(1),
-  dense: shared(0.025),
-  /** metres up to where they begin and end */
-  low: shared(7),
-  high: shared(80),
-  /** how much of the land lies under them, and how large the banks are, in metres */
-  cover: shared(0.54),
-  size: shared(55),
+  dense: shared(0.085),
+  /** metres over the land the lowest of them are, and how much further up others can be */
+  low: shared(9),
+  vary: shared(38),
+  /** metres from the foot to the top of a large one */
+  tall: shared(18),
+  /** how much of the land lies under them, and how large they are, in metres */
+  cover: shared(0.42),
+  size: shared(48),
   /** how much of them is left in front of what one looks at from close by. From far away none are taken from. */
   front: shared(0.25),
   /** none further away than this. It is beyond the land: they go on in front of the sky, out to where it meets them. */
@@ -287,33 +290,42 @@ export const CLOUDS = {
 };
 export const cloudKnobs = knobs(CLOUDS, [
   ['amount', 0, 3, 0.05],
-  ['dense', 0.005, 0.2, 0.005],
+  ['dense', 0.005, 0.3, 0.005],
   ['low', -5, 60, 1],
-  ['high', 5, 200, 1],
+  ['vary', 0, 100, 1],
+  ['tall', 2, 60, 1],
   ['cover', 0, 1, 0.01],
-  ['size', 10, 200, 5],
+  ['size', 10, 200, 2],
   ['front', 0, 1, 0.01],
   ['far', 100, 5000, 50],
 ] as const);
 /** how much of them there is now */
 const cloudK = shared(0),
   cloudN = shared(8);
-/** How thick they are at a place, from 0 to 1 */
-const bank = (p: Bit): Bit => {
-  const wind = vec2(U.t.mul(0.9), U.t.mul(0.35)),
-    q = p.xz.add(wind).div(CLOUDS.size).toVar(),
-    up = p.y.sub(CLOUDS.low).div(CLOUDS.high.sub(CLOUDS.low)).toVar(),
-    // two sets of noise that slide over each other with the height, so that they are heaps and not walls. They do so by
-    // the metre: a higher layer has more heaps on top of each other, and not taller ones.
-    tall = p.y.sub(CLOUDS.low).div(27).toVar(),
-    n = vn(q.add(tall.mul(0.35)))
-      .mul(0.58)
-      .add(vn(askew(q, 2.3).add(vec2(tall.mul(-0.9), U.t.mul(0.012)))).mul(0.28))
-      .add(vn(askew(q, 5.6).add(vec2(tall.mul(1.7), tall.mul(1.1).sub(U.t.mul(0.03))))).mul(0.14)),
-    edge = CLOUDS.cover.oneMinus().mul(0.7).add(0.2).add(up.mul(up).mul(0.2));
-  return ss(edge, edge.add(0.24), n)
-    .mul(ss(0, 6, p.y.sub(CLOUDS.low)))
-    .mul(ss(1, 0.7, up));
+const drift = (p: Bit): Bit => p.add(vec2(U.t.mul(0.9), U.t.mul(0.35)));
+/** How high up the foot of a cloud is that is over this place */
+const foot = (p: Bit): Bit =>
+  LIE.map
+    .sample(p.div(LIE.size).add(0.5))
+    .level(0)
+    .r.add(CLOUDS.low)
+    .add(ss(0.2, 0.8, vn(askew(drift(p), 1).div(CLOUDS.size.mul(2.7)))).mul(CLOUDS.vary));
+/** How much of a cloud there is over a place, from 0 to 1 */
+const heap = (p: Bit): Bit => {
+  const q = drift(p).div(CLOUDS.size).toVar(),
+    // pushed aside a little, so that they never stand in rows
+    w = q.add(vec2(vn(q.mul(0.43).add(17)), vn(askew(q, 0.47).add(5))).mul(0.7)).toVar(),
+    n = vn(w)
+      .mul(0.5)
+      .add(vn(askew(w, 2.3).add(U.t.mul(0.012))).mul(0.28))
+      .add(vn(askew(w, 6.1).sub(U.t.mul(0.03))).mul(0.22)),
+    // here there are many, and there hardly any
+    edge = CLOUDS.cover
+      .oneMinus()
+      .mul(0.7)
+      .add(0.17)
+      .add(vn(askew(q, 0.21).add(40)).sub(0.5).mul(0.34));
+  return ss(edge, edge.add(0.34), n);
 };
 const pCloud = pass(rL, (u) => {
   const d = lin(u).toVar(),
@@ -326,41 +338,56 @@ const pCloud = pass(rL, (u) => {
     ray = way.div(size).toVar(),
     // the part of the ray that is between their lowest and their highest
     ry = select(abs(ray.y).lessThan(1e-4), float(1e-4), ray.y).toVar(),
-    t0 = CLOUDS.low.sub(eye.y).div(ry).toVar(),
-    t1 = CLOUDS.high.sub(eye.y).div(ry).toVar(),
+    t0 = LIE.lowest.add(CLOUDS.low).sub(eye.y).div(ry).toVar(),
+    t1 = LIE.highest.add(CLOUDS.low).add(CLOUDS.vary).add(CLOUDS.tall).sub(eye.y).div(ry).toVar(),
     from = max(min(t0, t1), 0).toVar(),
     to = min(max(t0, t1), min(long, CLOUDS.far)).toVar(),
     light = float(0).toVar(),
     clear = float(1).toVar();
   If(to.greaterThan(from), () => {
     const jit = ign(screenCoordinate.xy).toVar(),
-      side = U.sun.mul(9).toVar(),
+      side = U.sun.xz.mul(9).toVar(),
       thin = mix(CLOUDS.front, 1, ss(55, 120, U.near)).toVar(),
       was = from.toVar();
     Loop({ start: int(0), end: int(cloudN), type: 'int', condition: '<' }, ({ i }: Bit) => {
       // shorter steps close by
-      const k = float(i).add(1).div(cloudN),
-        next = mix(from, to, pow(k, 1.4)).toVar(),
-        t = mix(was, next, jit).toVar(),
-        p = eye.add(ray.mul(t)).toVar(),
-        n = bank(p).toVar();
-      If(n.greaterThan(0.004), () => {
-        const seen = mix(thin, 1, ss(U.near.mul(0.85), U.near.mul(1.3).add(35), t)).mul(
-            ss(CLOUDS.far, CLOUDS.far.mul(0.4), t),
-          ),
-          pass = exp(n.mul(seen).mul(cloudK).mul(CLOUDS.dense).mul(next.sub(was)).negate()).toVar(),
-          // lit where there is less of it towards the light, and further up
-          l = clamp(
-            n
-              .sub(bank(p.add(side)))
-              .mul(0.7)
-              .add(0.35)
-              .add(ss(CLOUDS.low, CLOUDS.high, p.y).mul(0.5)),
-            0,
-            1,
-          );
-        light.addAssign(l.mul(clear).mul(pass.oneMinus()));
-        clear.mulAssign(pass);
+      const next = mix(from, to, pow(float(i).add(1).div(cloudN), 1.4)).toVar(),
+        s = mix(was, next, jit).toVar(),
+        up = foot(eye.xz.add(ray.xz.mul(s))).toVar(),
+        // they are low and wide: go to where the ray is at their height, and count how much of the step is inside
+        meet = () =>
+          select(abs(ry).greaterThan(0.02), clamp(up.add(CLOUDS.tall.mul(0.45)).sub(eye.y).div(ry), was, next), s);
+      // the first is a guess, from a place that is another for each point, and the second is close
+      s.assign(meet());
+      up.assign(foot(eye.xz.add(ray.xz.mul(s))));
+      s.assign(meet());
+      const y0 = eye.y.add(ry.mul(was)).sub(up).toVar(),
+        y1 = eye.y.add(ry.mul(next)).sub(up).toVar(),
+        lo = min(y0, y1).sub(2).toVar(),
+        hi = max(y0, y1).add(2).toVar();
+      If(hi.greaterThan(0).and(lo.lessThan(CLOUDS.tall)), () => {
+        const p = eye.xz.add(ray.xz.mul(s)).toVar(),
+          n = heap(p).toVar();
+        If(n.greaterThan(0.004), () => {
+          const top = CLOUDS.tall.mul(sqrt(n)).toVar(),
+            part = max(min(hi, top).sub(max(lo, 0)), 0).div(hi.sub(lo)),
+            seen = mix(thin, 1, ss(U.near.mul(0.85), U.near.mul(1.3).add(35), s)).mul(
+              ss(CLOUDS.far, CLOUDS.far.mul(0.4), s),
+            ),
+            pass = exp(n.mul(part).mul(seen).mul(cloudK).mul(CLOUDS.dense).mul(next.sub(was)).negate()).toVar(),
+            // lit where there is less of it towards the light, and on top
+            l = clamp(
+              n
+                .sub(heap(p.add(side)))
+                .mul(0.7)
+                .add(0.4)
+                .add(ss(0.1, -0.5, ry).mul(n).mul(0.4)),
+              0,
+              1,
+            );
+          light.addAssign(l.mul(clear).mul(pass.oneMinus()));
+          clear.mulAssign(pass);
+        });
       });
       was.assign(next);
     });

@@ -9,6 +9,7 @@ import { growFlora } from './render/flora';
 import { growGrass } from './render/grass';
 import { syncGround } from './render/ground';
 import { placeLamps } from './render/lamps';
+import { followGround } from './render/lie';
 import { uploadParts } from './render/parts';
 import { shapeCreek } from './render/water';
 import { run } from './state';
@@ -22,6 +23,7 @@ export function rebuild() {
   const t0 = performance.now(),
     changed = syncGround(rebuildGround());
   for (const t of changed) shapeCreek(t);
+  followGround(changed);
   tendWoods(changed);
   tendRocks(changed);
   if (changed.size) growGrass();

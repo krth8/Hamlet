@@ -12,6 +12,7 @@ import { touch } from '../state';
 import { groundMaterial } from './ground';
 import { Flocks } from './herd';
 import { patch } from './patch';
+import { followLand } from './lie';
 import { U, cam, gpu, scene } from './stage';
 import { normalGeometry, place, positionGeometry, shared, spot } from './tsl';
 
@@ -319,5 +320,6 @@ export function buildBackdrop() {
   heights.type = T.FloatType;
   heights.needsUpdate = true;
   U.W.value = heights;
+  followLand();
   performance.measure('backdrop', 'backdrop');
 }
