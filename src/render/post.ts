@@ -276,12 +276,12 @@ const pShaft = pass(rH, (u) => {
 export const CLOUDS = {
   /** how thick they are, in all and per metre */
   amount: shared(1),
-  dense: shared(0.11),
+  dense: shared(0.18),
   /** metres over the land the lowest of them are, and how much further up others can be */
   low: shared(5),
   vary: shared(22),
   /** metres from the foot to the top of a large one */
-  tall: shared(12),
+  tall: shared(6),
   /** how much of the land lies under them, and how large they are, in metres */
   cover: shared(0.42),
   size: shared(48),
@@ -388,9 +388,10 @@ const pCloud = pass(rL, (u) => {
             n = heap(p).toVar();
           If(n.greaterThan(0.004), () => {
             const top = CLOUDS.tall.mul(sqrt(n)).toVar(),
+              soft = CLOUDS.tall.mul(CLOUDS.tall).mul(0.05),
               // How much of a cloud is below a height, soft at the foot and on top. What a step goes through is the difference
               // between its ends, so it comes to the same however the ray is divided.
-              ramp = (y: Bit) => y.add(sqrt(y.mul(y).add(9))).mul(0.5),
+              ramp = (y: Bit) => y.add(sqrt(y.mul(y).add(soft))).mul(0.5),
               below = (y: Bit) => ramp(y).sub(ramp(y.sub(top))),
               part = below(y1).sub(below(y0)).div(y1.sub(y0)),
               seen = mix(thin, 1, ss(U.near.mul(0.85), U.near.mul(1.3).add(35), s)).mul(
