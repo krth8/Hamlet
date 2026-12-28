@@ -4,7 +4,7 @@ import { crestAt, hummockAt } from '../render/rocks';
 import { rise, swell } from './lift';
 import { clamp, mix, ss } from '../core/math';
 import { aimAt, eyeOf, headAt } from '../film/rig';
-import { settle } from './pivot';
+import { hover, settle } from './pivot';
 import { building } from './hand';
 import { NEAR } from '../core/wild';
 import { sizePost } from '../render/post';
@@ -42,27 +42,39 @@ let want = ct.d,
   pin: { x: number; z: number } | null = null,
   /** the land is not followed while it is being pulled up */
   worked = false,
-  /** where it was left the last time */
-  put = { x: ct.x, z: ct.z };
-function land(gone = 0) {
-  want *= ct.d / made;
-  settle(ct, want, top);
-  // little by little on the way it is as far off as it was before the mountain
-  ct.d += (want - ct.d) * (1 - Math.exp((-1.5 * gone) / want));
+  /** where it was left the last time, and how it was turned */
+  put = { ...ct };
+function left() {
   made = ct.d;
-  put = { x: ct.x, z: ct.z };
+  put = { ...ct };
   over = ct.y - top(ct.x, ct.z);
+}
+/** After it was moved by hand */
+function land(mx: number, mz: number) {
+  const gone = Math.hypot(mx, mz);
+  want *= ct.d / made;
+  hover(ct, mx, mz, top);
+  // little by little on the way it is as far off as the player chose
+  ct.d += (want - ct.d) * (1 - Math.exp((-1.5 * gone) / want));
+  left();
 }
 /** Every frame, for what else moves it than a hand: closer in, another village, or land that was changed */
 function follow() {
   if (building()) return void (worked = true);
   if (pin && (pin.x !== ct.x || pin.z !== ct.z)) pin = null;
-  if (worked && !pin) land();
-  else if (!pin) {
-    if (ct.x !== put.x || ct.z !== put.z) over = 0;
+  const still = ct.x === put.x && ct.z === put.z,
+    turned = ct.yaw !== put.yaw || ct.pit !== put.pit || ct.d !== put.d;
+  if (!pin) {
+    if (!still) over = 0;
+    if (worked || (still && turned && Math.abs(over) > 1)) {
+      want *= ct.d / made;
+      made = ct.d;
+      if (settle(ct, want, top)) left();
+      else if (worked) over = 0;
+    }
     ct.y = top(ct.x, ct.z) + over;
   }
-  put = { x: ct.x, z: ct.z };
+  put = { ...ct };
   worked = false;
 }
 /** Look at this, so high up, with it so far from the middle of the screen */
@@ -118,7 +130,7 @@ export function pan(dx: number, dy: number) {
   if (!dx && !dy) return;
   const { x, z } = ct;
   shift(dx, dy);
-  land(Math.hypot(ct.x - x, ct.z - z));
+  land(ct.x - x, ct.z - z);
   lim();
 }
 function shift(dx: number, dy: number) {
