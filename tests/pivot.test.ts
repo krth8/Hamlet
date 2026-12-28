@@ -56,3 +56,28 @@ it('goes as far as the hand out over an edge and back, and up and down little by
       expect(r.y).toBeCloseTo(30, 5);
     }
 });
+it('keeps its height from far away, whatever it passes over', () => {
+  const r = from({ x: -60, d: 150 });
+  for (let i = 0; i < 400; i++) {
+    r.x += 0.3;
+    hover(r, 0.3, 0, cliff);
+    expect(r.y).toBe(0);
+  }
+});
+it('is lifted over a mountain that the camera itself would go into, also from far away', () => {
+  // the camera is 12 metres up, and comes from the west
+  const r = from({ x: -100, yaw: -Math.PI / 2, pit: 0.08, d: 150 });
+  for (let i = 0; i < 1200; i++) {
+    r.x += 0.3;
+    hover(r, 0.3, 0, cliff);
+    const [x, y] = eye(r);
+    expect(y).toBeGreaterThan(cliff(x));
+  }
+});
+it('is put onto what is seen from far away, however much further off that is', () => {
+  const r = from({ y: 45, pit: 0.4, d: 150 }),
+    was = eye(r);
+  expect(settle(r, 150, () => 0, 420)).toBe(true);
+  expect(r.d).toBeGreaterThan(150 * 1.5);
+  eye(r).forEach((v, i) => expect(v).toBeCloseTo(was[i]!, 5));
+});

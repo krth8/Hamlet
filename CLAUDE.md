@@ -97,7 +97,8 @@ What is next is in `TODO.md`: keep it up to date.
 - A drawbridge comes by itself where a path meets water right outside a gate (`src/world/moat.ts`), in place of the
   bridge the path would have had. It is laid out anew while it moves (`src/generators/leaf.ts`), outside the chunks.
 - The camera turns about a point with a height of its own (`ct.y`, `src/input/pivot.ts`). Dragged, it goes just as far as
-  the hand, and only its height follows the land, little by little (`hover`). Before it is turned it is put onto what is
+  the hand, and only its height follows the land, little by little (`hover`), which it does close by and not from far away
+  (`nearby`): there only the camera itself is lifted over what is in its way. Before it is turned it is put onto what is
   seen in the middle (`settle`). What is chosen is looked at with `lookAt`, which keeps its height until one moves on.
 - A tool can be on the shelf of another group too (`LENT` in `src/input/tools.ts`): ask `groupNow` for the one that is
   open. `shelf` in the catalog moves a building to another group, and `too` puts it there as well. Its `branch` still

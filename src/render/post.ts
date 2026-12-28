@@ -276,12 +276,12 @@ const pShaft = pass(rH, (u) => {
 export const CLOUDS = {
   /** how thick they are, in all and per metre */
   amount: shared(1),
-  dense: shared(0.085),
+  dense: shared(0.11),
   /** metres over the land the lowest of them are, and how much further up others can be */
-  low: shared(9),
-  vary: shared(38),
+  low: shared(5),
+  vary: shared(22),
   /** metres from the foot to the top of a large one */
-  tall: shared(18),
+  tall: shared(12),
   /** how much of the land lies under them, and how large they are, in metres */
   cover: shared(0.42),
   size: shared(48),

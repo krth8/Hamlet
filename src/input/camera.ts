@@ -4,7 +4,7 @@ import { crestAt, hummockAt } from '../render/rocks';
 import { rise, swell } from './lift';
 import { clamp, mix, ss } from '../core/math';
 import { aimAt, eyeOf, headAt } from '../film/rig';
-import { hover, settle } from './pivot';
+import { hover, nearby, settle } from './pivot';
 import { building } from './hand';
 import { NEAR } from '../core/wild';
 import { sizePost } from '../render/post';
@@ -69,8 +69,11 @@ function follow() {
     if (worked || (still && turned && Math.abs(over) > 1)) {
       want *= ct.d / made;
       made = ct.d;
-      if (settle(ct, want, top)) left();
-      else if (worked) over = 0;
+      if (settle(ct, want, top, FAR)) {
+        // from far away that is how far off it is from now on, so that it does not creep back while one moves about
+        want = mix(ct.d, want, nearby(want));
+        left();
+      } else if (worked) over = 0;
     }
     ct.y = top(ct.x, ct.z) + over;
   }
