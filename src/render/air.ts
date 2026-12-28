@@ -289,7 +289,7 @@ const flakes = spots(
         much = pass
           .mul(ss(s.sub(0.15), s, U.rain))
           .mul(U.snow.oneMinus())
-          .mul(luck.mul(0.16).add(0.32))
+          .mul(luck.mul(0.08).add(0.16))
           .toVar();
       return {
         at,

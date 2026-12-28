@@ -267,8 +267,8 @@ const pShaft = pass(rH, (u) => {
 
 /**
  * Clouds that come in low when it rains or snows, and lie among the hills: mountains stand up through them. They are
- * banks of noise that drift with the wind, looked through a few steps at a time. In front of what one looks at they are
- * thin, so that the village is never lost in them.
+ * banks of noise that drift with the wind, looked through a few steps at a time. In front of what one looks at from close
+ * by they are thin, so that the village is never lost in them.
  */
 export const CLOUDS = {
   /** how thick they are, in all and per metre */
@@ -280,10 +280,10 @@ export const CLOUDS = {
   /** how much of the land lies under them, and how large the banks are, in metres */
   cover: shared(0.5),
   size: shared(55),
-  /** how much of them is left in front of what one looks at */
-  front: shared(0.12),
+  /** how much of them is left in front of what one looks at from close by. From far away none are taken from. */
+  front: shared(0.3),
   /** none further away than this */
-  far: shared(620),
+  far: shared(1150),
 };
 export const cloudKnobs = knobs(CLOUDS, [
   ['amount', 0, 3, 0.05],
@@ -293,7 +293,7 @@ export const cloudKnobs = knobs(CLOUDS, [
   ['cover', 0, 1, 0.01],
   ['size', 10, 200, 5],
   ['front', 0, 1, 0.01],
-  ['far', 100, 1200, 20],
+  ['far', 100, 1500, 20],
 ] as const);
 /** how much of them there is now */
 const cloudK = shared(0),
@@ -331,6 +331,7 @@ const pCloud = pass(rL, (u) => {
   If(to.greaterThan(from), () => {
     const jit = ign(screenCoordinate.xy).toVar(),
       side = U.sun.mul(9).toVar(),
+      thin = mix(CLOUDS.front, 1, ss(55, 120, U.near)).toVar(),
       was = from.toVar();
     Loop({ start: int(0), end: int(cloudN), type: 'int', condition: '<' }, ({ i }: Bit) => {
       // shorter steps close by
@@ -340,8 +341,8 @@ const pCloud = pass(rL, (u) => {
         p = eye.add(ray.mul(t)).toVar(),
         n = bank(p).toVar();
       If(n.greaterThan(0.004), () => {
-        const seen = mix(CLOUDS.front, 1, ss(U.near.mul(0.85), U.near.mul(1.3).add(35), t)).mul(
-            ss(CLOUDS.far, CLOUDS.far.mul(0.6), t),
+        const seen = mix(thin, 1, ss(U.near.mul(0.85), U.near.mul(1.3).add(35), t)).mul(
+            ss(CLOUDS.far, CLOUDS.far.mul(0.85), t),
           ),
           pass = exp(n.mul(seen).mul(cloudK).mul(CLOUDS.dense).mul(next.sub(was)).negate()).toVar(),
           // lit where there is less of it towards the light, and further up

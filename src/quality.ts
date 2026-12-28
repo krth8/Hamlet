@@ -24,7 +24,7 @@ const GRADES = {
   lamps: [8, 8, 12, 16],
   glow: [0, 0, 1, 1],
   /** looks along each ray through the clouds that lie low when it rains */
-  clouds: [6, 8, 14, 22],
+  clouds: [8, 12, 20, 30],
   /** shade in corners and under eaves, which is worked out for every frame */
   shade: [1, 1, 1, 1],
 };
