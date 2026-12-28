@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="nb"><head><meta charset="utf-8"><title>Nye figurer til Hamlet</title>
+<meta name="claude:search" content="Interactive 3D mock-up of village characters: a man, a woman, a boy, a girl and a horse in four styles (storybook, turned wooden toys, natural folk, stout gnomes) beside the current one. Turn them, let them walk, and compare triangle counts. Warm parchment and meadow look. Also called a character sheet or model viewer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Alegreya:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--paper:#f2e8d0;--ink:#3a2c20;--line:#3a2c20;--on:#d99a35}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#cfd9c4;color:var(--ink);font:500 17px/1.4 'Alegreya Sans',system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+#view{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;touch-action:none;cursor:grab}
+h1{position:absolute;left:16px;top:12px;margin:0;font:700 clamp(24px,4vw,38px)/1.05 Alegreya,serif;pointer-events:none}
+#wait{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+#names span{position:absolute;transform:translate(-50%,0);font-weight:700;text-align:center;font-size:15px;line-height:1.15;pointer-events:none;white-space:nowrap}
+#names small{display:block;font-weight:500;font-size:13px}
+#panel{background:var(--paper);border-top:2px solid var(--line);padding:12px max(16px,3vw) 16px}
+#tabs{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:600px){#names i{display:none}button{padding:4px 11px}#panel{padding-top:10px}}
+#names i{font-style:normal}
+button{font:inherit;color:inherit;background:#fbf4e2;border:2px solid var(--line);border-radius:12px;min-height:44px;padding:4px 15px;cursor:pointer;flex:none}
+button[aria-pressed=true]{background:var(--on)}
+button:focus-visible{outline:3px solid #2f6f8f;outline-offset:2px}
+#say{margin:9px 0 11px;max-width:70ch;min-height:2.8em}
+#tools{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+@media(min-width:1000px){#panel{display:grid;grid-template-columns:1fr auto;column-gap:32px;align-items:center}#tabs{grid-column:1/3}#say{margin:12px 0 0}}
+#tools div{display:flex;gap:6px;align-items:center}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<div id="view"><h1>Nye figurer til Hamlet</h1><div id="wait">Henter figurene …</div><div id="names"></div></div>
+<div id="panel">
+<div id="tabs" role="group" aria-label="Stil"></div>
+<p id="say"></p>
+<div id="tools"><div role="group" aria-label="Detaljer" id="detail"></div><button id="walk" aria-pressed="false">La dem gå</button><button id="mesh" aria-pressed="false">Vis trekantene</button></div>
+</div>
+<script src="figures.js"></script>
+<script type="module">
+import * as T from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const $=i=>document.getElementById(i),KINDS=['mann','gutt','hest','jente','kvinne'];
+const STYLES={
+ alle:['Alle','Alle stilene over hverandre, med dagens figurer nederst. Trykk på en stil for å se den nær.'],
+ eventyr:['Eventyr','Store hoder, pæreformede kropper og myke skjørtekanter. Nærmest det Hamlet er i dag, men rundere og varmere.'],
+ tre:['Treleke','Dreid i tre, uten synlige ben, med rosa kinn og malte striper. Enklest å lese langt unna, og hesten er en lekehest.'],
+ folk:['Folk','Slankere og høyere, med nesten naturlige proporsjoner og en høyreist hest. Mest voksent uttrykk.'],
+ nisse:['Nisse','Korte og brede, med store støvler, votter og luer. Hesten er en fjording. Tydeligst silhuett og mest humor.'],
+ idag:['I dag','Figurene slik de er i spillet nå. De har bare ett detaljnivå.']};
+let style=location.hash.slice(1),level=1,walk=false,mesh=false;if(!STYLES[style])style='alle';
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const R=new T.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.toneMapping=T.NoToneMapping;$('view').prepend(R.domElement);
+const scene=new T.Scene();scene.background=new T.Color('#cfd9c4');scene.fog=new T.Fog('#cfd9c4',9,24);
+const cam=new T.PerspectiveCamera(26,1,.1,60),orbit=new OrbitControls(cam,R.domElement);orbit.enablePan=false;orbit.maxPolarAngle=1.52;orbit.enableDamping=true;
+scene.add(new T.HemisphereLight('#eef1f0','#c9a981',2.0));
+const sun=new T.DirectionalLight('#ffe6bd',2.1);sun.position.set(-3.2,6,5);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.012;sun.shadow.bias=-.0004;sun.shadow.radius=4;Object.assign(sun.shadow.camera,{left:-4.5,right:4.5,top:7.5,bottom:-3.5,near:-6,far:22});scene.add(sun,sun.target);
+const ground=new T.Mesh(new T.CircleGeometry(30,48).rotateX(-Math.PI/2),new T.MeshLambertMaterial({color:'#9db06e'}));ground.receiveShadow=true;scene.add(ground);
+const steps=new T.Group();scene.add(steps);
+const dec=(s,A)=>new A(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
+const cache=new Map();
+function load(s,k,l){const id=s+k+l;if(cache.has(id))return cache.get(id);const m=MODELS[s][k],q=m.levels[Math.min(l,m.levels.length-1)];
+ const p=Float32Array.from(dec(q.p,Int16Array),v=>v/8000),c=dec(q.c,q.wide?Uint16Array:Uint8Array),n=q.n,col=new Float32Array(n*9),t=new T.Color();
+ for(let f=0;f<n;f++){t.set(m.paints[c[f]]);const h=Math.sin(f*127.1+n)*43758.5,j=q.s?1:1+(h-Math.floor(h)-.5)*.1;for(let v=0;v<3;v++)col.set([t.r*j,t.g*j,t.b*j],f*9+v*3)}
+ const d={p,col,r:dec(q.r,Uint8Array),w:dec(q.w,Uint8Array),s:q.s&&dec(q.s,Int8Array),piv:m.piv,n,top:m.top};cache.set(id,d);return d}
+let folk=[];
+const lineMat=new T.MeshBasicMaterial({color:'#2b2118',wireframe:true,transparent:true,opacity:.35});
+function show(){
+ for(const f of folk){scene.remove(f.g);f.geo.dispose()}folk=[];steps.clear();$('names').textContent='';
+ const rows=style==='alle'?['idag','nisse','tre','folk','eventyr']:[style];
+ rows.forEach((s,row)=>{const X=[-1.62,-.98,-.1,1.05,1.68],Y=row*1.12,Z=-row*1.15;
+  if(row){const b=new T.Mesh(new T.BoxGeometry(4.6,Y+.02,1.15),new T.MeshLambertMaterial({color:['','#96aa68','#a3b574','#93a765','#a0b270','#94a867'][row]}));b.position.set(0,Y/2-.01,Z);b.receiveShadow=b.castShadow=true;steps.add(b)}
+  KINDS.forEach((k,i)=>{const d=load(s,k,style==='alle'?0:level),geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(d.p.slice(),3).setUsage(T.DynamicDrawUsage));geo.setAttribute('color',new T.BufferAttribute(d.col,3));
+   if(d.s)geo.setAttribute('normal',new T.BufferAttribute(d.s,3,true));const me=new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,flatShading:!d.s}));me.castShadow=me.receiveShadow=true;me.frustumCulled=false;const g=new T.Group();g.add(me);if(mesh){const w=new T.Mesh(geo,lineMat);w.frustumCulled=false;g.add(w)}
+   g.position.set(X[i],Y,Z);g.rotation.y=k==='hest'?.8:-X[i]*.16;scene.add(g);
+   const el=document.createElement('span');if(style!=='alle'){el.append(k[0].toUpperCase()+k.slice(1));const sm=document.createElement('small');const u=document.createElement('i');u.textContent=' trekanter';sm.append(String(d.n),u);el.append(sm);$('names').append(el)}
+   else if(!i){el.textContent=STYLES[s][0];$('names').append(el)}
+   folk.push({s,g,geo,d,k,el:i&&style==='alle'?null:el,row,i,ph:i*1.7+row})})});
+ frame();
+ $('say').textContent=STYLES[style][1];for(const b of document.querySelectorAll('[data-s]'))b.setAttribute('aria-pressed',b.dataset.s===style);for(const b of document.querySelectorAll('[data-l]')){b.setAttribute('aria-pressed',+b.dataset.l===level);b.disabled=style==='alle'||style==='idag'}
+ $('detail').style.opacity=style==='alle'||style==='idag'?.45:1}
+function frame(){const a=cam.aspect,all=style==='alle',w=all?5.7:4.5,h=all?6.7:1.75,t=Math.tan(cam.fov*Math.PI/360),d=Math.max(w/(2*t*a),h/(2*t))+(all?1:.6);orbit.target.set(all?-.22:0,all?2.6:.62,all?-2.3:0);cam.position.set(orbit.target.x,orbit.target.y+d*(all?.12:.2),orbit.target.z+d);scene.fog.near=d+4;scene.fog.far=d+26;orbit.minDistance=1.4;orbit.maxDistance=d*1.4;orbit.update()}
+function size(){const b=$('view').getBoundingClientRect();R.setSize(b.width,b.height,false);cam.aspect=b.width/b.height;cam.updateProjectionMatrix();frame()}
+/** each limb turns about its joint, softly where it grows out of the body */
+function pose(f,t){const{d,k,geo}=f,out=geo.attributes.position.array,p=d.p,a=new Float32Array(11);let bob=0;const w=t*(k==='hest'?5:6.4)+f.ph;
+ if(walk){const s=Math.sin(w);if(k==='hest'){const L=.42;a[7]=L*s;a[10]=L*Math.sin(w+.6);a[8]=-a[7];a[9]=-a[10];a[3]=.05*Math.sin(w*2);a[6]=.12*s;bob=Math.abs(Math.cos(w))*.015}else{const G=[.6,0,.025];a[1]=G[0]*s;a[2]=-G[0]*s;a[4]=-.55*s;a[5]=.55*s;a[3]=.04*Math.sin(w*2);bob=Math.abs(Math.cos(w))*G[2];f.g.children.forEach(m=>m.rotation.z=G[1]*Math.sin(w))}}
+ else f.g.children.forEach(m=>m.rotation.z=0);
+ if(walk){}
+ else if(!still){a[3]=.03*Math.sin(t*1.1+f.ph);a[4]=.04*Math.sin(t*1.4+f.ph);a[5]=-a[4];a[6]=.1*Math.sin(t*1.6)}
+ for(let v=0,i=0;v<d.r.length;v++,i+=3){const id=d.r[v],an=a[id]*d.w[v]/255;if(!an){out[i]=p[i];out[i+1]=p[i+1];out[i+2]=p[i+2];continue}const q=d.piv[id],c=Math.cos(an),s=Math.sin(an),y=p[i+1]-q[1],z=p[i+2]-q[2];out[i]=p[i];out[i+1]=q[1]+y*c-z*s;out[i+2]=q[2]+y*s+z*c}
+ geo.attributes.position.needsUpdate=true;f.g.children.forEach(m=>m.position.y=bob)}
+const v=new T.Vector3();
+function tick(ms){const t=ms/1000;orbit.update();for(const f of folk){pose(f,t);if(f.el){f.g.getWorldPosition(v);if(style==='alle'){v.x=-2.42;v.y+=.42;v.z+=.3}else v.z+=f.k==='hest'?.75:.35;v.project(cam);const b=R.domElement;f.el.style.left=(v.x*.5+.5)*b.clientWidth+'px';f.el.style.top=(.5-v.y*.5)*b.clientHeight+'px'}}R.render(scene,cam);requestAnimationFrame(tick)}
+$('tabs').innerHTML=Object.entries(STYLES).map(([k,[n]])=>`<button data-s="${k}">${n}</button>`).join('');
+$('detail').innerHTML='<span>Detaljer</span>'+['Lite','Middels','Mye'].map((n,i)=>`<button data-l="${i}">${n}</button>`).join('');
+document.body.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.s){style=b.dataset.s;history.replaceState(null,'','#'+style)}else if(b.dataset.l)level=+b.dataset.l;else if(b.id==='walk'){walk=!walk;b.setAttribute('aria-pressed',walk);return}else if(b.id==='mesh'){mesh=!mesh;b.setAttribute('aria-pressed',mesh)}show()});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(STYLES[h]){style=h;show()}});
+new ResizeObserver(size).observe($('view'));size();show();$('wait').remove();requestAnimationFrame(tick);
+</script></body></html>

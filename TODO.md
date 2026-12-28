@@ -182,6 +182,12 @@ Those who are seen with a basket or a cart only show what is written there. `tes
 
 ## Next
 
+- [ ] New looks for adults, children and horses, made of distance fields and thinned out to few triangles. Open
+      `mockups/figures/index.html` to see the four that are to choose from, beside those of today: storybook, turned
+      wooden toys, natural folk and stout gnomes. None is chosen yet. Then, in the one that is, more variety: builds, hats,
+      beards, ages and clothes for each trade, with all the joints and tools that `src/render/figures.ts` has now.
+      `make/build.mjs <style>` and then `make/pack.mjs` make them anew. `build2.mjs` has five wilder ones (cloaks, long
+      legs, beans, blocks, animals), which had too much that was odd
 - [ ] Loading screen: a picture of the scene the player builds for it (`src/cover.webp`)
 - [ ] The screensaver films a market from any side. Find its front.
 - [x] Spring, and land that follows the year (`src/core/crops.ts`): ploughed and sown, green, golden, reaped row by row,
