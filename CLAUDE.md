@@ -61,7 +61,7 @@ What is next is in `TODO.md`: keep it up to date.
 - The stage and the theatre are one place, put down as the tiniest (`first` in its `Span`): small enough it is `openAir` (`src/core/makers.ts`), without a house, a crew or
   rooms, and a troupe comes by. What the crew of a larger one plays is a table in `src/life/plays.ts`.
 - There is no electricity: all light is from a flame, in a lantern, a lamp, a candle or a fire.
-- Low clouds come with rain and snow (`CLOUDS` in `src/render/post.ts`): a few steps along each ray, at a quarter of the
+- Low clouds come with rain and snow (`CLOUDS` in `src/render/post.ts`), up past the tops and out to the horizon: a few steps along each ray, at a quarter of the
   size, and thin in front of what one looks at from close by (`U.near`). `clouds` in `src/quality.ts` is how many steps.
 - Rain, snow and leaves (`falling` in `src/render/air.ts`) are only where the camera looks, however high up it is. Each has a
   depth of its own and keeps its place over the land, so it is no film on the screen.

@@ -273,27 +273,27 @@ const pShaft = pass(rH, (u) => {
 export const CLOUDS = {
   /** how thick they are, in all and per metre */
   amount: shared(1),
-  dense: shared(0.05),
+  dense: shared(0.025),
   /** metres up to where they begin and end */
   low: shared(7),
-  high: shared(34),
+  high: shared(80),
   /** how much of the land lies under them, and how large the banks are, in metres */
-  cover: shared(0.5),
+  cover: shared(0.54),
   size: shared(55),
   /** how much of them is left in front of what one looks at from close by. From far away none are taken from. */
-  front: shared(0.3),
-  /** none further away than this */
-  far: shared(1150),
+  front: shared(0.25),
+  /** none further away than this. It is beyond the land: they go on in front of the sky, out to where it meets them. */
+  far: shared(3000),
 };
 export const cloudKnobs = knobs(CLOUDS, [
   ['amount', 0, 3, 0.05],
   ['dense', 0.005, 0.2, 0.005],
   ['low', -5, 60, 1],
-  ['high', 5, 120, 1],
+  ['high', 5, 200, 1],
   ['cover', 0, 1, 0.01],
   ['size', 10, 200, 5],
   ['front', 0, 1, 0.01],
-  ['far', 100, 1500, 20],
+  ['far', 100, 5000, 50],
 ] as const);
 /** how much of them there is now */
 const cloudK = shared(0),
@@ -303,23 +303,27 @@ const bank = (p: Bit): Bit => {
   const wind = vec2(U.t.mul(0.9), U.t.mul(0.35)),
     q = p.xz.add(wind).div(CLOUDS.size).toVar(),
     up = p.y.sub(CLOUDS.low).div(CLOUDS.high.sub(CLOUDS.low)).toVar(),
-    // two sets of noise that slide over each other with the height, so that they are heaps and not walls
-    n = vn(q.add(up.mul(0.35)))
+    // two sets of noise that slide over each other with the height, so that they are heaps and not walls. They do so by
+    // the metre: a higher layer has more heaps on top of each other, and not taller ones.
+    tall = p.y.sub(CLOUDS.low).div(27).toVar(),
+    n = vn(q.add(tall.mul(0.35)))
       .mul(0.58)
-      .add(vn(askew(q, 2.3).add(vec2(up.mul(-0.9), U.t.mul(0.012)))).mul(0.28))
-      .add(vn(askew(q, 5.6).add(vec2(up.mul(1.7), up.mul(1.1).sub(U.t.mul(0.03))))).mul(0.14)),
-    edge = CLOUDS.cover.oneMinus().mul(0.7).add(0.2).add(up.mul(up).mul(0.3));
+      .add(vn(askew(q, 2.3).add(vec2(tall.mul(-0.9), U.t.mul(0.012)))).mul(0.28))
+      .add(vn(askew(q, 5.6).add(vec2(tall.mul(1.7), tall.mul(1.1).sub(U.t.mul(0.03))))).mul(0.14)),
+    edge = CLOUDS.cover.oneMinus().mul(0.7).add(0.2).add(up.mul(up).mul(0.2));
   return ss(edge, edge.add(0.24), n)
-    .mul(ss(0, 0.22, up))
-    .mul(ss(1, 0.55, up));
+    .mul(ss(0, 6, p.y.sub(CLOUDS.low)))
+    .mul(ss(1, 0.7, up));
 };
 const pCloud = pass(rL, (u) => {
   const d = lin(u).toVar(),
     eye = cm.element(3).xyz.toVar(),
     v = vp(u, d),
     way = cm.mul(vec4(v, 1)).xyz.sub(eye).toVar(),
-    long = length(way).toVar(),
-    ray = way.div(long).toVar(),
+    size = length(way).toVar(),
+    // nothing stands in their way where there is only sky
+    long = select(d.greaterThan(1200), float(1e5), size).toVar(),
+    ray = way.div(size).toVar(),
     // the part of the ray that is between their lowest and their highest
     ry = select(abs(ray.y).lessThan(1e-4), float(1e-4), ray.y).toVar(),
     t0 = CLOUDS.low.sub(eye.y).div(ry).toVar(),
@@ -342,7 +346,7 @@ const pCloud = pass(rL, (u) => {
         n = bank(p).toVar();
       If(n.greaterThan(0.004), () => {
         const seen = mix(thin, 1, ss(U.near.mul(0.85), U.near.mul(1.3).add(35), t)).mul(
-            ss(CLOUDS.far, CLOUDS.far.mul(0.85), t),
+            ss(CLOUDS.far, CLOUDS.far.mul(0.4), t),
           ),
           pass = exp(n.mul(seen).mul(cloudK).mul(CLOUDS.dense).mul(next.sub(was)).negate()).toVar(),
           // lit where there is less of it towards the light, and further up
