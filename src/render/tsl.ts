@@ -70,6 +70,7 @@ export const {
   step,
   texture,
   textureLoad,
+  textureSize,
   transformNormal,
   uint,
   uvec2,

@@ -50,6 +50,8 @@ const once = new Float32Array(WIDE * WIDE);
 function send() {
   smooth(raw, once);
   smooth(once, soft);
+  smooth(soft, once);
+  smooth(once, soft);
   let low = Infinity,
     high = -Infinity;
   soft.forEach((h, k) => {

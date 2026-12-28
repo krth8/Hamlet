@@ -43,6 +43,7 @@ import {
   step,
   texture,
   textureLoad,
+  textureSize,
   vec2,
   vec3,
   vec4,
@@ -71,6 +72,7 @@ const rS = rt({ depthBuffer: true, samples: four ? 4 : 1, storeMultisampledColor
   rH = rt(),
   /** clouds that lie among the hills, at a quarter of the size: their light, how thick, and how far off the land is */
   rL = rt(),
+  rL2 = rt(),
   down = [0, 1, 2, 3, 4].map(() => rt()),
   up = [0, 1, 2, 3].map(() => rt()),
   // What the middle of the screen shows is in focus. One pixel holds that distance and eases to each new one.
@@ -309,7 +311,7 @@ const foot = (p: Bit): Bit =>
     .sample(p.div(LIE.size).add(0.5))
     .level(0)
     .r.add(CLOUDS.low)
-    .add(ss(0.2, 0.8, vn(askew(drift(p), 1).div(CLOUDS.size.mul(2.7)))).mul(CLOUDS.vary));
+    .add(ss(0.2, 0.8, vn(askew(drift(p), 1).div(CLOUDS.size.mul(4)))).mul(CLOUDS.vary));
 /** How much of a cloud there is over a place, from 0 to 1 */
 const heap = (p: Bit): Bit => {
   const q = drift(p).div(CLOUDS.size).toVar(),
@@ -326,6 +328,16 @@ const heap = (p: Bit): Bit => {
       .add(0.17)
       .add(vn(askew(q, 0.21).add(40)).sub(0.5).mul(0.34));
   return ss(edge, edge.add(0.34), n);
+};
+/** From 0 to 1, another for each of the 4 by 4 points of a square, and the same in all squares */
+const sixteenth = (): Bit => {
+  const c = ivec2(screenCoordinate.xy).toVar(),
+    bits = (k: number) => {
+      const x = c.x.shiftRight(int(k)).bitAnd(int(1)),
+        y = c.y.shiftRight(int(k)).bitAnd(int(1));
+      return float(x.bitXor(y)).mul(2).add(float(y));
+    };
+  return bits(0).mul(4).add(bits(1)).add(0.5).div(16);
 };
 const pCloud = pass(rL, (u) => {
   const d = lin(u).toVar(),
@@ -345,54 +357,80 @@ const pCloud = pass(rL, (u) => {
     light = float(0).toVar(),
     clear = float(1).toVar();
   If(to.greaterThan(from), () => {
-    const jit = ign(screenCoordinate.xy).toVar(),
+    const jit = sixteenth().toVar(),
       side = U.sun.xz.mul(9).toVar(),
       thin = mix(CLOUDS.front, 1, ss(55, 120, U.near)).toVar(),
       was = from.toVar();
     Loop({ start: int(0), end: int(cloudN), type: 'int', condition: '<' }, ({ i }: Bit) => {
       // shorter steps close by
-      const next = mix(from, to, pow(float(i).add(1).div(cloudN), 1.4)).toVar(),
-        s = mix(was, next, jit).toVar(),
+      // the steps begin elsewhere for each point, so that no edge between two of them is seen
+      const next = mix(from, to, pow(min(float(i).add(jit).div(cloudN.sub(1)), 1), 1.4)).toVar(),
+        s = mix(was, next, 0.5).toVar(),
         up = foot(eye.xz.add(ray.xz.mul(s))).toVar(),
-        // they are low and wide: go to where the ray is at their height, and count how much of the step is inside
-        meet = () =>
-          select(abs(ry).greaterThan(0.02), clamp(up.add(CLOUDS.tall.mul(0.45)).sub(eye.y).div(ry), was, next), s);
-      // the first is a guess, from a place that is another for each point, and the second is close
+        // they are low and wide: go to the middle of the part of the step that is at their height
+        meet = () => {
+          const a = clamp(up.sub(eye.y).div(ry), was, next),
+            b = clamp(up.add(CLOUDS.tall).sub(eye.y).div(ry), was, next);
+          return mix(a, b, 0.5);
+        };
       s.assign(meet());
       up.assign(foot(eye.xz.add(ray.xz.mul(s))));
       s.assign(meet());
       const y0 = eye.y.add(ry.mul(was)).sub(up).toVar(),
-        y1 = eye.y.add(ry.mul(next)).sub(up).toVar(),
-        lo = min(y0, y1).sub(2).toVar(),
-        hi = max(y0, y1).add(2).toVar();
-      If(hi.greaterThan(0).and(lo.lessThan(CLOUDS.tall)), () => {
-        const p = eye.xz.add(ray.xz.mul(s)).toVar(),
-          n = heap(p).toVar();
-        If(n.greaterThan(0.004), () => {
-          const top = CLOUDS.tall.mul(sqrt(n)).toVar(),
-            part = max(min(hi, top).sub(max(lo, 0)), 0).div(hi.sub(lo)),
-            seen = mix(thin, 1, ss(U.near.mul(0.85), U.near.mul(1.3).add(35), s)).mul(
-              ss(CLOUDS.far, CLOUDS.far.mul(0.4), s),
-            ),
-            pass = exp(n.mul(part).mul(seen).mul(cloudK).mul(CLOUDS.dense).mul(next.sub(was)).negate()).toVar(),
-            // lit where there is less of it towards the light, and on top
-            l = clamp(
-              n
-                .sub(heap(p.add(side)))
-                .mul(0.7)
-                .add(0.4)
-                .add(ss(0.1, -0.5, ry).mul(n).mul(0.4)),
-              0,
-              1,
-            );
-          light.addAssign(l.mul(clear).mul(pass.oneMinus()));
-          clear.mulAssign(pass);
-        });
-      });
+        dy = ry.mul(next.sub(was)).toVar(),
+        y1 = y0.add(select(abs(dy).lessThan(0.05), float(0.05), dy)).toVar();
+      If(
+        max(y0, y1)
+          .greaterThan(-6)
+          .and(min(y0, y1).lessThan(CLOUDS.tall.add(6))),
+        () => {
+          const p = eye.xz.add(ray.xz.mul(s)).toVar(),
+            n = heap(p).toVar();
+          If(n.greaterThan(0.004), () => {
+            const top = CLOUDS.tall.mul(sqrt(n)).toVar(),
+              // How much of a cloud is below a height, soft at the foot and on top. What a step goes through is the difference
+              // between its ends, so it comes to the same however the ray is divided.
+              ramp = (y: Bit) => y.add(sqrt(y.mul(y).add(9))).mul(0.5),
+              below = (y: Bit) => ramp(y).sub(ramp(y.sub(top))),
+              part = below(y1).sub(below(y0)).div(y1.sub(y0)),
+              seen = mix(thin, 1, ss(U.near.mul(0.85), U.near.mul(1.3).add(35), s)).mul(
+                // and one never looks out from inside of one
+                ss(CLOUDS.far, CLOUDS.far.mul(0.4), s).mul(ss(15, 120, s)),
+              ),
+              pass = exp(n.mul(part).mul(seen).mul(cloudK).mul(CLOUDS.dense).mul(next.sub(was)).negate()).toVar(),
+              // lit where there is less of it towards the light, and on top
+              l = clamp(
+                n
+                  .sub(heap(p.add(side)))
+                  .mul(0.7)
+                  .add(0.4)
+                  .add(ss(0.1, -0.5, ry).mul(n).mul(0.4)),
+                0,
+                1,
+              );
+            light.addAssign(l.mul(clear).mul(pass.oneMinus()));
+            clear.mulAssign(pass);
+          });
+        },
+      );
       was.assign(next);
     });
   });
   return vec4(light, clear.oneMinus(), d, 1);
+});
+/** The mean of 4 by 4 points has each of the sixteenths once, so nothing is left of them. What is further off or nearer is kept out. */
+const pCalm = pass(rL2, (u) => {
+  const all = ivec2(textureSize(texture(rL.texture))).toVar(),
+    last = all.sub(1).toVar(),
+    c = ivec2(clamp(u, 0, 0.99999).mul(vec2(all))).toVar(),
+    d = textureLoad(rL.texture, c).b.toVar(),
+    s = vec3(0).toVar();
+  for (let y = -1; y <= 2; y++)
+    for (let x = -1; x <= 2; x++) {
+      const q = textureLoad(rL.texture, clamp(c.add(ivec2(x, y)), ivec2(0), last)).toVar();
+      s.addAssign(vec3(q.rg, 1).mul(max(abs(q.b.sub(d)).div(d).mul(-3).add(1), 0.002)));
+    }
+  return vec4(s.xy.div(s.z), d, 1);
 });
 
 /** The place at the middle of the nearest point. Depth is only known there, and this is worked out at half the size. */
@@ -562,7 +600,7 @@ const pAir = pass(rC, (u) => {
       [-0.5, 1.5],
       [0, 0],
     ] as const) {
-      const q = see(rL, u.add(vec2(x, y).mul(px).mul(4))).toVar();
+      const q = see(rL2, u.add(vec2(x, y).mul(px).mul(4))).toVar();
       s.addAssign(vec3(q.rg, 1).mul(max(abs(q.b.sub(d)).div(d).mul(-6).add(1), 0.002)));
     }
     s.divAssign(s.z);
@@ -780,6 +818,7 @@ export function sizePost() {
   z(rD, 2);
   z(rH, 4);
   z(rL, 4);
+  z(rL2, 4);
   down.forEach((t, i) => z(t, 4 << i));
   up.forEach((t, i) => z(t, 4 << i));
   whole.value.set(PW, PH);
@@ -844,6 +883,7 @@ export function draw(dt: number) {
   if (cloudK.value > 0.002) {
     cloudN.value = fine.clouds;
     pCloud();
+    pCalm();
   } else cloudK.value = 0;
   pAir();
   if (FX.dof > 0.01) pDof();
